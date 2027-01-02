@@ -7,6 +7,7 @@
 // der Anmeldung ihres Besitzers. Kein Code von dort übernommen.
 import { statSync } from "node:fs";
 import { isAbsolute } from "node:path";
+import type { RunRights } from "./run-access.js";
 import { AgentStore, getRecord, PROJECT_TYPE, type AgentEngineRequest, type ProjectData } from "@based/brain";
 import { chatgptStatus, claudePlanStatus, CodingError, toolCatalog, type ChatGPTStatus, type ClaudePlanStatus, type CodexChatBackend, type CodexLogin, type CodingSessions } from "@based/brain";
 import { desktopChannel, type WorkspaceStore } from "@based/core";
@@ -78,9 +79,13 @@ export async function claudeStatusOf(coding: CodingSessions, host: CodingHost): 
 /** `CodexChatBackend` direkt über die Sitzungen dieses Prozesses (was die App über /coding per HTTP tut). */
 export function localPlanBackend(
   coding: CodingSessions, host: CodingHost, store: WorkspaceStore, req: AgentEngineRequest, projectID: string | undefined,
-  /** Bestimmt ein anderes Konto den Lauf mit, bekommt die CLI keine Befehle, Dateien und Projektordner dieses Rechners. */
-  contained: () => boolean = () => false,
+  /**
+   * Was der Lauf darf (run-access.ts). Ohne persönliche Verbindungen startet die CLI auch ohne ihre eigenen. Bestimmt ein
+   * anderes Konto mit, bekommt sie außerdem keine Befehle, Dateien und Projektordner dieses Rechners.
+   */
+  rights?: RunRights | undefined,
 ): CodexChatBackend & { claude(): Promise<ClaudePlanStatus> } {
+  const contained = () => !!req.runID && rights?.computes(req.runID) === false;
   // The account check can finish long after the run was selected. Re-read its binding at session creation.
   const sessionFolder = (fallback: string) => {
     if (req.runID) {
@@ -115,14 +120,14 @@ export function localPlanBackend(
   // Ändert ein anderes Konto den Lauf, während die CLI startet, geht kein Auftrag mehr an die offene Sitzung.
   let closed = false;
   const stillOwn = (id: string) => {
-    if (contained() && !closed) throw new CodingError("Another account changed this run while it was starting. Start it again.", 409);
+    if (contained() && !closed) throw new CodingError("Someone else changed this task while it was starting. Start it again.", 409);
     return id;
   };
   return {
     chatgpt: () => chatgptStatusOf(coding, host),
     claude: () => claudeStatusOf(coding, host),
     accountStatus: id=>accountStatus(coding,id),
-    create: async (i) => coding.create({ ...(contained() ? { contained: closed = true } : {}), account: i.account, agentId: i.agent, cwd: sessionFolder(i.cwd), mode: i.mode, effort: i.effort, model: i.model, thinking: i.thinking, purpose: i.purpose, connections: i.connections }),
+    create: async (i) => coding.create({ ...(contained() ? { contained: closed = true } : {}), ...(req.runID && rights?.personal(req.runID) === false ? { run: { id: req.runID, personal: false } } : {}), account: i.account, agentId: i.agent, cwd: sessionFolder(i.cwd), mode: i.mode, effort: i.effort, model: i.model, thinking: i.thinking, purpose: i.purpose, connections: i.connections }),
     session: async (id) => need(id),
     prompt: async (id, prompt) => coding.prompt(stillOwn(id), prompt),
     promptImages: async (id, prompt, images) => coding.prompt(stillOwn(id), prompt, [], images),

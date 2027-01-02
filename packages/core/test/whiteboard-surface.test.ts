@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyImported, attachSearchIndex, blocksToMarkdown, BOARD_OBJECT_TYPE, BoardIndex, boardObjectFromBlock, boardObjectsOf, boardObjectToBlock, centerOn, createBoardPage, duplicateObjects, duplicatePages,
   encodeInk, exportPageHTML, fitCamera, frontZs, gridStepFor, hitHandle, hitTest, isBoardPage, MemoryPersistence, nudgeDelta, objectsInRect, panBy, parseWBObject, readArchive,
-  readingOrder, resizeRect, restorePages, sameBoardObject, scaleInto, screenToWorld, selectionBounds, trashPages, visibleRect, WorkspaceStore, worldToScreen,
+  focusOrder, readingOrder, resizeRect, restorePages, sameBoardObject, scaleInto, screenToWorld, selectionBounds, trashPages, visibleRect, WorkspaceStore, worldToScreen,
   writeArchive, zoomByWheel, zoomStep, zoomTo, type Camera, type WBObject,
 } from "../src/index.js";
 
@@ -168,6 +168,13 @@ describe("Griffe und Größe", () => {
   it("Tab läuft in Leserichtung", () => {
     const objs = [note("c", 0, 200), note("b", 300, 10), note("a", 0, 0), parseWBObject({ id: "k", kind: "connector", from: { id: "a" }, to: { id: "b" } })!];
     expect(readingOrder(objs)).toEqual(["a", "b", "c", "k"]);
+  });
+
+  it("Tab beginnt mit den Frames, danach kommt der Rest in Leserichtung (BSD-269)", () => {
+    const frame = (id: string, x: number, y: number) => parseWBObject({ id, kind: "frame", x, y, w: 200, h: 200, z: "a0" })!;
+    const objs = [note("b", 300, 10), frame("second", 0, 900), parseWBObject({ id: "k", kind: "connector", from: { id: "a" }, to: { id: "first" } })!, note("a", 0, 0), frame("first", 0, 400)];
+    expect(focusOrder(objs)).toEqual(["first", "second", "a", "b", "k"]);
+    expect(focusOrder([])).toEqual([]);
   });
 
   it("Duplizieren: versetzt, ganz vorn, Verbindungen nur mit beiden Enden", () => {

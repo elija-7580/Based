@@ -13,11 +13,12 @@
 import { z } from "zod";
 import { jsonValue } from "@based/core";
 import type { ValidPlan } from "./plan.js";
-import { GITHUB_TRIAGE, isFinished, needsUser, needsWork, TASK_STATES, untouchedIssue, waitsForUser, type TaskState } from "./taskState.js";
+import { TASK_STATES, type TaskState } from "./taskState.js";
 
 export const TASK_TYPE = "agentTask";
 
-export { GITHUB_TRIAGE, isFinished, needsUser, needsWork, TASK_STATES, untouchedIssue, waitsForUser };
+// Direkt weitergereicht: Wer nur die Zustände liest (Seitenleiste, Listen), lädt zod nicht mit.
+export { GITHUB_TRIAGE, isFinished, needsUser, needsWork, TASK_STATES, untouchedIssue, waitsForUser } from "./taskState.js";
 export type { TaskState };
 
 export type Decision = "auto" | "propose" | "ask" | "deny";
@@ -89,6 +90,8 @@ export interface TaskData {
     closeRequestedFor?: number;
     /** Assignment to the verified account on the workspace connection at last sync. */
     assignedToAccount?: boolean;
+    /** GitHub login of who wrote it (additive). Missing on issues from before. */
+    author?: string;
     /** Label names on GitHub (22. 12. 2026, additive). Untrusted text; at most 20. */
     labels?: string[];
     /** Pull requests that reference this issue, newest first, at most 10 (additive). */

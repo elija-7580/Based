@@ -10,6 +10,7 @@ import type { DatabaseView } from "../../model/records.js";
 import { NotionAPIError, type NotionClient } from "../notion-api/client.js";
 import { addWidgets, at, isMissing, jarr, jobj, jstr, nid, readContainerViews, readSourceViews, tabSources } from "../notion-api/crawler.js";
 import { mapLinkedDatabase, type MappedLinkedDatabase } from "../notion-api/mapper.js";
+import type { ImportPlaces } from "../import-places.js";
 import { notionUUID } from "../importids.js";
 
 /** Was sich über den Container einer verknüpften Datenbank herausfinden ließ. */
@@ -34,8 +35,15 @@ export class LinkedDatabases {
   private users: Promise<Map<string, string>> | undefined;
   private alive: { until: number; check: Promise<boolean> } | undefined;
   readonly notes = new Set<string>();
+  /** Ziele der Zeilen in `notes` (#898). */
+  readonly places: ImportPlaces = {};
 
   constructor(private readonly client: NotionClient) {}
+
+  private note(text: string, id: string) {
+    this.notes.add(text);
+    this.places[text] = [{ kind: "database", id, title: "Linked database" }];
+  }
 
   /**
    * Ansichten des Containers, oder `undefined`, wenn er keine verknüpfte Datenbank ist (oder die API ihn nicht kennt).
@@ -61,14 +69,14 @@ export class LinkedDatabases {
     // Erst jetzt prüfen, ob Notion sonst antwortet: ist der Dienst ganz weg, hält der Lauf an und geht später weiter.
     if (failed !== undefined) {
       if (!(await this.responds())) throw failed;
-      this.notes.add(`Notion couldn't return all views of the linked database ${container} (${failed instanceof Error ? failed.message : String(failed)}).`);
+      this.note(`Notion couldn't return all views of the linked database ${container} (${failed instanceof Error ? failed.message : String(failed)}).`, container);
     }
-    if (partial) this.notes.add(`Notion listed views of the linked database ${container} that it didn't return.`);
+    if (partial) this.note(`Notion listed views of the linked database ${container} that it didn't return.`, container);
     const unshared = tabSources(raw).filter((id) => !sources.has(id));
-    if (unshared.length > 0) this.notes.add(`The linked database ${container} has views of ${unshared.length} database${unshared.length === 1 ? "" : "s"} that ${unshared.length === 1 ? "isn't" : "aren't"} shared with the integration.`);
+    if (unshared.length > 0) this.note(`The linked database ${container} has views of ${unshared.length} database${unshared.length === 1 ? "" : "s"} that ${unshared.length === 1 ? "isn't" : "aren't"} shared with the integration.`, container);
     if (sources.size === 0) return failed === undefined && !partial && unshared.length === 0 ? undefined : { views: [], properties: [], unreadable: true };
     const mapped = mapLinkedDatabase({ container, views: raw, sources, users: await this.people(raw), missing: await this.missingTargets(sources) });
-    for (const n of mapped.notes) this.notes.add(n);
+    for (const n of mapped.notes) this.note(n, container);
     return { views: mapped.views, properties: mapped.properties, unreadable: failed !== undefined || partial || unshared.length > 0 };
   }
 
@@ -87,7 +95,7 @@ export class LinkedDatabases {
         const lostView = (e: unknown) => { if (isMissing(e)) missing += 1; else this.each(note)(e); };
         all = this.tolerate(readSourceViews(this.client, ds, lostView), [], note).then((views) => {
           // Zu welchem Container sie gehören, sagt Notion nicht; still fehlen sollen sie trotzdem nicht.
-          if (missing > 0) this.notes.add(`Notion didn't return ${missing} view${missing === 1 ? "" : "s"} of database ${database}; a linked database may lack a tab.`);
+          if (missing > 0) this.note(`Notion didn't return ${missing} view${missing === 1 ? "" : "s"} of database ${database}; a linked database may lack a tab.`, database);
           for (const v of views) { const c = nid(at(v, "parent", "database_id")); if (c) got.byContainer.set(c, [...(got.byContainer.get(c) ?? []), v]); }
           // Widgets eines Dashboards können unter einer anderen Datenbank stehen.
           const all = new Map(views.flatMap((v): [string, JSONValue][] => { const id = nid(at(v, "id")); return id ? [[id, v]] : []; }));
@@ -101,7 +109,7 @@ export class LinkedDatabases {
       out.push(...mine);
       // Zu welchem Container eine unlesbare Ansicht gehört, sagt Notion nicht: gemeldet wird, wer keine bekam.
       if (failed !== undefined && mine.length === 0) onError(failed);
-      else if (failed !== undefined) this.notes.add(`Notion couldn't return all views of database ${database} (${failed instanceof Error ? failed.message : String(failed)}); a linked database may lack a tab.`);
+      else if (failed !== undefined) this.note(`Notion couldn't return all views of database ${database} (${failed instanceof Error ? failed.message : String(failed)}); a linked database may lack a tab.`, database);
     }
     return out;
   }

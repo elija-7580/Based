@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Wer einen Lauf auslöst, wessen Text er liest und auf welchem Weg er beginnt: jede Verbindung der drei einmal.
-import { addTaskComment, AgentStore, MAIN_AGENT_ID, repeatSuccessorID, saveWorkflow, TASK_TYPE, updateRecord, type RunData } from "@based/brain";
+import { addTaskComment, AgentStore, dependencyContext, MAIN_AGENT_ID, repeatSuccessorID, runsByID, saveWorkflow, surroundingsOf, TASK_TYPE, updateRecord, type Brief, type RunData } from "@based/brain";
 import { addProperty, addRow, agentPerson, createDatabase, plainText, pv, setTaskRepeat, setValue, updateProperty, type Block } from "@based/core";
 import { expect, it, vi } from "vitest";
 import { auth, post, startApp } from "./helpers.js";
@@ -223,7 +223,7 @@ const PATHS: Record<string, Path> = {
     return await send(d, w, trigger, run) ? run : undefined;
   },
 };
-/** Diese beginnen auf einem Gerät, das vorher den Server fragt; der prüft dabei, was es dazu liest. */
+/** Diese beginnen auf einem Gerät, das vorher den Server fragt, auch nach dem, was es dazu liest. */
 const CLAIMED = ["app", "projectPage", "earlierStep"];
 
 type Table = Record<Person, readonly Outcome[]>;
@@ -243,7 +243,9 @@ const EXPECTED: Record<keyof typeof PATHS, Table> = {
   assignment: SHARED, workflow: SHARED, repeat: SHARED, followUp: SHARED,
   movedPage: SHARED, movedText: SHARED, signs: SHARED, column: SHARED,
   createdBy: SHARED, rollup: SHARED,
-  mention: RECORD, app: RECORD, projectPage: RECORD,
+  mention: RECORD, app: RECORD,
+  // A page of the project is not part of the request: what others wrote there is left out, and the run keeps everything.
+  projectPage: { ...RECORD, owner: row("all", "all") },
   plan: ALONE, request: ALONE, earlierStep: ALONE,
 };
 
@@ -256,17 +258,25 @@ it.each(Object.keys(PATHS))("decides by who starts a run and whose text it reads
   const runs = new Map<string, string | undefined>();
   for (const trigger of PEOPLE) for (const origin of PEOPLE) runs.set(trigger + "/" + origin, await PATHS[path]!(w, trigger, origin));
   await w.leave();
-  const outcome = async (run: string | undefined): Promise<Outcome> => {
+  const outcome = async (run: string | undefined, origin: Person): Promise<Outcome> => {
     if (!run) return "none";
     const rights = access(w.app), decide = (): Outcome => !rights.allowed(run) ? "never" : rights.personal(run) ? "all" : "limited";
     if (!CLAIMED.includes(path)) return decide();
-    const claim = (await post(w.app.url + "/agents/v1/runs/claim", { run, attempt: "0.0", owner: "app", limits: true })).body as { granted: boolean; personal?: boolean };
-    const decided = decide();
+    const claim = (await post(w.app.url + "/agents/v1/runs/claim", { run, attempt: "0.0", owner: "app", limits: true })).body as { granted: boolean; personal?: boolean; reads?: boolean };
+    const before = decide();
     // The owner's app gets no run an admin asked for; that one runs on the admin's own device.
-    expect(claim).toEqual(rights.askers(run).length ? { granted: false } : { granted: true, ...(decided === "limited" ? { personal: false } : {}) });
+    expect(claim).toEqual(rights.askers(run).length ? { granted: false } : { granted: true, reads: true, ...(before === "limited" ? { personal: false } : {}) });
+    if (!claim.granted) return before;
+    // What the app reads around the request, and the results of earlier steps, which belong to it.
+    const around = await surroundingsOf(w.server, run, Date.now()), steps = dependencyContext(w.server.run(run)!.data, runsByID(w.server.runs()));
+    const ask = async (brief: Brief, request: boolean) => (await post(w.app.url + "/agents/v1/runs/reads", { run, pieces: brief.pieces, request })).body as { withheld: boolean[]; personal: boolean };
+    await ask(steps, true);
+    const { withheld, personal } = await ask(around, false), decided = decide();
+    expect(personal).toBe(decided === "all");
+    if (path === "projectPage" && decided === "all") expect(around.pieces.some((piece, i) => piece.text.includes(TEXT) && !withheld[i])).toBe(origin === "owner");
     return decided;
   };
   const found = {} as Record<Person, Outcome[]>;
-  for (const trigger of PEOPLE) { found[trigger] = []; for (const origin of PEOPLE) found[trigger].push(await outcome(runs.get(trigger + "/" + origin))); }
+  for (const trigger of PEOPLE) { found[trigger] = []; for (const origin of PEOPLE) found[trigger].push(await outcome(runs.get(trigger + "/" + origin), origin)); }
   expect(found).toEqual(EXPECTED[path]);
 });

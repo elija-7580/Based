@@ -8,6 +8,7 @@ import { AgentStore, CodingSessions, MAIN_AGENT_ID, type AgentEngineRequest } fr
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { localPlanBackend } from "../src/plan-backend.js";
 import { ServerAgents } from "../src/agent-engine.js";
+import type { RunRights } from "../src/run-access.js";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -120,30 +121,34 @@ it.each(["move", "add", "delegate"])("does not redirect waiting work to a newly 
 it("gives work of another account neither the project folder nor an unlimited session", async () => {
   const s = setup(), req = s.request(s.projectID);
   let foreign = true;
-  const backend = localPlanBackend(s.coding, s.host, s.store, req, s.projectID, () => foreign);
+  const rights: RunRights = { personal: () => !foreign, computes: () => !foreign, limit: (_run, host) => host };
+  const backend = localPlanBackend(s.coding, s.host, s.store, req, s.projectID, rights);
   await expect(backend.create({ agent: "claude", cwd: s.first })).rejects.toThrow("Reached session creation");
   expect(s.create).toHaveBeenLastCalledWith(expect.objectContaining({ cwd: s.first, contained: true }));
   foreign = false;
-  const own = localPlanBackend(s.coding, s.host, s.store, req, s.projectID, () => foreign);
+  const own = localPlanBackend(s.coding, s.host, s.store, req, s.projectID, rights);
   await expect(own.create({ agent: "claude", cwd: s.first })).rejects.toThrow("Reached session creation");
   expect(s.create.mock.lastCall![0]).toMatchObject({ cwd: s.folder });
   expect(s.create.mock.lastCall![0]).not.toHaveProperty("contained");
   // Another account takes part after the session started: nothing more reaches it.
   foreign = true;
   const prompt = vi.spyOn(s.coding, "prompt").mockReturnValue(undefined as never);
-  await expect(own.prompt("cs-1", "Hello")).rejects.toThrow(/Another account/);
+  await expect(own.prompt("cs-1", "Hello")).rejects.toThrow(/Someone else changed this task/);
   expect(prompt).not.toHaveBeenCalled();
 });
 
-it("asks for a limited session exactly when a run is not the owner's alone", async () => {
+it("keeps files and commands in a run with text from nobody in particular, and takes them once an account takes part", async () => {
   const s = setup();
   writeFileSync(join(s.root, "claude"), "#!/bin/sh\necho '2.1.0 (Claude Code)'\n", { mode: 0o755 });
   writeFileSync(join(s.root, ".claude.json"), JSON.stringify({ oauthAccount: { organizationName: "test" } }));
   vi.spyOn(s.coding, "agents").mockReturnValue([{ id: "claude", name: "claude", command: process.execPath, args: [], env: {}, icon: "", enabled: true, note: "" }]);
-  for (const personal of [true, false]) {
-    const server = new ServerAgents(s.store, { coding: s.coding, codingHost: s.host, env: {}, access: { personal: () => personal, limit: (_run, host) => host } });
-    const engine = await server.engine()({ ...s.request(), model: "claude/auto" });
+  const request = s.request(), RUN_ID = request.runID!;
+  const session = { own: {}, nobody: { run: { id: RUN_ID, personal: false } }, account: { run: { id: RUN_ID, personal: false }, contained: true } };
+  for (const [personal, computes, expected] of [[true, true, session.own], [false, true, session.nobody], [false, false, session.account]] as const) {
+    const server = new ServerAgents(s.store, { coding: s.coding, codingHost: s.host, env: {}, access: { personal: () => personal, computes: () => computes, limit: (_run, host) => host } });
+    const engine = await server.engine()({ ...request, model: "claude/auto" });
     await expect((async () => { for await (const event of engine!.run({ prompt: "Hello" }, new AbortController().signal)) void event; })()).rejects.toThrow("Reached session creation");
-    expect(s.create.mock.lastCall![0].contained).toBe(personal ? undefined : true);
+    const { run, contained } = s.create.mock.lastCall![0];
+    expect({ ...(run ? { run } : {}), ...(contained ? { contained } : {}) }).toEqual(expected);
   }
 });

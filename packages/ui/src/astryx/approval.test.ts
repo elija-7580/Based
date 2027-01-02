@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { approvalKey, behindMenu, behindModal } from "./approval.js";
+import { approvalKey, behindMenu, behindModal, ownsKeys } from "./approval.js";
 
 const k = (key: string, o: Partial<KeyboardEvent> = {}) => ({ key, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...o });
 
@@ -12,6 +12,10 @@ describe("Freigabe per Taste", () => {
   });
   it("ohne „Always“ tut Shift+Y nichts", () => {
     expect(approvalKey(k("Y", { shiftKey: true }), false)).toBeUndefined();
+  });
+  it("Y und D gehören der Tabelle, auch der verschachtelten", () => {
+    const at = (role: string) => ({ closest: (sel: string) => (sel.split(", ").some((s) => s === `[role='${role}']` || (s.startsWith("[role$='") && role.endsWith(s.slice(8, -2)))) ? {} : null) }) as unknown as HTMLElement;
+    expect([ownsKeys(at("grid")), ownsKeys(at("treegrid")), ownsKeys(at("gridcell")), ownsKeys(at("row"))]).toEqual([true, true, false, false]);
   });
   it("gehalten beantwortet die Taste nicht auch die nächste Freigabe", () => {
     expect(approvalKey({ ...k("y"), repeat: true }, true)).toBeUndefined();

@@ -8,6 +8,7 @@ import { loadCompanyRules } from "./companyRules.js";
 import {
   readConnected, type BriefingScope, CHECK_IN_ID, AgentRunner, asksInConversation, isConversationTurn, MAIN_AGENT_ID, MEMORY_EXTRACTOR_SYSTEM, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
   routineRunID, RUN_NEW, type AgentData, type AgentRunnerOptions, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type Rec, type RunApproval, type RunData, type TaskBackend, type TaskView, type ToolHost,
+  CONNECTIONS_OFF, type Brief, type SessionRun,
 } from "@based/brain";
 import { BrainClient } from "../brain/client.js";
 import { maskPeople } from "../brain/mask.js";
@@ -25,7 +26,7 @@ import { computerTools } from "../drive/computerTools.js";
 import { cloudStorageTools } from "../drive/cloudTools.js";
 import { mcpRuntime } from "../chat/mcp.js";
 import { syncConfig } from "../shell/storage.js";
-import { claimOnServer, RUN_UNSEEN } from "./runClaims.js";
+import { claimOnServer, readsOnServer, RUN_UNSEEN } from "./runClaims.js";
 import { serverRuntime, type ServerRuntime } from "../chat/serverRuntime.js";
 import type { ToolCatalog } from "../worker/chat.js";
 
@@ -81,8 +82,14 @@ async function connectedSources(client: StoreClient, id: string, nowMs: number) 
   });
 }
 
-/** `limited`: Läufe, die nicht in Mail und Kalender dieses Kontos lesen. */
-export function clientRunBackend(client: StoreClient, limited: (runID: string) => boolean = () => false): AgentRunBackend {
+/** Was ein Lauf dieser App darf: `limited` liest nicht in Mail und Kalender dieses Kontos, `reads` fragt dafür den Server. */
+export interface AppRunRights {
+  limited(runID: string): boolean;
+  reads(runID: string, brief: Brief, request: boolean): Promise<readonly boolean[]>;
+}
+const UNLIMITED: AppRunRights = { limited: () => false, reads: async () => [] };
+
+export function clientRunBackend(client: StoreClient, { limited, reads }: AppRunRights = UNLIMITED): AgentRunBackend {
   const q = client.agents.bind(client), brain = new BrainClient(client);
   return {
     runs: () => q({ op: "runs" }),
@@ -105,6 +112,9 @@ export function clientRunBackend(client: StoreClient, limited: (runID: string) =
       const connected = limited(id) ? undefined : await connectedSources(client, id, nowMs);
       if (connected) return q({ op: "readBriefing", id, nowMs, connected });
     },
+    noteSources: async (id, brief) => { await reads(id, brief, true); },
+    withhold: (id, brief) => reads(id, brief, false),
+    limits: async (id) => (limited(id) ? CONNECTIONS_OFF : undefined),
     chatCreate: (title) => client.chatCreate(title),
     chatSave: (id, base, events) => client.chatSave(id, base, events),
     chatLoad: (id) => client.chatLoad(id).then((r) => r.events),
@@ -148,18 +158,21 @@ export class TasksRuntime {
   private readonly claimAt: AgentRunnerOptions["reserve"] & {};
   /** Läufe, an deren Auftrag ein anderes Konto mitgeschrieben hat: ohne Mail, Kalender, Dienste und Geräte dieses Kontos. */
   private readonly limited = new Set<string>();
+  /** Läufe, deren Text der Server sehen will, bevor ein Modell ihn bekommt. */
+  private readonly asked = new Set<string>();
+  private readonly askReads = readsOnServer(syncConfig.get);
   private readonly unseen = new Set<string>();
   /** Was `start()` angemeldet hat; `stop()` meldet es ab. */
   private undo: (() => void)[] = [];
 
   constructor(private readonly client: StoreClient, private readonly config: AiConfig = aiConfig(), private readonly server: () => ServerRuntime | undefined = () => serverRuntime(), claimAt?: AgentRunnerOptions["reserve"]) {
-    this.claimAt = claimAt ?? claimOnServer(syncConfig.get, undefined, (run, limited) => this.limitRun(run, limited), undefined, (run, step) => this.noteUnseen(run, step));
+    this.claimAt = claimAt ?? claimOnServer(syncConfig.get, undefined, (run, limited, reads) => this.limitRun(run, limited, reads), undefined, (run, step) => this.noteUnseen(run, step));
     maskPeople(() => new BrainClient(client).personNames());
     const online = () => this.onlineOverride ?? (typeof navigator === "undefined" ? true : navigator.onLine !== false);
     const owner = tabOwner();
     this.runner = new TaskRunner({ backend: clientTaskBackend(client), engine: () => this.plannerEngine(), online, owner, onError: (e) => console.warn("main agent:", e) });
     this.agents = new AgentRunner({
-      backend: clientRunBackend(client, id => this.limited.has(id)), engine: (req) => this.agentEngine(req), owner: owner + "-agents", autoRetry: true, onChange: () => this.refresh(),
+      backend: clientRunBackend(client, { limited: id => this.limited.has(id), reads: (id, brief, request) => this.reads(id, brief, request) }), engine: (req) => this.agentEngine(req), owner: owner + "-agents", autoRetry: true, onChange: () => this.refresh(),
       onFree: () => { if (this.started) void this.agentsTick(); },
       pathOf: (id) => client.chatPagePaths(id), // BSD-245: Pfad-Regeln
       reserve: (runID, step, owner) => this.reserve(runID, step, owner),
@@ -311,9 +324,19 @@ export class TasksRuntime {
     }
   }
 
-  private limitRun(runID: string, limited: boolean) {
+  private limitRun(runID: string, limited: boolean, reads: boolean) {
     if (limited) this.limited.add(runID);
     else this.limited.delete(runID);
+    if (reads) this.asked.add(runID);
+    else this.asked.delete(runID);
+  }
+
+  /** Was von diesem Text wegbleibt. Ohne Server, bei einem älteren und solange nie jemand anderes hier war: nichts. */
+  private async reads(runID: string, brief: Brief, request: boolean): Promise<readonly boolean[]> {
+    if (!this.asked.has(runID) || !brief.pieces.length) return [];
+    const { withheld, personal } = await this.askReads(runID, brief, request);
+    if (!personal) this.limited.add(runID);
+    return withheld;
   }
 
   /** Sagt am Lauf, worauf er wartet. Nur einmal, und nur solange er noch in dieser Stufe wartet. */
@@ -433,16 +456,16 @@ export class TasksRuntime {
     const tools = combineToolHosts(...[base, memory, ...(limited ? [bookingTools()] : [extra, cloud, computer, stations, browser, calendar, bookingTools(), mailStore().tools()])].filter((h) => h !== undefined));
     // BSD-392: Budget ab 80 % → ohne ausdrücklich gewähltes Modell auf Low routen (wie Swift `AgentBudget.forceLow`).
     const ref = req.model || !req.forceLow ? req.model : this.config.modelFor({ text: req.task ?? "" }, { forceLow: true }).choice?.ref;
-    return this.modelEngine(ref, { tools, policy: req.policy }, undefined, req.account);
+    return this.modelEngine(ref, { tools, policy: req.policy, ...(req.runID ? { run: { id: req.runID, personal: !limited } } : {}) }, undefined, req.account);
   }
 
   /** ModelEngine für ein Modell („anbieter/modell“ aus den Einstellungen), sonst die Vorgabe für lokale Aufträge. */
-  private async modelEngine(ref: string | undefined, extra?: { tools: ToolHost; policy: Parameters<ConstructorParameters<typeof AgentRunner>[0]["engine"]>[0]["policy"] }, maxTokens?: number, account?: string): Promise<ChatEngine | undefined> {
+  private async modelEngine(ref: string | undefined, extra?: { tools: ToolHost; policy: Parameters<ConstructorParameters<typeof AgentRunner>[0]["engine"]>[0]["policy"]; run?: SessionRun }, maxTokens?: number, account?: string): Promise<ChatEngine | undefined> {
     const choice = this.config.taskModel(ref, account);
     if (ref && !choice) throw new Error("Selected model unavailable. Reconnect its provider in Settings → Models, then retry.");
     if (!choice) return undefined;
     // BSD-257: ChatGPT (Codex) läuft als Sitzung auf dem Server; API-Modelle als ModelEngine.
-    const engine = await this.config.engine(choice, { ...(extra ? { tools: extra.tools, policy: extra.policy } : {}), maxTokensPerReply: maxTokens });
+    const engine = await this.config.engine(choice, { ...(extra ? { tools: extra.tools, policy: extra.policy, ...(extra.run ? { run: extra.run } : {}) } : {}), maxTokensPerReply: maxTokens });
     const plannerSelection = !extra && (!ref || ref === choice.ref) && (!account || account === choice.account)
       ? { model: choice.ref, ...(choice.account ? { account: choice.account } : {}) } : undefined;
     return Object.assign(engine, { modelRef: choice.ref, ...(plannerSelection && { plannerSelection }) });

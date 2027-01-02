@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { dbops, keyOf, renameWorkspace } from "@based/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AgentStore } from "@based/brain";
+import { AgentStore, writeNotionComments } from "@based/brain";
 import { ShareAPI } from "@based/sync";
 import { JOIN_REPEAT_MS, META_KEY } from "../src/share.js";
 import { auth, get, post, protocolHeader, startApp } from "./helpers.js";
@@ -635,6 +635,20 @@ it("checks the current page grant on every comment, ignores forged fields and ne
   await expect(member.changePageComment(sub, mine.id, { remove: true })).rejects.toMatchObject({ status: 403 });
   app.share.revokeLink(link.link.id, { kind: "owner" });
   await expect(api.pageComments(sub)).rejects.toMatchObject({ status: 401 });
+});
+
+it("imported Notion comments follow the access of their page (#900)", async () => {
+  const { app, shared, sub, priv } = await setup();
+  const comment = (n: number, body: string) => ({ id: `0000000${n}-0000-4000-8000-000000000001`, discussionID: `0000000${n}-0000-4000-8000-000000000002`, author: "Mira", atMs: Date.UTC(2026, 4, 1), body });
+  writeNotionComments(app.sync.store, sub, [comment(1, "On the shared page")]);
+  writeNotionComments(app.sync.store, priv, [comment(2, "On the private page")]);
+  const link = app.share.createLink("access", shared, "comment", { kind: "owner" });
+  const guest = new ShareAPI({ url: app.url, token: link.secret! });
+  const { comments } = await guest.pageComments(sub);
+  expect(comments).toEqual([expect.objectContaining({ name: "Mira", body: "On the shared page", from: "notion", atMs: Date.UTC(2026, 4, 1) })]);
+  expect(comments[0]).not.toMatchObject({ canEdit: true });
+  await expect(guest.changePageComment(sub, comments[0]!.id, { body: "hijack" })).rejects.toMatchObject({ status: 403 });
+  await expect(guest.pageComments(priv)).rejects.toMatchObject({ status: 404 });
 });
 
 it("refuses a link that lasts longer than a date can, and still lists one from before", async () => {

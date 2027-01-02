@@ -26,6 +26,8 @@ export interface SecretKV {
   add(key: string, value: unknown): Promise<void>;
   set(key: string, value: unknown): Promise<void>;
   delete(key: string): Promise<void>;
+  /** Löscht den Eintrag nur, wenn `test` auf ihn zutrifft. Lesen und Löschen sind ein Schritt: Dazwischen schreibt niemand. */
+  deleteIf(key: string, test: (value: unknown) => boolean): Promise<void>;
 }
 
 interface Sealed {
@@ -171,6 +173,7 @@ export function memoryKV(): SecretKV & { map: Map<string, unknown> } {
     },
     set: async (k, v) => void map.set(k, v),
     delete: async (k) => void map.delete(k),
+    deleteIf: async (k, test) => { if (map.has(k) && test(map.get(k))) map.delete(k); },
   };
 }
 
@@ -244,22 +247,26 @@ export function indexedDBKV(name = "based-secrets", opts: IndexedDBKVOptions = {
     return p;
   };
 
-  const once = <T>(d: IDBDatabase, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>) => new Promise<T>((resolve, reject) => {
+  const once = <T>(d: IDBDatabase, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>, limit = mode === "readonly") => new Promise<T>((resolve, reject) => {
     const tx = d.transaction("kv", mode);
     const req = fn(tx.objectStore("kv"));
-    // Nur Lesen hat eine Frist: ein Schreiben, das noch unterwegs ist, darf ein späteres nie überholen.
-    const timer = mode === "readonly" ? setTimeout(() => reject(noAnswer()), answerMs) : undefined;
+    // Ein Schreiben hat keine Frist: eines, das noch unterwegs ist, darf ein späteres nie überholen. Ausnahme `deleteIf`:
+    // Der Abbruch nimmt es zurück, danach löscht es nichts mehr.
+    const timer = limit ? setTimeout(() => {
+      reject(noAnswer());
+      if (mode === "readwrite") try { tx.abort(); } catch { /* schon fertig */ }
+    }, answerMs) : undefined;
     const end = (run: () => void) => { clearTimeout(timer); run(); };
     tx.oncomplete = () => end(() => resolve(req.result));
     tx.onerror = () => end(() => reject(tx.error ?? new Error("IndexedDB")));
     tx.onabort = () => end(() => reject(tx.error ?? new Error("IndexedDB")));
   });
-  const run = async <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
+  const run = async <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>, limit?: boolean): Promise<T> => {
     for (let round = 1; ; round++) {
       const p = db();
       const d = await p;
       try {
-        return await once(d, mode, fn);
+        return await once(d, mode, fn, limit);
       } catch (e) {
         if (round >= 3 || !connectionLost(e)) throw e;
         if (opened === p) opened = undefined;
@@ -295,5 +302,10 @@ export function indexedDBKV(name = "based-secrets", opts: IndexedDBKVOptions = {
     add: async (k, v) => void (await run("readwrite", (s) => s.add(v, k))),
     set: async (k, v) => void (await run("readwrite", (s) => s.put(v, k))),
     delete: async (k) => void (await run("readwrite", (s) => s.delete(k))),
+    deleteIf: async (k, test) => void (await run("readwrite", (s) => {
+      const read = s.get(k) as IDBRequest<unknown>;
+      read.onsuccess = () => { if (read.result !== undefined && test(read.result)) s.delete(k); };
+      return read;
+    }, true)),
   };
 }

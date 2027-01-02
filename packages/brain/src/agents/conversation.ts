@@ -13,6 +13,7 @@ import type { ChatMessage } from "../messages.js";
 import { CHECK_IN_ROLE } from "./checkIn.js";
 import { startsForeign } from "./foreignReads.js";
 import { from, joined, type Brief } from "./brief.js";
+import { insteadOf, type Withhold } from "./withheld.js";
 import { dependencyState, runsByID } from "./graph.js";
 import { isRunFinished, toMs, type Rec, type RunData } from "./records.js";
 import { lacksResult } from "./runOutcome.js";
@@ -184,10 +185,11 @@ const clip = (s: string, max: number) => (s.length > max ? s.slice(0, max) + "\n
 /**
  * Was vor dieser Nachricht gesagt wurde, für das Modell. `load` liest das Transkript einer Nachricht. `foreign`: Darin
  * steht etwas, das von fremdem Text abhängt; dann gelten für diese Antwort dieselben Rückfragen wie nach einer Mail.
- * `brief`: derselbe Verlauf mit den Läufen und Aufträgen, aus denen er stammt.
+ * `brief`: derselbe Verlauf mit den Läufen und Aufträgen, aus denen er stammt. `withhold`: Einträge mit Text anderer
+ * stehen nur als Hinweis da.
  */
 export async function conversationHistory(entries: readonly ConversationEntry[], runID: string,
-  load?: (chatID: string) => Promise<StoredChatEvent[]>): Promise<{ messages: ChatMessage[]; foreign: boolean; brief: Brief }> {
+  load?: (chatID: string) => Promise<StoredChatEvent[]>, withhold?: Withhold): Promise<{ messages: ChatMessage[]; foreign: boolean; brief: Brief }> {
   const found = entries.findIndex((e) => e.id === runID);
   const at = found < 0 ? entries.length : found;
   // Aufträge im Hintergrund auch, wenn sie erst nach dieser Nachricht fertig wurden; ihre eigenen stehen in ihr.
@@ -243,10 +245,13 @@ export async function conversationHistory(entries: readonly ConversationEntry[],
           JSON.stringify(ids.slice(0, 20)) });
       }
     }
-    left -= JSON.stringify(said).length;
-    parts.push(said);
     const ids = e.kind === "background" ? [e.id, ...(e.team?.parts.map(part => part.id) ?? [])] : e.id;
-    read.push(from(ids, said.map(m => (typeof m.content === "string" ? m.content : JSON.stringify(m.content))).join("\n")));
+    const entry = from(ids, said.map(m => (typeof m.content === "string" ? m.content : JSON.stringify(m.content))).join("\n"));
+    const note = await insteadOf(entry, withhold);
+    const shown: ChatMessage[] = note === undefined ? said : [{ role: "user", content: note }];
+    left -= JSON.stringify(shown).length;
+    parts.push(shown);
+    if (note === undefined) read.push(entry);
   }
   return { messages: parts.reverse().flat(), foreign, brief: joined(read.reverse(), "\n") };
 }

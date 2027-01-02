@@ -600,7 +600,14 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
             guard let self else { done([]); return }
             self.ask("menu", [id]) { [weak self] value in
-                done(BarsMenuItem.menu(Self.decode([BarsMenuItem].self, value) ?? []) { self?.send("pick", [id, $0]) })
+                var items = BarsMenuItem.menu(Self.decode([BarsMenuItem].self, value) ?? []) { self?.send("pick", [id, $0]) }
+                // At the largest text four of the five entries fill the menu of a small phone exactly, and nothing says that it
+                // rolls (#681). The one with a second line is taller: in second place it pushes another entry across the edge.
+                if id == "create", self?.traitCollection.preferredContentSizeCategory.isAccessibilityCategory == true,
+                   let tall = items.lastIndex(where: { ($0 as? UIAction)?.subtitle != nil }), tall > 1 {
+                    items.insert(items.remove(at: tall), at: 1)
+                }
+                done(items)
             }
         }])
     }

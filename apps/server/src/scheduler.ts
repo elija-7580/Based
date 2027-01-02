@@ -5,7 +5,7 @@
 // Teil 2: Ist auf dem Server ein Modell eingerichtet (`engine`), führt er wartende Läufe selbst aus – derselbe
 // AgentRunner wie in der App, Lease über den Run-Record (läuft die App zugleich, übernimmt nur einer). Fragen
 // überstehen einen Neustart und geben den Platz für andere Projekte frei. Die Antwort der App kommt über Sync.
-import { from, type Brief } from "@based/brain";
+import { CONNECTIONS_OFF, from, PROJECT_OFF, type Brief } from "@based/brain";
 import { watchRunAccess } from "./run-access.js";
 import { ProjectPlacement, type DeviceProbe } from "./device-placement.js";
 import { randomUUID } from "node:crypto";
@@ -80,7 +80,7 @@ function approvalGate(ledger: EffectLedger, { effectInput, approverValid }: Sche
 }
 
 /** Whose text a run reads, kept by the server (run-access.ts). */
-export interface RunSources { note(runID: string, brief: Brief): void; personal(runID: string): boolean }
+export interface RunSources { note(runID: string, brief: Brief): void; withhold(runID: string, brief: Brief): boolean[]; personal(runID: string): boolean; computes(runID: string): boolean }
 
 /** Run-Backend direkt über den Server-Store (gleiche Records wie über Sync v2). */
 export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?: RankAgentFacts, sources?: RunSources): AgentRunBackend {
@@ -94,14 +94,11 @@ export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?
     chatCreate: (title) => a(() => chats.create({ title })), chatSave: (id, b, e) => a(() => chats.save(id, b, e)),
     chatLoad: (id) => a(() => chats.load(id)),
     projectUpdate: (id, md, runID) => a(() => agents.projectUpdate(id, md, runID)),
-    ...(sources ? { noteSources: (id, brief) => a(() => sources.note(id, brief)) } : {}),
-    briefing: async (id, now) => {
-      const read = await readBriefing(agents.store, id, now);
-      if (!read || !sources?.personal(id)) return read;
-      sources.note(id, read.text);
-      // Somebody else's text is in it: then it does not go together with the owner's mail and calendar.
-      return sources.personal(id) ? read : readBriefing(agents.store, id, now);
-    },
+    ...(sources ? {
+      noteSources: (id, brief) => a(() => sources.note(id, brief)), withhold: (id, brief) => a(() => sources.withhold(id, brief)),
+      limits: id => a(() => sources.personal(id) ? undefined : sources.computes(id) ? CONNECTIONS_OFF : PROJECT_OFF),
+    } : {}),
+    briefing: (id, now) => readBriefing(agents.store, id, now),
     contextPack: (id) => rankFacts ? agents.rankedContextPack(id, rankFacts) : a(() => agents.contextPack(id)),
     plans: () => a(() => agents.plans()),
     conversation: () => a(() => agents.conversation()),
@@ -115,6 +112,8 @@ const EVENTS_PER_TURN = 10;
 /** So lange wartet das Beenden auf Projektaufträge; ein Modell, das den Abbruch nicht beachtet, hält es nicht auf. */
 const PROJECT_STOP_MS = 2_000;
 
+/** Shown at a run that only an older app is there to execute. */
+export const APP_TOO_OLD = "Not started yet. The task or what it reads contains text from someone else, and the Based app that tried to run it is too old to keep your mail and calendar out of it. Update that app, or let your server run it.";
 /** Why a run ended before it began. Names nobody: everyone who sees the run can read it. */
 export const RUN_NOT_ALLOWED = "Not started. The account that asked for this cannot run agents here. The owner can ask for it in a new run.";
 

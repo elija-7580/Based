@@ -2,6 +2,7 @@
 // Browser (Hauptthread und Worker), in Node (Server) und in Tests.
 export * from "./events.js";
 export { changePageComment, commentOwner, PAGE_COMMENT_TYPE, pageDiscussion, postPageComment, type CommentAnchor, type CommentChange, type CommentViewer } from "./agents/pageComments.js";
+export { commentPage, commentPages, notionCommentID, storeCommentsTarget, writeNotionComments } from "./agents/importedComments.js";
 export * from "./turn.js";
 export * from "./sse.js";
 export * from "./messages.js";
@@ -27,6 +28,7 @@ export * from "./agents/index.js";
 export * from "./agents/briefing.js";
 export * from "./agents/brief.js";
 export * from "./agents/runBrief.js";
+export * from "./agents/withheld.js";
 export * from "./agents/namedSources.js";
 export * from "./memory/commitments.js";
 export * from "./inbox/index.js";

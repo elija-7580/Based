@@ -91,6 +91,15 @@ export function trimmed(brief: Brief): Brief {
   return slice(brief, start, start + text.trim().length);
 }
 
+/** Stücke aus einer Anfrage (docs/architecture/workspace-scope.md); `undefined`, wenn sie keine sind. */
+export function briefFrom(pieces: unknown): Brief | undefined {
+  const valid = (piece: unknown): piece is Piece => {
+    const { text, from: origins } = (piece ?? {}) as Partial<Record<keyof Piece, unknown>>;
+    return typeof text === "string" && Array.isArray(origins) && origins.every(isOrigin);
+  };
+  return Array.isArray(pieces) && pieces.every(valid) ? { pieces } : undefined;
+}
+
 // MARK: Am Lauf
 
 /** Je Text am Lauf: Quellen und lückenlose Abschnitte `[Länge, Stelle in refs …]` (docs/data-format.md). */

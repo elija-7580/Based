@@ -13,7 +13,7 @@ import type { ComputeLevel } from "../routing.js";
 import type { AgentDefinition } from "./agents.js";
 import { handoffTranscript } from "./engine.js";
 import { READ_ONLY_KINDS, type InboxItem } from "./inbox.js";
-import type { ChatConnections, CodingSessionState, CodingSessionView } from "./sessions.js";
+import type { ChatConnections, CodingSessionState, CodingSessionView, SessionRun } from "./sessions.js";
 
 /** Wie die Codex-CLI angemeldet ist. `apiKey` zählt nicht als ChatGPT-Login (Based will das Abo nutzen). */
 export type CodexLogin = "chatgpt" | "apiKey" | "none" | "unknown";
@@ -89,11 +89,13 @@ export function chatgptStatus(input: { agentEnabled: boolean; path: string | und
 
 // MARK: Chat-Engine über den Server
 
+const SERVER_TOO_OLD = "This run contains text from someone else, and this server is too old to keep your mail and calendar out of it. Update your server, or choose a model with an API key.";
+
 /** Was die Engine vom Server braucht (erfüllt `CodingClient`). */
 export interface CodexChatBackend {
   accountStatus?(id:string):Promise<PlanStatus>;
   chatgpt(): Promise<ChatGPTStatus>;
-  create(input: { account?: string; agent: string; cwd: string; mode?: string; effort?: ComputeLevel; model?: string; thinking?: string; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined }): Promise<CodingSessionView>;
+  create(input: { account?: string; agent: string; cwd: string; mode?: string; effort?: ComputeLevel; model?: string; thinking?: string; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined; run?: SessionRun | undefined }): Promise<CodingSessionView>;
   session(id: string): Promise<CodingSessionView>;
   prompt(id: string, prompt: string): Promise<void>;
   promptImages?(id: string, prompt: string, images: readonly ChatImage[]): Promise<void>;
@@ -126,6 +128,8 @@ export interface CodexChatEngineOptions {
   keepSessions?: number;
   /** Welche Verbindungen des Servers die Sitzung bekommt; ohne: keine. */
   connections?: ChatConnections | undefined;
+  /** Lauf, für den eine App die Sitzung öffnet: der Server bestimmt danach ihre Werkzeuge. */
+  run?: SessionRun | undefined;
   /** Der Server ist gerade weg (`true`) oder wieder da (`false`); die Antwort wartet solange. */
   onReconnect?: ((waiting: boolean) => void) | undefined;
   /** Wartezeiten zwischen den Versuchen, bis der Server wieder da ist (Tests). */
@@ -223,7 +227,7 @@ export class CodexChatEngine implements ChatEngine {
     if (!status.ready || !status.cwd) throw new Error(status.summary + (status.fix ? ` (${status.fix})` : ""));
     if (signal.aborted) throw new AbortError();
     if (account && status.agent !== (this.o.plan ? "claude" : "codex")) throw new Error("Select an account for this program.");
-    const starting = b.create({ ...(account && {account}), agent: status.agent, cwd: status.cwd, mode: sessionMode(this.o.policy?.beforeWrite && this.o.policy.mode === "free" ? "askEdits" : this.o.policy?.mode), effort: this.o.level, ...(this.o.model ? { model: this.o.model } : {}), ...(this.o.thinking ? { thinking: this.o.thinking } : {}), purpose: "chat", ...(this.o.connections ? { connections: this.o.connections } : {}) });
+    const starting = b.create({ ...(account && {account}), agent: status.agent, cwd: status.cwd, mode: sessionMode(this.o.policy?.beforeWrite && this.o.policy.mode === "free" ? "askEdits" : this.o.policy?.mode), effort: this.o.level, ...(this.o.model ? { model: this.o.model } : {}), ...(this.o.thinking ? { thinking: this.o.thinking } : {}), purpose: "chat", ...(this.o.connections ? { connections: this.o.connections } : {}), ...(this.o.run ? { run: this.o.run } : {}) });
     // Stopp, während die CLI noch startet: nicht darauf warten, und die Sitzung danach gleich beenden.
     const view = await Promise.race([starting, aborted(signal)]);
     if (!view) {
@@ -231,6 +235,11 @@ export class CodexChatEngine implements ChatEngine {
       throw new AbortError();
     }
     if (view.state === "failed") throw new Error(`${this.agentName} could not start: ${view.error ?? "unknown error"}`);
+    // Ein älterer Server übergeht die Kennung und gäbe dem Lauf alle Werkzeuge.
+    if (this.o.run?.personal === false && view.run !== this.o.run.id) {
+      await b.close(view.id).catch(() => undefined);
+      throw new Error(SERVER_TOO_OLD);
+    }
     if (key !== undefined) {
       this.o.sessions.set(key, view.id);
       void this.prune(view.id);

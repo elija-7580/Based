@@ -4,6 +4,7 @@
 import { waitsForUser, type AgentSnapshot, type TranscriptItem } from "@based/brain";
 import { parseAnswerBlock } from "./answerBlockFormat.js";
 import { blockCommands } from "@based/core";
+import { visibleHtml } from "../shell/visibleHtml.js";
 
 export type Format = "html" | "svg" | "markdown";
 export type Artifact = { title: string; source: string; format: Format };
@@ -54,7 +55,7 @@ export function splitArtifacts(text: string, comparisonsOnly = false): Piece[] {
         const source = text.slice(open.body, line.index).replace(/\r?\n$/, "");
         const format = open.format;
         const sample = source.slice(0, 8192);
-        const title = format === "markdown" ? /^# [ \t]*(.+)$/m.exec(sample)?.[1] : /<title\b[^>]*>([^<]+)<\/title\s*>/i.exec(sample)?.[1];
+        const title = format === "markdown" ? /^# [ \t]*(.+)$/m.exec(sample)?.[1] : /<title\b[^>]*>([^<]+)<\/title\s*>/i.exec(visibleHtml(sample))?.[1];
         // Keep ordinary Markdown examples in the answer. Documents start with a heading.
         if (source.trim() && source.length <= blockCommands.HTML_FILE_MAX_CHARS &&
             (format !== "markdown" || /^\s*#\s/.test(sample)) && (format !== "svg" || /<svg[\s>]/i.test(sample))) {

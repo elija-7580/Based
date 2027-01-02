@@ -66,6 +66,8 @@ export interface SearchOptions {
 
 /** BSD-425: Punkte der zusätzlichen Treffer (unter Inhalt 20 und Zeile 15 aus der Swift-Suche). */
 export const EXTENDED_SCORES = { initials: 56, initialsStart: 46,  spread: 12, extraContent: 18, extraRow: 14, fuzzyTitle: 8, joinedTitle: 7, fuzzy: 6 } as const;
+/** Anteil der Aktualität (0 bis 10 Punkte) bei ungefähren Treffern: Auch der neueste bleibt unter jedem genauen (#680). */
+export const APPROX_RECENCY = 0.3;
 
 /** Was die Suche aus dem Arbeitsbereich braucht (ein `WorkspaceStore` passt). */
 export interface SearchSource {
@@ -1079,7 +1081,8 @@ export class SearchIndex implements SearchSource {
     const { list, score, by, via } = found, owner = this.entryOwner;
     const add = (o: number, how: number, points: number, from = 0, withRecency = true) => {
       if (by[o] !== NONE || !allowed(o)) return;
-      score[o] = points + (withRecency ? recency(o) : 0);
+      const approx = how === BY_WORDS || how === BY_FUZZY;
+      score[o] = points + (withRecency ? recency(o) * (approx ? APPROX_RECENCY : 1) : 0);
       by[o] = how;
       via[o] = from;
       list.push(o);

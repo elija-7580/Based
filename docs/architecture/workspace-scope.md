@@ -42,16 +42,37 @@ Der Server hält lokal zwei Dinge auseinander. Nichts davon steht im Workspace, 
   (`server_work_trigger`). Eine andere Änderung an der Aufgabe zählt nicht. Schreibt der Server wegen eines Laufs weiter,
   etwa für den nächsten Schritt eines Workflows, bleibt es beim Auslöser dieses Laufs.
 - **Herkunft** (`server_run_source`): Konten, deren Text in der Aufgabe, im Auftrag oder im Plan steht, auch wenn der
-  Besitzer den Lauf auslöst. Sie hält keinen Lauf auf, nimmt ihm aber die persönlichen Verbindungen. Dazu gehören
-  Namen und Anweisungen des Trackers, soweit der Lauf sie liest. Die Auswahl vorhandener Optionen, Haken, Zahlen und
-  Daten zählt nicht: Darin steht kein eigener Text.
+  Besitzer den Lauf auslöst. Sie hält keinen Lauf auf. Dazu gehören Namen und Anweisungen des Trackers, soweit der Lauf
+  sie liest. Die Auswahl vorhandener Optionen, Haken, Zahlen und Daten zählt nicht: Darin steht kein eigener Text.
+
+### Zwei Rechte
+
+Ein Lauf hat zwei Rechte, die der Server getrennt entscheidet ([run-access.ts](../../apps/server/src/run-access.ts)):
+
+| Recht | Umfang | Fehlt, wenn |
+| --- | --- | --- |
+| **Rechnen** (`computes`) | Abo oder API-Schlüssel, Dateien und Shell im Projektordner | ein anderes Konto, ein Gast oder ein Bearbeitungslink Auslöser oder Herkunft ist |
+| **Persönliche Verbindungen** (`personal`) | Mail, Kalenderkonten, verbundene Dienste, Zugänge, Browser, freigegebene Ordner und Geräte | irgendein Text im Auftrag nicht vom Besitzer ist |
+
+Text ohne Konto (öffentliches Formular, Buchung, Issue) nimmt einem Lauf nur die persönlichen Verbindungen. Wer allein
+arbeitet, behält deshalb überall Modell und Projektwerkzeuge. Einem Lauf ohne persönliche Verbindungen steht das im Verlauf.
+
+**GitHub.** Ein Issue, ein Pull Request oder ein Kommentar gilt als Text des Besitzers, wenn ihn das verbundene Konto
+verfasst hat, sonst als fremd. Ein Issue ohne Verfasserangabe stammt aus einer älteren Version. Es zählt erst als fremd,
+wenn hier je ein anderes Konto, ein Gast oder ein Bearbeitungslink Zugang hatte (`server_ever_shared`).
+
+**Nebenbei Gelesenes.** Tagesübersicht, Gesprächsverlauf, Seiten und Erinnerungen des Projekts gehören nicht zum Auftrag.
+Stücke daraus mit Text anderer gibt der Runner nicht weiter, wenn sie dem Lauf ein Recht nähmen. Stattdessen steht dort,
+wie viele fehlen und mit welcher Kennung ein Werkzeug sie liest ([withheld.ts](../../packages/brain/src/agents/withheld.ts)).
+Ein Gespräch verliert seine Verbindungen so nie. Für das Lesen per Werkzeug gelten die Rückfragen bei fremdem Text.
+Ergebnisse vorheriger Schritte gehören zum Auftrag und zählen.
 
 Ein Auftrag besteht aus Textstücken, die ihren Record nennen ([brief.ts](../../packages/brain/src/agents/brief.ts)).
 Ein bloßer `string` passt nicht in den Typ; fester Text von Based ist als solcher geschrieben. Der Server prüft genau
 diese Stücke: wenn der Lauf ankommt, und für Projekt, Seiten, Erinnerungen, vorherige Schritte, Gespräch und
-Tagesübersicht, bevor das Modell sie liest. Eine App baut diesen Teil selbst; dafür prüft der Server vor der Übernahme
-denselben Aufbau aus seinem Stand. Text ohne Quelle oder von einem unbekannten Konto gilt als fremd, ebenso Antworten aus
-öffentlichen Formularen und alles von GitHub. Läufe älterer Apps nennen keine Quellen: Sie gelten erst als fremd, wenn
+Tagesübersicht, bevor das Modell sie liest. Eine App baut diesen Teil selbst und fragt dafür den Server
+(`POST /agents/v1/runs/reads`); ohne Antwort beginnt der Lauf nicht. Text ohne Quelle oder von einem unbekannten Konto
+gilt als fremd, ebenso Antworten aus öffentlichen Formularen und Angaben aus Buchungen. Läufe älterer Apps nennen keine Quellen: Sie gelten erst als fremd, wenn
 ein anderes Konto hier schon geschrieben hat.
 
 Der Server vermerkt fremden Text an jedem Record, auch außerhalb von Aufgaben. Zieht jemand ihn später in eine Aufgabe,
@@ -73,18 +94,22 @@ die Regeln und Rückfragen des Agenten.
 
 Das gilt für API-Schlüssel und Abo gleich, und der Server prüft es vor jedem Werkzeugaufruf neu. Nur der Besitzer kann
 eine Aktion mit diesen Verbindungen erlauben. Seine App führt Läufe anderer Auslöser nicht aus. Läufe mit fremder
-Herkunft führt sie ohne persönliche Verbindungen aus; eine ältere App, die das nicht kann, bekommt sie nicht. Kennt der
+Herkunft führt sie ohne persönliche Verbindungen aus. Öffnet sie dafür eine Sitzung mit einem Abo, nennt sie den Lauf, und
+der Server bestimmt die Werkzeuge der Sitzung. Eine ältere App, die das nicht kann, bekommt solche Läufe nicht; der Grund
+steht am Lauf. Kennt der
 Server einen Lauf noch nicht, fragt die App nach dem Abgleich erneut, sobald weitere Konten mitgewirkt haben. Websuche,
 GitHub und Based Calendar gehören dem Workspace und bleiben. Ohne weitere Konten, Gäste und Links ändert sich nichts.
 [Verbindungen](../../apps/server/test/run-connections.test.ts) · [Auslöser](../../apps/server/test/run-trigger.test.ts) ·
 [Herkunft](../../apps/server/test/run-provenance.test.ts) · [Schutzstellen](../../apps/server/test/run-guards.test.ts) ·
 [Text](../../apps/server/test/run-text.test.ts) · [Quellen](../../apps/server/test/run-sources.test.ts) ·
-[Aufbau der Aufträge](../../packages/brain/test/brief-sources.test.ts) · [alle Startwege](../../apps/server/test/run-matrix.test.ts)
+[Aufbau der Aufträge](../../packages/brain/test/brief-sources.test.ts) · [Rechte je Modellzugang](../../apps/server/test/run-rights.test.ts) ·
+[Nebenbei Gelesenes](../../apps/server/test/run-reads.test.ts) · [App bis Werkzeug](../../apps/web/src/tasks/runSession.test.ts) · [alle Startwege](../../apps/server/test/run-matrix.test.ts)
 
-Arbeitet ein solcher Lauf über ein Abo, startet Claude Code ohne eigene Befehle, Dateiwerkzeuge, Verbindungen und
+Fehlt einem Lauf das Recht zu rechnen, startet Claude Code ohne eigene Befehle, Dateiwerkzeuge, Verbindungen und
 Projektordner. Es bleiben die Werkzeuge von Based. Für Codex und andere Programme lässt sich das nicht sicher
-einstellen, sie starten dafür nicht. Eine Meldung nennt das Claude-Abo oder einen API-Schlüssel als Weg. Läufe des
-Besitzers und der Solo-Betrieb bleiben unverändert. [Tests](../../packages/brain/test/company-policy.test.ts)
+einstellen, sie starten dafür nicht. Eine Meldung nennt Claude-Abo, API-Schlüssel oder einen neuen Chat als Weg. Das gilt
+auch für Sitzungen, die eine App öffnet. Text ohne Konto ändert daran nichts, und Läufe des Besitzers und der
+Solo-Betrieb bleiben, wie sie sind. [Tests](../../packages/brain/test/company-policy.test.ts)
 
 Hat ein anderes Konto eine Routine des Besitzers geändert, behält sie diese Grenze. Für den vollen Zugriff legt der
 Besitzer sie neu an. Ältere Versionen hielten nicht fest, was geändert wurde; solche Routinen nennt der Server nach dem

@@ -22,6 +22,7 @@ const model = async (page: Page) => (await part(page, "board")) as unknown as Mo
 const objects = async (page: Page) => (await part(page, "objects")) as unknown as Objects;
 const labels = async (page: Page) => (await objects(page))?.all.map((o) => o.label);
 const command = (page: Page, c: Record<string, unknown>) => page.evaluate((x) => (window as unknown as Shell).__based.client.command(x), c);
+const trashed = (page: Page) => page.evaluate(() => (window as unknown as { __based: { client: { getState(): { outline?: { trash: unknown[] } } } } }).__based.client.getState().outline?.trash.length ?? 0);
 const stroke = (id: string, on: string, points: number[], more: Record<string, unknown> = {}) => ({ id, page: on, tool: "pen", color: "ink", width: 1, zoom: 1, points, ...more });
 const WAVE = Array.from({ length: 30 }, (_, i) => [60 + i * 6, 300 + (i % 4) * 8, 0.5]).flat();
 
@@ -85,6 +86,25 @@ kept("Ein Strich der Hülle liegt auf dem Board, einmal, und übersteht Neuladen
   expect((await objects(page)).all).toHaveLength(1);
 });
 
+test("Meldungen des Boards stehen auch hier: ⇧⌘Z nach „Turn into page“, wenn die Seite endgültig gelöscht ist", async ({ page }) => {
+  await board(page);
+  await note(page, 120, 200, "Buy paint");
+  expect(await ask(page, "board", "tap", 120, 200, CAM, false)).toBe("chosen");
+  await expect.poll(async () => (await model(page)).chosen?.actions.map((a) => a.id)).toContain("toPage");
+  await act(page, "board", "action", "toPage");
+  await expect.poll(async () => (await objects(page)).all[0]!.id).toMatch(/^wbp-/);
+  await act(page, "board", "undo");
+  await expect.poll(async () => labels(page)).toEqual(["Sticky note: Buy paint"]);
+  // Der Zettel ist sofort zurück, die Seite geht erst danach in den Papierkorb.
+  await expect.poll(() => trashed(page)).toBe(1);
+  await command(page, { op: "emptyTrash" });
+  await expect.poll(() => trashed(page)).toBe(0);
+  await act(page, "board", "redo");
+  // Dialoge zeichnet die Hülle selbst.
+  await expect.poll(async () => JSON.stringify(await part(page, "form"))).toContain("The new page was deleted for good, so the board stays as it was.");
+  await expect.poll(async () => labels(page)).toEqual(["Sticky note: Buy paint"]);
+});
+
 test("Zettel schreiben, wählen, verschieben, färben, löschen; ein Zug schickt nur, was sich bewegt", async ({ page }) => {
   await board(page);
   await note(page, 120, 200, "Buy paint");
@@ -96,7 +116,7 @@ test("Zettel schreiben, wählen, verschieben, färben, löschen; ein Zug schickt
   await expect.poll(async () => (await model(page)).chosen?.title).toBe("1 object");
   const over = (await objects(page)).over;
   expect(over).toMatchObject({ handles: true });
-  expect((await model(page)).chosen!.actions.map((a) => a.label)).toEqual(["Edit text", "Duplicate", "Bring to front", "Send to back", "Lock in place", "Delete"]);
+  expect((await model(page)).chosen!.actions.map((a) => a.label)).toEqual(["Edit text", "Turn into page", "Link a page", "Duplicate", "Bring to front", "Send to back", "Lock in place", "Delete"]);
 
   await page.evaluate(() => { (window as unknown as { objectsSent: string[][] }).objectsSent = []; });
   await act(page, "board", "touch", "down", [120, 200], CAM, true);

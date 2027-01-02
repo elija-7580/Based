@@ -1,0 +1,15 @@
+{
+  "name": "based",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "type": "module",
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:unit": "node ci/unit.mjs",
+    "test:node": "pnpm --filter \"./apps/{desktop,mobile,website}\" test",
+    "lint": "node ci/language-guard.mjs && node ci/design-guard.mjs"
+  }
+}

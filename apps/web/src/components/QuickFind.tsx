@@ -7,7 +7,7 @@ import { composing } from "../shell/composing.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { Fragment, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BasedButton, BasedChip, BasedIconButton, BasedKeys } from "@based/ui/astryx";
-import { fold, parseObjectLink, titleInitials, typoBudget, typoDistance, type Outline } from "@based/core";
+import { countSearchFail, fold, parseObjectLink, titleInitials, typoBudget, typoDistance, type Outline, type SearchFails } from "@based/core";
 import type { ObjectMentionRef } from "@based/editor";
 import { useRestoreFocus } from "../shell/restoreFocus.js";
 import { LibraryTypeBadge } from "./LibraryTypeBadge.js";
@@ -119,6 +119,8 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const showKeys = useSyncExternalStore(keyHints.subscribe, keyHints.get);
   const [filters, setFilters] = useState<QuickFindFilters>({ titleOnly: false, inPage: false, date: "any", sort: "bestMatch" });
   const { retry, attempt, failed, setFailed } = useRetry();
+  const [fails, setFails] = useState<SearchFails>({});
+  const lastAttempt = useRef(attempt);
   const [missing, setMissing] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<{ key: string; hits: QuickFindHit[]; resolving?: boolean; contacts?: Map<string, ObjectMentionRef> }>();
@@ -176,6 +178,8 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   // Audit A03: ein wartendes Enter merkt sich auch, wohin (Tab, daneben) – ⌘/⌥Enter warten genauso auf die Treffer.
   const pendingEnter = useRef<{ i: number; how?: "tab" | "split"; /** Diese Zeile war gemeint; ihr Platz kann sich noch ändern. */ id?: string } | undefined>(undefined);
   useEffect(() => {
+    const retried = lastAttempt.current !== attempt;
+    lastAttempt.current = attempt;
     setFailed(false);
     if (!query.trim()) {
       setResult(undefined);
@@ -189,11 +193,13 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     }
     let alive = true;
     const t0 = performance.now();
+    let counted = false;
+    const fail = () => { setFailed(true); if (!counted) setFails((before) => countSearchFail(before, { now: Date.now(), retried })); counted = true; };
     // A busy store may still return useful hits after the warning. Keep that
     // request alive, but never reopen an item from a delayed Enter.
     const timeout = setTimeout(() => {
       pendingEnter.current = undefined;
-      setFailed(true);
+      fail();
       setResult({ key: searchKey, hits: [] });
       setTook(undefined);
       diagnosticsLog.add("warning", "quick find: worker response overdue");
@@ -207,6 +213,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
       if (!alive) return;
       if (!r) throw new Error("Missing search response");
       setFailed(false);
+      setFails({});
       const ids = new Set(r.hits.filter(h => h.kind === "row").map(h => h.pageID));
       const resolve = desktop && type === "all" && ids.size > 0;
       if (resolve) setResult({ key: searchKey, hits: r.hits, resolving: true });
@@ -223,7 +230,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
       if (!alive) return;
       clearTimeout(timeout);
       pendingEnter.current = undefined;
-      setFailed(true);
+      fail();
       diagnosticsLog.add("warning", `quick find: search failed (${e instanceof Error ? e.message : String(e)})`);
       setResult({ key: searchKey, hits: [] });
       setTook(undefined);
@@ -275,6 +282,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const unavailable = [...new Set(chat.error ? [...missing, "chat"] : missing)];
   const sourceError = missing.length > 0;
   const incomplete = failed || unavailable.length > 0;
+  const stuck = failed && (fails.fails ?? 0) > 1;
   const problem = failed || unavailable.length !== 1 ? "all search results" : `${objectNoun(unavailable[0]!)} results`;
   const waiting = chat.loading || (!!directory && !!q && searchDirectory && (found?.q !== q || found.partial) && !sourceError);
   const others: ObjectMentionRef[] = [
@@ -520,7 +528,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
       ...DATE_OPTIONS.filter((o) => pageSearch && o.id !== "any").map((o) => ({ id: "date:" + o.id, label: o.label, on: filters.date === o.id }))] : [],
     ...(q && !nativeItems.length && !none && !incomplete ? { status: "Searching…" } : {}),
     ...(none ? { empty: { title: `No results for “${q}”`, text: narrowed ? "The filters above narrow the search." : "Check the spelling, or try fewer or different words." } } : {}),
-    ...(incomplete ? { retry: true as const, status: `Couldn’t load ${problem}.` } : {}),
+    ...(incomplete ? { retry: true as const, status: `Couldn’t load ${problem}.${stuck ? " Save any open work, then close and reopen Based." : ""}` } : {}),
   }, { ...nativeList.on, close: onClose, retry, query: changeQuery, go: () => enter(),
     chip: (id: string) => id.startsWith("type:") ? selectType(id.slice(5) === type ? "all" : id.slice(5) as SearchType) : change(id === "titleOnly" ? { titleOnly: !filters.titleOnly } : id === "inPage" ? { inPage: !filters.inPage } : { date: filters.date === id.slice(5) ? "any" : id.slice(5) as QuickFindFilters["date"] }) });
   if (native) return <div data-native-page="search" hidden />;
@@ -699,9 +707,9 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
               >
                 <span className="tile"><Icon name={h.task ? "check" : h.kind === "page" ? "page" : "database"} size={18} /></span>
                 <span className="grow" title={h.title}>
-                  <ResultTitle text={h.title} query={query} desktop={desktop} />
+                  <ResultTitle text={h.title} query={query} desktop={desktop} exact={!h.approx} />
                   {h.path ? <span className="t-desc qf-path"> — {h.path}</span> : null}
-                  {h.snippet ? <span className="t-desc qf-snippet" data-testid="qf-snippet"><Highlight text={h.snippet} query={query} /></span> : null}
+                  {h.snippet ? <span className="t-desc qf-snippet" data-testid="qf-snippet"><Highlight text={h.snippet} query={query} exact={!h.approx} /></span> : null}
                 </span>
                 {objects ? <span className={desktop && !q ? "qf-kind sr-only" : "t-desc qf-kind"}>{resolving(h) ? "Checking…" : h.libraryType ? <LibraryTypeBadge type={h.libraryType} /> : h.task ? "Task" : KIND_NOUN[h.kind]}</span> : null}
                 {hint(i)}{more(i)}
@@ -720,17 +728,17 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
         {canAct && <span className="qf-more" ref={moreButton}>
           {moreIcon}
         </span>}
-        {incomplete && <LoadProblem what={problem} retry={retry} />}
+        {incomplete && <LoadProblem what={problem} retry={retry} stuck={stuck} />}
       </div>
     </div>
   );
 }
 
-const ResultTitle = memo(function ResultTitle({ text, query, desktop }: { text: string; query: string; desktop?: boolean }) {
-  if (!desktop || text.length <= 48) return <strong><Highlight text={text} query={query} /></strong>;
+const ResultTitle = memo(function ResultTitle({ text, query, desktop, exact = false }: { text: string; query: string; desktop?: boolean; exact?: boolean }) {
+  if (!desktop || text.length <= 48) return <strong><Highlight text={text} query={query} exact={exact} /></strong>;
   const end = Array.from(text).slice(-12).join("");
   const split = text.length - end.length;
-  const ranges = highlightRanges(text, query);
+  const ranges = highlightRanges(text, query, exact);
   return <strong className="qf-long"><span>{highlightSlice(text, ranges, 0, split)}</span><span>{highlightSlice(text, ranges, split, text.length)}</span></strong>;
 });
 
@@ -743,8 +751,9 @@ const PAGE = 8;
 /**
  * Markiert, was die Suche gemeint hat: die Begriffe selbst (Groß/klein und Akzente egal) und – wenn ein Begriff so
  * nicht vorkommt – das Wort, das ihm bis auf Tippfehler gleicht (gleiche Regel wie die Suche im Worker).
+ * `exact`: Der Treffer enthält die Begriffe genau. Was ihnen nur ähnlich sieht, war nicht gemeint.
  */
-export function highlightRanges(text: string, query: string): [number, number][] {
+export function highlightRanges(text: string, query: string, exact = false): [number, number][] {
   const terms = fold(query.trim()).split(" ").filter(Boolean);
   if (terms.length === 0) return [];
   const folded = fold(text);
@@ -759,7 +768,7 @@ export function highlightRanges(text: string, query: string): [number, number][]
     let found = false;
     for (let i = folded.indexOf(t); i >= 0; i = folded.indexOf(t, i + t.length)) { ranges.push([i, i + t.length]); found = true; }
     const budget = typoBudget(t);
-    if (found || budget === 0) continue;
+    if (found || exact || budget === 0) continue;
     const letters = (x: string) => [...x].sort().join("");
     for (const m of folded.matchAll(/[\p{L}\p{N}]+/gu)) {
       const w = m[0];
@@ -780,8 +789,8 @@ export function highlightRanges(text: string, query: string): [number, number][]
   return merged;
 }
 
-export const Highlight = memo(function Highlight({ text, query }: { text: string; query: string }) {
-  return highlightSlice(text, highlightRanges(text, query), 0, text.length);
+export const Highlight = memo(function Highlight({ text, query, exact }: { text: string; query: string; exact?: boolean }) {
+  return highlightSlice(text, highlightRanges(text, query, exact), 0, text.length);
 });
 
 function highlightSlice(text: string, ranges: [number, number][], start: number, end: number) {

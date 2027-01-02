@@ -9,6 +9,10 @@ import type { WorkspaceStore } from "@based/core";
 import { assets } from "../assetBridge.js";
 import { slots } from "../slots.js";
 import { pickPage } from "../shell/pagePick.js";
+import { aiSetting } from "../shell/ai.js";
+import { useAskChat } from "../chat/askMarked.js";
+import { useHandwriting } from "../chat/handwriting.js";
+import { copyWithNote } from "./CopyNote.js";
 import type { PageReplica, StoreClient } from "../worker/client.js";
 
 const Depth = createContext(0);
@@ -49,13 +53,15 @@ export function EmbeddedBoard({ client, pageID, onOpenPage, embed }: { client: S
   const depth = useContext(Depth);
   const { store, failed } = useReplica(client, pageID);
   const titles = useSyncExternalStore(client.subscribe, () => client.getState().titles);
+  const handwriting = useHandwriting(client);
+  const marked = useAskChat(pageID, client, useSyncExternalStore(aiSetting.subscribe, aiSetting.get));
   if (failed) return <p className="t-desc">This board can't be shown here.</p>;
   if (!store) return <p className="t-desc" aria-busy="true">Loading…</p>;
   if (depth >= EMBED_DEPTH_MAX) return <p className="t-desc">Open the board to see more.</p>;
   const files = assets();
   return (
     <Depth.Provider value={depth + 1}>
-      <BoardView store={store} pageID={pageID} readOnly={store.isReadOnly} onOpenPage={onOpenPage} pageTitles={titles} pickPage={pickPage} keepOpen={() => client.holdPage(pageID)} notify={(text) => void showMessage(text, { title: "Board" })} embed={embed}
+      <BoardView store={store} pageID={pageID} readOnly={store.isReadOnly} onOpenPage={onOpenPage} pageTitles={titles} pickPage={pickPage} keepOpen={() => client.holdPage(pageID)} notify={(text) => void showMessage(text, { title: "Board" })} onAsk={marked?.onAskBoard} stepPage={(id, step) => client.command({ op: "boardPage", id, step })} handwriting={handwriting} onCopy={(text) => void copyWithNote(text, "Text copied.")} embed={embed}
         renderPage={(id, editable) => <EmbeddedPage client={client} pageID={id} editable={editable} onOpenPage={onOpenPage} />}
         {...(files ? { uploadFile: (f: File) => files.uploadFile(f), resolveFileUrl: (u: string, wanted?: () => boolean) => files.resolveFileUrl(u, wanted) } : {})} />
     </Depth.Provider>
