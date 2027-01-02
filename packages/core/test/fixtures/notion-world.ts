@@ -7,7 +7,7 @@
 import { plainText, WorkspaceStore, MemoryPersistence, type Block, type Database, type DatabaseView } from "../../src/index.js";
 import { IMPORT_FINGERPRINT_KEY } from "../../src/interop/importids.js";
 import { importedBlockFingerprint } from "../../src/interop/reimport-merge.js";
-import { loadMarkdown, type Tree } from "./notion-zip.js";
+import { loadHTML, loadMarkdown, type Tree } from "./notion-zip.js";
 import stock from "./notion-main-stock.json" with { type: "json" };
 import split from "./notion-main-split.json" with { type: "json" };
 import foreign from "./notion-main-foreign.json" with { type: "json" };
@@ -91,7 +91,7 @@ export function worldHTML(w: World, s: Shape = {}): Tree {
 }
 
 /** Jeder Weg: Name, wie er schreibt, wie er liest. Auf einem Zweig ohne die HTML-Änderungen steht hier nur Markdown. */
-export const FORMATS = [["Markdown", worldMarkdown, loadMarkdown]] as const;
+export const FORMATS = [["Markdown", worldMarkdown, loadMarkdown], ["HTML", worldHTML, loadHTML]] as const;
 
 /** Ein Teilexport: nur die Tabelle, ohne „Home“. */
 export const withoutHome = (tree: Tree): Tree => Object.fromEntries(Object.entries(tree).filter(([k]) => !k.startsWith("Home")));

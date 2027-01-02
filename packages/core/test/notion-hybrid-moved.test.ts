@@ -152,3 +152,20 @@ describe("Hybrid-Import: eigene Ansichten der Datenbank", () => {
     expect([r.keptLocalChanges, r.keptLocalAdditions]).toEqual([0, 2]);
   });
 });
+
+describe("Hybrid-Import nach dem gewöhnlichen ZIP-Import", () => {
+  it("die Zeilen ziehen mit ihrer Datenbank auf Notions Kennung um, auch eigene; geänderte Werte bleiben", async () => {
+    const w = smallWorld(), { store, run } = setup(w);
+    importNotionItems(store, [{ files: new ImportFiles([["Export.zip", w.zip()]]), path: "Export.zip" }]);
+    const container = [...store.databases.values()].find((d) => store.children("d:" + d.id).includes(IDS.ADA))!;
+    const own = addRow(store, container.id, { title: "Mine" })!;
+    store.transact("t", (tx) => tx.update(IDS.ADA, (b) => { b.text = "Ada L."; }));
+    for (let n = 0; n < 2; n++) {
+      await run();
+      const db = store.databases.get(store.blocks.get(container.blockID)!.props!.databaseID!)!;
+      expect(store.children("d:" + db.id).map((id) => plain(store.blocks.get(id)!.text)).sort()).toEqual(["Ada L.", "Bob", "Mine"]);
+      expect(store.blocks.get(own)!.parent).toBe("d:" + db.id);
+      expect([...store.blocks.values()].filter((b) => b.parent.startsWith("d:") && !store.databases.has(b.parent.slice(2)))).toEqual([]);
+    }
+  });
+});
