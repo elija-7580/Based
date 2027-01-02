@@ -10,7 +10,7 @@ import {
   addItem, conditionItem, countConditions, describeCondition, groupItem, isComplete, itemAt, newCondition, removeItem, replaceItem,
   scoped, setCombinator, topConditions, valueKind, EMPTY_FILTER,
 } from "./logic/filters.js";
-import { columnWidth, fillWidths, fitColumns, flatten, galleryColumns, hasStoredWidths, lazyIndex, nextRowIndex, sameKeys, taskWidths } from "./logic/layout.js";
+import { columnWidth, fillWidths, fitColumns, flatten, galleryColumns, hasStoredWidths, lazyIndex, nextRowIndex, sameKeys, subKey, taskWidths } from "./logic/layout.js";
 import { defaultIsAgentEdit, editedTitle, editText, fromInputValue, optionTone, parseNumberInput, rowStatus, parseTextInput, toInputValue, webHref, withDate } from "./logic/values.js";
 import { groupProperty, newRowValues } from "./layouts/shared.js";
 
@@ -109,6 +109,31 @@ describe("Layout-Logik", () => {
     expect(asked).toBe(0);
     expect([at("a"), at("b"), at("x"), at("")]).toEqual([0, 1, -1, -1]);
     expect(asked).toBe(4);
+  });
+  it("flatten mit Unterzeilen: unter der Oberzeile, eingeklappt verborgen, nichts geht verloren", () => {
+    const up = (id: string, ...parents: string[]) => row(id, parents.length ? { up: pv("relation", parents) } : {});
+    const seen = (list: Block[], collapsed: string[] = []) => flatten({ rows: list }, { parentProperty: "up", collapsed: new Set(collapsed) })
+      .map((i) => (i.kind === "row" ? `${i.row.id}${i.depth ?? 0}${i.kids ? "+" + i.kids : ""}` : i.kind));
+    // c steht vor seiner Oberzeile a; b ist Unterzeile von c.
+    const list = [up("c", "a"), up("a"), up("b", "c"), up("d")];
+    expect(seen(list)).toEqual(["a0+1", "c1+1", "b2", "d0"]);
+    expect(seen(list, [subKey("c")])).toEqual(["a0+1", "c1+1", "d0"]);
+    expect(seen(list, [subKey("a")])).toEqual(["a0+1", "d0"]);
+    // Oberzeile herausgefiltert, im Papierkorb oder in einer anderen Gruppe: die Zeile steht oben.
+    expect(seen([up("c", "weg"), up("d")])).toEqual(["c0", "d0"]);
+    // Zwei Oberzeilen: einmal, unter der ersten, die da ist. Kreise und Selbstbezug verschwinden nicht.
+    expect(seen([up("a"), up("d"), up("c", "weg", "d", "a")])).toEqual(["a0", "d0+1", "c1"]);
+    expect(seen([up("a", "b"), up("b", "a"), up("d", "d")])).toEqual(["d0", "a0+1", "b1"]);
+    expect(seen([up("a", "b"), up("b", "a")], [subKey("a")])).toEqual(["a0+1"]);
+  });
+  it("flatten mit Unterzeilen verschachtelt je Gruppe und hält große Tiefe aus", () => {
+    const deep = Array.from({ length: 20_000 }, (_, i) => row("n" + i, i ? { up: pv("relation", ["n" + (i - 1)]) } : {}));
+    const out = flatten({ rows: deep }, { parentProperty: "up" });
+    expect(out).toHaveLength(20_000);
+    expect(out.at(-1)).toMatchObject({ depth: 19_999 });
+    const a = row("a"), c = row("c", { up: pv("relation", ["a"]) });
+    const groups = [{ id: "g1", title: "1", rows: [a] }, { id: "g2", title: "2", rows: [c] }] as never;
+    expect(flatten({ rows: [a, c], groups }, { parentProperty: "up" }).map((i) => (i.kind === "row" ? i.depth ?? 0 : i.key))).toEqual(["g:g1", 0, "g:g2", 0]);
   });
   it("flatten: ungruppiert, gruppiert (eingeklappt), Kartenreihen", () => {
     expect(flatten({ rows }, { newRow: true }).map((i) => i.kind)).toEqual(["row", "row", "row", "row", "row", "new"]);
