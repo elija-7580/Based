@@ -34,6 +34,18 @@ export interface DeletedRecord {
   own?: WireRecord;
 }
 
+/**
+ * `own` ohne das, was nur am Löschen daneben liegt: Fällt eine Spalte weg, verliert ihre Gegenspalte den Verweis und ein
+ * Rollup darüber seine Angaben. Kommen alle zurück, wäre das Paar sonst keines mehr, und zwar auf jedem Gerät.
+ */
+export function withReferences(own: WireRecord, base: WireRecord | undefined): WireRecord {
+  if (own.kind !== "property" || base?.kind !== "property" || own.data.schema.type !== base.data.schema.type) return own;
+  const { schema } = own.data, { relation, rollup, hideByDefault } = base.data.schema;
+  const unlinked = relation?.syncedPropertyID !== undefined && schema.relation?.databaseID === relation.databaseID && schema.relation.syncedPropertyID === undefined;
+  const back = { ...(unlinked ? { relation: { ...schema.relation, ...relation }, ...(hideByDefault ? { hideByDefault } : {}) } : {}), ...(rollup && !schema.rollup ? { rollup } : {}) };
+  return { kind: "property", data: { ...own.data, schema: { ...schema, ...back } } };
+}
+
 function encode(d: DeletedRecord | undefined): string | undefined {
   if (!d || (d.bases.length === 0 && !d.lost && !d.own)) return undefined;
   return JSON.stringify({

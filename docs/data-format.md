@@ -576,7 +576,8 @@ Löscht ein Gerät einen Record, den der Server kennt, merkt sich die lokale Dat
 `{ at, bases?, lost?, own? }`. `at` ist die Uhrzeit (ms) des Löschens, `bases` sind die Ausgangsstände von vorher im
 selben Aufbau wie unter `sync.base.`. `lost: { base, edit }` ist die Änderung eines anderen Geräts, die das Löschen
 verdrängt hat, mit dem Stand, auf dem sie beruht. `own` ist der hiesige Stand, wenn beim Löschen noch eine eigene Änderung
-nicht beim Server war. Ist der Record wieder da, führt der Abgleich beides hinein und entfernt den Eintrag
+nicht beim Server war. Was einer Spalte nur fehlt, weil kurz vorher ihre Gegenspalte oder die Relation ihres Rollups
+gelöscht wurde, steht darin wie zuvor. Ist der Record wieder da, führt der Abgleich beides hinein und entfernt den Eintrag
 (`docs/sync-protocol.md`). Bisher vergaß das Gerät den Ausgangsstand beim Löschen: Die zurückgeholte Zeile galt ganz, und
 die Änderung des anderen Geräts war ohne Hinweis weg.
 

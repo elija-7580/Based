@@ -3,7 +3,7 @@
 // Ein Gerät löscht einen Record und holt ihn zurück, ein anderes hat ihn inzwischen geändert (Issue 999): Nach dem
 // Zurückholen steht die fremde Änderung wieder darin. Ein gewolltes Löschen gilt weiter.
 import { describe, expect, it, vi } from "vitest";
-import { addRow, createDatabase, deleteProperty, keyOf, renameProperty, type PropertyValue, type WireRecord } from "@based/core";
+import { addProperty, addRow, createDatabase, deleteProperty, keyOf, renameProperty, setSubItems, type PropertyValue, type WireRecord } from "@based/core";
 import { openWorkspace, SyncClient, type SqlDatabase } from "../src/index.js";
 import { DELETED_KEEP_MS } from "../src/deleted-records.js";
 import { openNodeDatabase } from "../src/drivers/node.js";
@@ -372,4 +372,50 @@ it("Spalte (Protokoll 3): Ein anderswo geänderter Name steht nach dem Zurückho
   a.store.undo();
   for (const d of [a, b, a, b]) await d.sync.syncOnce();
   expect([nameOf(a), nameOf(b), nameOf(server)]).toEqual(["Von B", "Von B", "Von B"]);
+});
+
+describe("Spaltenpaar (Protokoll 3): Wer beide Spalten löscht, löst dabei auch ihren Verweis aufeinander", () => {
+  async function setup() {
+    const server = new FakeServer({ propertyRecords: true });
+    server.store.clock.wallClock = () => (clock += 1);
+    const a = device(server, "AAAAAAAA"), b = device(server, "BBBBBBBB");
+    const { databaseID } = createDatabase(a.store, { parent: "w", title: "Aufgaben" });
+    setSubItems(a.store, [...a.store.views.values()].find((v) => v.databaseID === databaseID)!.id, true);
+    const schema = (d: { store: Device["store"] }) => d.store.databases.get(databaseID)!.properties;
+    const [parent, children] = schema(a).filter((p) => p.type === "relation").map((p) => p.id) as [string, string];
+    const sum = addProperty(a.store, databaseID, "Summe", "rollup")!;
+    a.store.transact("Rollup", (tx) => {
+      const db = structuredClone(a.store.databases.get(databaseID)!);
+      tx.put({ kind: "database", data: { ...db, properties: db.properties.map((p) => (p.id === sum ? { ...p, rollup: { relationPropertyID: parent, targetPropertyID: "title", function: "countAll" } } : p)) } } as WireRecord);
+    });
+    for (const d of [a, b, a]) await d.sync.syncOnce();
+    clock += 1000;
+    const columns = (d: { store: Device["store"] }) => [parent, children, sum].map((id) => {
+      const p = schema(d).find((x) => x.id === id);
+      return p && [p.name, p.relation?.syncedPropertyID ?? p.rollup?.relationPropertyID];
+    });
+    const remove = (d: Device, ...ids: string[]) => { for (const id of ids) deleteProperty(d.store, databaseID, id); clock += 1000; };
+    return { server, a, b, databaseID, parent, children, sum, columns, remove };
+  }
+
+  it("ein anderes Gerät benennt sie danach um: Sie sind wieder ein Paar, und der Rollup rechnet darüber", async () => {
+    const { server, a, b, databaseID, parent, children, sum, columns, remove } = await setup();
+    remove(a, parent, children, sum);
+    await a.sync.syncOnce();
+    for (const [id, name] of [[parent, "Oben"], [children, "Unten"], [sum, "Zahl"]] as const) renameProperty(b.store, databaseID, id, name);
+    for (const d of [b, a, b, a]) { clock += 1000; await d.sync.syncOnce(); }
+    for (const d of [a, b, server]) expect(columns(d)).toEqual([["Oben", children], ["Unten", parent], ["Zahl", parent]]);
+  });
+
+  it("beide löschen, eines holt zurück: Auch das Gerät, dessen Löschen noch nicht beim Server war, lässt das Paar ganz", async () => {
+    const { server, a, b, parent, children, sum, columns, remove } = await setup(), before = columns(a);
+    remove(b, parent);
+    remove(a, parent, children, sum);
+    for (const d of [a, b]) await d.sync.syncOnce();
+    expect(columns(b)).toEqual([undefined, undefined, undefined]);
+    clock += 1000;
+    for (let i = 0; i < 3; i++) a.store.undo();
+    for (const d of [a, b, a, b]) { clock += 1000; await d.sync.syncOnce(); }
+    for (const d of [a, b, server]) expect(columns(d)).toEqual(before);
+  });
 });

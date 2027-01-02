@@ -25,7 +25,7 @@ import {
   type RichText,
 } from "@based/core";
 import { baseID, baseIDOfKey, decodeBaseRecord, decodeBases, encodeBases, type BlockBase } from "./bases.js";
-import { DeletedRecords, type DeletedRecord, type LostEdit } from "./deleted-records.js";
+import { DeletedRecords, withReferences, type DeletedRecord, type LostEdit } from "./deleted-records.js";
 import { CURRENT_SCHEMA_VERSION, enablePropertyRecords, hasPropertyRecords, migrate, PersistenceError, setMeta } from "./migrations.js";
 import { asInt, asText, first, utf8, type SqlDatabase, type SqlRow } from "./sql.js";
 
@@ -614,7 +614,7 @@ export class SqlitePersistence implements Persistence {
         bases = ids.has(base) ? this.meta(BASE_PREFIX + base) : text === undefined ? undefined : inFile(kind, id, text);
       }
       const list = decodeBases(base, bases ?? NEW_RECORD), lost = this.deleted.get(base)?.lost;
-      const own = ids.has(base) && list.length > 0 ? this.ownUnsent(base, kind, id) : undefined;
+      const own = ids.has(base) ? this.ownUnsent(base, kind, id, list) : undefined;
       this.forgetBase(base);
       this.deleted.put(base, { at: Date.now(), bases: list, ...(lost ? { lost } : {}), ...(own ? { own } : {}) });
     }
@@ -643,9 +643,9 @@ export class SqlitePersistence implements Persistence {
   }
 
   /** Der Stand in der Datei, solange eine eigene Änderung daran noch nicht beim Server war. */
-  private ownUnsent(base: string, kind: string, id: string): WireRecord | undefined {
-    const text = this.rowText(kind, id), own = text === undefined ? undefined : decodeRow(base, text);
-    return own && this.stillToSend([own]).size > 0 ? own : undefined;
+  private ownUnsent(base: string, kind: string, id: string, bases: readonly BlockBase[]): WireRecord | undefined {
+    const text = bases.length === 0 ? undefined : this.rowText(kind, id), own = text === undefined ? undefined : decodeRow(base, text);
+    return own && this.stillToSend([own]).size > 0 ? withReferences(own, (bases.findLast((b) => !b.open) ?? bases[0])?.record) : undefined;
   }
 
   /** Der Stand in der Datei als erster Ausgangsstand; `undefined`: Der Server hat ihn nicht, oder er ist unlesbar. */
@@ -680,7 +680,7 @@ export class SqlitePersistence implements Persistence {
       for (const key of deletions) {
         const base = baseIDOfKey(key), i = key.indexOf(":");
         if (base === undefined || !this.basedIDs.has(base)) continue;
-        const bases = this.bases(base), own = bases.length > 0 ? this.ownUnsent(base, key.slice(0, i), key.slice(i + 1)) : undefined;
+        const bases = this.bases(base), own = this.ownUnsent(base, key.slice(0, i), key.slice(i + 1), bases);
         this.forgetBase(base);
         this.deleted.put(base, own ? { at: Date.now(), bases, own } : undefined);
       }
