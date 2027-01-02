@@ -3,7 +3,7 @@
 //
 // Weggeräumt wird nur, woran wirklich niemand etwas getan hat; alles andere bleibt liegen.
 import { postPageComment } from "@based/brain";
-import { keyBetween, type Block, type BoardPageStep, type WorkspaceStore } from "@based/core";
+import { boardObjectToBlock, keyBetween, parseWBObject, type Block, type BoardPageStep, type WBObject, type WorkspaceStore } from "@based/core";
 import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it } from "vitest";
@@ -108,9 +108,20 @@ describe("boardPage: die Seite aus „Turn into page“", () => {
   it("zählt Verbindungen an ihrer Karte nicht als Erwähnung, eine zweite Karte schon", async () => {
     const { w, id, stamp } = await made();
     const board = w.host.command({ op: "createPage", title: "Board" }) as string, card = "wbp-" + id;
-    child(w.store, "b:" + board, { props: { object: { kind: "connector", from: { id: card }, to: { id: "other" } } } });
+    const put = (data: Record<string, unknown>, all: WBObject[] = []) => {
+      const obj = parseWBObject(data)!;
+      w.store.transact("t", (tx) => tx.put({ kind: "block", data: boardObjectToBlock(obj, board, w.store.now(), undefined, new Map([...all, obj].map((o) => [o.id, o]))) }));
+      return obj;
+    };
+    const at = { x: 0, y: 0, w: 100, h: 80 };
+    const own = put({ id: card, kind: "page", ref: id, z: "a0", ...at }), road = put({ id: "road", kind: "page", ref: "ROADMAP", z: "a1", ...at }), other = put({ id: "other", kind: "note", z: "a2", ...at });
+    const all = [own, road, other];
+    put({ id: "k", kind: "connector", from: { id: card }, to: { id: "other" }, z: "b0" }, all);
+    put({ id: "m", kind: "connector", from: { id: card }, to: { id: "road" }, z: "b1" }, all);
+    put({ id: "n", kind: "connector", from: { id: "road" }, to: { id: card }, z: "b2" }, all);
+    expect(w.store.blocks.get("m")!.props).toMatchObject({ linkSource: id, linkTarget: "ROADMAP" });
     expect(step(w, id, { do: "stamp" })).toBe(stamp);
-    child(w.store, "b:" + board, { props: { object: { kind: "page", ref: id } } });
+    put({ id: "again", kind: "page", ref: id, z: "a3", ...at });
     expect(step(w, id, { do: "trash", stamp })).toBe("kept");
     expect(w.trashed(id)).toBe(false);
   });

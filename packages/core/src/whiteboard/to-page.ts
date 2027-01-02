@@ -8,10 +8,11 @@ import { putMarkdownBlocks } from "../editor/agent.js";
 import { MarkdownImporter } from "../interop/markdown.js";
 import { isTrashed } from "../query/engine.js";
 import { insertPage, isPageLike, restorePages, sortKeys, subtree, trashPages } from "../store/pages.js";
+import type { Block } from "../model/records.js";
 import type { Tx, WorkspaceStore } from "../store/store.js";
 import { duplicateObjects, isConnector, readingOrder } from "./geometry.js";
 import type { WBConnector, WBObject, WBShape } from "./model.js";
-import { boardObjectToBlock, boardPageCardID, insertBoardPage } from "./records.js";
+import { BOARD_OBJECT_TYPE, boardObjectToBlock, boardPageCardID, insertBoardPage } from "./records.js";
 
 const TITLE_MAX = 80;
 const cutTitle = (line: string): string => (line.length <= TITLE_MAX ? line : line.slice(0, TITLE_MAX - 1).trimEnd() + "…");
@@ -77,6 +78,18 @@ export function insertPageFromBoard(store: WorkspaceStore, tx: Tx, boardID: stri
 }
 
 /**
+ * Der Block als JSON ohne das, was das Board selbst über die Karte `card` schreibt: ihre Kennung und an einer Verbindung,
+ * die an ihr endet, den Link zwischen den beiden Seiten (`linkSource`, `linkTarget` aus `boardObjectToBlock`).
+ * Die Beschriftung bleibt: Dort kann jemand die Seite wirklich erwähnen.
+ */
+function withoutCard(b: Block, card: string): string {
+  const props = b.props as { wb?: { from?: { id?: unknown }; to?: { id?: unknown } }; linkSource?: unknown; linkTarget?: unknown } | undefined;
+  const { from, to } = (b.type === BOARD_OBJECT_TYPE ? props?.wb : undefined) ?? {};
+  const own = { ...props, ...(from?.id === card ? { linkSource: undefined } : {}), ...(to?.id === card ? { linkTarget: undefined } : {}) };
+  return JSON.stringify({ ...b, props: own }).replaceAll(card, "");
+}
+
+/**
  * Stand der Seite mit allem darin und allem, was sie anderswo nennt (Kommentar, Erwähnung): Ist er gleich geblieben, hat
  * niemand etwas daran getan. Ihre Karte auf dem Board zählt nicht, auch nicht als Ende einer Verbindung, und nichts, was
  * selbst im Papierkorb liegt (die Seite, in die ihre Karte mit umgezogen war).
@@ -87,7 +100,7 @@ function stampOf(store: WorkspaceStore, pageID: string): string {
   const marks = inside.map((id) => [id, store.blocks.get(id)?.updatedAt]);
   store.scanBlocks(pages, (b) => {
     if (own.has(b.id) || b.id === card) return;
-    const json = JSON.stringify(b).replaceAll(card, "");
+    const json = withoutCard(b, card);
     if (pages.some((id) => json.includes(id)) && !isTrashed(store, b.id)) marks.push([b.id, b.updatedAt]);
   });
   return JSON.stringify(marks.sort());

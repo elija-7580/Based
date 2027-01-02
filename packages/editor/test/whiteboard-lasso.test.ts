@@ -4,7 +4,7 @@
 // BSD-268 (Whiteboard 6): das Menü zum Lasso – aufräumen, Seite daraus machen, Seite verknüpfen. Ohne Handschrifterkennung.
 import { describe, expect, it } from "vitest";
 import {
-  boardObjectsOf, boardObjectToBlock, boardPagesWithoutCard, createBoardPage, deleteForever, inkPointsOf, insertPageFromBoard, isBoardPage, MemoryPersistence, parseWBObject, plainText, restorePages, trashPages, WorkspaceStore,
+  boardObjectsOf, boardObjectToBlock, boardPagesWithoutCard, createBoardPage, createPage, deleteForever, inkPointsOf, insertPageFromBoard, isBoardPage, MemoryPersistence, parseWBObject, plainText, restorePages, trashPages, WorkspaceStore,
   type WBObject, type WBShape,
 } from "@based/core";
 import { BoardController } from "../src/whiteboard/controller.js";
@@ -275,7 +275,7 @@ describe("Turn into page: ⌘Z und ⇧⌘Z nehmen die Seite mit", () => {
       const card = w.session.objects.find((o) => !before.has(o.id) && o.kind === "page") as WBShape;
       return { card: card.id, id: card.ref! };
     };
-    return { ...w, notices, page, ids: () => w.session.objects.map((o) => o.id).sort(), trashed: (id: string) => w.store.blocks.get(id)?.trashedAt !== undefined };
+    return { ...w, notices, page, boardID: w.page, ids: () => w.session.objects.map((o) => o.id).sort(), trashed: (id: string) => w.store.blocks.get(id)?.trashedAt !== undefined };
   }
   const line = (id: string, from: string, to: string) => parseWBObject({ id, kind: "connector", from: { id: from }, to: { id: to }, z: "b0" })!;
 
@@ -301,6 +301,125 @@ describe("Turn into page: ⌘Z und ⇧⌘Z nehmen die Seite mit", () => {
       await settle();
       expect(w.trashed(p.id)).toBe(true);
       expect(w.notices).toEqual([]);
+    }
+  });
+
+  // Alles, was das Board selbst mit der Kennung der Seite oder ihrer Karte schreibt, darf sie nicht „benutzt“ aussehen lassen.
+  const shapeAt = (id: string, kind: string, more: Record<string, unknown> = {}) => parseWBObject({ id, kind, x: 700, y: 500, w: 200, h: 150, z: "a1", ...more })!;
+  const partners: [string, WBObject][] = [
+    ["Zettel", note("out", 700, 500, "Outside", "a1")],
+    ["Seitenkarte", shapeAt("out", "page", { ref: "ROADMAP", text: "Roadmap" })],
+    ["Rahmen", shapeAt("out", "frame", { text: "Flow" })],
+    ["Bild", shapeAt("out", "image", { ref: "based-file:x" })],
+  ];
+  const lines: [string, WBObject[]][] = [
+    ["Karte an der Quelle", [line("k", "a", "out")]],
+    ["Karte am Ziel", [line("k", "out", "a")]],
+    ["mehrere Verbindungen in beide Richtungen", [line("k", "a", "out"), line("m", "out", "a"), line("n", "a", "out")]],
+  ];
+  const cases = partners.flatMap(([who, out]) => lines.map(([how, ks]) => [who, how, out, ks] as const));
+  const draft = (out: WBObject, ks: readonly WBObject[]) => {
+    const w = board([note("a", 100, 100, "Draft"), out, ...ks]);
+    w.lasso(40, 40, 260, 260);
+    expect([...w.ctl.selection]).toEqual(["a"]);
+    return w;
+  };
+  it.each(cases)("drei Runden hin und her: %s, %s", async (_, __, out, ks) => {
+    for (const wait of [settle, async () => undefined]) {
+      const w = draft(out, ks), before = w.ids(), p = w.page();
+      await wait();
+      for (let i = 0; i < 3; i++) {
+        w.ctl.undo();
+        await wait();
+        expect(w.ids()).toEqual(before);
+        if (wait === settle) expect(w.trashed(p.id)).toBe(true);
+        w.ctl.redo();
+        await wait();
+        expect(w.ids()).toEqual([...before.filter((id) => id !== "a"), p.card].sort());
+        if (wait === settle) expect(w.trashed(p.id)).toBe(false);
+      }
+      w.ctl.undo();
+      await settle();
+      expect(w.trashed(p.id)).toBe(true);
+      expect(w.notices).toEqual([]);
+    }
+  });
+
+  it("nach „Link a page“ am selben Zettel", async () => {
+    const w = board([note("a", 100, 100, "Draft")]);
+    w.ctl.selectAll();
+    w.ctl.linkPage("ROADMAP", "Roadmap");
+    w.lasso(40, 40, 260, 260);
+    expect([...w.ctl.selection]).toEqual(["a"]);
+    const p = w.page();
+    for (let i = 0; i < 3; i++) {
+      w.ctl.undo();
+      await settle();
+      expect(w.trashed(p.id)).toBe(true);
+      w.ctl.redo();
+      await settle();
+      expect(w.trashed(p.id)).toBe(false);
+    }
+    expect(w.notices).toEqual([]);
+  });
+
+  it("zwei verbundene Zettel werden nacheinander zu Seiten: beide gehen und kommen wieder", async () => {
+    for (const wait of [settle, async () => undefined]) {
+      const w = board([note("a", 100, 100, "First"), note("b", 700, 500, "Second", "a1"), line("k", "a", "b"), line("m", "b", "a")]);
+      w.lasso(40, 40, 260, 260);
+      const one = w.page();
+      await wait();
+      w.lasso(640, 440, 260, 260);
+      expect([...w.ctl.selection]).toEqual(["b"]);
+      const two = w.page();
+      await wait();
+      expect(w.store.blocks.get("k")!.props).toMatchObject({ linkSource: one.id, linkTarget: two.id });
+      for (let i = 0; i < 3; i++) {
+        w.ctl.undo();
+        await wait();
+        if (wait === settle) expect([w.trashed(one.id), w.trashed(two.id)]).toEqual([false, true]);
+        w.ctl.undo();
+        await settle();
+        expect([w.trashed(one.id), w.trashed(two.id)]).toEqual([true, true]);
+        expect(w.ids()).toEqual(["a", "b", "k", "m"]);
+        w.ctl.redo();
+        await wait();
+        w.ctl.redo();
+        await settle();
+        expect([w.trashed(one.id), w.trashed(two.id)]).toEqual([false, false]);
+        expect(w.ids()).toEqual([one.card, two.card, "k", "m"].sort());
+      }
+      expect(w.notices).toEqual([]);
+    }
+  });
+
+  // Gegenfälle: in einem anderen Fenster wirklich benutzt (kein Schritt dieses Boards).
+  const uses: [string, (w: ReturnType<typeof board>, id: string) => void][] = [
+    ["darin geschrieben", (w, id) => w.store.transact("t", (tx) => tx.update(id, (b) => { b.text = "Renamed"; }))],
+    ["auf einer anderen Seite erwähnt", (w, id) => {
+      const other = createPage(w.store, { title: "Notes" }), now = w.store.now();
+      w.store.transact("t", (tx) => tx.put({ kind: "block", data: { id: "MENTION", type: "text", parent: "b:" + other, sk: "a0", text: [{ t: "x", mention: { page: { _0: id } } }], createdAt: now, updatedAt: now } }));
+    }],
+    ["in der Beschriftung der Verbindung erwähnt", (w, id) => w.store.transact("t", (tx) => tx.update("k", (b) => { b.text = `see based://page/${id}`; }))],
+    ["im Gegenstück erwähnt", (w, id) => w.store.transact("t", (tx) => tx.update("out", (b) => { b.text = `see based://page/${id}`; }))],
+    ["zweite Karte derselben Seite", (w, id) => w.store.transact("t", (tx) => tx.put({ kind: "block", data: boardObjectToBlock(shapeAt("again", "page", { ref: id, text: "Draft" }), w.boardID, w.store.now()) }))],
+  ];
+  it.each(partners.flatMap(([who, out]) => uses.map(([how, use]) => [who, how, out, use] as const)))("bleibt stehen: Gegenstück %s, %s", async (_, __, out, use) => {
+    for (const round of [0, 1]) { // gleich und nach einer Runde ⌘Z/⇧⌘Z
+      const w = draft(out, [line("k", "a", "out")]), p = w.page();
+      await settle();
+      for (let i = 0; i < round; i++) {
+        w.ctl.undo();
+        await settle();
+        w.ctl.redo();
+        await settle();
+      }
+      use(w, p.id);
+      w.ctl.undo();
+      await settle();
+      expect(w.trashed(p.id)).toBe(false);
+      expect(w.ids()).toContain(p.card);
+      expect(w.notices).toEqual(["The new page has changed since, so it stays on the board."]);
     }
   });
 
