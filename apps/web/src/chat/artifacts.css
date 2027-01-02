@@ -6,8 +6,8 @@
 .artifact-thumb iframe { position: absolute; top: 0; left: 50%; transform-origin: top center; display: block; border: 0; pointer-events: none; }
 .artifact-panel {
   flex: 0 1 52%; min-width: 0; min-height: 0; display: flex; flex-direction: column;
-  gap: var(--space-2); margin: var(--space-2) var(--space-3) var(--space-3) 0;
-  background: var(--surface-soft); padding: var(--space-3); border-radius: var(--radius-xl); overflow: auto;
+  gap: var(--space-2); padding: var(--space-2) var(--space-3) var(--space-3); overflow: auto;
+  border-inline-start: 1px solid var(--line);
 }
 .artifact-panel > :is(header, footer, .artifact-controls) {
   display: flex; gap: var(--space-2); align-items: center; justify-content: space-between; flex: none;
@@ -23,13 +23,13 @@
   border: 0; border-radius: var(--radius-md); margin: 0; color: var(--ink);
   font: var(--type-ui-size)/1.5 var(--font-ui);
 }
-.artifact-panel pre { padding: var(--space-3); overflow: auto; user-select: text; }
+.artifact-panel pre { padding: var(--space-3); overflow: auto; user-select: text; background: var(--surface-soft); }
 .artifact-panel code { font-family: var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .artifact-panel p { margin: 0; overflow-wrap: anywhere; }
 /* 50rem: neben Leiste und Spalte des Bereichs bleiben bei 1280 px rund 51rem, dort stehen Chat und Artefakt noch nebeneinander. */
 @container chat-body (max-width: 50rem) {
   .chat-main:has(+ .artifact-panel), .chat-side:has(~ .artifact-panel) { display: none; }
-  .artifact-panel { flex: 1; margin-inline: var(--space-2); }
+  .artifact-panel { flex: 1; border-inline-start: 0; }
 }
 html[data-phone] .artifact-panel button {
   min-height: var(--phone-hit); min-width: var(--phone-hit);
@@ -58,7 +58,7 @@ html[data-phone] .artifact-panel button {
 .artifact-preview article { background: var(--bg); flex: 1; min-width: 0; padding: var(--space-4); border-radius: var(--radius-md); }
 .artifact-edit textarea { font-family: var(--font-mono); font-size: var(--type-ui-size); line-height: 1.5; tab-size: 2; }
 .artifact-edit :has(textarea) { flex: 1; min-height: 0; }
-.artifact-panel[data-expanded] { flex: 1; margin-inline: var(--space-2); }
+.artifact-panel[data-expanded] { flex: 1; border-inline-start: 0; }
 .chat-main:has(+ .artifact-panel[data-expanded]), .chat-side:has(~ .artifact-panel[data-expanded]) { display: none; }
 .artifact-data {
   display: grid; gap: var(--space-3); max-height: 54dvh; overflow: auto; overflow-wrap: anywhere;
@@ -72,5 +72,5 @@ html[data-phone] .artifact-panel button {
 .artifact-connection span { margin-right: auto; overflow-wrap: anywhere; }
 .artifact-preview > :not(.artifact-stage, article) { margin-top: var(--space-2); flex: none; }
 /* iPhone-App: Name und Knöpfe stehen in der Leiste von iOS (mobile/NativeArtifactBar.tsx); das Artefakt bekommt den ganzen Platz. */
-.artifact-panel[data-framed] { flex: 1; margin: 0; padding: calc(var(--bar-top, 0px) + var(--space-2)) var(--space-3) var(--space-3); background: none; border-radius: 0; }
+.artifact-panel[data-framed] { flex: 1; border: 0; padding: calc(var(--bar-top, 0px) + var(--space-2)) var(--space-3) var(--space-3); }
 .artifact-panel[data-framed] > :is(.artifact-back, .area-actions) { position: absolute; visibility: hidden; pointer-events: none; }

@@ -11,7 +11,6 @@ import { fileURLToPath } from "node:url";
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "e2e-schedules-token-0123456789";
 const serverDir = fileURLToPath(new URL("../../server", import.meta.url));
-const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 let server: ChildProcess;
 let dataDir: string;
 let serverURL: string;
@@ -36,7 +35,7 @@ test.afterAll(async () => {
   try { rmSync(dataDir, { recursive: true, force: true }); } catch { /* /tmp */ }
 });
 
-test("BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen", async ({ page, browserName }) => {
+test("BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, am Server kein Hinweis mehr", async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");
@@ -56,23 +55,7 @@ test("BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit 
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
   await open("Agents");
   const hint = page.getByTestId("schedules-where");
-  await expect(hint).toContainText("also start when Based is closed");
-  if (browserName === "chromium") {
-    for (const theme of ["light", "dark"] as const) {
-      await page.evaluate((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
-      await page.reload();
-      await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-      await open("Agents");
-      await expect(hint).toContainText("also start when Based is closed");
-      for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
-        await page.setViewportSize({ width: w, height: h });
-        await hint.scrollIntoViewIfNeeded();
-        const box = (await hint.boundingBox())!;
-        expect(box.x + box.width).toBeLessThanOrEqual(w);
-        await page.screenshot({ path: join(screens, `web-settings-schedules-${theme}${w === 1280 ? "" : `-${w}`}.png`) });
-      }
-      await page.setViewportSize({ width: 1280, height: 820 });
-    }
-    await page.evaluate(() => localStorage.setItem("based.appearance", JSON.stringify({ theme: "light" })));
-  }
+  // Am Server laufen sie immer: das ist der Normalfall und steht nicht da.
+  await expect(page.getByText("Schedules", { exact: true })).toBeVisible();
+  await expect(hint).toHaveCount(0);
 });

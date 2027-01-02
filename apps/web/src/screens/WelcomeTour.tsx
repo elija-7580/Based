@@ -89,9 +89,9 @@ function textOf(step: StepProps["step"], env: TourEnv): TourStepText {
     title: "Welcome to Based",
     lead: "Your agents run the errands. You decide what gets signed.",
     points: [
-      { icon: "folder", title: "Set a goal", text: "Create a project and choose which actions, data and budget the agent can use." },
-      { icon: "agent", title: "Review the work", text: "Connect a model to delegate tasks. Decisions and results come back to Home." },
-      { icon: "calendar", title: "Plan your day", text: "Keep tasks, meeting notes and project pages together. Connect your calendar when you’re ready." },
+      { icon: "folder", title: "Set a goal", text: "A project sets the actions, data and budget of an agent." },
+      { icon: "agent", title: "Review the work", text: "Decisions and results come back to Home." },
+      { icon: "calendar", title: "Plan your day", text: "Tasks, meeting notes and pages in one place." },
     ],
   };
 }
@@ -103,7 +103,7 @@ function tourWays(step: StepProps["step"], env: TourEnv, onGo: (s: TourStepID) =
     first, closes, back: first ? undefined : stepAfter(steps, step, -1), ahead: closes ? undefined : stepAfter(steps, step, 1),
     next: () => (closes ? onClose?.() : onGo(stepAfter(steps, step, 1))),
     skip: () => { const to = skipTarget(env); if (to) onGo(to); else onClose?.(); },
-    nextLabel: agentsFirst(step, env) ? "Continue tour" : closes ? "Done" : "Continue", skipLabel: env.revisit ? "Close" : "Skip",
+    nextLabel: closes ? "Done" : "Continue", skipLabel: env.revisit ? "Close" : "Skip",
   };
 }
 
@@ -211,14 +211,14 @@ export function meetingNotesOptionText(step: TranscriptionStep, o: { model?: Pic
   switch (step) {
     case "downloading": {
       const pct = o.model ? downloadPercent({ source: "catalog", installed: false, ...o.model }) : undefined;
-      return { title: "Meeting notes are turning on", text: `Downloading the speech model${o.model?.size ? ` (${megabytes(o.model.size)})` : ""}…${pct === undefined ? "" : ` ${pct} %.`} You can start now; it continues in the background.` };
+      return { title: "Meeting notes are turning on", text: `Downloading the speech model${o.model?.size ? ` (${megabytes(o.model.size)})` : ""}…${pct === undefined ? "" : ` ${pct} %.`} You can go on meanwhile.` };
     }
     case "ready":
-      return { title: "Meeting notes are on", text: "Type /meet on any page to record a meeting and get a transcript, made on this Mac." };
+      return { title: "Meeting notes are on", text: "Type /meet on any page to record." };
     case "no-engine":
-      return { title: "Meeting notes", text: `This build of Based can't transcribe on its own yet. You can still record; set up transcription later in Settings → Meeting notes.${problem}` };
+      return { title: "Meeting notes", text: `This build can record but not transcribe. Set that up later in Settings → Meeting notes.${problem}` };
     default:
-      return { title: "Meeting notes are off", text: `Turning them on downloads a speech model once (488 MB) from huggingface.co. You can also do this later in Settings → My settings → Meeting notes.${problem}` };
+      return { title: "Meeting notes are off", text: `Downloads a speech model once (488 MB) from huggingface.co.${problem}` };
   }
 }
 

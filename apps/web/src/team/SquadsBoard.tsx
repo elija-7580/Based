@@ -5,8 +5,9 @@
 // Squad das Organigramm mit dem, was gerade läuft (SquadMap). Ein Zug speichert sofort und lässt sich zurücknehmen.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AgentSnapshot, TeamResult } from "@based/brain";
-import { BasedButton, BasedListRow } from "@based/ui/astryx";
+import { BasedButton, BasedListRow, BasedMenu } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { runUndoable, runUndoableResult } from "../shell/pageUndo.js";
 import type { Route } from "../shell/router.js";
 import type { TasksUiState } from "../tasks/runtime.js";
@@ -20,9 +21,11 @@ import { draftOf, suggestAgents, suggestSquads, teamInput, type AgentSuggestion,
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function SquadsBoard({ client, snap, now, readOnly, approvals, decide, onNavigate, onEdit }: {
+export function SquadsBoard({ client, snap, now, readOnly, approvals, decide, target, onNavigate, onAssign, onEdit }: {
   client: StoreClient; snap: AgentSnapshot; now: number; readOnly: boolean; approvals: TasksUiState["approvals"];
   decide: (approval: TasksUiState["approvals"][number], ok: boolean) => Promise<unknown>; onNavigate: (r: Route) => void; onEdit: (id: string) => void;
+  /** Squad aus einem Link (#team-squads/<id>): bekommt den Fokus und ist markiert. */
+  target?: string | undefined; onAssign: (id: string) => void;
 }) {
   const people = useMemo(() => agentRows(snap, now), [snap, now]);
   const [error, setError] = useState<string>();
@@ -84,7 +87,7 @@ export function SquadsBoard({ client, snap, now, readOnly, approvals, decide, on
     const suggested = suggestAgents(snap, q.name + " " + (q.data.instructions ?? ""), [s.leaderID, ...s.memberIDs].map(nameOf)).filter((a) => !a.id || !seated(s, a.id));
     const rest = people.filter((p) => !seated(s, p.id) && !suggested.some((a) => a.id === p.id));
     return {
-      drag,
+      drag, onAssign: () => onAssign(id), onEdit: () => onEdit(id),
       menu: (agent) => seatMenu(s, agent, (to) => move({ id: agent, from: id, squad: id, to })),
       add: isFull(s) ? undefined : [
         ...suggested.map((a) => ({ label: a.draft.name, description: "Suggested · " + a.draft.role, onSelect: () => addSuggested(id, a) })), {},
@@ -96,14 +99,13 @@ export function SquadsBoard({ client, snap, now, readOnly, approvals, decide, on
   if (!squads.length) return null;
   return <>
     {readOnly ? null : <section className="squad-tray" data-native-skip="" data-seat-drop="out" data-drop={drag.held?.from ? drag.mark(undefined, "out") : undefined} aria-label="Your agents" data-testid="squad-tray">
-      <h2 className="t-section">Your agents</h2>
-      <p className="t-desc">{drag.held?.from ? "Drop here to take the agent out of the squad." : "Drag an agent into a squad, or onto the lead to hand it over."}</p>
+      <h2 className="t-section">{drag.held?.from ? "Drop here to remove from the squad" : "Your agents"}</h2>
       <ul className="squad-tray-list">
-        {people.map((p) => <li key={p.id} className="seat-chip" title={p.detail} {...drag.grab(p.id, p.name)}><Icon name="agent" size={16} /><span>{p.name}</span></li>)}
+        {people.map((p) => <li key={p.id} className="seat-chip" title={[p.detail, "Drag into a squad"].filter(Boolean).join(" · ")} {...drag.grab(p.id, p.name)}><Icon name="agent" size={16} /><span>{p.name}</span></li>)}
       </ul>
     </section>}
     {error ? <p role="alert" className="routine-error">{error}</p> : null}
-    {squads.map((q) => <SquadMap key={q.id} client={client} approvals={approvals} decide={decide} readOnly={readOnly} snap={snap} squadID={q.id} now={now} onNavigate={onNavigate} edit={editFor(q.id)} />)}
+    <div data-testid="team-squads">{squads.map((q) => <SquadMap key={q.id} target={target === q.id} client={client} approvals={approvals} decide={decide} readOnly={readOnly} snap={snap} squadID={q.id} now={now} onNavigate={onNavigate} edit={editFor(q.id)} />)}</div>
     {drag.ghost}
   </>;
 }
@@ -113,6 +115,7 @@ export function SquadSuggestions({ client, snap, onReview }: { client: StoreClie
   const list = useMemo(() => suggestSquads(snap), [snap]);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const phone = useIsPhone();
   if (!list.length) return null;
   const create = (s: SquadSuggestion) => {
     if (busy) return;
@@ -124,8 +127,10 @@ export function SquadSuggestions({ client, snap, onReview }: { client: StoreClie
   return <section className="team-work" aria-label="Suggested squads" data-testid="squad-ideas">
     <h2 className="t-section">Suggested squads</h2>
     <ul className="team-rows">
-      {list.map((s) => <BasedListRow key={s.id} as="li" ariaLabel={s.name} title={s.name} icon={<Icon name="teamspace" size={16} />}
-        description={s.agents.map((a) => a.draft.name).join(", ")} actionsShown="always" actions={<>
+      {list.map((s) => <BasedListRow key={s.id} as="li" lines={phone ? 2 : 1} ariaLabel={s.name} title={s.name} icon={<Icon name="teamspace" size={16} />}
+        description={s.agents.map((a) => a.draft.name).join(", ")} actionsShown="always" actions={phone ? <BasedMenu label="Actions" ariaLabel={`Actions for ${s.name}`} variant="ghost" align="end" icon={<Icon name="more" size={18} />} items={[
+          { label: "Review", onSelect: () => onReview(s) }, { label: "Create", disabled: busy, onSelect: () => create(s) },
+        ]} /> : <>
           <BasedButton label="Review" variant="ghost" ariaLabel={`Review ${s.name}`} onClick={() => onReview(s)} />
           <BasedButton label="Create" variant="ghost" ariaLabel={`Create ${s.name}`} disabled={busy} onClick={() => create(s)} />
         </>} />)}

@@ -487,9 +487,8 @@ test("BSD-313: / zeigt die Befehle, @ sucht Dateien im Ordner, ⇧Tab wechselt d
         expect(menu.y + menu.height).toBeLessThanOrEqual(field.y + 1);
         await expect(page.getByTestId("coding-agent-mode")).toBeInViewport();
         await expect(page.getByTestId("coding-send")).toBeInViewport({ ratio: 1 });
-        const status = page.getByTestId("coding-sessions").locator('[aria-current="true"] .connected-label');
-        await expect(status).toHaveText("Ready");
-        expect(await status.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        // Ruhend ist der Normalfall: Die Zeile nennt nur Abweichungen.
+        await expect(page.getByTestId("coding-sessions").locator('[aria-current="true"] .connected-label')).toHaveCount(0);
         expect(await page.getByTestId("coding-screen").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         await page.screenshot({ path: join(screens, `web-coding-files-${theme}${w === 1280 ? "" : `-${w}`}.png`) });
       }
@@ -564,9 +563,8 @@ test("BSD-314: Terminal-Reiter – echo im Arbeitsordner, Farben hell/dunkel, Gr
         await expect.poll(() => term.evaluate((el) => el.querySelector(".xterm-screen")!.getBoundingClientRect().width / el.getBoundingClientRect().width)).toBeGreaterThan(0.85);
         await expect(page.getByTestId("coding-agent-mode")).toBeInViewport();
         await expect(page.getByTestId("coding-send")).toBeInViewport({ ratio: 1 });
-        const status = page.getByTestId("coding-sessions").locator('[aria-current="true"] .connected-label');
-        await expect(status).toHaveText("Ready");
-        expect(await status.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        // Ruhend ist der Normalfall: Die Zeile nennt nur Abweichungen.
+        await expect(page.getByTestId("coding-sessions").locator('[aria-current="true"] .connected-label')).toHaveCount(0);
         expect(await page.getByTestId("coding-screen").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         await page.screenshot({ path: join(screens, `web-coding-terminal-${theme}${w === 1280 ? "" : `-${w}`}.png`) });
       }

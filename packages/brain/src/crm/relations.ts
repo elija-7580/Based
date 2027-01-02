@@ -412,7 +412,7 @@ export function timeline(store: WorkspaceStore, id: string, limit = 50): Timelin
       out.push({ atMs: p.lastMs, kind: "contact", title: "In contact", ...(company ? { who: p.name || p.email || "", target: { kind: "customer" as const, id: p.id } } : {}) });
     }
   }
-  out.push({ atMs: toMs(b.createdAt), kind: "added", title: "Added to Customers" });
+  out.push({ atMs: toMs(b.createdAt), kind: "added", title: "Added to People" });
   return out.sort((x, y) => y.atMs - x.atMs).slice(0, limit);
 }
 

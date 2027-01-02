@@ -20,8 +20,8 @@ export function parseDay(text: string): string | undefined {
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** „31 Jan 2027“ – ohne `Date`, damit keine Zeitzone mitredet. */
+/** „Jan 31, 2027“ – ohne `Date`, damit keine Zeitzone mitredet. */
 export function formatDay(day: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
-  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? ""} ${m[1]}` : day;
+  return m ? `${MONTHS[Number(m[2]) - 1] ?? ""} ${Number(m[3])}, ${m[1]}` : day;
 }

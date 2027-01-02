@@ -47,6 +47,8 @@ function typeVars(): [string, string][] {
   return out;
 }
 
+const NO_EDGE = "0 0 transparent";
+
 export function buildCss(): string {
   const themed = (theme: ThemeId): [string, string][] => [
     ...colors.map((c): [string, string] => [c.name, c.value[theme]]),
@@ -76,14 +78,15 @@ export function buildCss(): string {
     // Floating chrome (tab bar, toolbars, sheets, popovers): solid unless data-material says otherwise.
     ["chrome-bg", "var(--surface-raised)"],
     ["chrome-filter", "none"],
-    ["chrome-edge", "none"],
+    // Stands in shadow lists behind another shadow: `none` there makes the whole list invalid, and nothing has a shadow.
+    ["chrome-edge", NO_EDGE],
   ];
   const glass: [string, string][] = [
     ["chrome-bg", "var(--glass-fill)"],
     ["chrome-filter", "blur(var(--glass-blur)) saturate(var(--glass-saturate))"],
     ["chrome-edge", "inset 0 1px 0 var(--glass-edge)"],
   ];
-  const solid: [string, string][] = [["chrome-bg", "var(--surface-raised)"], ["chrome-filter", "none"], ["chrome-edge", "none"]];
+  const solid: [string, string][] = [["chrome-bg", "var(--surface-raised)"], ["chrome-filter", "none"], ["chrome-edge", NO_EDGE]];
   // Elija 18.11.: Schrift und Stil sind zwei Einstellungen. data-typeface="based" wählt die mitgelieferten Schriften,
   // data-style="bold" nur noch Größen und Gewichte (vorher wechselte Bold heimlich auch die Schrift).
   // Elija 23.11.: eine gewählte Schrift gilt überall. Vorher stand der Seitentext (und mit ihm Meldungen, Chat, Dialoge)

@@ -189,7 +189,7 @@ test.describe("in der iPhone-App", () => {
     const view = (await part(page, "panel"))!, all = await items();
     expect(view.title).toBe("Activity log");
     expect(view.sections!.filter((s) => s.title === "Activity log")).toHaveLength(0);
-    expect(JSON.stringify(view).split("Pages appear by name only")).toHaveLength(2);
+    expect(JSON.stringify(view).split("Holds no page contents, passwords or codes")).toHaveLength(2);
     expect(all.filter((x) => x.label === "What happened on this server")).toHaveLength(1);
     expect(new Set(all.map((x) => x.id)).size).toBe(all.length);
   });

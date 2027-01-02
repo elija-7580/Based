@@ -108,7 +108,7 @@ test("BSD-609: Rückfrage einer KI-App erscheint in der Beta, Allow löscht, Dec
   const section = await start(page);
   await expect(section.getByRole("heading", { name: "Requests from AI apps" })).toBeVisible();
   const before = new Set(scripts.keys());
-  await expect(section.getByTestId("ai-requests-empty")).toContainText("the request waits here");
+  await expect(section.getByTestId("ai-requests-empty")).toHaveText("Nothing is waiting for you.");
 
   // Allow: die KI-App erfährt, wo die Anfrage wartet; nach Allow ist die Seite auf dem Server weg.
   const doomed = await trashedPage(page, "Old meeting notes");

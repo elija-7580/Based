@@ -8,6 +8,7 @@ import { BasedButton, BasedConfirm, BasedField } from "@based/ui/astryx";
 import { copyText } from "../shell/copyText.js";
 import { isGuest } from "../shell/guest.js";
 import { joinTarget } from "../shell/join.js";
+import { routeToHash } from "../shell/router.js";
 import { syncConfig } from "../shell/storage.js";
 import type { SyncConfig } from "../worker/protocol.js";
 
@@ -43,7 +44,7 @@ export function FormShare({ viewID }: { viewID: string }) {
   return (
     <section className="db-form-share" aria-label="Share form" data-testid="form-share">
       {server ? <Panel key={`${server.url} ${viewID}`} server={server} viewID={viewID} />
-        : <span className="t-desc">Connect a Based server in Settings → Sync &amp; server to share this form with a link.</span>}
+        : <div className="db-form-share-row"><span className="t-desc">Sharing needs a Based server.</span><BasedButton label="Open settings" onClick={() => { location.hash = routeToHash({ name: "settings", page: "sync" }); }} /></div>}
     </section>
   );
 }
@@ -89,13 +90,14 @@ function Panel({ server, viewID }: { server: SyncConfig; viewID: string }) {
         <BasedButton label="Open" onClick={() => window.open(link.url, "_blank", "noopener,noreferrer")} />
         <BasedButton label="Stop sharing" variant="ghost" disabled={busy} onClick={() => setAsking(true)} />
       </div>
-      <span className="t-desc">{link.responses.toLocaleString("en-US")} {link.responses === 1 ? "response" : "responses"} through this link. {status.state === "open"
-        ? "Anyone with this link can answer without an account. They see the title, the questions and the options, never the responses."
+      <span className="t-desc">{link.responses ? `${link.responses.toLocaleString("en-US")} ${link.responses === 1 ? "response" : "responses"} through this link. ` : ""}{status.state === "open"
+        ? "Anyone with the link can answer without an account. They never see the responses."
         : `The link is closed for now. ${status.state === "gone" ? "The form is not on your server." : WHY[status.state]}`}</span>
-    </> : status && !status.configured ? <span className="t-desc">Your server has no public address yet, so people outside could not open the link. Set BASED_SHARE_URL on the server to the HTTPS address people can reach.</span>
+    </> : status && !status.configured ? <span className="t-desc">Your server has no public address yet. Set BASED_SHARE_URL on it to the HTTPS address people can reach.</span>
       : status && status.state !== "open" ? <span className="t-desc" role="status">{WHY[status.state]}</span>
         : status ? <>
-          <span className="t-desc">Anyone with the link can answer without an account. They see the title, the questions and the options, never the responses. Every response becomes a page in this database.</span>
+          {/* Auch Titel und Auswahlwerte können interne Namen tragen. */}
+          <span className="t-desc">Anyone with the link can answer without an account. They see the title, questions and options, never the responses.</span>
           <div className="db-form-share-row"><BasedButton label="Create link" variant="primary" disabled={busy} onClick={() => void change("POST")} /></div>
         </> : error ? null : <span className="t-desc" role="status">Checking your server…</span>}
     {error ? <span className="t-desc" role="alert">{error}</span> : null}

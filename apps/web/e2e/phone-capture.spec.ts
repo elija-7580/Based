@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { fileURLToPath } from "node:url";
 import { expect, test, chromium, webkit, type Page } from "@playwright/test";
-import { createNew } from "./phone-helpers.js";
+import { createNew, servedFile } from "./phone-helpers.js";
 import { fullShell } from "./full-shell.js";
 
 // Linux WebKit has no MediaRecorder. Supply a short, decodable PCM tone at the device boundary.
@@ -72,12 +71,11 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
         const action = (name: string) => dialog.getByRole("button", { name, exact: true });
         await expect(id("today")).toBeVisible();
         await expect.poll(() => page.evaluate(() => ["watch-1", "share-1"].map(id => localStorage.getItem("received-" + id)))).toEqual(["yes", "yes"]);
-        // Like the WKWebView shell, serve the bundled app files locally while disconnected.
-        await context.route(/^https?:/, route => {
+        // Like the WKWebView shell, serve the bundled app files while disconnected: the same build that is under test.
+        await context.route(/^https?:/, async route => {
           const url = new URL(route.request().url());
           if (url.origin !== baseURL || !/^\/(?:assets\/[a-zA-Z0-9_.-]+)?$/.test(url.pathname)) return route.abort();
-          const path = url.pathname === "/" ? "/index.html" : url.pathname;
-          return route.fulfill({ path: fileURLToPath(new URL("../dist" + path, import.meta.url)) });
+          return route.fulfill(await servedFile(url));
         });
         await context.setOffline(true);
         const ask = (await id("ask").boundingBox())!;
@@ -117,8 +115,9 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
         }
         await action("Save").tap();
         await keyboard(page, height, 0);
-        await expect(dialog).toContainText("Waiting for filing");
-        await action("Done").tap();
+        // Gesichert ist gesichert: kein zweites Blatt mit „Done“, nur der Hinweis mit dem Weg in den Eingang (1.1.2027).
+        await expect(page.getByTestId("phone-voice-saved")).toContainText("Note saved to Inbox");
+        await expect(page.locator("dialog[open]")).toHaveCount(0);
         if (width === 390) {
           await createNew(page, "Quick note");
           await field.fill("Unsent idea");

@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+ *
+ * Kopf einer Seite: Was man selten braucht, kommt mit dem Zeiger oder dem Fokus. */
+.page:not(.page-database) .page-head { padding-bottom: var(--space-2); }
+@media (hover: hover) and (pointer: fine) {
+  .page-head :is(.page-links-jump, .page-comment-jump) { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+  .page-head:hover :is(.page-links-jump, .page-comment-jump), .page-head :is(.page-links-jump, .page-comment-jump):focus-within { opacity: 1; }
+}

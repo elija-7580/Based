@@ -26,11 +26,13 @@ export function VoiceStatus({ data, withProgress, onOpen }: { data: Notification
   if (data?.kind !== "capture" || !data.captureFile?.mime?.startsWith("audio/")) return null;
   const receipt = data.captureFiling;
   const filing = voiceFiling(data);
+  const copy = receipt?.status === "failed" ? "File copy failed" + (receipt.reason ? " · " + receipt.reason : "")
+    : receipt?.status === "copied" ? "File copied · " + receipt.folder + " / " + receipt.filename : undefined;
+  // Im Eingang sagt `IdeaStatus` schon, wo die Ablage steht.
+  const line = [withProgress ? undefined : filing.label, copy].filter(Boolean).join(" · ");
+  if (!line) return null;
   return <span className="t-desc voice-status" role="status" data-testid="voice-status">
-    {withProgress ? "Recording" : filing.label}
-    {receipt?.status === "failed" ? " · File copy failed" + (receipt.reason ? " · " + receipt.reason : "")
-      : receipt?.status === "copied" ? " · File copied · " + receipt.folder + " / " + receipt.filename
-      : null}
+    {line}
     {!withProgress && filing.page && onOpen ? <BasedButton variant="ghost" label="Open idea" onClick={() => onOpen(filing.page!)} /> : null}
   </span>;
 }

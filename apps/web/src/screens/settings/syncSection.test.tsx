@@ -264,8 +264,10 @@ it("signing in on this device still switches to the new key and closes the dialo
   page.type("Password", "secret for a 1");
   page.press("Sign in");
   await vi.waitFor(() => expect(saved?.token).toBe("bdo_new"));
-  await vi.waitFor(() => expect(page.text()).toContain("signed in on this device"));
-  expect(page.field("Password")).toBeUndefined();
+  await vi.waitFor(() => expect(page.field("Password")).toBeUndefined());
+  // Normal ist still: das Konto steht mit seinem Login da, ohne Satz über die geglückte Anmeldung.
+  await vi.waitFor(() => expect(page.text()).toContain("me@a"));
+  expect(page.text()).not.toContain("signed in on this device");
 });
 
 it("a first sign-in answered after another window connected leaves that connection and its address alone", async () => {

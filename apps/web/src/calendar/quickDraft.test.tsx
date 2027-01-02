@@ -24,7 +24,7 @@ afterEach(() => { view?.close(); view = undefined; failed.mockClear(); });
 it("bleibt über das Schließen durch die Suche stehen, Esc verwirft ihn; ein Ende am Folgetag nennt den Tag", () => {
   view = mountView(<Probe open />);
   view.type("Quick entry", "Party tomorrow 23:00 [2h]");
-  expect(document.querySelector('[data-testid="calendar-quick-preview"]')?.textContent).toContain("23:00 – Thu, 24 Dec 2026 · 01:00");
+  expect(document.querySelector('[data-testid="calendar-quick-preview"]')?.textContent).toContain("23:00 – Thu, Dec 24, 2026 · 01:00");
   view.render(<Probe open={false} />);
   view.render(<Probe open />);
   expect(view.field("Quick entry").value).toBe("Party tomorrow 23:00 [2h]");

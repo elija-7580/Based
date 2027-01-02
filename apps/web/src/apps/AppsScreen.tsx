@@ -14,8 +14,10 @@ import { Icon } from "../icons.js";
 import { EmptyDesk } from "../screens/Desk.js";
 import { AreaActions, areaAction } from "../shell/AreaActions.js";
 import { useAreaSidebarShown } from "../shell/areaSidebar.js";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { useListKeys } from "../shell/areaKeys.js";
 import { useCreateIntent } from "../shell/createIntent.js";
+import { useScreenKeys } from "../shell/screenKeys.js";
 import type { Navigate } from "../shell/router.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -42,7 +44,11 @@ function Apps({ client, state, onNavigate }: { client: StoreClient; state: Shell
     return () => { live = false; };
   }, [client, state.ready, state.outline?.apps, attempt, tick, setFailed]);
   useListKeys(root, ".apps-rows .backlink");
-  useCreateIntent("app", () => areaAction(root.current)?.click(), !!data && !readOnly);
+  // Ohne Apps stehen die Vorlagen schon da: dann führt „New app“ zu ihnen statt zu einem Menü mit denselben Einträgen.
+  const offered = !!data && !data.apps.length && !failed && !readOnly;
+  const toStarters = () => root.current?.querySelector<HTMLElement>("[data-testid=apps-start] .backlink")?.focus();
+  useScreenKeys(root, offered ? { [ACTION_KEYS.create]: toStarters } : undefined);
+  useCreateIntent("app", () => { if (offered) toStarters(); else areaAction(root.current)?.click(); }, !!data && !readOnly);
 
   const create = async (preset: AppPreset) => {
     const id = newID();
@@ -50,26 +56,21 @@ function Apps({ client, state, onNavigate }: { client: StoreClient; state: Shell
     if (await changeApp(client, { op: "create", id, preset }, "App created")) onNavigate({ name: "app", id });
   };
   const run = async (change: Parameters<typeof changeApp>[1], text?: string) => { await changeApp(client, change, text); reload(); };
-  const starters = PRESETS.map((p) => ({ label: p.label, description: p.description, onSelect: () => void create(p.id) }));
+  const starters = PRESETS.map((p) => ({ label: p.label, ...(p.description ? { description: p.description } : {}), onSelect: () => void create(p.id) }));
   const apps = data?.apps ?? [];
 
   return (
     <div className="content apps" ref={root} data-testid="apps" data-loaded={data ? "" : undefined}>
-      <AreaActions count={data && apps.length ? <p className="t-meta area-count">{apps.length === 1 ? "1 app" : `${apps.length} apps`}</p> : undefined}
-        main={readOnly ? undefined : { label: "New app", items: starters }} />
+      <AreaActions main={readOnly || offered ? undefined : { label: "New app", items: starters }} />
       <div className="column">
         {sideShown ? null : <LibraryTabs value="apps" onNavigate={(to) => { if (to !== "apps") onNavigate({ name: to }); }} />}
         {failed ? <LoadProblem what="your apps" retry={retry} /> : null}
-        {data && !apps.length && !failed ? <>
-          <BasedEmpty figure={<EmptyDesk area="projects" />} headingLevel={2} title="Build your own app"
-            description="Put your databases, mail, calendar and tasks on one page, and see everything about the company or person you choose." />
-          {readOnly ? null : <section className="apps-section" aria-labelledby="apps-start">
-            <h2 id="apps-start" className="t-section">Start with</h2>
-            <ul className="apps-rows" data-testid="apps-start">
-              {PRESETS.map((p) => <li key={p.id}><BasedLinkRow label={p.label} snippet={p.description} icon={<Icon name={p.icon} size={16} />} onClick={() => void create(p.id)} /></li>)}
-            </ul>
-          </section>}
-        </> : null}
+        {data && !apps.length && !failed ? <div className="apps-empty">
+          <BasedEmpty figure={<EmptyDesk area="projects" />} headingLevel={2} title={readOnly ? "No apps yet" : "Start your first app"} />
+          {readOnly ? null : <ul className="apps-rows" aria-label="Start with" data-testid="apps-start">
+            {PRESETS.map((p) => <li key={p.id}><BasedLinkRow label={p.label} {...(p.description ? { snippet: p.description } : {})} icon={<Icon name={p.icon} size={16} />} onClick={() => void create(p.id)} /></li>)}
+          </ul>}
+        </div> : null}
         {apps.length ? <ul className="apps-rows" aria-label="Your apps" data-testid="apps-list">
           {apps.map((a, i) => (
             <li key={a.id} onContextMenu={event => {
@@ -83,7 +84,7 @@ function Apps({ client, state, onNavigate }: { client: StoreClient; state: Shell
             }}>
               {renaming === a.id ? <BasedInlineName label="App name" value={a.name} onClose={() => setRenaming(undefined)}
                 onSave={async (name) => { await run({ op: "edit", id: a.id, edits: [{ do: "rename", name }] }); }} />
-              : <BasedLinkRow label={a.name} snippet={a.pages.map((p) => p.name).join(", ")} icon={<Icon name={appIcon(a.icon)} size={16} />} onClick={() => onNavigate({ name: "app", id: a.id })}
+              : <BasedLinkRow label={a.name} icon={<Icon name={appIcon(a.icon)} size={16} />} onClick={() => onNavigate({ name: "app", id: a.id })}
                 action={<BasedMenu label="Actions" ariaLabel={`Actions for ${a.name}`} icon={<Icon name="more" size={16} />} variant="ghost" align="end" items={[
                   { label: hidden.includes(a.id) ? "Show in sidebar" : "Remove from sidebar", onSelect: () => showSidebarApp(a.id, hidden.includes(a.id)) },
                   ...(readOnly ? [] : [
@@ -103,14 +104,13 @@ function Apps({ client, state, onNavigate }: { client: StoreClient; state: Shell
             {data.deleted.map((a) => <li key={a.id}><BasedLinkRow label={a.name} icon={<Icon name={appIcon(a.icon)} size={16} />} {...(readOnly ? {} : { meta: "Restore" })}
               onClick={() => { if (!readOnly) void run({ op: "restore", id: a.id }, "App restored"); }}
               {...(readOnly ? {} : { action: <BasedMenu label="Actions" ariaLabel={`Actions for ${a.name}`} icon={<Icon name="more" size={16} />} variant="ghost" align="end" items={[
-                { label: "Restore", onSelect: () => void run({ op: "restore", id: a.id }, "App restored") },
                 { label: "Delete forever…", danger: true, onSelect: () => setForget(a) },
               ]} /> })} /></li>)}
           </ul>
         </section> : null}
       </div>
       <BasedConfirm open={!!forget} onClose={() => setForget(undefined)} title={`Delete “${forget?.name ?? ""}” forever?`} actionLabel="Delete forever"
-        description="The app and its pages are gone for good. Your databases and everything in them stay."
+        description="Its pages are gone for good. Your databases and everything in them stay."
         onConfirm={async () => { try { await client.apps({ op: "deleteForever", id: forget!.id }); } catch (e) { client.showNotice(reason(e)); } reload(); }} />
     </div>
   );

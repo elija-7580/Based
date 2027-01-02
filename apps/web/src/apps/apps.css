@@ -1,6 +1,10 @@
 /* Eigene Apps (28.12.2026): Liste links, Bausteine daneben, beim Bauen die Einstellungen rechts. Weiße Flächen mit
    Haarlinien, keine Kacheln. Regeln: docs/design/elements.md, „Eigene Apps“. */
 .apps-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); min-width: 0; padding-inline: var(--space-2); }
+/* Leerer Bereich: Bild, Titel und die Vorlagen als ein mittiger Block */
+.apps-empty { display: flex; flex-direction: column; align-items: center; }
+.apps-empty > .based-empty { padding-block-end: var(--space-3); }
+.apps-empty > .apps-rows { width: 100%; max-width: 22rem; box-sizing: border-box; }
 .apps-section { display: flex; flex-direction: column; gap: var(--space-2); }
 .apps-section > h2, .app-panel-group > h3, .app-block-head > h3, .app-row-head > h2, .app-note > p, .app-panel p { margin: 0; }
 @media (pointer: fine) { :is(.apps-rows, .app-list) .backlink { min-height: var(--control-md); font-size: var(--type-ui-size); } }

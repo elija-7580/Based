@@ -15,11 +15,14 @@ const topNames = (page: Page) => nav(page).getByTestId("rail").locator(":scope >
 // Direct destinations stay in place as their secondary columns change.
 const ALL = ["Home", "Inbox", "Chat", "Projects", "Tasks", "Calendar", "Mail", "Library", "Agents"];
 
-test("Leiste: eine beschriftete Zeile je Bereich; unten Trash und Settings; Graph und Coding bleiben über More und ⌘K erreichbar", { tag: "@smoke" }, async ({ page }) => {
+test("Leiste: eine beschriftete Zeile je Bereich; unten Trash und Settings; Graph und Coding bleiben über More und ⌘K erreichbar", { tag: "@smoke" }, async ({ page, browserName }) => {
   await ready(page);
   expect(await topNames(page)).toEqual(ALL);
   const tools = nav(page).getByRole("group", { name: "Workspace tools" });
-  await expect(nav(page).getByTestId("sync-status")).toBeVisible();
+  // Gespeichert ist der Normalfall: nichts zu sehen. Das WebKit der Tests hat keinen Speicher (BSD-416), dort steht „Not saved“ zu Recht.
+  const saved = browserName === "chromium";
+  await expect(nav(page).getByTestId("sync-status")).toHaveAttribute("data-state", saved ? "local" : "memory");
+  await expect(nav(page).getByTestId("sync-status")).toHaveClass(saved ? "sr-only" : "synced");
   await expect(tools.getByRole("button")).toHaveCount(2);
   await expect(nav(page).getByRole("button", { name: "Coding" })).toHaveCount(0);
   // Graph steht nicht in der Leiste, sondern in der Spalte der Library; „More“ gibt es hier nicht.

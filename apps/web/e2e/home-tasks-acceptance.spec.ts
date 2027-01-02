@@ -5,6 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { pickView } from "./pick-view.js";
+import { classicHome } from "./classic-home.js";
+
+// This spec is about the classic Home; Daily Home has its own (daily-home.spec.ts).
+test.beforeEach(({ context }) => classicHome(context));
 
 // Abnahme Home und Tasks (22.12.2026): die Abläufe, die beim Durchspielen mit echtem Server gefehlt haben oder
 // falsch liefen. Jeder Test hält eine Behebung fest:

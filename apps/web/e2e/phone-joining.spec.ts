@@ -7,12 +7,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createNew } from "./phone-helpers.js";
+import { createNew, servedFile } from "./phone-helpers.js";
 import { fullShell } from "./full-shell.js";
 
 // Separate profile for each invitation. Only the camera handoff and bundled iOS web server are simulated.
 const owner = { Authorization: "Bearer " + randomUUID(), "X-Based-Protocol": "3", "Content-Type": "application/json" };
-const dist = fileURLToPath(new URL("../dist/", import.meta.url));
 let server: ChildProcess, data: string, url: string;
 
 test.beforeAll(async ({ baseURL, browserName }) => {
@@ -104,10 +103,10 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390]] a
 
         // Chromium treats a page fulfilled from disk as outside the local network.
         if (browserName === "chromium") await context.grantPermissions(["local-network-access"], { origin: baseURL! });
-        await context.route(/^https?:/, route => {
+        await context.route(/^https?:/, async route => {
           const u = new URL(route.request().url());
           if (u.origin !== baseURL || !/^\/(?:assets\/[a-zA-Z0-9_.-]+)?$/.test(u.pathname)) return route.continue();
-          return route.fulfill({ path: join(dist, u.pathname === "/" ? "index.html" : u.pathname) });
+          return route.fulfill(await servedFile(u));
         });
         await context.setOffline(true);
         const back = await context.newPage();

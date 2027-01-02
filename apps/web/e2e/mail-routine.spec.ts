@@ -27,7 +27,9 @@ test("Abo bearbeitet die Mail vor dem Öffnen der App genau einmal", async ({ pa
     await page.goto("/#mail");
     await page.getByRole("button", { name: "Review replies, 1 waiting" }).click();
     const review = page.getByTestId("mail-reply-review");
-    await expect(review).toContainText("1 of 1");
+    // Eine einzelne Antwort: nichts zu blättern, also auch kein „1 of 1“.
+    await expect(review).toContainText("Re: Lunch");
+    await expect(review.getByRole("button", { name: "Next", exact: true })).toHaveCount(0);
     await expect(review.getByLabel("Reply to anna@example.org")).toHaveValue("Tuesday works.");
   } finally {
     child.kill();

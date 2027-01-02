@@ -17,6 +17,16 @@ const press = async (page: Page, label: string) => {
   await expect.poll(async () => (await bars(page))?.actions.map((a) => a.label), { timeout: 20000 }).toContain(label);
   await page.evaluate((l) => { const s = window as unknown as Shell; s.basedBars!["press"]!(s.bars!.actions.find((a) => a.label === l)!.id); }, label);
 };
+/** In einer leeren Liste steht der Knopf in ihrer Mitte statt in der Leiste. */
+const begin = async (page: Page, at: string, label: string) => {
+  let empty: { button?: string; press?: string } | undefined;
+  await expect.poll(async () => {
+    empty = (await part(page, at) as { empty?: typeof empty } | null)?.empty;
+    return empty?.button === label || !!(await bars(page))?.actions.some((a) => a.label === label);
+  }, { timeout: 20000 }).toBe(true);
+  if (empty?.button === label) await act(page, at, "press", empty.press);
+  else await press(page, label);
+};
 const write = async (page: Page, at: string, label: string, text: string) => {
   await expect.poll(async () => !!(await field(page, at, label))).toBe(true);
   await act(page, at, "set", (await field(page, at, label))!.id, text);
@@ -35,12 +45,12 @@ const PLACES: { hash: string; make: string; at: string; texts: Record<string, st
 for (const { hash, make, at, texts, end } of PLACES) kept(`„${make}“: Endet die App, steht der Text beim nächsten Mal wieder da; nach „Cancel“ nicht mehr`, async ({ page, context }) => {
   await openShell(page);
   await go(page, hash);
-  await press(page, make);
+  await begin(page, at, make);
   for (const [label, text] of Object.entries(texts)) await write(page, at, label, text);
 
   const next = await restart(page, context);
   await go(next, hash);
-  await press(next, make);
+  await begin(next, at, make);
   for (const [label, text] of Object.entries(texts)) await expect.poll(async () => (await field(next, at, label))?.value, label).toBe(text);
 
   // Verworfen ist verworfen.
@@ -52,7 +62,7 @@ for (const { hash, make, at, texts, end } of PLACES) kept(`„${make}“: Endet 
   await expect.poll(async () => (await items(next, at)).some((i) => i.label === Object.keys(texts)[0])).toBe(false);
   const last = await restart(next, context);
   await go(last, hash);
-  await press(last, make);
+  await begin(last, at, make);
   await expect.poll(async () => !!(await field(last, at, Object.keys(texts)[0]!))).toBe(true);
   await last.waitForTimeout(400);
   expect((await field(last, at, Object.keys(texts)[0]!))!.value).toBe("");

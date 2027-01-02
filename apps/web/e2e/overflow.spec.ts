@@ -199,14 +199,10 @@ test("Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Na
 // BSD-338: Werkzeugleiste der Inline-Datenbank bleibt in 900 × 600 und in einer schmalen Spalte einzeilig („Open as
 // full page“ rutscht nicht allein in eine zweite Zeile); Filter/Sort zeigen dann nur ihr Icon.
 test("Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ recent: true, lastMeeting: false })));
   await page.setViewportSize({ width: 900, height: 600 });
   await page.goto("/");
   await ready(page);
-  await go(page, "#home");
-  const create = page.getByTestId("home-notes").getByRole("button", { name: "New page", exact: true });
-  await expect(create).toBeVisible();
-  await create.click();
+  await go(page, "#page-" + await command(page, { op: "createPage", title: "Toolbar" }));
   await expectEditable(page);
   await focusEditorEnd(page);
   await page.keyboard.type("/database");
@@ -280,7 +276,8 @@ test("Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig", asyn
     }
     await expect(tree).toBeHidden();
     // Home-Kopf in einer Zeile: alle Knöpfe auf derselben Höhe
-    const tops = await page.locator(w === 640 ? ".phone-home-tools" : ".home-notes-row").first().locator(":scope > *").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent).map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)));
+    const tops = await page.locator(w === 640 ? ".phone-home-tools" : ".home-agenda-head").first().locator(":scope > *").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent).map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)));
+    expect(tops.length, `Home-Kopf ${w}`).toBeGreaterThan(0);
     expect(Math.max(...tops) - Math.min(...tops), `Home-Kopf ${w}`).toBeLessThan(6);
     if (w === 640) {
       await page.getByTestId("phone-head-create").click();

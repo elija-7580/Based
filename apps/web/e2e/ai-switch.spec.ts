@@ -1,5 +1,6 @@
 import { areaMore } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
+import { classicHome } from "./classic-home.js";
 
 // AI-Schalter (shell/ai.ts, entschieden 12.11.2026): Standard aus. Ohne AI keine Chat-, Agenten- und Coding-Flächen,
 // Home ist eine Seite; Skills, Memories und MCP bleiben. Die übrigen Specs laufen mit BASED_AI_DEFAULT=on
@@ -228,6 +229,7 @@ test("ohne AI: Home bleibt leer nach „Remove as Home“ und nach Löschen der 
 });
 
 test("Overview is discoverable from plain Home and respects a local AI opt-in", async ({ page }) => {
+  await classicHome(page);
   await ready(page, "#home");
   await page.getByTestId("sidebar-dashboard").click();
   await expect(nav(page)).toBeHidden();

@@ -226,6 +226,8 @@ test("Suche ist ein eigener Tab und führt zurück", async ({ page }) => {
   await expect.poll(async () => (await part(page, "search"))?.sections?.map((s) => s.title)).toContain("Go to");
   await act(page, "search", "query", "lease");
   await expect.poll(async () => (await rowsOf(page, "search")).map((r) => r.title)).toContain("Lease of the studio");
+  // Ohne Überschrift fehlt sie ganz: Eine leere zeichneten iPhone und Android als Lücke, und die Vorlesehilfe nannte sie.
+  expect((await part(page, "search"))?.sections?.map((s) => s.title)).not.toContain("");
   await act(page, "search", "query", "zzqqxx");
   await expect.poll(async () => ((await part(page, "search"))?.["empty"] as { title: string } | undefined)?.title).toBe("No results for “zzqqxx”");
   await act(page, "search", "close");

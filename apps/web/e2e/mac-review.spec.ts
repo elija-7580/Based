@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ready } from "./crawl-tools.js";
 import { fillWorkspace } from "./full-workspace.js";
 import { test as stored } from "./replay/fixture.js";
+import { classicHome } from "./classic-home.js";
 
 // Mit sichtbaren Rollbalken, wie am Mac mit „immer einblenden“
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
@@ -127,6 +128,7 @@ test("3: Zurück fragt bei einem angefangenen Termin nach", async ({ page }) => 
 for (const [w, h] of [[900, 600], [1280, 820], [1512, 940], [1728, 1000]] as const) {
   // Mit dauerhaftem Profil: WebKit behält die gefüllten Freigaben sonst nicht über das Neuladen.
   stored(`Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (${w}×${h})`, async ({ page }) => {
+    await classicHome(page);
     await open(page, "home");
     await page.reload();
     await page.setViewportSize({ width: w, height: h });

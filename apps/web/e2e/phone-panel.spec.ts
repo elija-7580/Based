@@ -4,6 +4,7 @@
 // Bereiche ohne eigenen Schirm in der iPhone-App: Was sie zeichnen, kommt als `panel` in der Hülle an, jeder Dialog als
 // `form`, und ein Tipp dort bewirkt dasselbe wie im Browser (mobile/nativeMirror.ts, mobile/NativePanel.tsx).
 import { expect, test, type Page } from "@playwright/test";
+import { fillWorkspace } from "./full-workspace.js";
 import { installModelsFake } from "./models-fake.js";
 import { act, back, bars, openShell, part, type Shell } from "./native-shell.js";
 
@@ -96,7 +97,13 @@ test("Runs ist eine Datenbank und kommt als Liste mit denselben Reitern", async 
 
 test("Zahlen: Kacheln als Werte, das Diagramm als Balken", async ({ page }) => {
   await go(page, "team-analytics");
-  expect(await item(page, "Runs")).toMatchObject({ kind: "info", value: "0" });
+  // Ohne Läufe keine Reihe aus Nullen.
+  await item(page, "No runs in this period");
+  expect((await items(page)).some((x) => x.label === "Runs")).toBe(false);
+  await fillWorkspace(page);
+  const runs = await item(page, "Runs");
+  expect(runs.kind).toBe("info");
+  expect(runs.value).toMatch(/^[1-9]/);
   await expect.poll(async () => (await items(page)).find((x) => x.kind === "chart")?.points?.length ?? 14).toBeGreaterThanOrEqual(7);
 });
 
@@ -104,7 +111,10 @@ test("Verbindungen: Filter im Menü, Suche, und der Weg zur Anmeldung als Blatt"
   await go(page, "connections");
   const github = await item(page, "GitHub");
   const tool = (await panel(page))!.tools!.find((x) => x.label === "Category")!;
-  expect(tool).toMatchObject({ kind: "menu", value: "All" });
+  // Ohne Filter nennt der Knopf nur sich selbst; im Menü trägt „All“ den Haken.
+  expect(tool).toMatchObject({ kind: "menu" });
+  expect(tool.value ?? "").toBe("");
+  expect(tool.items![0]).toMatchObject({ label: "All", checked: true });
   const at = tool.items!.findIndex((x) => x.label === "Mail");
   await act(page, "panel", "pick", tool.id, at, "Mail");
   await expect.poll(async () => (await items(page)).some((x) => x.label === "GitHub")).toBe(false);
@@ -215,7 +225,7 @@ test("Projekte: je Projekt eine Karte mit Ziel, Stand und nächstem Schritt; die
 
   await go(page, "team-projects");
   const letter = await item(page, "Newsletter"), site = await item(page, "Website relaunch");
-  expect((await panel(page))).toMatchObject({ page: "projects", title: "Projects", search: { placeholder: "Search goals and steps" }, tools: [{ label: "Status", value: "All" }] });
+  expect((await panel(page))).toMatchObject({ page: "projects", title: "Projects", search: { placeholder: "Search" }, tools: [{ label: "Status", value: "All" }] });
   // Jede Karte ist eine Gruppe für sich: zuerst, was auf jemanden wartet.
   expect((await panel(page))!.sections.map((s) => s.items[0]!.label)).toEqual(["Website relaunch", "Newsletter"]);
   expect(site.row).toMatchObject({ detail: "Ship the new site", end: "Needs you", tone: "needs", strong: true, lead: { part: 0 }, actions: [{ label: "Open chat" }, { label: "Edit project…" }, { label: "Delete project…" }] });
@@ -235,9 +245,11 @@ test("Projekte: je Projekt eine Karte mit Ziel, Stand und nächstem Schritt; die
   expect(await item(page, "Status")).toMatchObject({ kind: "menu", value: "Active" });
   // Astra P2: ein Lauf ist keine Aufgabe.
   expect((await item(page, /Write the January issue/)).row).toMatchObject({ end: "Agent · Queued" });
-  const budget = await item(page, "Budget");
-  expect(budget).toMatchObject({ kind: "info", value: "No limit", link: true });
-  await act(page, "panel", "press", budget.id);
+  // Ohne Limit und ohne Ausgaben steht kein „Budget“ da; „Add property“ holt es.
+  expect((await items(page)).some((x) => x.label === "Budget")).toBe(false);
+  const add = await item(page, /Add property/);
+  expect(add.kind).toBe("menu");
+  await act(page, "panel", "pick", add.id, add.items!.findIndex((x) => x.label === "Monthly budget"), "Monthly budget");
   await expect.poll(async () => (await items(page)).find((x) => /budget/i.test(x.label))).toMatchObject({ label: "Monthly budget in euro", kind: "text", focus: true, keys: "number" });
   const amount = await item(page, /budget/i);
   await act(page, "panel", "set", amount.id, "20");
@@ -266,8 +278,7 @@ test("Leere Personen: neu anlegen oder Kontakte verbinden", async ({ page }) => 
   await expect.poll(async () => (await panel(page))?.empty).toMatchObject({ title: "No people yet", button: "New person", other: "Connect contacts…" });
   await act(page, "panel", "press", (await panel(page))!.empty!.pressOther);
   await expect.poll(async () => (await bars(page))?.screen).toBe("panel:connections");
-  // Nach einem ganzen Satz steht kein „·“, zwischen den Angaben schon.
-  expect((await item(page, "Google Contacts")).row!.detail).toBe("Sync your contacts with People in both directions.");
+  expect((await item(page, "Google Contacts")).row!.detail).toBe("Two-way sync with People");
 });
 
 test("Modelle: jedes Konto ist eine Zeile und öffnet sein Blatt", async ({ page }) => {
@@ -293,7 +304,7 @@ test("Import und Export sind Blätter von iOS", async ({ page }) => {
   await open("Export");
   await expect.poll(async () => (await part(page, "form"))?.title).toBe("Export workspace");
   const format = await item(page, "Format", "form");
-  expect(format).toMatchObject({ kind: "pick", detail: "ZIP with .md and .csv files, sub-pages in folders, assets/" });
+  expect(format).toMatchObject({ kind: "pick", detail: "ZIP with .md and .csv files" });
   expect(format.choices!.map((c) => c.label)).toEqual(["Markdown", "HTML", "Based archive"]);
   await expect.poll(async () => (await bars(page))!.covered).toBe(false);
   expect(await page.evaluate(() => (window as unknown as Shell).hid)).toBe(false);
@@ -328,11 +339,11 @@ test("Modelle: mit Abo steht da, womit der Chat antwortet, und jede Angabe nur e
 
 // Astra, 26.12.2026, F005 und F006: „Name and icon“ stand zweimal da, und die App nannte sich „Web app“ und „browser“.
 test("Einstellungen: jede Zeile hat ihre eigene Kennung, und das iPhone ist kein Browser", async ({ page }) => {
-  const seen = async (path: string[]) => {
+  const seen = async (path: string[], least = 2) => {
     await go(page, "settings");
     for (const label of path) await act(page, "panel", "tap", (await item(page, label)).id);
     await expect.poll(async () => (await bars(page))?.screen).not.toBe("panel:settings");
-    await expect.poll(async () => (await items(page)).length).toBeGreaterThan(1);
+    await expect.poll(async () => (await items(page)).length).toBeGreaterThanOrEqual(least);
     const all = await items(page), ids = all.map((x) => x.id);
     expect(ids, path.join(" › ")).toEqual([...new Set(ids)]);
     expect(JSON.stringify(await panel(page)), path.join(" › ")).not.toMatch(/browser|web app|reload|desktop app/i);
@@ -343,7 +354,8 @@ test("Einstellungen: jede Zeile hat ihre eigene Kennung, und das iPhone ist kein
   expect(general[0]).toMatchObject({ kind: "row", row: { detail: "Used for exports and shown to people you share with" } });
   expect(await item(page, "Workspace name")).toMatchObject({ kind: "text", value: "My Workspace" });
   await seen(["Sync & server"]);
-  await seen(["Sync & server", "This device"]);
+  // Ohne Konto steht dort nur die Kennung.
+  await seen(["Sync & server", "This device"], 1);
   expect((await seen(["Notifications"])).find((x) => x.label === "Notifications")).toMatchObject({ kind: "toggle", disabled: true });
   expect((await seen(["About"])).some((x) => x.label === "Based for iPhone")).toBe(true);
 });
@@ -368,7 +380,7 @@ test("Drive führt am Telefon in den Papierkorb und zurück", async ({ page }) =
 test("Der freie Platz in der Leiste bietet nur an, was ihn ändert", async ({ page }) => {
   await go(page, "prefs-appearance");
   const place = await item(page, "Place in the bar");
-  expect(place.detail).toBe("Between Inbox and Chat");
+  expect(place.detail).toBeUndefined();
   const entries = place.items!.map((c) => c.label);
   expect(entries).toContain("Calendar");
   expect(entries).not.toContain("Chat");

@@ -3,7 +3,7 @@
 import { cleanTrigger, fromMs, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type RoutineTrigger, type RunData, type ScheduleData } from "@based/brain";
 import { describe, expect, it } from "vitest";
 import {
-  ago, becomesInput, causeText, formTrigger, openPresets, RESULT_TALK, ROUTINE_PRESETS, routineCreate, routineEdit, routineForm, routineHistory, routinePatch, routineProblem, routineRows, watchable,
+  ago, becomesInput, causeText, formTrigger, openPresets, presetStart, RESULT_TALK, ROUTINE_PRESETS, routineCreate, routineEdit, routineForm, routineHistory, routinePatch, routineProblem, routineRows, watchable,
   type RoutineForm,
 } from "./routines.js";
 
@@ -29,22 +29,25 @@ describe("Routinen: Liste", () => {
       schedule("s3", "Once", { when: "2026-12-01 09:00" }),
     ]), NOW);
     expect(rows.map((r) => [r.name, r.detail, r.enabled, r.start])).toEqual([
-      ["Archive", "weekly fri 16:00 · off", false, "schedule"],
-      ["Morning briefing", "daily 07:00 · next Sat 07:00", true, "schedule"],
-      ["Once", "2026-12-01 09:00 · no further run", true, "schedule"],
+      ["Archive", "Fridays at 16:00 · off", false, "schedule"],
+      ["Morning briefing", "Daily at 07:00", true, "schedule"],
+      ["Once", "Once on 1 Dec 2026 at 09:00 · no further run", true, "schedule"],
     ]);
+    expect(rows.map((r) => r.next)).toEqual([undefined, "Next run Sat 07:00", undefined]);
     expect(rows.every((r) => r.last === undefined)).toBe(true);
   });
 
-  it("zeigt die feste Zeitzone, verpasste Läufe und den nächsten Servertermin ohne Gerätekalender", () => {
+  it("zeigt eine fremde Zeitzone, verpasste Läufe und den nächsten Servertermin ohne Gerätekalender", () => {
     const state = snap([run("r", { scheduleID: "s", trigger: { kind: "schedule", missed: 2 } })], [
-      schedule("s", "Clock", { timeZone: "Europe/Vienna" }),
+      schedule("s", "Clock", { timeZone: "Pacific/Chatham" }),
       event("e", "Meeting", { kind: "event", event: "calendar.event", serverCalendar: true, leadMinutes: 15 }),
     ]);
     const rows = routineRows({ ...state, workspaceEvents: [
       { id: "ev", title: "Review", startMs: NOW + 3600000, endMs: NOW + 7200000, allDay: false },
     ] }, NOW, { calendar: false });
-    expect(rows[0]?.detail).toContain("2 missed · Europe/Vienna");
+    expect(rows[0]?.detail).toContain("2 missed · Pacific/Chatham");
+    const own = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    expect(routineRows(snap([], [schedule("s", "Clock", { timeZone: own })]), NOW)[0]?.detail).not.toContain(own);
     expect(rows[1]?.detail).toMatch(/Based events on server · next .*12:45/);
     expect(rows[1]?.detail).not.toContain("no calendar connected");
   });
@@ -77,7 +80,7 @@ describe("Routinen: Liste", () => {
       run("r3", { scheduleID: "s2", startedAt: minAgo(0), status: "cancelled", loopGuard: true, result: "Skipped: this routine already ran 20 times in the last hour." }),
       run("r4", { startedAt: minAgo(1) }),
     ], [schedule("s1", "A"), schedule("s2", "B"), schedule("s3", "C")]), NOW);
-    expect(rows.map((r) => r.last)).toEqual([{ status: "done", text: "Last run: done, 5 min ago" }, { status: "cancelled", text: "Last run: skipped, just now" }, undefined]);
+    expect(rows.map((r) => r.last)).toEqual([{ status: "done", short: "5 min ago", text: "Last run: done, 5 min ago" }, { status: "cancelled", short: "Skipped, just now", text: "Last run: skipped, just now" }, undefined]);
   });
 
   it("Zeit in Worten", () => {
@@ -278,4 +281,10 @@ describe("Routinen: Formular", () => {
     expect(becomesInput(p("number"))).toEqual({ kind: "text" });
     expect(becomesInput(p("relation"))).toEqual({ kind: "none" });
   });
+});
+
+it("jede Vorlage mit Uhrzeit nennt sie in der Beschreibung mit denselben Worten wie in der Zeile", () => {
+  const timed = ROUTINE_PRESETS.filter((p) => !p.trigger);
+  expect(timed.length).toBeGreaterThan(3);
+  for (const p of timed) expect(p.description.startsWith(presetStart(p) + ": "), p.description).toBe(true);
 });

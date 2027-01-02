@@ -53,9 +53,11 @@ import { useCreateIntent } from "../shell/createIntent.js";
 
 /** Reihenfolge wie in der Leiste; die Tasten 1–4 folgen ihr. */
 const LISTS: readonly { id: ListName; label: string }[] = [{ id: "people", label: "People" }, { id: "companies", label: "Companies" }, { id: "sales", label: "Sales" }, { id: "pipelines", label: "Pipelines" }];
-const VISIBILITY = [{ id: "visible", label: "Visible" }, { id: "archived", label: "Archived" }] as const;
+const VISIBILITY = [{ id: "visible", label: "Active" }, { id: "archived", label: "Archived" }] as const;
 /** So viele Zeilen stehen sofort da; „Show more“ holt die nächsten (1 000+ Firmen bleiben flüssig). */
 const PAGE = 400;
+/** So viele Zeilen nimmt ein Import (customers/csv.ts). */
+const IMPORT_LIMIT = 10_000;
 
 // Die Reihenfolge bleibt beim Wechsel zwischen Companies und People und beim Zurückkommen stehen (pro Sitzung).
 let keptSort: Sort = DEFAULT_SORT;
@@ -105,7 +107,7 @@ function DealProject({ client, deal, onNavigate }: { client: StoreClient; deal: 
     } catch (e) { setError(message(e)); setBusy(false); }
   };
   if (!open) return <BasedButton label="Start project" variant="ghost" ariaLabel={`Start project for ${deal.title}`} onClick={() => setOpen(true)} />;
-  return <BasedInlineForm title="Start project" subtitle="Link this deal and its customer. If you already started a project here, it will open instead."
+  return <BasedInlineForm title="Start project"
     busy={busy} onClose={() => setOpen(false)} onSubmit={() => void create()} actions={<>
       <BasedButton label="Cancel" disabled={busy} onClick={() => setOpen(false)} />
       <BasedButton label="Create or open project" variant="primary" busy={busy} disabled={!name.trim() || (!!kickoff && !day)} onClick={() => void create()} />
@@ -114,11 +116,13 @@ function DealProject({ client, deal, onNavigate }: { client: StoreClient; deal: 
     <BasedPicker label="Project template" value={kickoff} options={[{ id: "", label: "Blank" }, { id: "kickoff", label: "Client kickoff" }]} onChange={setKickoff} />
     {kickoff ? <>
       <BasedField label="Follow-up date (YYYY-MM-DD)" value={day} onChange={setDay} />
-      <p className="t-desc">New projects include one follow-up assigned to you in Tasks. No message will be sent.</p>
+      <p className="t-desc">Adds one follow-up for you in Tasks. No message is sent.</p>
     </> : null}
     {error ? <p className="t-desc" role="alert">{error}</p> : null}
   </BasedInlineForm>;
 }
+
+const dealCount = (p: SalesOverview["pipelines"][number]) => p.open.count + p.won.count + p.lost.count;
 
 /** „Sales“: Zahlen je Pipeline, dann was als Nächstes dran ist. */
 function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, overview }: { overview: CustomersOverview; client: StoreClient; state: ShellState; now: number; onNavigate: (r: Route) => void; onNewPipeline: () => void; onCount: (n: number | undefined) => void }) {
@@ -166,42 +170,43 @@ function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, ove
   if (failed) return <LoadFailure label="sales activity" retry={() => setTick((n) => n + 1)} />;
   if (!data) return <p className="t-desc" aria-busy="true">Loading…</p>;
   const detail = data.detail;
+  const scoped = !!(team || owner || period);
   const selected = suggested.find(c => c.email === review);
   return (
     <>
       {!data.pipelines.length && !data.reconnects.length && !suggested.length && !reviewResult?.actions?.length ? (
-        <div className="cust-empty" data-testid="customers-empty">
-          <p className="t-desc">Nothing to follow up yet. Sales adds up your pipelines (open value and forecast by stage), lists deals whose next step is due, and people you want to stay in touch with.</p>
-          <BasedButton label="New pipeline" onClick={onNewPipeline} />
-        </div>
+        <BasedEmpty testID="customers-empty" icon={<Icon name="flag" size={20} />} title="Nothing to follow up yet" description="Due steps and forecasts come from your pipelines."
+          action={{ label: "New pipeline", onClick: onNewPipeline }} />
       ) : null}
-      {data.pipelines.length ? <BasedToolbar label="Deal filters" className="based-tools based-tools-filters cust-bar">
-        {data.teams?.length || team ? <BasedPicker label="Team" value={team} options={[{ id: "", label: "All teams" }, ...(data.teams ?? []).map(id => ({ id, label: id }))]} onChange={setTeam} /> : null}
-        {data.owners?.length || owner ? <BasedPicker label="Owner" value={owner} options={[{ id: "", label: "All owners" }, ...(data.owners ?? []).map(id => ({ id, label: id }))]} onChange={setOwner} /> : null}
-        <BasedButton label="Export totals" variant="ghost" onClick={() => saveFile("sales.csv", salesCSV(data.pipelines))} />
-        <BasedPicker label="Close date" value={period} options={[{ id: "", label: "All dates" }, { id: "month", label: "This month" }]} onChange={setPeriod} />
-      </BasedToolbar> : null}
-      {data.pipelines.length ? <SalesViews current={{ team, owner, period }} apply={view => {
+      {scoped || data.pipelines.some((p) => dealCount(p)) ? <SalesViews current={{ team, owner, period }} apply={view => {
         setFilter(undefined);
         setTeam(view.team);
         setOwner(view.owner);
         setPeriod(view.period);
-      }} /> : null}
+      }}>
+        {data.teams?.length || team ? <BasedPicker label="Team" value={team} defaultValue="" emptyLabel="Team" options={[{ id: "", label: "All teams" }, ...(data.teams ?? []).map(id => ({ id, label: id }))]} onChange={setTeam} /> : null}
+        {data.owners?.length || owner ? <BasedPicker label="Owner" value={owner} defaultValue="" emptyLabel="Owner" options={[{ id: "", label: "All owners" }, ...(data.owners ?? []).map(id => ({ id, label: id }))]} onChange={setOwner} /> : null}
+        <BasedPicker label="Close date" value={period} defaultValue="" emptyLabel="Close date" options={[{ id: "", label: "All dates" }, { id: "month", label: "This month" }]} onChange={setPeriod} />
+        <BasedButton label="Export totals" variant="ghost" onClick={() => saveFile("sales.csv", salesCSV(data.pipelines))} />
+      </SalesViews> : null}
       {data.pipelines.map((p) => (
         <section key={JSON.stringify([p.id, p.currency])} className="cust-section cust-list" aria-label={`Forecast: ${p.name}`} data-testid="sales-pipeline">
           <div className="cust-section-head">
             <h2 className="t-section">{p.name}</h2>
             <BasedButton label="Open board" variant="ghost" ariaLabel={`Open the ${p.name} board`} onClick={() => onNavigate({ name: "customers", view: "pipeline-" + p.id })} />
           </div>
-          {p.open.count + p.won.count + p.lost.count === 0 ? null : <dl className="cust-totals">
-            <div><dt className="t-meta">Open</dt><dd>{amount(p.open.amount)} · {countLabel(p.open.count, "deal", "deals")}</dd></div>
-            <div><dt className="t-meta">Forecast</dt><dd data-testid="sales-forecast">{amount(p.open.weighted)}</dd></div>
-            <div><dt className="t-meta">Won</dt><dd>{amount(p.won.amount)} · {countLabel(p.won.count, "deal", "deals")}</dd></div>
-            <div><dt className="t-meta">Win rate · closed deals</dt><dd>{p.won.count + p.lost.count ? percent(p.won.count / (p.won.count + p.lost.count)) : "—"}</dd></div>
-            <div><dt className="t-meta">Overdue steps</dt><dd>{p.overdue}</dd></div>
-            <div><dt className="t-meta">Lost</dt><dd>{countLabel(p.lost.count, "deal", "deals")}</dd></div>
-          </dl>}
-          {p.open.count + p.won.count + p.lost.count > 0 ? <BasedPicker label="Source deals" testID="sales-sources"
+          {/* Nur, was es gibt: keine Null und kein Strich. */}
+          {dealCount(p) ? <dl className="cust-totals">
+            {p.open.count ? <>
+              <div><dt className="t-meta">Open</dt><dd>{p.open.amount ? `${amount(p.open.amount)} · ` : ""}{countLabel(p.open.count, "deal", "deals")}</dd></div>
+              {p.open.amount ? <div title="Each open deal's value times the likelihood of its stage"><dt className="t-meta">Forecast</dt><dd data-testid="sales-forecast">{amount(p.open.weighted)}</dd></div> : null}
+            </> : null}
+            {p.won.count ? <div><dt className="t-meta">Won</dt><dd>{p.won.amount ? `${amount(p.won.amount)} · ` : ""}{countLabel(p.won.count, "deal", "deals")}</dd></div> : null}
+            {p.won.count + p.lost.count ? <div title="Of closed deals"><dt className="t-meta">Win rate</dt><dd>{percent(p.won.count / (p.won.count + p.lost.count))}</dd></div> : null}
+            {p.overdue ? <div><dt className="t-meta">Overdue steps</dt><dd>{p.overdue}</dd></div> : null}
+            {p.lost.count ? <div><dt className="t-meta">Lost</dt><dd>{countLabel(p.lost.count, "deal", "deals")}</dd></div> : null}
+          </dl> : null}
+          {dealCount(p) ? <BasedPicker label="Source deals" testID="sales-sources"
             value={filter?.pipelineID === p.id && filter.currency === p.currency ? filter.state : ""} defaultValue="" emptyLabel="View deals"
             options={[{ id: "", label: "Hide deals" }, { id: "open", label: "Open" }, { id: "overdue", label: "Overdue" }, { id: "won", label: "Won" }, { id: "lost", label: "Lost" }]}
             onChange={value => setFilter(value === "open" || value === "overdue" || value === "won" || value === "lost" ? { pipelineID: p.id, currency: p.currency, state: value, limit: 50 } : undefined)} /> : null}
@@ -228,14 +233,14 @@ function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, ove
                 {p.stages.filter((s) => s.count > 0).map((s) => (
                   <li key={s.name}>
                     <span className="row cust-static">
-                      <span className="grow cust-text"><strong>{s.name}</strong><span className="t-desc">{s.amount > 0 ? `${percent(s.weighted / s.amount)} likely` : "No value yet"}</span></span>
-                      <span className="cust-num">{s.count}</span><span className="cust-num">{amount(s.amount)}</span><span className="cust-num">{amount(s.weighted)}</span>
+                      <span className="grow cust-text"><strong>{s.name}</strong>{s.amount > 0 ? <span className="t-desc">{percent(s.weighted / s.amount)} likely</span> : null}</span>
+                      <span className="cust-num">{s.count}</span><span className="cust-num">{s.amount ? amount(s.amount) : ""}</span><span className="cust-num">{s.amount ? amount(s.weighted) : ""}</span>
                     </span>
                   </li>
                 ))}
               </ul>
             </>
-          ) : <p className="t-desc">{p.won.count + p.lost.count === 0 ? team || owner || period ? "No matching deals." : "Nothing in this pipeline yet." : "No open deals."} Forecast is each open deal's value times the likelihood of its stage.</p>}
+          ) : scoped && !dealCount(p) ? <p className="t-desc">No matching deals.</p> : null}
         </section>
       ))}
       {data.attention.length ? (
@@ -252,21 +257,33 @@ function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, ove
                   </span>
                   <span className="t-meta cust-col-time">{dealNeeds(d, now)}</span>
                 </RowLink>
-                {readOnly ? null : <BasedButton label="New task" variant="ghost" ariaLabel={`New task for ${d.title}`} onClick={() => setTask(d.rowID)} />}
+                {readOnly ? null : <span className="cust-quiet"><BasedButton label="New task" variant="ghost" ariaLabel={`New task for ${d.title}`} onClick={() => setTask(d.rowID)} /></span>}
               </li>
             ))}
           </ul>
           {!readOnly && task && data.attention.some(d => d.rowID === task) ? <LinkedTask inline key={task} client={client} id={task} close={() => setTask(undefined)} /> : null}
-          {data.attentionTotal > data.attention.length ? <p className="t-desc">{data.attentionTotal - data.attention.length} more open deals need attention. Open the pipeline to see them all.</p> : null}
+          {data.attentionTotal > data.attention.length ? <p className="t-desc">{countLabel(data.attentionTotal - data.attention.length, "more deal needs", "more deals need")} a step. See the board.</p> : null}
         </section>
       ) : null}
-      {!readOnly ? <>
-        <MailSuggestions onChange={setMail} />
-        {calls ? calls.length ? <BasedPicker label="Include attendees and transcript" value={callID} onChange={setCallID}
-          options={[{ id: "", label: "None" }, ...calls.map(c => ({ id: c.id, label: c.title + " · " + fullDate(c.atMs) }))]} />
-          : <p className="t-desc">No calls available.</p>
-          : <BasedButton label="Choose a call to review" onClick={() => void client.customers<{ id: string; title: string; atMs: number }[]>({ op: "reviewCalls" }).then(setCalls, () => setSuggestionError(true))} />}
-      </> : null}
+      {data.reconnects.length ? (
+        <section className="cust-section cust-list" aria-label="Stay in touch" data-testid="sales-reconnects">
+          <h2 className="t-section">Stay in touch</h2>
+          <ul className="group">
+            {data.reconnects.map((r) => (
+              <li key={r.id}>
+                <RowLink to={{ name: "customer", id: r.id }} onNavigate={onNavigate} label={r.name}>
+                  <Tile name={r.name} />
+                  <span className="grow cust-text">
+                    <strong>{r.name}</strong>
+                    <span className="t-desc">{[r.companyName, r.rhythm, r.lastMs !== undefined ? `last contacted ${relativeTime(r.lastMs, now).replace(/^Just now$/, "just now").replace(/^Yesterday$/, "yesterday")}` : "not contacted yet"].filter(Boolean).join(" · ")}</span>
+                  </span>
+                  <span className="t-meta cust-col-time">{dueLabel(r.dueMs, now)}</span>
+                </RowLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {suggestionError ? <LoadFailure label="suggested people" retry={() => setTick(n => n + 1)} /> : null}
       {!readOnly && reviewResult?.actions?.length ? <section className="cust-section cust-list" aria-label="Suggested updates">
         <h2 className="t-section">Suggested updates</h2>
@@ -283,9 +300,17 @@ function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, ove
           </li>
         ))}</ul>
       </section> : null}
-      {!readOnly && suggested.length ? (
-        <section className="cust-section cust-list" aria-label="Suggested people" data-testid="sales-suggested">
+{readOnly ? null : (
+        <section className="cust-section" aria-label="Suggested people">
           <h2 className="t-section">Suggested people</h2>
+          <div className="cust-actions cust-suggest">
+            <MailSuggestions onChange={setMail} />
+            {calls?.length ? <BasedPicker label="Include attendees and transcript" value={callID} onChange={setCallID}
+              options={[{ id: "", label: "None" }, ...calls.map(c => ({ id: c.id, label: c.title + " · " + fullDate(c.atMs) }))]} />
+              : calls ? <p className="t-desc">No calls available.</p>
+              : <BasedButton label="Choose a call to review" variant="ghost" onClick={() => void client.customers<{ id: string; title: string; atMs: number }[]>({ op: "reviewCalls" }).then(setCalls, () => setSuggestionError(true))} />}
+          </div>
+          {suggested.length ? <div className="cust-list" data-testid="sales-suggested">
           <ul className="group">
             {suggested.map((c) => (
               <li key={c.email} className="cust-pair">
@@ -312,28 +337,10 @@ function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, ove
             </ul>
             <NewContactDialog key={selected.email} data={overview} client={client} suggestion={{ ...selected, context: "Only save details you want to share in this workspace." }}
               onClose={() => setReview(undefined)} onDone={r => { setReview(undefined); onNavigate({ name: "customer", id: r.id }); }} />
-          </> : <p className="t-desc">Review the source and company before saving a person to this workspace.</p>}
+          </> : null}
+          </div> : null}
         </section>
-      ) : null}
-      {data.reconnects.length ? (
-        <section className="cust-section cust-list" aria-label="Stay in touch" data-testid="sales-reconnects">
-          <h2 className="t-section">Stay in touch</h2>
-          <ul className="group">
-            {data.reconnects.map((r) => (
-              <li key={r.id}>
-                <RowLink to={{ name: "customer", id: r.id }} onNavigate={onNavigate} label={r.name}>
-                  <Tile name={r.name} />
-                  <span className="grow cust-text">
-                    <strong>{r.name}</strong>
-                    <span className="t-desc">{[r.companyName, r.rhythm, r.lastMs !== undefined ? `last contacted ${relativeTime(r.lastMs, now).replace(/^Just now$/, "just now").replace(/^Yesterday$/, "yesterday")}` : "not contacted yet"].filter(Boolean).join(" · ")}</span>
-                  </span>
-                  <span className="t-meta cust-col-time">{dueLabel(r.dueMs, now)}</span>
-                </RowLink>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      )}
     </>
   );
 }
@@ -421,10 +428,11 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   const pipeline = at.pipelineID ? pipelines.find((p) => p.id === at.pipelineID) : pipelines[0];
   const made = useRef<string>(undefined);
   const pipelineGone = !!at.pipelineID && !pipeline && pipelines.length > 0;
-  // Die Zahl gehört zu dem, was die Liste zeigt: im Archiv die archivierten.
-  const total = !data ? "" : at.list === "companies" ? countLabel(grouping ? companies.length : data.companies.filter((c) => c.archived === archived).length, archived ? "archived company" : "company", archived ? "archived companies" : "companies")
-    : at.list === "people" ? countLabel(data.people.filter((p) => p.archived === archived).length, archived ? "archived person" : "person", archived ? "archived people" : "people")
-    : at.list === "sales" ? (followUps === undefined ? "" : followUps === 0 ? "Nothing to follow up" : `${followUps.toLocaleString("en-US")} to follow up`) : countLabel(pipelines.length, "pipeline", "pipelines");
+  // Die Zahl gehört zu dem, was die Liste zeigt. Sichtbar ist sie nur, wenn sie etwas sagt: gefiltert oder fällig.
+  const narrowed = query.trim() !== "" || contacted !== "any";
+  const total = !data ? "" : at.list === "companies" ? countLabel(companies.length, archived ? "archived company" : "company", archived ? "archived companies" : "companies")
+    : at.list === "people" ? countLabel(people.length, archived ? "archived person" : "person", archived ? "archived people" : "people")
+    : at.list === "sales" ? (!followUps ? "" : `${followUps.toLocaleString("en-US")} to follow up`) : countLabel(pipelines.length, "pipeline", "pipelines");
 
   useEffect(() => { setPreview(undefined); }, [view]);
   const [saving, setSaving] = useState(false);
@@ -567,12 +575,12 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   };
   const addAll = (p: PipelineInfo) => {
     const own = ownRows(chosen()), left = selection.ids.length - own.length;
-    if (!own.length) return setNotice("These people come from your own database. Add them to Customers first.");
+    if (!own.length) return setNotice("These people come from your own database. Add them to People first.");
     void forAll({ op: "addEntries", pipelineID: p.id, ids: own.map((r) => r.id) }, (r) => (r.done ? `${named(r.done)} added to ${p.name}${skippedText(r.skipped + left)}` : `Already in ${p.name}`));
   };
   const mergeAll = () => {
     const own = ownRows(chosen());
-    if (own.length < 2) return setNotice("Choose at least two people from Customers to merge.");
+    if (own.length < 2) return setNotice("Merging needs at least two people saved in People.");
     setEditing({ kind: "merge", items: own });
   };
   const removeAll = () => void forAll({ op: "removeMany", ids: selection.ids }, (r) => `${named(r.done)} moved to Trash${skippedText(r.skipped)}`);
@@ -585,31 +593,26 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   });
 
   const clear = () => { setQuery(""); setArchived(false); setContacted("any"); };
-  const filtered = query.trim() !== "" || contacted !== "any";
+  const known = at.list === "people" ? data?.people : data?.companies;
+  const showTools = listed && (!data || !!known?.length);
+  // Solange der leere Bereich das Anlegen selbst anbietet, steht es nicht noch einmal im Kopf. People bietet dort am Rechner „Connect contacts…“.
+  // Am Telefon stünde der Knopf bis zum Laden in der Leiste und spränge dann in die Mitte: Ein Tipp dazwischen ginge verloren.
+  const offered = !data ? isPhone : listed ? !known?.length && !narrowed && !archived && !readOnly && (at.list === "companies" || isPhone) : at.list === "pipelines" && !pipeline && !pipelineGone;
 
   const emptyList = (count: number) => {
     if (!data || count > 0) return null;
-    if (filtered) return (
-      <div className="cust-empty" data-testid="customers-empty">
-        <p className="t-desc">No {archived ? "archived " : ""}{noun} {query.trim() ? <>match “{query.trim()}”{contacted !== "any" ? " and this filter" : ""}. Try a different name{at.list === "people" ? " or email address" : " or domain"}.</> : "match this filter."}</p>
-        <BasedButton label={query.trim() ? "Clear search" : "Clear filter"} onClick={clear} />
-      </div>
-    );
-    if (archived) return (
-      <div className="cust-empty" data-testid="customers-empty">
-        <p className="t-desc">No archived {noun}. Archive a {at.list === "people" ? "person" : "company"} from its page to keep it out of the list without deleting it.</p>
-        <BasedButton label={`Show visible ${noun}`} onClick={() => setArchived(false)} />
-      </div>
-    );
+    if (narrowed) return <BasedEmpty testID="customers-empty" title={query.trim() ? `No ${archived ? "archived " : ""}${noun} match “${query.trim()}”` : `No ${noun} match this filter`}
+      action={{ label: query.trim() ? "Clear search" : "Clear filter", onClick: clear }} />;
+    if (archived) return <BasedEmpty testID="customers-empty" title={`No archived ${noun}`} action={{ label: `Show ${noun}`, onClick: () => setArchived(false) }} />;
+    const connect = { label: "Connect contacts…", onClick: () => { connectIntent.set("part:contacts"); onNavigate({ name: "connections" }); } };
     // Leerer Bereich: derselbe Baustein wie in Calendar, Drive, Mail (Polish 12.12.).
     return at.list === "people" ? (
-      <BasedEmpty testID="customers-empty" figure={<EmptyDesk area="people" />} title="No people yet" description="Add a person, or connect the contacts of your Google, iCloud or Infomaniak account."
-        action={{ label: "New person", onClick: () => setEditing({ kind: "contact" }) }}
-        // Abnahme K2 (22.12.2026): der leere Bereich führt mit einem Klick zu dem, was Kontakte verbindet.
-        secondary={{ label: "Connect contacts…", onClick: () => { connectIntent.set("part:contacts"); onNavigate({ name: "connections" }); } }} />
+      <BasedEmpty testID="customers-empty" figure={<EmptyDesk area="people" />} title="No people yet"
+        // Abnahme K2 (22.12.2026): der leere Bereich führt mit einem Klick zu dem, was Kontakte verbindet. „New person“
+        // steht im Kopf; am Telefon ist es dort nur ein Plus, deshalb hier mit Namen.
+        {...(isPhone ? { action: { label: "New person", keys: ACTION_KEYS.create, onClick: () => setEditing({ kind: "contact" }) }, secondary: connect } : { action: connect })} />
     ) : (
-      <BasedEmpty testID="customers-empty" figure={<EmptyDesk area="people" />} title="No companies yet" description="Add a company, or import a list of companies from a CSV file."
-        action={{ label: "New company", onClick: () => setEditing({ kind: "company" }) }} secondary={{ label: "Import companies…", onClick: () => pickFile("companies") }} />
+      <BasedEmpty testID="customers-empty" figure={<EmptyDesk area="people" />} title="No companies yet" {...(readOnly ? {} : { action: { label: "New company", keys: ACTION_KEYS.create, onClick: () => setEditing({ kind: "company" }) } })} />
     );
   };
 
@@ -679,37 +682,41 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
       <CustomersSidebar data={data} titles={state.titles} list={at.list} pipelineID={pipeline?.id ?? (pipelineGone ? at.pipelineID : undefined)} followUps={followUps} onNavigate={(to) => { setEditing(undefined); onNavigate(to); }} onNewPipeline={() => setEditing({ kind: "pipeline" })} />
       <div className={at.list === "pipelines" && pipeline ? "column cust-wide" : "column"}>
         <AreaActions count={<>
-            {/* Eigener Name der Datenbank oder Pipeline; der Pfad links nennt nur die Liste. */}
-            {title !== listName ? <span className="t-meta area-count">{title}</span> : null}
-            <p className="t-meta area-count" data-head-count="" data-testid="customers-count">{total}</p>
+            {/* Eigener Name der Datenbank oder Pipeline; der Pfad links nennt nur die Liste. Steht die Spalte da, steht er dort. */}
+            {title !== listName && !sideShown && !(at.list === "pipelines" && pipelines.length > 1) ? <span className="t-meta area-count">{title}</span> : null}
+            <p className={narrowed && listed || at.list === "sales" && !sideShown ? "t-meta area-count" : "sr-only"} role="status" data-head-count="" data-testid="customers-count">{total}</p>
           </>}
           // Angelegt wird, was die Liste zeigt; alles andere steht unter „Create“ in der Leiste (C).
-          main={editing || preview ? undefined : at.list === "people" ? { label: "New person", onClick: () => setEditing({ kind: "contact" }) }
+          main={editing || preview || offered ? undefined : at.list === "people" ? { label: "New person", onClick: () => setEditing({ kind: "contact" }) }
             : at.list === "companies" ? { label: "New company", onClick: () => setEditing({ kind: "company" }) }
             : at.list === "pipelines" && pipeline ? { label: pipeline.tracks === "company" ? "New deal" : "New person", onClick: () => setEditing({ kind: "entry", pipeline }) }
             : { label: "New pipeline", onClick: () => setEditing({ kind: "pipeline" }) }}
+          // Je Liste nur ihre eigenen Wege; die anderen stehen an ihrer Liste.
           more={[
-            ...(at.list === "pipelines" && pipeline ? [{ label: "New pipeline…", description: "Stages for deals or another repeatable process", onSelect: () => setEditing({ kind: "pipeline" }) }, {}] : []),
+            ...(at.list === "people" ? [
+              { label: "Sync contacts…", onSelect: () => setPhone(true) },
+              { label: "Import people…", description: "vCard, LinkedIn export or CSV", onSelect: () => pickFile("contacts") },
+              { label: "Your people database…", onSelect: () => setPeopleDB(true) },
+            ] : at.list === "companies" ? [{ label: "Import companies…", description: "CSV with a Domain column", onSelect: () => pickFile("companies") }]
+            : at.list === "pipelines" && pipeline ? [
+              { label: "New pipeline…", onSelect: () => setEditing({ kind: "pipeline" }) },
+              { label: "Import deals…", disabled: readOnly, onSelect: () => pickFile("deals") },
+            ] : []),
+            {},
+            ...(listed && !archived && known?.some((r) => r.archived) ? [{ label: `Show archived ${noun}`, onSelect: () => setArchived(true) }, {}] : []),
             ...(source ? [
-              { label: "Open as database", description: "Edit properties, rows and views", onSelect: () => void openSource(source.id) },
-              { label: "Embed in page…", description: "Same rows, independent filters and layout", disabled: readOnly, onSelect: () => setEmbedding(source.id) },
+              { label: "Open as database", onSelect: () => void openSource(source.id) },
+              { label: "Embed in page…", disabled: readOnly, onSelect: () => setEmbedding(source.id) },
               ...(readOnly ? [] : [{ label: favorite ? "Remove from Favorites" : "Add to Favorites", onSelect: () => void openSource(source.id, !favorite) }]),
               {},
             ] : []),
-            { label: "Sync contacts…", description: "iCloud, Google, Outlook and other address books", onSelect: () => setPhone(true) },
-            ...(at.list === "pipelines" && pipeline ? [
-              { label: "Import deals…", disabled: readOnly, description: "Match customers by company domain or contact email", onSelect: () => pickFile("deals") },
-              { label: "Export deals", description: "Export this pipeline as CSV", onSelect: () => {
-                void client.customers<TransferDeal[]>({ op: "exportDeals", pipelineID: pipeline.id }).then(rows => saveFile("deals.csv", dealsCSV(rows))).catch(e => setNotice(message(e)));
-              } },
-            ] : []),
-            { label: "Import companies…", description: "CSV with a Domain column", onSelect: () => pickFile("companies") },
-            { label: "Import people…", description: "vCard from iCloud or Google, a LinkedIn export, or CSV", onSelect: () => pickFile("contacts") },
-            { label: "Your people database…", description: "Use a database of your own for people", onSelect: () => setPeopleDB(true) },
-            {},
-            { label: "Export companies", description: "All companies as CSV", onSelect: () => saveFile("companies.csv", companiesCSV(data?.companies ?? [])), disabled: !data?.companies.length },
-            { label: "Export people", description: "All people as CSV", onSelect: () => saveFile("people.csv", peopleCSV(data?.people ?? [])), disabled: !data?.people.length },
-            { label: "Export vCards", description: "Active people in one .vcf file", onSelect: () => saveFile("contacts.vcf", (data?.people ?? []).filter((p) => !p.archived).map(personVCard).join("")), disabled: !data?.people.some((p) => !p.archived) },
+            ...(at.list === "people" && data?.people.length ? [
+              { label: "Export people", onSelect: () => saveFile("people.csv", peopleCSV(data.people)) },
+              { label: "Export vCards", onSelect: () => saveFile("contacts.vcf", data.people.filter((p) => !p.archived).map(personVCard).join("")), disabled: !data.people.some((p) => !p.archived) },
+            ] : at.list === "companies" && data?.companies.length ? [{ label: "Export companies", onSelect: () => saveFile("companies.csv", companiesCSV(data.companies)) }]
+            : at.list === "pipelines" && pipeline ? [{ label: "Export deals", onSelect: () => {
+              void client.customers<TransferDeal[]>({ op: "exportDeals", pipelineID: pipeline.id }).then(rows => saveFile("deals.csv", dealsCSV(rows))).catch(e => setNotice(message(e)));
+            } }] : []),
           ]} />
         {/* Anlegen steht anstelle der Liste (elements.md, „Fenster nur im Notfall“); sie bleibt dahinter, wie sie war. */}
         {editing?.kind === "company" ? <NewCompanyDialog data={data} client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id, kind: "company" }); }} /> : null}
@@ -732,29 +739,34 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
               <BasedButton label="Update preview" onClick={() => preview.remap?.(mapping)} />
             </> : null}
           </> : null}
-          {preview.conflicts?.length ? <p className="t-desc" role="status">{preview.conflicts.length} conflicts will be skipped. {preview.conflicts.slice(0, 5).join(" · ")}</p> : null}
+          {preview.conflicts?.length ? <p className="t-desc" role="status">{countLabel(preview.conflicts.length, "conflict", "conflicts")} will be skipped: {preview.conflicts.slice(0, 5).join(" · ")}</p> : null}
           {preview.conflicts?.length ? <BasedButton label="Export error report" variant="ghost" onClick={() => saveFile("conflicts.csv", toCSV(["Conflict"], preview.conflicts!.map(c => [c])))} /> : null}
           {preview.invalid ? <p role="alert" className="t-desc">{preview.invalid}</p> : null}
-          <p className="t-desc">{preview.count} rows recognized · {preview.skipped} skipped. Showing the first {preview.sample.length}. {preview.deals ? "Use a company domain or contact email for Customer. Matching IDs only fill empty fields. Different values are skipped." : "Only the first 10,000 rows are processed. Existing email addresses and domains are skipped. Matching external IDs and email addresses can fill missing phone numbers and job titles. Repeated IDs are skipped. A matching name may receive a missing LinkedIn profile."}</p>
+          <p className="t-desc">{countLabel(preview.count, "row", "rows")} recognized{preview.skipped ? ` · ${preview.skipped} skipped` : ""}{preview.count > preview.sample.length && preview.sample.length ? ` · first ${preview.sample.length} shown` : ""}</p>
+          {preview.invalid ? null : <p className="t-desc">{preview.deals ? "Customer needs a company domain or contact email. Matching IDs only fill empty fields; different values are skipped."
+            : importing.current === "companies" ? "Companies whose domain you already have are skipped." : "People you already have only get missing phone numbers, job titles and LinkedIn profiles."}{preview.count >= IMPORT_LIMIT ? ` Only the first ${IMPORT_LIMIT.toLocaleString("en-US")} rows are imported.` : ""}</p>}
           <ul className="group">{preview.sample.map((line, i) => <li key={i} className="row cust-static"><span className="grow cust-text"><strong title={line}>{line}</strong></span></li>)}</ul>
         </BasedInlineForm> : null}
         <div className="form-behind" hidden={!!editing || !!preview}>
+        {/* Ohne Spalte führen dieselben Reiter wie in der Library zu ihren Geschwistern. */}
+        {sideShown ? null : <LibraryTabs value="customers" onNavigate={to => { if (to !== "customers") onNavigate({ name: to }); }} />}
         {selection.ids.length ? (
           <SelectionBar count={selection.ids.length} archived={archived} onMail={() => void mail()} onArchive={() => void archive()} onMerge={mergeAll} onDelete={removeAll} onClear={selection.clear}
             pipelines={[...fits.map((p) => ({ label: p.name, onSelect: () => addAll(p) })), ...(fits.length ? [{}] : []), { label: "New pipeline…", onSelect: () => setEditing({ kind: "pipeline" }) }]} />
-        ) : <BasedToolbar label="Contacts tools" className="based-tools based-tools-filters cust-bar">
-          {/* Am Rechner führt der Pfad im Kopf zur Library. Am Telefon fehlt er neben „Back“, dort bleibt der Weg nach oben hier. */}
-          {isPhone && !sideShown ? <LibraryTabs value="customers" onNavigate={to => { if (to !== "customers") onNavigate({ name: to }); }} /> : null}
-          {sideShown ? null : <BasedSwitcher label="List" value={at.list} onChange={(v) => go(LISTS.find((l) => l.id === v)?.id ?? "companies")} items={[...LISTS]} testID="customers-lists" />}
+        ) : showTools || !sideShown ? <BasedToolbar label="Contacts tools" className={"based-tools based-tools-filters cust-bar" + (sideShown ? "" : " cust-bar-under")}>
+          {/* Zwei Reihen Reiter mit je einem „People“ verwirren: Am Schreibtisch ist die Liste hier ein Menü. */}
+          {sideShown ? null : isPhone ? <BasedSwitcher label="List" value={at.list} onChange={(v) => go(LISTS.find((l) => l.id === v)?.id ?? "companies")} items={[...LISTS]} testID="customers-lists" />
+            : <BasedPicker label="List" value={at.list} onChange={(v) => go(LISTS.find((l) => l.id === v)?.id ?? "companies")} options={LISTS} testID="customers-lists" />}
           {at.list === "pipelines" ? (
             pipeline ? (
               <>
                 {pipelines.length > 1 && !sideShown ? <BasedPicker label="Pipeline" options={pipelines.map((p) => ({ id: p.id, label: p.name }))} value={pipeline.id} onChange={(id) => go("pipelines", id)} testID="customers-pipeline-picker" /> : null}
               </>
             ) : null
-          ) : at.list === "sales" ? null : (
+          ) : at.list === "sales" || !showTools ? null : (
             <>
-              <BasedPicker label="Show" options={[...VISIBILITY]} value={archived ? "archived" : "visible"} defaultValue="visible" brief onChange={(v) => setArchived(v === "archived")} testID="customers-visibility" />
+              {/* Das Archiv öffnet „More“; die Auswahl steht nur da, solange man darin ist. */}
+              {archived ? <BasedPicker label="Show" options={[...VISIBILITY]} value={archived ? "archived" : "visible"} defaultValue="visible" brief onChange={(v) => setArchived(v === "archived")} testID="customers-visibility" /> : null}
               <BasedPicker label={at.list === "people" ? "Contacted" : "Last interaction"} options={CONTACTED} value={contacted} defaultValue="any" emptyLabel={at.list === "people" ? "Contacted" : "Last interaction"} onChange={setContacted} testID="customers-contacted" />
               {at.list === "companies" && fits.length ? <BasedPicker label="Group by pipeline" testID="companies-group" brief
                 options={[{ id: "", label: "No grouping" }, ...fits.map(p => ({ id: p.id, label: p.name }))]}
@@ -765,9 +777,9 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
               </span>
             </>
           )}
-        </BasedToolbar>}
+        </BasedToolbar> : null}
 
-        {failed && <LoadFailure label="Customers" retry={reload} />}
+        {failed && <LoadFailure label="People" retry={reload} />}
         {!data && failed ? null : !data ? <p className="t-desc" aria-busy="true">Loading…</p> : at.list === "pipelines" ? (
           pipeline ? (
             <section className="cust-pipeline" aria-label={pipeline.name} data-testid="customers-pipeline">
@@ -775,14 +787,12 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
             </section>
           ) : pipelineGone && at.pipelineID === made.current ? <p className="t-desc" aria-busy="true">Loading…</p> : pipelineGone ? (
             <div className="cust-empty" data-testid="customers-pipeline-gone">
-              <p className="t-desc">This pipeline isn't here anymore. It may have been deleted; look in Trash to restore it.</p>
+              <p className="t-desc">This pipeline isn't here anymore. Look in Trash to restore it.</p>
               <BasedPicker label="Pipeline" emptyLabel="Choose another pipeline" defaultValue="" options={pipelines.map((p) => ({ id: p.id, label: p.name }))} value="" onChange={(id) => go("pipelines", id)} />
             </div>
           ) : (
-            <div className="cust-empty" data-testid="customers-empty">
-              <p className="t-desc">No pipelines yet. A pipeline is a board that moves companies or contacts through stages, from a first conversation to a customer.</p>
-              <BasedButton label="New pipeline" onClick={() => setEditing({ kind: "pipeline" })} />
-            </div>
+            <BasedEmpty testID="customers-empty" icon={<Icon name="board" size={20} />} title="No pipelines yet" description="Move companies or people through stages."
+              action={{ label: "New pipeline", keys: ACTION_KEYS.create, onClick: () => setEditing({ kind: "pipeline" }) }} />
           )
         ) : at.list === "sales" ? (
           <SalesView client={client} state={state} now={now} onNavigate={onNavigate} onNewPipeline={() => setEditing({ kind: "pipeline" })} onCount={setFollowUps} overview={data} />
@@ -797,7 +807,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
             {groups ? <div data-testid="customers-companies">
               {groups.filter(g => g.start < shown).map(g => (
                 <section key={g.start} className="cust-section cust-list" aria-label={g.label}>
-                  <h2 className="t-section">{g.label} · {g.rows.length}</h2>
+                  <h2 className="t-section">{g.label}</h2>
                   <ul className="group lines" data-picking={selection.ids.length ? "" : undefined}>{g.rows.slice(0, shown - g.start).map(companyRow)}</ul>
                 </section>
               ))}

@@ -10,6 +10,9 @@ import type { NativeForm, NativeItem } from "../mobile/nativeForm.js";
 import { prompts } from "../shell/prompts.js";
 import { NativeSchedule, NativeScheduleWait } from "./ChatSchedule.js";
 
+const runsThere = vi.hoisted(() => ({ on: false }));
+vi.mock("./serverRuntime.js", async (real) => ({ ...await real<object>(), runsOnServer: () => runsThere.on }));
+
 const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens: { act(part: string, name: string, ...values: unknown[]): unknown } };
 let root: Root, sent: NativeForm | null | undefined;
 beforeEach(() => {
@@ -18,7 +21,7 @@ beforeEach(() => {
   shell.webkit = { messageHandlers: { basedBars: { postMessage: (m: { part?: string; model?: NativeForm | null }) => { if (m.part === "form") sent = m.model; return Promise.resolve(); } } } };
   root = createRoot(document.createElement("div"));
 });
-afterEach(() => { root.unmount(); });
+afterEach(() => { root.unmount(); runsThere.on = false; });
 const act = (...values: [string, ...unknown[]]) => flushSync(() => { shell.basedScreens.act("form", ...values); });
 const item = (id: string) => sent!.sections.flatMap((s) => s.items).find((x) => x.id === id) as NativeItem;
 
@@ -99,4 +102,13 @@ it("bis die Agenten da sind, steht ein Blatt da, das sich abbrechen lässt", asy
   await vi.waitFor(() => expect(sent).toMatchObject({ title: "Schedule task", close: "Cancel" }));
   act("close");
   expect(close).toHaveBeenCalledOnce();
+});
+
+it("sagt, wo der Lauf geschieht: auf dem Server oder nur bei offenem Based", async () => {
+  const note = () => sent!.sections.find((s) => s.id === "who")?.note;
+  show("Summarize my day");
+  await vi.waitFor(() => expect(note()).toMatch(/^Keep Based open for the run\. /));
+  runsThere.on = true;
+  show("Summarize my day");
+  await vi.waitFor(() => expect(note()).toMatch(/^Runs on your server\. /));
 });

@@ -61,7 +61,7 @@ export function TaskSubtasks({ rowID, readOnly, drawn }: RowActivityProps) {
   if (!items) return failed ? <LoadProblem what="the sub-tasks" retry={load} /> : null;
   return (
     <section className="task-subtasks" aria-label="Sub-tasks" data-testid="task-subtasks">
-      <h3 className="t-label">Sub-tasks{items.length ? <span className="t-meta"> {done}/{items.length}</span> : null}</h3>
+      {items.length ? <h3 className="t-label">Sub-tasks<span className="t-meta"> {done}/{items.length}</span></h3> : null}
       {items.length ? (
         <ul className="task-subtasks-list">
           {items.map((it) => (

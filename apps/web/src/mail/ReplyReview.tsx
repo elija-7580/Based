@@ -8,6 +8,7 @@ import {
 } from "@based/brain/mail";
 import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
+import { fullTime } from "./body.js";
 import type { MailStore } from "./store.js";
 import { SignatureFrame } from "./Signature.js";
 import "./review.css";
@@ -65,10 +66,9 @@ function DailySchedule({ client, account }: Pick<Props, "client" | "account">) {
 
   if (!client) return <p>Open Mail in the workspace to set up a daily routine.</p>;
   return <section className="mail-review" aria-label="Daily preparation">
-    <h3 className="t-section">{saved?.data.enabled ? "Every day at " + saved.data.when.replace(/^daily /, "") : "Daily preparation is off"}</h3>
-    <p>Based drafts up to {REVIEW_BATCH} replies to unanswered emails from the past 24 hours. You approve each reply before sending.</p>
-    <p className="t-desc">Your model receives email excerpts. Workspace history may store them. With the app closed, this requires a synced server and a model with mail tools.</p>
-    <BasedField label="Daily time" value={time} onChange={setTime} placeholder="08:00" disabled={busy} hint={saved?.data.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} />
+    <p>Drafts up to {REVIEW_BATCH} replies to mail from the past 24 hours. You approve each one.</p>
+    <p className="t-desc">Your model receives email excerpts; workspace history may store them. With the app closed, this needs a synced server.</p>
+    <BasedField label="Daily time" value={time} onChange={setTime} placeholder="08:00" disabled={busy} {...(saved?.data.timeZone && saved.data.timeZone !== Intl.DateTimeFormat().resolvedOptions().timeZone ? { hint: saved.data.timeZone } : {})} />
     {status && <p role="status">{status}</p>}
     {error && <p role="alert" className="mail-form-alert">{error}</p>}
     <div className="mail-review-tools">
@@ -131,16 +131,18 @@ function ReviewPanel({ client, store, account }: Props) {
         {info && <p role="status">{info}</p>}
         {error && <p role="alert" className="mail-form-alert">{error}</p>}
         {item ? <>
-          <div className="mail-review-tools">
+          {/* Blättern nur, wo es etwas zu blättern gibt. */}
+          {rows.length > 1 || more ? <div className="mail-review-tools">
             <span className="t-meta">{index + 1} of {rows.length}{more ? " · more waiting" : ""}</span>
             <BasedButton label="Previous" variant="ghost" disabled={busy || index === 0} onClick={() => setIndex(index - 1)} />
             <BasedButton label="Next" variant="ghost" disabled={busy || index + 1 === rows.length} onClick={() => setIndex(index + 1)} />
-          </div>
+          </div> : null}
           <h3 className="t-section">{item.subject}</h3>
-          <p className="t-desc">{item.from.address} · {new Date(item.date).toLocaleString()}</p>
+          <p className="t-desc">{item.from.address} · {fullTime(new Date(item.date).getTime())}</p>
           <blockquote className="mail-review-source" tabIndex={0}>{item.source}</blockquote>
-          <BasedTextArea label={"Reply to " + item.to.address} rows={6} maxLength={REVIEW_MAX} disabled={busy || uncertain}
-            value={text} onChange={value => { store.reviewEdits.set(item.messageId, value); setEdits({ ...edits, [item.messageId]: value }); }} />
+          {/* Der Zähler erscheint erst, wenn der Platz knapp wird. */}
+          <BasedTextArea label={"Reply to " + item.to.address} rows={6} {...(text.length > REVIEW_MAX * .9 ? { maxLength: REVIEW_MAX } : {})} disabled={busy || uncertain}
+            value={text} onChange={typed => { const value = typed.slice(0, REVIEW_MAX); store.reviewEdits.set(item.messageId, value); setEdits({ ...edits, [item.messageId]: value }); }} />
           <BasedPicker label="Signature" value={signature} options={[{ id: "none", label: "No signature" }, ...SIGNATURE_CONTEXTS.filter(({ id }) => account[id])]}
             onChange={id => { if (busy) return; store.reviewSlots.set(item.messageId, id as ReviewSend["signature"]); setSlots({ ...slots, [item.messageId]: id as ReviewSend["signature"] }); }} />
           {sign?.html ? <SignatureFrame title="Signature" html={sign.html} /> : sign && <p className="mail-signature-text">{sign.text}</p>}
@@ -154,7 +156,6 @@ function ReviewPanel({ client, store, account }: Props) {
             actionLabel="Send this reply" onConfirm={() => finish(true)} />
         </> : <>
           <h3 className="t-section">{busy ? "Loading replies…" : more ? "Batch complete" : "No replies waiting"}</h3>
-          {!busy && !more && !error && <p className="t-desc">Set up Daily routine to prepare replies.</p>}
           <div className="mail-review-tools">
             <BasedButton label={more ? "Next batch" : "Refresh"} disabled={busy} onClick={() => { setInfo(""); setRefresh(refresh + 1); }} />
           </div>
@@ -170,22 +171,22 @@ export function ReplyReviewDialog({ store, client, initialAccount, onClose }: {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const account = state.accounts.find(a => a.id === selected);
   if (!account) return null;
-  return <BasedDialog open title="Review replies" subtitle={account.email} onClose={onClose} width={600} form testID="mail-reply-review">
-    {state.accounts.length > 1 && <BasedPicker label="Account" value={account.id} options={state.accounts.map(a => ({
-      id: a.id, label: a.email, description: a.replyReviewCount ? a.replyReviewCount + " waiting" : "No replies waiting",
+  return <BasedDialog open title="Review replies" {...(state.accounts.length > 1 ? {} : { subtitle: account.email })} onClose={onClose} width={600} form testID="mail-reply-review">
+    {state.accounts.length > 1 && <BasedPicker label="Account" brief value={account.id} options={state.accounts.map(a => ({
+      id: a.id, label: a.email, ...(a.replyReviewCount ? { description: a.replyReviewCount + " waiting" } : {}),
     }))} onChange={setSelected} />}
     <ReviewPanel key={account.id} account={account} store={store} client={client} />
   </BasedDialog>;
 }
 
-/** `quiet`: ohne wartende Antworten kein Knopf; geöffnet wird dann über das Menü „More“ (open/onOpen). `drawn`: Den Knopf zeichnet iOS. */
-export function ReplyReviewButton({ store, client, open, onOpen, quiet, drawn }: { store: MailStore; client?: StoreClient; open: boolean; onOpen: (open: boolean) => void; quiet: boolean; drawn?: boolean }) {
+/** Ohne wartende Antworten kein Knopf; geöffnet wird dann über das Menü „More“ (open/onOpen). `drawn`: Den Knopf zeichnet iOS. */
+export function ReplyReviewButton({ store, client, open, onOpen, drawn }: { store: MailStore; client?: StoreClient; open: boolean; onOpen: (open: boolean) => void; drawn?: boolean }) {
   const state = store.getState();
   const targets = state.accounts.filter(a => !state.selection.accountId || a.id === state.selection.accountId);
   const count = targets.reduce((total, a) => total + (a.replyReviewCount ?? 0), 0);
   const selected = open ? targets.find(a => a.replyReviewCount)?.id ?? targets[0]?.id : undefined;
   return <>
-    {drawn || (quiet && !count) ? null : <BasedButton label={count ? "Review " + count : "Review"} ariaLabel={count ? "Review replies, " + count + " waiting" : "Review replies"}
+    {drawn || !count ? null : <BasedButton label={"Review " + count} ariaLabel={"Review replies, " + count + " waiting"}
       onClick={() => onOpen(true)} />}
     {selected && <ReplyReviewDialog store={store} client={client} initialAccount={selected} onClose={() => onOpen(false)} />}
   </>;

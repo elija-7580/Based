@@ -666,6 +666,29 @@ Records. Die Tabelle gehört zur Serversicherung. Sie wird weder an Geräte sync
 Autorennamen rekonstruiert. Für alte Aufträge ohne Zuordnung gelten die bisherigen Prüfungen. Die Records und die
 Version der Workspace-Datei bleiben unverändert.
 
+### Ausgangsstand ohne Bestätigung · 01.01.2027
+
+Wird ein Block geändert, dessen voriger Stand hier entstand und noch nicht bestätigt ist, entsteht dafür
+`sync.base.<Block-ID>` mit diesem Stand, `at: 0` und `open: true`. Bisher fehlte er, wenn der erste Push mehr als 200
+Records hatte: Die Änderung ging ohne `seen` hinaus und konnte die eines anderen Geräts überschreiben.
+
+Ob ein solcher Stand je beim Server ankam, ist offen. Zusammengeführt wird darauf nur, wenn der Server ihn in `had` nennt.
+Sonst gilt wie bisher der spätere Stand ganz. Solange ein Block nur solche Stände hat, geht er auch weiter ohne `seen`
+hinaus: Was der Server hat, ist hier vielleicht nicht enthalten und gälte sonst als absichtlich zurückgenommen.
+Bestätigter Echtzeit-Text wird wie sonst der gemeinsame Stand.
+
+Für so einen Block sieht das Gerät vor dem Push nach, was neu ist. Fällt nur das Holen aus, wartet der ganze Push, nicht nur
+der Block, wie bisher schon bei jedem Block mit Ausgangsstand.
+
+Hat der allererste Push höchstens 200 Records, zählt ab ihm der hinausgeschickte Stand, auch ohne dass der Server ihn nennt,
+und ersetzt dabei Stände ohne Bestätigung. So war es schon bisher; es hilft nach einem Neustart des Servers und bei älteren
+Servern. Kam der Push nie an, kann dafür eine Änderung von davor verloren gehen, ebenfalls wie bisher.
+
+Der lokale `meta`-Wert `sync.v2.firstPush` (`"1"`) steht, sobald etwas hinausging, bevor die Datei an eine Adresse gebunden
+war. Ein Serverwechsel entfernt ihn mit den übrigen Cursorn. Fehlt er, gilt das bisherige Verhalten; ältere Versionen
+lesen ihn nicht. Keine Migration, kein Record ändert sich. Wer mit unbestätigten Änderungen auf eine ältere Version
+zurückgeht, führt dort auch auf unbelegte Stände zusammen.
+
 ### Quellen eines Auftrags · 02.01.2027
 
 Ein neuer Lauf kann in `props.run.textOrigins` zu `instructions` und `system` nennen, aus welchen Records der Text stammt:

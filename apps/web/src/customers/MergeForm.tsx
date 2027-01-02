@@ -36,7 +36,7 @@ export function MergeForm({ client, items, onClose, onDone }: { client: StoreCli
     }
   };
   return (
-    <BasedInlineForm title={`Merge ${items.length} ${company ? "companies" : "people"}`} subtitle="Notes, history, tasks and links of all of them stay together in one." onClose={onClose} busy={busy} guard={false} onSubmit={() => void save()} testID="people-merge"
+    <BasedInlineForm title={`Merge ${items.length} ${company ? "companies" : "people"}`} subtitle="Notes, history, tasks and links are kept." onClose={onClose} busy={busy} guard={false} onSubmit={() => void save()} testID="people-merge"
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label="Merge" variant="primary" busy={busy} onClick={() => void save()} /></>}>
       <>
         <BasedPicker label="Keep" options={items.map((r) => ({ id: r.id, label: exactLabel(r) }))} value={keep.id} onChange={setKeepID} testID="people-merge-keep" />

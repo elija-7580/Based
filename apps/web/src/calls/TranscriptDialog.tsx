@@ -67,22 +67,19 @@ export function TranscriptDialog({ store, id, title, action, close, imported }: 
         disabled={busy || (importing && !draft)} onClick={submit} />
     </>}>
     {importing ? <>
-      <p className="t-desc">Choose a UTF-8 TXT, SRT, VTT or JSON file up to 4 MB. Based reads it on this device.</p>
+      <p className="t-desc">TXT, SRT, VTT or JSON, up to 4 MB.</p>
       <input type="file" hidden ref={picker} accept=".txt,.srt,.vtt,.json" onChange={e => void choose(e.currentTarget)} />
       <BasedButton label={draft ? "Choose another file" : "Choose file"} busy={busy} onClick={() => picker.current?.click()} />
       {draft ? <>
         <strong className="t-body">{draft.name}</strong>
         <span className="t-desc">{draft.cues.length} {draft.cues.length === 1 ? "segment" : "segments"} · {new Set(draft.cues.flatMap(c => c.speaker ? [c.speaker] : [])).size} named speakers</span>
         <p className="t-desc">{draft.cues[0]?.text.slice(0, 180)}</p>
-        {draft.cues.some(c => c.start === c.end) ? <p className="t-desc">Untimed lines stay untimed. Subtitle export needs start and end times.</p> : null}
+        {draft.cues.some(c => c.start === c.end) ? <p className="t-desc">Lines without times can’t be exported as subtitles.</p> : null}
       </> : null}
-      {initial.length ? <p className="t-desc">Replacing the existing transcript cannot be undone. The recording and notes stay intact. Review any earlier summary and linked passages afterward.</p> : null}
+      {initial.length ? <p className="t-desc">The current transcript is replaced for good. Check the summary and linked passages afterwards.</p> : null}
     </> : <>
       <BasedPicker label="File format" value={format} options={TRANSCRIPT_FORMATS.map(({ id, label }) => ({ id, label }))}
         onChange={value => { setFormat(value as TranscriptFormat); setError(""); }} />
-      <p className="t-desc">{format === "json" ? "Version 1 JSON keeps every segment’s text, speaker and start and end times in seconds."
-        : format === "txt" ? "Readable text with speaker names and available timestamps."
-        : "Timed captions with speaker names. Recording and summary are excluded."}</p>
     </>}
     {error ? <p role="alert" className="t-desc">{error}</p> : null}
   </BasedDialog>;

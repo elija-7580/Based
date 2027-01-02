@@ -70,7 +70,7 @@ test("Kommentar bearbeiten, beantworten, erledigen, wieder öffnen und löschen"
   await count(2);
 
   await dialog.getByRole("button", { name: "Resolve", exact: true }).click();
-  await expect(dialog.getByText("No open comments.")).toBeVisible();
+  await expect(dialog.getByTestId("page-comment")).toHaveCount(0);
   await count(0);
   await dialog.getByRole("button", { name: "Show resolved (1)" }).click();
   await expect(dialog.getByText(/^Resolved by Owner/)).toBeVisible();
@@ -83,7 +83,7 @@ test("Kommentar bearbeiten, beantworten, erledigen, wieder öffnen und löschen"
   const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText("Delete this thread?");
   await confirm.getByRole("button", { name: "Delete" }).click();
-  await expect(dialog.getByText("No comments yet.")).toBeVisible();
+  await expect(dialog.getByTestId("page-comment")).toHaveCount(0);
   await count(0);
 });
 
@@ -126,7 +126,7 @@ test("Markierten Text kommentieren: Stelle im Text, Gespräch am Block, Sprung z
   await expect(field).toBeFocused();
   expect(await page.evaluate(() => getSelection()!.toString())).toBe("");
   // Text davor verschiebt die Stelle, sie wandert mit.
-  await field.press("Home");
+  await field.press(process.platform === "darwin" ? "Meta+ArrowLeft" : "Home");
   await page.keyboard.type("Hello. ");
   await expect(field).toContainText("Hello. We deliver");
   await expect.poll(painted).toEqual(["in March"]);

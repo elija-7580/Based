@@ -4,7 +4,7 @@ import { connectIntent } from "../connections/intent.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { AreaActions } from "../shell/AreaActions.js";
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, useContext, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, useContext, useRef, type ReactNode } from "react";
 import { keepSame, onTitles } from "../shell/shellState.js";
 import type { StoreClient } from "../worker/client.js";
 import { deviceZone, LOCAL_CALENDAR, type CalDavProblem, type CalendarEvent } from "@based/brain/calendar";
@@ -16,7 +16,7 @@ import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { BasedCheck, BasedInlineForm, BasedButton, BasedEmpty, BasedField, BasedIconButton, BasedPicker, BasedSwitcher, BasedNavRow, BasedToast } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { commandVisible } from "../shell/beta.js";
-import { ActivePane, AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
+import { ActivePane, AreaPlace, AreaSection, AreaSidebar, useAreaHead } from "../shell/areaSidebar.js";
 import type { Route } from "../shell/router.js";
 import { useNow } from "../home/hooks.js";
 import { calendarStore, type CalendarInfo } from "./store.js";
@@ -50,6 +50,8 @@ const NOBODY: ReadonlySet<string> = new Set();
 const ZOOMS = [ZOOM_MIN, 0.75, 1, 1.25, 1.5, 2, 2.5, ZOOM_MAX];
 const hourText = (h:number) => String(h).padStart(2,"0")+":00";
 const counted = (n:number) => n+(n===1?" event":" events");
+/** Eine Einstellung: links der Name, rechts die Wahl. */
+const Option = ({label,children}:{label:string;children:ReactNode}) => <div className="cal-option"><span>{label}</span><span className="cal-option-value">{children}</span></div>;
 const countedTasks = (n:number) => n+(n===1?" task":" tasks");
 /** Ein Based-Termin noch einmal, zu anderen Zeiten. Aufgabe und Wiederholung bleiben beim Original. */
 const copyOf = (item:CalendarEvent,startMs:number,endMs:number) => {
@@ -567,6 +569,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   },[events,now,from,to,offerStart,today,canWrite,included.length,query,incomplete,view,work]);
   const touch=useRef<{x:number;y:number}|undefined>(undefined);
   const paneActive=useContext(ActivePane);
+  const headed=useAreaHead()==="Calendar"; // dann nennt der Kopf der Fläche den Zeitraum
   const body = useRef<HTMLDivElement>(null);
   const side = useRef<HTMLElement>(null);
   const tasksPane = useRef<HTMLElement>(null);
@@ -785,17 +788,17 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   // 22.12.2026), nicht zur ganzen Liste der Verbindungen.
   const settings=()=>{ connectIntent.set("part:calendar"); onNavigate({name:"settings",page:"my-connections"}); };
   const calendarColor=(id:string|undefined)=>id?.startsWith(PAGE_CALENDAR) ? (choices.length+Math.max(0,pageSources.indexOf(id.slice(PAGE_CALENDAR.length))))%5 : Math.max(0,choices.findIndex(c=>c.id===id))%5;
-  const freeLabel=nextSlot&&"Free "+(startOfDay(nextSlot.startMs)===today?"today":new Date(nextSlot.startMs).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}))+" · "+clock(nextSlot.startMs)+"–"+clock(nextSlot.endMs);
+  const freeLabel=nextSlot&&"Free "+(startOfDay(nextSlot.startMs)===today?"today":new Date(nextSlot.startMs).toLocaleDateString("en-US",{weekday:"short",day:"numeric",month:"short"}))+" · "+clock(nextSlot.startMs)+"–"+clock(nextSlot.endMs);
   const signIn=()=>{setSignInError(undefined);void addGoogleCalendar(mailbox!).then(()=>refresh(n=>n+1),(e:unknown)=>{setSignInError(e instanceof Error?e.message:"Google sign-in failed. Try again.");});};
   const retry=()=>{void calendarStore().refresh(true);void caldavStore().load(true);refresh(n=>n+1);};
-  const halted=paused.length?{names:new Intl.ListFormat("en-GB").format(paused.map(c=>`“${c.name}”`))+(paused.length===1?" is":" are"),
+  const halted=paused.length?{names:new Intl.ListFormat("en-US").format(paused.map(c=>`“${c.name}”`))+(paused.length===1?" is":" are"),
     resume:()=>void Promise.all(paused.map(c=>calendarStore().setPaused(c.id,false))).catch((e:unknown)=>showToast(e instanceof Error?e.message:"Could not resume the calendar."))}:undefined;
   const unchecked=problem?.message??(halted?halted.names+" paused.":"Some calendars could not be checked.");
   const actions=<AreaActions main={canWrite ? { label: "New event", onClick: () => create() } : undefined}
     more={[
-      { label: "Connect a calendar", description: "Add a calendar or manage your accounts", onSelect: settings },
-      { label: "Share availability…", description: "A booking link, or free times as text", onSelect: () => setPanel("booking"), disabled: loading },
-      { label: "Calendars and display…", description: "What is shown, time zone, import and export", onSelect: () => setPanel("filters") },
+      { label: "Connect a calendar", onSelect: settings },
+      { label: "Share availability…", onSelect: () => setPanel("booking"), disabled: loading },
+      { label: "Calendars and display…", onSelect: () => setPanel("filters") },
     ]} />;
   // Überschneidungen stehen schon beim Bearbeiten da, auch für Tage, die der Kalender gerade nicht zeigt.
   const known=useMemo(()=>({events,from,to:Math.max(to,nextDay(offerStart,7)),ready:!checking}),[events,from,to,offerStart,checking]);
@@ -824,7 +827,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         calendars={shownCalendars.map(({readOnly:_,...c})=>c)} sets={sets.length?[{id:"",label:"All calendars",on:!hidden.length},...sets.map(x=>({id:x.name,label:x.name,on:sameSet(x.hidden)}))]:[]}
         free={nextSlot && freeLabel?{label:freeLabel,...nextSlot}:undefined} canSchedule={hasLocal}
         note={!loading && !checking && incomplete && !s.loading && !none?{text:signInError??unchecked,button:mailbox?"Sign in":halted?"Resume":"Retry"}:undefined}
-        empty={none?{title:"No calendars connected",text:"Connect a calendar to see events here and on Home.",symbol:"calendar",button:"Connect a calendar"}:allHidden?{title:"All calendars hidden",text:"Your time stays reserved when you hide a calendar.",symbol:"eye.slash",button:"Show all"}:undefined}
+        empty={none?{title:"No calendars connected",text:"See your events here and on Home.",symbol:"calendar",button:"Connect a calendar"}:allHidden?{title:"All calendars hidden",text:"Their events still count as busy.",symbol:"eye.slash",button:"Show all"}:undefined}
         movable={canMove} removable={e=>e.calendarID===LOCAL_CALENDAR.id && !!e.ref && canWriteTo(LOCAL_CALENDAR.id)}
         onOpen={pick} onTask={openTask} onFinish={readOnly?undefined:t=>finish([t])} onCreate={create} onRemove={remove}
         onMove={(e,start)=>void move(e,start,shiftedEnd(e,start))} onCopy={e=>void move(e,e.startMs,e.endMs,true)}
@@ -838,18 +841,18 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   }
   const unit=view==="list"?"week":view==="week"&&daysShown?daysShown+" days":view==="month"&&weeksShown?(weeksShown===1?"week":weeksShown+" weeks"):view;
   const title=titleFor(view,day,from,to,weeksShown);
-  const connect=<BasedNavRow label="Connect a calendar" icon={<Icon name="plus" size={16} />} onClick={settings} />;
+  // Alles wie gewohnt: die Anzahl sagen schon die Termine selbst; sie steht dann nur für die Ansage da.
+  const plain=!loading && included.length===count && !query;
   return <div className="content cal-planner" data-testid="calendar-screen">
     <AreaKeys testID="calendar-keys" hints={[{keys:"1–5",label:"view"},{keys:ACTION_KEYS.search,label:"search"},{keys:"J / K",label:"move"},{keys:"Enter",label:preview||shiftAll?"apply":"open"},...(current && notesEnabled && !preview?[{keys:"Shift+Enter",label:"notes"}]:[]),...(current||currentTask||many.length?[{keys:ACTION_KEYS.select,label:"select"}]:[]),...(taskRows.length&&!current&&!many.length&&!readOnly?[{keys:ACTION_KEYS.selectAll,label:"all tasks"}]:[]),...((currentTask||manyTasks.length)&&!readOnly?[{keys:ACTION_KEYS.done,label:"mark done"}]:[]),...(many.length?[{keys:"Shift+Arrows",label:"move all"}]:canNudge?[{keys:"Shift+Arrows",label:"move event"}]:[]),{keys:"N",label:"new event"},...(canWrite?[{keys:"Q",label:"quick entry"}]:[]),...(canNudge||many.length?[{keys:"Mod+D",label:"duplicate"}]:[]),...(nudges(view,rolling,span)?[{keys:"Mod+Alt+ArrowLeft / Mod+Alt+ArrowRight",label:view==="week"?"one day":"one week"}]:[]),...(sets.length?[{keys:"Alt+1–9",label:"set"}]:[]),{keys:"[ / ]",label:unit},{keys:"T",label:"today"}]} />
+    <AreaPlace name={title} />
     <AreaSidebar label="Calendar">
       <MiniMonth day={day} first={first} now={now} onSelect={d=>go(d,view==="year" || view==="month"?"day":view)} />
-        <AreaSection label="Calendars">
-          <BasedNavRow label="All calendars" icon={<Icon name="calendar" size={16} />} current={included.length === choices.length} onClick={() => hiddenCalendarIDs.set([])} testID="calendar-all" />
-          {external ? connect : null}
+        <AreaSection label="Calendars" action={<BasedIconButton label="Connect a calendar" icon={<Icon name="plus" size={16} />} onClick={settings} />}>
+          {choices.length > 1 ? <BasedNavRow label="All calendars" icon={<Icon name="calendar" size={16} />} current={included.length === choices.length} onClick={() => hiddenCalendarIDs.set([])} testID="calendar-all" /> : null}
           {choices.map((c) => <div key={c.id} className="calendar-source"><BasedCheck label={c.name} checked={included.includes(c)} onChange={() => toggle(c.id)} /></div>)}
-          {!external ? connect : null}
         </AreaSection>
-        {choices.length>1 ? <AreaSection label="Sets">
+        {choices.length>1 && (sets.length || hidden.length) ? <AreaSection label="Sets">
           {sets.map(x=><BasedNavRow key={x.name} label={x.name} icon={<Icon name="calendar" size={16} />} current={sameSet(x.hidden)}
             onClick={()=>hiddenCalendarIDs.set([...x.hidden])} testID="calendar-set" />)}
           {naming!==undefined ? <div className="cal-set-name" onKeyDown={e=>{ if(e.key==="Enter"){e.preventDefault();saveSet();} else if(e.key==="Escape"){e.preventDefault();e.stopPropagation();setNaming(undefined);} }}>
@@ -857,22 +860,24 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
             <BasedButton label="Save" variant="secondary" keys="Enter" disabled={!naming.trim()} onClick={saveSet} />
           </div> : sets.some(x=>sameSet(x.hidden)) ?
             <BasedNavRow label="Remove this set" icon={<Icon name="close" size={16} />} onClick={()=>calendarSets.set(sets.filter(x=>!sameSet(x.hidden)))} testID="calendar-set-remove" /> :
-            sets.length<9 ? <BasedNavRow label="Save selection as set" icon={<Icon name="plus" size={16} />} onClick={()=>setNaming("")} testID="calendar-set-save" /> : null}
+            sets.length<9 && hidden.length ? <BasedNavRow label="Save selection as set" icon={<Icon name="plus" size={16} />} onClick={()=>setNaming("")} testID="calendar-set-save" /> : null}
         </AreaSection> : null}
       </AreaSidebar>
     <div className="cal-workbench" ref={workbench}>
       {actions}
-      <div className="cal-bar">
+      <div className="cal-bar" data-headed={headed || undefined}>
       <header className="cal-toolbar trash-head">
         <div className="cal-heading trash-title">
-          <h2 className="t-label cal-period"><time aria-live="polite">{title}</time></h2>
-          <div className="cal-summary"><span className="t-meta" data-testid="calendar-count">{loading ? "Loading…" : count===0 ? "No calendars connected" :
-            <>{included.length!==count?included.length+" of "+count+" calendars · ":null}
-            {visible.length ? visible.length+(visible.length===1?" event":" events") : <span data-testid="calendar-empty">{query?"No matches":"No events"}</span>}
-            {from===today && (view==="week"||view==="list")?" · next "+cells+" days":null}</>}
+          {/* Steht der Zeitraum schon im Kopf der Fläche, bleibt er hier nur für die Ansage beim Blättern. */}
+          {headed ? <time className="cal-period sr-only" aria-live="polite">{title}</time>
+            : <h2 className="t-label cal-period"><time aria-live="polite">{title}</time></h2>}
+          <div className="cal-summary"><span className={plain?"sr-only":"t-meta"} data-plain={plain || undefined} data-testid="calendar-count">{loading ? "Loading…" : count===0 ? null :
+            <>{included.length!==count?included.length+" of "+count+" calendars":null}<span className={query?undefined:"sr-only"}>
+            {included.length!==count?" · ":null}{visible.length ? visible.length+(visible.length===1?" event":" events") : <span data-testid="calendar-empty">{query?"No matches":"No events"}</span>}</span></>}
             </span>
           {cameFrom ? <BasedButton variant="ghost" label={"Back to "+cameFrom.view} icon={<Icon name="back" size={16}/>} onClick={()=>go(cameFrom.day,cameFrom.view)} /> : null}
-          {nextSlot && freeLabel?<BasedButton variant="ghost" label={freeLabel}
+          {/* Neben den Ansichten reicht der Beginn; Vorlesen und das Formular nennen auch das Ende. */}
+          {nextSlot && freeLabel?<BasedButton testID="calendar-free" variant="ghost" label={headed?freeLabel.split("–")[0]!:freeLabel} ariaLabel={freeLabel}
             onClick={()=>create({defaultStart:nextSlot.startMs,defaultEnd:nextSlot.endMs})}/>:null}</div>
         </div>
         <div className="cal-step">
@@ -892,7 +897,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         </div>
       </div>
       </div>
-      {search?<div className="cal-controls-search"><BasedField label="Search visible dates" value={query} onChange={value=>{setQuery(value);setSel(undefined);setDraft(undefined);}} placeholder="Title, guest, location, calendar or link" autoFocus /></div>:null}
+      {search?<div className="cal-controls-search"><BasedField label="Search visible dates" value={query} onChange={value=>{setQuery(value);setSel(undefined);setDraft(undefined);}} labelHidden type="search" placeholder="Title, guest, location, calendar or link" autoFocus /></div>:null}
       {quickEntry}
       {!loading && !checking && incomplete && !s.loading?<div className="cal-warning"><span className="t-desc" role={signInError?"alert":undefined}>{signInError??unchecked}</span>
         {mailbox?<BasedButton label="Sign in again" variant="ghost" onClick={signIn} />
@@ -910,46 +915,47 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         const delta=swipeDays(end.clientX-start.x,end.clientY-start.y);
         if(delta) go(shift(day,view,delta,span),view);
       }}>
-        {allHidden ? <BasedEmpty icon={<Icon name="calendar" />} title="All calendars hidden" description="Your time stays reserved when you hide a calendar." action={{label:"Show all",onClick:()=>hiddenCalendarIDs.set([])}} /> :
-          s.loaded && count===0?<BasedEmpty icon={<Icon name="calendar" />} title="No calendars connected" description="Connect a calendar to see events here and on Home." action={{label:"Connect a calendar",onClick:settings}} testID="calendar-empty" />:
+        {allHidden ? <BasedEmpty icon={<Icon name="calendar" />} title="All calendars hidden" description="Their events still count as busy." action={{label:"Show all",onClick:()=>hiddenCalendarIDs.set([])}} /> :
+          s.loaded && count===0?<BasedEmpty icon={<Icon name="calendar" />} title="No calendars connected" action={{label:"Connect a calendar",onClick:settings}} testID="calendar-empty" />:
           <CalendarGrid weekends={weekends} narrow={!!(dialog || panel) && view !== "day"} {...{loading,day,first,from,now,view,zone,task,go,showList,move,conflicts}} tasks={dayTasks} several={choices.length>1} finish={readOnly?undefined:t=>finish([t])} openTask={openTask} pickedTasks={picked} markTask={readOnly?undefined:markTask} count={cells} flow={!!weeksShown} movable={canMove} events={visible} selected={sel} group={group} mark={mark} work={work} zoom={zoom} setZoom={calendarZoom.set} writable={canWrite&&!moving} open={pick} edit={setDialog}
             color={calendarColor} />}
         {showTasks && hasLocal && !dialog && !panel ? <aside className="cal-tasks" aria-label="Schedule a task" ref={tasksPane} tabIndex={-1}
           onKeyDown={e=>{ if(e.key!=="Escape" || e.defaultPrevented) return; e.preventDefault(); e.stopPropagation(); closeTasks(); }}>
           <div className="cal-toolbar"><strong>Open tasks</strong><BasedIconButton label="Close tasks" icon={<Icon name="close" size={16}/>} onClick={closeTasks}/></div>
-          <span className="t-meta">{taskError?"Could not load your tasks.":!tasks?"Loading…":!tasks.length?"No open tasks.":"Choose a task or drag it onto the calendar."}</span>
-          {tasks?.map(row=><div key={row.id} draggable className="cal-task" onDragStart={e=>{
+          {tasks?.length?null:<span className="t-meta">{taskError?"Could not load your tasks.":!tasks?"Loading…":"No open tasks."}</span>}
+          {tasks?.map(row=><div key={row.id} title="Click or drag onto the calendar" draggable className="cal-task" onDragStart={e=>{
             task.current=row;e.dataTransfer.setData("application/x-based-task","schedule");e.dataTransfer.effectAllowed="copyMove";
           }} onDragEnd={()=>{task.current=undefined;}}>
-            <BasedNavRow label={row.label} icon={<Icon name="tasks" size={16}/>} onClick={()=>create({scheduleTask:true,defaultTask:row})} />
+            <BasedNavRow label={row.label} onClick={()=>create({scheduleTask:true,defaultTask:row})} />
           </div>)}
-          <BasedButton label="Schedule a task" variant="ghost" onClick={()=>create({scheduleTask:true})} />
         </aside>:null}
         {/* Termin, Kalenderwahl und Buchungslink stehen neben dem Kalender, der dabei lesbar bleibt (Elija 22.12.2026). */}
         {dialog || panel ? <aside className="cal-side" aria-label="Calendar details" ref={side}>
-        {panel==="filters"?<BasedInlineForm title="Calendars" onClose={()=>setPanel(undefined)}
-          actions={<><BasedButton label="Show all" variant="ghost" onClick={()=>hiddenCalendarIDs.set([])}/><BasedButton label="Done" variant="primary" onClick={()=>setPanel(undefined)}/></>}>
-          <div className="calendar-transfer">
-            <BasedButton label="Connect a calendar" onClick={()=>{setPanel(undefined);settings();}}/>
-            <p className="t-desc">Hidden calendars still count toward availability.</p>
+        {panel==="filters"?<BasedInlineForm title="Calendars and display" onClose={()=>setPanel(undefined)}
+          actions={<>{hidden.length?<BasedButton label="Show all" variant="ghost" onClick={()=>hiddenCalendarIDs.set([])}/>:null}<BasedButton label="Done" variant="primary" onClick={()=>setPanel(undefined)}/></>}>
+          <div className="cal-options">
+            <h3 className="t-section">Calendars</h3>
             {choices.map(c=><BasedCheck key={c.id} label={c.name+(s.writable.some(w=>w.id===c.id&&!w.readOnly)?"":" · Read only")} checked={included.includes(c)} onChange={()=>toggle(c.id)}/>)}
-            <BasedCheck label="Start the week on the selected day" checked={rolling} onChange={v=>calendarRolling.set(v)}/>
-            <BasedCheck label="Show weekends in the week" checked={weekends} onChange={v=>calendarWeekends.set(v)}/>
-            <BasedPicker label="Working day starts" value={work?String(work.from):"off"} options={[{id:"off",label:"Off"},...Array.from({length:24},(_,h)=>({id:String(h),label:hourText(h)}))]}
-              onChange={id=>calendarWorkHours.set(id==="off"?null:{from:+id,to:Math.max(+id+1,work?.to??18)})} />
-            {work?<BasedPicker label="Working day ends" value={String(work.to)} options={Array.from({length:24-work.from},(_,i)=>work.from+1+i).map(h=>({id:String(h),label:hourText(h)}))} onChange={id=>calendarWorkHours.set({...work,to:+id})} />:null}
-            <BasedPicker label="Height of an hour" value={String(zoom)} options={[...new Set([...ZOOMS,zoom])].sort((a,b)=>a-b).map(z=>({id:String(z),label:z===1?"Normal":Math.round(z*100)+" %"}))} onChange={id=>calendarZoom.set(+id)} />
-            <BasedPicker label="Week view shows" value={String(daysShown)} options={[{id:"0",label:"One week"},...[2,3,4,5,7,10,14].map(n=>({id:String(n),label:n+" days"}))]} onChange={id=>calendarDays.set(+id)} />
-            <BasedPicker label="Month view shows" value={String(weeksShown)} options={[{id:"0",label:"One month"},...[1,2,3,4,6,8,12].map(n=>({id:String(n),label:n===1?"1 week":n+" weeks"}))]} onChange={id=>calendarWeeks.set(+id)} />
-            {sources.length ? <p className="t-desc">Pages from databases, on their date. A click opens the page.</p> : null}
+            {hidden.length?<p className="t-desc">Hidden calendars still count toward availability.</p>:null}
+            <h3 className="t-section">Also show</h3>
+            <div title="Overdue tasks move to today until they are done."><BasedCheck label="Show tasks on their due date" checked={dueOn} onChange={v=>calendarDueTasks.set(v)}/></div>
             {sources.map(x=><BasedCheck key={x.databaseID} label={x.title} description={"By “"+x.property+"”"} checked={pageSources.includes(x.databaseID)}
               onChange={on=>calendarPageSources.set(on?[...pageSources.filter(id=>id!==x.databaseID),x.databaseID].slice(-50):pageSources.filter(id=>id!==x.databaseID))}/>)}
-            <BasedCheck label="Show tasks on their due date" description="Overdue tasks move to today until they are done." checked={dueOn} onChange={v=>calendarDueTasks.set(v)}/>
-            <BasedPicker label="Remind me before events" value={String(remind)} options={[{id:"-1",label:"Off"},{id:"0",label:"At the start"},...[5,10,15,30,60].map(n=>({id:String(n),label:n+" minutes before"}))]}
-              onChange={id=>{calendarRemind.set(+id); if(+id>=0 && typeof Notification!=="undefined" && Notification.permission==="default") void Notification.requestPermission().catch(()=>undefined);}} />
-            <BasedPicker label="Second time zone" value={zone||"off"} options={[{id:"off",label:"Off"},...zoneChoices.map(id=>({id,label:id.replaceAll("_"," ")}))]} onChange={id=>calendarExtraZone.set(id==="off"?"":id)} />
+            <h3 className="t-section">View</h3>
+            <BasedCheck label="Show weekends in the week" checked={weekends} onChange={v=>calendarWeekends.set(v)}/>
+            <BasedCheck label="Start the week on the selected day" checked={rolling} onChange={v=>calendarRolling.set(v)}/>
+            <Option label="Working day">
+              <BasedPicker label="Working day starts" brief value={work?String(work.from):"off"} options={[{id:"off",label:"Off"},...Array.from({length:24},(_,h)=>({id:String(h),label:hourText(h)}))]}
+                onChange={id=>calendarWorkHours.set(id==="off"?null:{from:+id,to:Math.max(+id+1,work?.to??18)})} />
+              {work?<BasedPicker label="Working day ends" brief value={String(work.to)} options={Array.from({length:24-work.from},(_,i)=>work.from+1+i).map(h=>({id:String(h),label:hourText(h)}))} onChange={id=>calendarWorkHours.set({...work,to:+id})} />:null}
+            </Option>
+            <Option label="Height of an hour"><BasedPicker label="Height of an hour" brief value={String(zoom)} options={[...new Set([...ZOOMS,zoom])].sort((a,b)=>a-b).map(z=>({id:String(z),label:z===1?"Normal":Math.round(z*100)+" %"}))} onChange={id=>calendarZoom.set(+id)} /></Option>
+            <Option label="Week view"><BasedPicker label="Week view shows" brief value={String(daysShown)} options={[{id:"0",label:"One week"},...[2,3,4,5,7,10,14].map(n=>({id:String(n),label:n+" days"}))]} onChange={id=>calendarDays.set(+id)} /></Option>
+            <Option label="Month view"><BasedPicker label="Month view shows" brief value={String(weeksShown)} options={[{id:"0",label:"One month"},...[1,2,3,4,6,8,12].map(n=>({id:String(n),label:n===1?"1 week":n+" weeks"}))]} onChange={id=>calendarWeeks.set(+id)} /></Option>
+            <Option label="Second time zone"><BasedPicker label="Second time zone" brief value={zone||"off"} options={[{id:"off",label:"Off"},...zoneChoices.map(id=>({id,label:id.replaceAll("_"," ")}))]} onChange={id=>calendarExtraZone.set(id==="off"?"":id)} /></Option>
+            <Option label="Remind me before events"><BasedPicker label="Remind me before events" brief value={String(remind)} options={[{id:"-1",label:"Off"},{id:"0",label:"At the start"},...[5,10,15,30,60].map(n=>({id:String(n),label:n+" min before"}))]}
+              onChange={id=>{calendarRemind.set(+id); if(+id>=0 && typeof Notification!=="undefined" && Notification.permission==="default") void Notification.requestPermission().catch(()=>undefined);}} /></Option>
             <BasedButton label="Import & export" onClick={()=>setPanel("files")} />
-            {commandVisible("calls")?<BasedButton label="Meetings" variant="ghost" onClick={()=>onNavigate({name:"meetings"})} />:null}
           </div>
         </BasedInlineForm>:null}
         {files}
@@ -960,7 +966,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       {(manyTasks.length>0 || currentTask) && !dialog && !panel ? <section className="cal-selected" aria-label={manyTasks.length?"Selected tasks":"Selected task"} data-testid="calendar-tasks-bar">
         <div className="cal-selected-info" aria-live="polite" aria-atomic>
           <strong>{manyTasks.length?countedTasks(manyTasks.length)+" selected":currentTask!.title}</strong>
-          <span className="t-desc">{manyTasks.length?"Mark them done together. One undo brings them all back.":currentTask!.overdue?"Due "+dueDate(currentTask!):currentTask!.list}</span>
+          {manyTasks.length?null:<span className="t-desc">{currentTask!.overdue?"Due "+dueDate(currentTask!):currentTask!.list}</span>}
         </div>
         {manyTasks.length ? <BasedButton label="Clear" keys="Escape" variant="ghost" onClick={()=>{setPicked(NOBODY);body.current?.focus();}} /> : null}
         {!readOnly && taskRows.length>1 && manyTasks.length<taskRows.length ? <BasedButton label="Select all" keys={ACTION_KEYS.selectAll} variant="ghost" onClick={()=>pickTasks(taskRows.map(t=>t.rowID),(currentTask??taskRows[0]!).rowID)} /> : null}
@@ -968,9 +974,9 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         {!readOnly ? <BasedButton label="Mark done" keys={ACTION_KEYS.done} onClick={()=>finish(manyTasks.length?manyTasks:[currentTask!])} /> : null}
       </section> : null}
       {many.length>0 && !dialog && !panel ? <section className="cal-selected" aria-label="Selected events" data-testid="calendar-group">
-        <div className="cal-selected-info" aria-live="polite" aria-atomic>
+        <div className="cal-selected-info" aria-live="polite" aria-atomic title="Drag one to move all, or press Shift and an arrow key.">
           <strong>{counted(many.length)+" selected"}</strong>
-          <span className="t-desc">{shiftAll ? "Move " + deltaText(shiftAll) : "Drag one to move all, or press Shift and an arrow key."}</span>
+          {shiftAll ? <span className="t-desc">{"Move " + deltaText(shiftAll)}</span> : null}
         </div>
         {shiftAll ? <div className="event-strip">
           <BasedButton label="Cancel" keys="Escape" variant="ghost" onClick={()=>{setShiftAll(undefined);body.current?.focus();}} />
