@@ -114,7 +114,8 @@
 .squad-handoffs { user-select: none; white-space: nowrap; }
 .squad-branch[data-live] .squad-handoffs { color: var(--ink); }
 .squad-node { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-1) var(--space-2); box-sizing: border-box; width: 18rem; max-width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--bg); color: var(--ink); text-align: left; }
-.squad-node:hover { border-color: var(--control-edge); }
+/* Nicht beim Ablegen: Dort steht der Rahmen aus squadEditor.css, egal welche der beiden Dateien zuerst lädt. */
+.squad-node:not([data-drop="inside"]):hover { border-color: var(--control-edge); }
 .squad-node .team-text { min-width: 0; }
 /* Neben den Knöpfen ist auf der Karte wenig Platz: Ein Name bricht um, statt zu enden. */
 .squad-node .team-text strong { white-space: normal; overflow-wrap: anywhere; }

@@ -108,7 +108,19 @@ for (const theme of ["light", "dark"]) test(`Squads-Seite: Agenten zwischen Squa
   await page.mouse.up();
   await expect.poll(() => stored(page)).toEqual({ Alpha: ["Ada", "Ben"], Beta: ["Main agent", "Ben", "Cleo"] });
   // Auf die Leitung: Tausch. Der Klick am Ende des Zugs öffnet nichts.
-  await drag(page, card(alpha, "Ben"), card(alpha, "Ada"));
+  await drag(page, card(alpha, "Ben"), card(alpha, "Ada"), 0.5, false);
+  await expect(card(alpha, "Ada")).toHaveAttribute("data-drop", "inside");
+  // Der Rahmen zeigt das Ziel, auch unter dem Zeiger und egal in welcher Reihenfolge die Stile geladen wurden (team.css zuletzt).
+  const ink = await page.evaluate(() => {
+    for (const link of document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href*="/team-"]')) document.head.append(link.cloneNode());
+    const probe = document.body.appendChild(Object.assign(document.createElement("i"), { style: "color: var(--ink-2)" }));
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href*="/team-"]')].filter((l) => l.sheet).length)).toBeGreaterThan(1);
+  await expect(card(alpha, "Ada")).toHaveCSS("border-top-color", ink);
+  await page.mouse.up();
   await expect.poll(() => stored(page)).toMatchObject({ Alpha: ["Ben", "Ada"] });
   await expect(page).toHaveURL(/#team-squads$/);
   // Zurück in die Liste nimmt ihn heraus, Undo holt ihn wieder.
