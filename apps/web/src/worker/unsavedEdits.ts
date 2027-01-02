@@ -13,6 +13,8 @@ export interface UnsavedEdit {
   expected: WireRecord[];
   upserts: WireRecord[];
   deletions: RecordKeyString[];
+  /** Zwischendurch gelöscht und wieder geholt: Das Löschen kann noch angekommen sein, das Zurückholen nicht. */
+  restored?: RecordKeyString[];
   /** Stempel aller eigenen Fassungen: Steht eine davon schon im Store, war sie noch angekommen. */
   seen: string[];
   /**
@@ -118,24 +120,26 @@ export function unpackEdits(upserts: readonly WireRecord[], edits: readonly (Omi
 }
 
 function grouped(requests: readonly Sent[]): UnsavedEdit[] {
-  interface Group { base: Map<RecordKeyString, WireRecord | undefined>; now: Map<RecordKeyString, WireRecord | undefined>; seen: Set<string>; versions: Set<string>; /** mit Stempel geschrieben */ stamped: Set<RecordKeyString>; id?: string | undefined }
+  interface Group { base: Map<RecordKeyString, WireRecord | undefined>; now: Map<RecordKeyString, WireRecord | undefined>; seen: Set<string>; versions: Set<string>; /** mit Stempel geschrieben */ stamped: Set<RecordKeyString>; restored: Set<RecordKeyString>; id?: string | undefined }
   let groups: Group[] = [];
   for (const req of requests) {
     const expected = new Map((req.expected ?? []).map((r) => [recordKeyOf(r), r] as const));
     const next: [RecordKeyString, WireRecord | undefined][] = [...req.upserts.map((r) => [recordKeyOf(r), r] as [RecordKeyString, WireRecord]), ...req.deletions.map((k): [RecordKeyString, undefined] => [k, undefined])];
     if (next.length === 0) continue;
     const joined = groups.filter((g) => next.some(([k]) => g.now.has(k)));
-    const group: Group = joined[0] ?? { base: new Map(), now: new Map(), seen: new Set(), versions: new Set(), stamped: new Set() };
+    const group: Group = joined[0] ?? { base: new Map(), now: new Map(), seen: new Set(), versions: new Set(), stamped: new Set(), restored: new Set() };
     for (const g of joined.slice(1)) {
       for (const [k, r] of g.base) group.base.set(k, r);
       for (const [k, r] of g.now) group.now.set(k, r);
       for (const s of g.seen) group.seen.add(s);
       for (const v of g.versions) group.versions.add(v);
       for (const k of g.stamped) group.stamped.add(k);
+      for (const k of g.restored) group.restored.add(k);
     }
     group.id = req.edit ?? group.id;
     for (const [k, r] of next) {
       if (!group.base.has(k)) group.base.set(k, expected.get(k));
+      if (r && group.now.has(k) && !group.now.get(k)) group.restored.add(k);
       group.now.set(k, r);
       if (r && stampOf(r)) { group.seen.add(stampKey(stampOf(r))); group.versions.add(versionKey(r)); group.stamped.add(k); }
     }
@@ -146,6 +150,7 @@ function grouped(requests: readonly Sent[]): UnsavedEdit[] {
     upserts: [...g.now.values()].filter((r) => r !== undefined),
     // Auch, was erst in dieser Bearbeitung entstand und wieder weg ist: Das Anlegen kann noch angekommen sein, das Löschen nicht.
     deletions: [...g.now].flatMap(([k, r]) => (!r && (g.base.get(k) || g.stamped.has(k)) ? [k] : [])),
+    ...(g.restored.size ? { restored: [...g.restored] } : {}),
     seen: [...g.seen],
     versions: [...g.versions],
     ...(g.id === undefined ? {} : { id: g.id }),

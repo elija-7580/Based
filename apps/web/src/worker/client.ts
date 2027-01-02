@@ -31,7 +31,7 @@ import type { WorkspaceStore } from "@based/core";
 import type { ChatDeleted, ChatLoaded, ToolCatalog } from "./chat.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, LinkObjectsResult, PageRecords, RelationCandidates, Request, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
 
-import { EditSetAside, keptNotice, packEdits, unpackEdits, writtenOnly, unsavedEdits, type Kept, type UnsavedEdit } from "./unsavedEdits.js";
+import { EditSetAside, keptNotice, packEdits, recordKeyOf, unpackEdits, writtenOnly, unsavedEdits, type Kept, type UnsavedEdit } from "./unsavedEdits.js";
 
 export interface ShellState {
   ready: boolean;
@@ -242,9 +242,9 @@ export class StoreClient {
     for (const discarding of [false, true]) for (const [k, { at, edits }] of journals) {
       let left = edits;
       for (const edit of edits.filter((e) => !!e.discards === discarding)) {
-        const { seen, versions, expected, upserts, deletions, discards, id } = edit;
+        const { seen, versions, expected, upserts, deletions, restored, discards, id } = edit;
         // Scheitert es (auch: der Store-Tab hat inzwischen keinen dauerhaften Speicher), bleibt der Rest für den nächsten Start.
-        const kept = await this.request<Kept | true | undefined>({ type: "applyLocal", pageID: "", upserts, deletions, lww: true, ...(discards ? { discards } : {}), ...(seen.length || expected.length ? { expected, seen, ...(versions ? { versions } : {}), ...(id === undefined ? {} : { edit: id }), ...(at !== undefined && deletions.length ? { at } : {}) } : {}) });
+        const kept = await this.request<Kept | true | undefined>({ type: "applyLocal", pageID: "", upserts, deletions, lww: true, ...(discards ? { discards } : {}), ...(seen.length || expected.length ? { expected, seen, ...(versions ? { versions } : {}), ...(restored ? { restored: upserts.filter((r) => restored.includes(recordKeyOf(r))) } : {}), ...(id === undefined ? {} : { edit: id }), ...(at !== undefined && deletions.length ? { at } : {}) } : {}) });
         // Vor dem Aufräumen: Bricht das Fenster hier ab, sagt es der nächste Start noch einmal.
         if (typeof kept === "object" && kept.page) this.showNotice(keptNotice(kept.title ?? ""), kept.page);
         n += upserts.length + deletions.length;

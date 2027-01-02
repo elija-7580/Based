@@ -220,6 +220,34 @@ describe("Nachholen ist wiederholbar", () => {
     await t.settle();
     expect([t.worker, ...t.stores].map((s) => cells(s, row, "S"))).toEqual(all(3, [1]));
   });
+
+  it("kam nur das Löschen noch an und ⌘Z nicht mehr, ist die Zeile trotzdem wieder da", async () => {
+    const t = await setup(2), row = t.parents[0]!, f1 = t.stores[1]!;
+    put(f1, row, "S", 1);
+    await t.settle();
+    f1.transact("Delete", (tx) => tx.remove(`block:${row}`));
+    f1.undo();
+    await t.reload(1, 1);
+    await t.settle();
+    expect([t.worker, ...t.stores].map((s) => cells(s, row, "S"))).toEqual(all(3, [1]));
+    expect(t.notices).toEqual([]);
+  });
+
+  it.each([["⌘Z", 1], ["eine zweite Eingabe", 7]] as const)("kam eine Eingabe noch an, ein anderes Fenster schrieb daneben, und %s kam nicht mehr an, gilt, was zuletzt dastand", async (_, last) => {
+    const t = await setup(2), row = t.parents[0]!, [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore];
+    put(f1, row, "S", 1);
+    await t.settle();
+    put(f1, row, "S", 6);
+    if (last === 1) f1.undo();
+    else put(f1, row, "S", last);
+    await t.up(1);
+    put(f0, row, "C", 9);
+    await t.up(0);
+    await t.reload(1);
+    await t.settle();
+    expect([t.worker, ...t.stores].map((s) => cells(s, row, "S", "C"))).toEqual(all(3, [last, 9]));
+    expect([copies(t.worker), t.notices]).toEqual([[], []]);
+  });
 });
 
 describe("Überzählige und doppelte Seiten (#1011)", () => {

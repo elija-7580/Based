@@ -602,13 +602,13 @@ it.each([["Felder und Relationen", {}], ["dazu Rückgängig und Wiederholen", { 
     if (splitting) { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(1_800_000_000_000); }
     const t = await onPage(3, splitting ? [...[0, 1, 2, 3].map((x) => ({ id: `P${x}`, type: "text", text: `paragraph ${x}` }) as Partial<Block>), { id: "PAGE-END", type: "text", text: "end" }] : several ? [{ id: "P0", type: "text", text: "paragraph 0" }, { id: "P1", type: "text", text: "paragraph 1" }] : []), next = random(seed), pick = <T>(xs: readonly T[]): T => xs[Math.floor(next() * xs.length)]!;
     const rows = [...t.parents, ...t.tasks];
-    const back: (() => void)[] = [], shown = new Map<string, unknown>(), has = (s: WorkspaceStore) => rows.filter((r) => s.blocks.has(r));
+    const back: (() => void)[] = [], shown = new Map<string, unknown[]>(), has = (s: WorkspaceStore) => rows.filter((r) => s.blocks.has(r));
     for (let n = 1; n <= STEPS; n++) {
       const i = Math.floor(next() * 3), s = t.stores[i]!, what = next(), tag = `${i}-${n}`;
       if (splitting && next() < 0.3) vi.setSystemTime(Date.now() + 1);
       if (switching && what > 0.98) { await t.failover(); continue; }
       if (reloading && what < 0.02) { await t.reload(i, Math.floor(next() * 4)); continue; }
-      for (const r of has(s)) shown.set(`${i}/${r}`, cells(s, r, `W${i}`)[0]);
+      for (const r of has(s)) shown.set(`${i}/${r}`, t.stores.map((_s, w) => cells(s, r, `W${w}`)[0]));
       if (restoring && what > 0.94) {
         const row = pick(rows);
         if (!s.blocks.has(row)) continue;
@@ -633,10 +633,12 @@ it.each([["Felder und Relationen", {}], ["dazu Rückgängig und Wiederholen", { 
     back.forEach((f) => f());
     // Jede Spalte W0 bis W2 schreibt nur ein Fenster: Was es selbst zuletzt zeigt, muss bleiben.
     const there = t.stores.map((s) => new Set(has(s)));
-    const last = t.stores.map((s, i) => rows.map((r) => (there[i]!.has(r) ? cells(s, r, `W${i}`)[0] : shown.get(`${i}/${r}`))));
+    const last = t.stores.map((s, i) => rows.map((r) => (there[i]!.has(r) ? cells(s, r, `W${i}`)[0] : shown.get(`${i}/${r}`)?.[i])));
     await t.settle();
     // Hatte das Fenster die Zeile gerade gelöscht und sie steht am Ende doch (abgelehnt oder woanders zurückgeholt), gilt der Wert davor.
-    const own = last.map((xs, i) => xs.map((x, at) => (there[i]!.has(rows[at]!) || t.worker.blocks.has(rows[at]!) ? x : undefined)));
+    // Ist sie am Ende weg, zählt das nur, wenn dieses Fenster sie gelöscht hatte oder ein anderes, das diesen Wert kannte.
+    const deleted = (i: number, r: string, value: unknown) => !t.worker.blocks.has(r) && there.some((x, by) => !x.has(r) && (by === i || shown.get(`${by}/${r}`)?.[i] === value));
+    const own = last.map((xs, i) => xs.map((x, at) => (deleted(i, rows[at]!, x) ? undefined : x)));
     const all = [t.worker, ...t.stores];
     // Mit Hinweis abgelehnt: Diese Zeile darf in diesem Fenster anders stehen. Alles Übrige muss trotzdem stimmen.
     const told = (i: number, r: string) => t.refused.has(`${i}/block:${r}`) || (!t.stores[i]!.blocks.has(r) && t.kept.has(`${i}/block:${r}`));

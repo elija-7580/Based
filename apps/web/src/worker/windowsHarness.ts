@@ -190,7 +190,8 @@ export async function setup(count: number, options: { single?: boolean; property
           for (const k of before.keys()) if (!after.has(k)) latest.delete(`${i}/${k}`);
           for (const [k, v] of after) if (before.get(k) !== v) {
             const chain = chains.get(`${i}/${k}`);
-            chains.set(`${i}/${k}`, [...(chain && !safe(i, k, chain.at(-1)!) ? chain : [before.get(k) ?? ""]), v]);
+            // Mit einer Zeile Zurückgeholtes stand schon da: Darauf zurückzugehen nimmt nur die eigene Eingabe zurück.
+            chains.set(`${i}/${k}`, [...(chain && !safe(i, k, chain.at(-1)!) ? chain : [before.get(k) ?? back.get(k) ?? ""]), v]);
             entered.set(`${i}/${k}=${v}`, clock);
             joined.delete(`${i}/${k}=${v}`);
             // Mit einer Zeile zurückgeholt ist nicht eingegeben: Es kann ein alter Wert eines anderen Fensters sein.

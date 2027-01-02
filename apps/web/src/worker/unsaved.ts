@@ -39,19 +39,25 @@ function paragraphs(edit: UnsavedEdit): Set<string> {
 }
 
 interface Checks {
-  /** Hat der Worker genau diese Fassung gespeichert? Gleicher Anfang oder ähnlicher Text sind kein Beleg. */
-  accepted?: (r: WireRecord) => boolean;
+  /** Was der Worker zuletzt als Eingabe gespeichert hat, in dieser Reihenfolge. Nur genau diese Fassungen gelten als gespeichert. */
+  accepted?: readonly WireRecord[];
   /** `undefined`, sobald etwas nicht vollständig auf eine Seite passt: Das Fenster hält es noch und behält es dann. */
   exact?: boolean;
 }
 
 /** Was von einer Bearbeitung jetzt noch gilt. */
-export function stillValid(store: WorkspaceStore, edit: UnsavedEdit, checks?: { accepted?: (r: WireRecord) => boolean }): StillValid;
+export function stillValid(store: WorkspaceStore, edit: UnsavedEdit, checks?: Pick<Checks, "accepted">): StillValid;
 export function stillValid(store: WorkspaceStore, edit: UnsavedEdit, checks: Checks): StillValid | undefined;
-export function stillValid(store: WorkspaceStore, edit: UnsavedEdit, { accepted, exact = false }: Checks = {}): StillValid | undefined {
+export function stillValid(store: WorkspaceStore, edit: UnsavedEdit, { accepted = [], exact = false }: Checks = {}): StillValid | undefined {
   const base = new Map(edit.expected.map((r) => [recordKey(r), r] as const)), seen = new Set(edit.seen), versions = edit.versions && new Set(edit.versions);
   const own = (now: WireRecord) => (versions ? versions.has(versionKey(now)) : seen.has(stampKey(stampOf(now))));
-  const ours = new Set(edit.upserts.map(recordKey));
+  const ours = new Set(edit.upserts.map(recordKey)), mine = new Set([...(edit.versions ?? []), ...edit.upserts.map(versionKey)]);
+  const arrived = accepted.filter((r) => ours.has(recordKey(r)) && mine.has(versionKey(r))), arrivedVersions = new Set(arrived.map(versionKey));
+  const saved = new Map(arrived.map((r) => [recordKey(r), r] as const));
+  /** Zurückgeholt, und angekommen ist nur das Löschen. */
+  const deletedOnly = (key: RecordKeyString) => edit.restored?.includes(key) === true && !store.record(key);
+  /** Der Stand, von dem diese Bearbeitung hier ausgeht: die letzte eigene Fassung, die ankam, sonst der vor ihr. */
+  const startOf = (key: RecordKeyString) => (deletedOnly(key) ? undefined : saved.get(key) ?? base.get(key));
   const untouched = (now: WireRecord, before: WireRecord | undefined) => own(now) || (before !== undefined && WorkspaceStore.sameContent(now, before));
   const newer = (r: WireRecord, than: Stamp | undefined) => !than || (!!stampOf(r) && compareStamps(stampOf(r)!, than) > 0);
   /** ⌘Z holt auch den Stempel von früher zurück: Älter als der Stand hier nähme ihn kein Fenster und kein Gerät an. */
@@ -60,8 +66,8 @@ export function stillValid(store: WorkspaceStore, edit: UnsavedEdit, { accepted,
   const upserts: WireRecord[] = [], lost: Lost[] = [], links: string[] = [], merged = new Set<string>();
   for (const r of edit.upserts) {
     // Die letzte Fassung baut auf allen davor auf: Wurde sie gespeichert, ist alles drin, und was danach kam, wusste davon.
-    if (accepted?.(r)) continue;
-    const key = recordKey(r), now = store.record(key), before = base.get(key);
+    if (arrivedVersions.has(versionKey(r))) continue;
+    const key = recordKey(r), now = store.record(key), before = startOf(key);
     if (now) {
       if (WorkspaceStore.sameContent(now, r)) continue;
       // Hier steht schon eine spätere eigene Fassung: Diese kam an, und danach ging es weiter.
@@ -77,9 +83,9 @@ export function stillValid(store: WorkspaceStore, edit: UnsavedEdit, { accepted,
       if (apart.length > 0) links.push(r.data.id, ...apart);
       continue;
     }
-    const gone = !newer(r, store.persistence?.tombstone(key));
+    const back = deletedOnly(key), gone = !back && !newer(r, store.persistence?.tombstone(key));
     const parent = r.kind === "block" && r.data.parent.startsWith("b:") ? (r.data.parent.slice(2)) : undefined;
-    if (!gone && !before && (!parent || store.blocks.has(parent) || ours.has(`block:${parent}` as RecordKeyString))) { upserts.push(r); continue; }
+    if (!gone && !before && (!parent || store.blocks.has(parent) || ours.has(`block:${parent}` as RecordKeyString))) { upserts.push(back ? { ...r, data: { ...r.data, stamp: store.clock.now() } } as WireRecord : r); continue; }
     if (r.kind !== "block") continue;
     // Danach gelöscht: Der Block bleibt weg. Ob der Text darin vorher schon ankam, weiß hier niemand.
     const lines = recoveredLines(store, blockOf(before), r.data, undefined, exact);
@@ -92,7 +98,7 @@ export function stillValid(store: WorkspaceStore, edit: UnsavedEdit, { accepted,
     const whole = edit.upserts.flatMap((r): Lost[] => {
       const key = recordKey(r);
       if (r.kind !== "block" || !held.has(r.data.id)) return lost.filter((l) => l.key === key);
-      const lines = recoveredLines(store, blockOf(base.get(key)), r.data, store.blocks.get(r.data.id), false)!;
+      const lines = recoveredLines(store, blockOf(startOf(key)), r.data, store.blocks.get(r.data.id), false)!;
       return lines.length > 0 ? [{ key, lines, text: true }] : [];
     });
     return { upserts: inPlace(store, upserts.filter((r) => r.kind !== "block" || !held.has(r.data.id)), merged), deletions: [], lost: whole, links };

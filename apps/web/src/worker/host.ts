@@ -108,7 +108,7 @@ import { nextMessage } from "./nextMessage.js";
 import type { SearchIndexes } from "./searchIndexes.js";
 import { UnlinkedQueue } from "./unlinkedQueue.js";
 import { type ImportedAssets, BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, type MeetingListItem, type StoreInfo } from "./protocol.js";
-import { editName, EditSetAside, keptNotice, REFUSED, refusedKey, versionKey, type Kept, type UnsavedEdit } from "./unsavedEdits.js";
+import { editName, EditSetAside, keptNotice, REFUSED, refusedKey, type Kept, type UnsavedEdit } from "./unsavedEdits.js";
 import { KeptDrafts } from "./keptDrafts.js";
 import { ApartText, type SavedEdit, sameText, withEdit } from "./apart.js";
 import { diskFull, plainError } from "./diskFull.js";
@@ -2185,7 +2185,7 @@ export class StoreHost {
     if (msg.lww) {
       // Nur im Speicher gesichert wäre es mit dem Fenster weg, das Journal aber schon gelöscht.
       if (!this.ws?.persistent) throw new Error("This window isn’t saving to this device. The change stays set aside for the next start.");
-      if (msg.seen) return this.replay({ expected: msg.expected ?? [], upserts: msg.upserts, deletions: msg.deletions, seen: msg.seen, ...(msg.versions ? { versions: msg.versions } : {}), ...(msg.discards ? { discards: msg.discards } : {}), ...(msg.edit === undefined ? {} : { id: msg.edit }) }, msg.holds === true, msg.at);
+      if (msg.seen) return this.replay({ expected: msg.expected ?? [], upserts: msg.upserts, deletions: msg.deletions, seen: msg.seen, ...(msg.versions ? { versions: msg.versions } : {}), ...(msg.restored ? { restored: msg.restored.map(recordKey) } : {}), ...(msg.discards ? { discards: msg.discards } : {}), ...(msg.edit === undefined ? {} : { id: msg.edit }) }, msg.holds === true, msg.at);
     }
     this.apart?.bound(msg);
     this.typedIn = msg;
@@ -2291,8 +2291,7 @@ export class StoreHost {
     };
     const name = editName(edit), before = this.replayed.get(name);
     if (before) return answer(before);
-    const accepted = (r: WireRecord) => r.kind === "block" && this.accepted.some((a) => a.data.id === r.data.id && versionKey(a) === versionKey(r));
-    const valid = this.f.stillValid(store, edit, { accepted, exact: holds });
+    const valid = this.f.stillValid(store, edit, { accepted: this.accepted, exact: holds });
     // Passt nicht alles auf eine Seite, bleibt es ganz im Fenster.
     if (!valid) throw new Error(REFUSED);
     const { upserts, deletions, lost, links } = valid, page = this.f.keepLost(store, edit, lost);
