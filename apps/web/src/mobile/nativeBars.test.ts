@@ -2,7 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { weekStartForLocale } from "@based/core";
 import { phoneGestures } from "../phone/phonePrefs.js";
+import { weekStartPref } from "../shell/storage.js";
 import { followBars, readHead, readRecording, type BarState } from "./nativeBars.js";
 
 it("nennt der Hülle den Knopf einer laufenden Aufnahme", () => {
@@ -108,6 +110,20 @@ describe("Leisten der Hülle", () => {
     } finally { phoneGestures.set("on"); }
     await vi.advanceTimersByTimeAsync(50);
     expect(sent.at(-1)!.swipes).toBeUndefined();
+  });
+
+  // #682: Der Kalender begann am Samstag, die Datumsauswahl daneben am Montag.
+  it("nennt der Hülle den Wochenbeginn des Kalenders, auch wenn er sich ändert", async () => {
+    shell(`<div data-native-page="home"></div>`);
+    start();
+    expect(sent.at(-1)!.weekStart).toBe(weekStartForLocale());
+    try {
+      weekStartPref.set(6);
+      await vi.advanceTimersByTimeAsync(50);
+      expect(sent.at(-1)!.weekStart).toBe(6);
+    } finally { weekStartPref.set(undefined); }
+    await vi.advanceTimersByTimeAsync(50);
+    expect(sent.at(-1)!.weekStart).toBe(weekStartForLocale());
   });
 
   it("nach dem Ende bringt eine späte Absage keine alte Leiste zurück (P1-034)", async () => {

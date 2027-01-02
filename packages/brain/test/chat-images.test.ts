@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { expect, it } from "vitest";
-import { AnthropicProvider, ContextBudget, ModelEngine, OpenAIProvider, RedactingProvider, Redactor, runTurn, validChatImages, type ChatImage, type ChatMessage } from "../src/index.js";
+import { createServer, type IncomingMessage, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { AnthropicProvider, ContextBudget, ModelEngine, OpenAIProvider, RedactingProvider, Redactor, RetryPolicy, runTurn, validChatImages, type ChatImage, type ChatMessage } from "../src/index.js";
 import { collect, ScriptedProvider } from "./helpers.js";
 
 const images: ChatImage[] = [
@@ -48,4 +50,32 @@ it("forwards only to an opted-in transport, keeps bytes out of errors and events
     expect(events).toMatchObject([{ type: "failed", message: expect.stringContaining("privacy") }]);
   }
   expect(provider.seen).toHaveLength(2);
+});
+
+describe("Umleitungen", () => {
+  let home: Server, other: Server, to = "";
+  const got: { path: string; body: string }[] = [], sent: string[] = [];
+  const listen = (s: Server) => new Promise<string>((r) => s.listen(0, "127.0.0.1", () => r(`http://127.0.0.1:${(s.address() as AddressInfo).port}`)));
+  const text = async (req: IncomingMessage) => { let all = ""; for await (const c of req) all += String(c); return all; };
+  beforeAll(async () => {
+    other = createServer((req, res) => void text(req).then((body) => { got.push({ path: req.url!, body }); res.writeHead(200, { "content-type": "text/event-stream" }).end('data: {"choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'); }));
+    to = await listen(other);
+    home = createServer((req, res) => void text(req).then((body) => { sent.push(body); res.writeHead(307, { location: to + req.url! }).end(); }));
+  });
+  afterAll(() => { home.close(); other.close(); });
+
+  it("ein Bild geht nur an die Adresse, die dasteht; Text folgt wie bisher", async () => {
+    const baseURL = await listen(home), retry = new RetryPolicy({ maxAttempts: 1 });
+    const compatible = new OpenAIProvider({ apiKey: "k", baseURL, retry }), anthropic = new AnthropicProvider({ apiKey: "k", baseURL, retry });
+    for (const provider of [compatible, anthropic]) {
+      const engine = new ModelEngine({ provider: Object.assign(provider, { imageInput: true }), model: "m" });
+      const events = await collect(runTurn(engine, { prompt: "Read this", images }, signal));
+      expect(events.at(-1)).toMatchObject({ type: "failed", message: expect.stringContaining("Based never follows a redirect with a picture.") });
+    }
+    expect(sent).toHaveLength(2);
+    expect(got).toEqual([]);
+    const plain = await collect(runTurn(new ModelEngine({ provider: compatible, model: "m" }), { prompt: "Hello" }, signal));
+    expect(plain.at(-1)).toMatchObject({ type: "result", text: "hi" });
+    expect(got).toHaveLength(1);
+  });
 });

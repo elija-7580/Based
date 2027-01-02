@@ -75,8 +75,6 @@ import com.friedrichulrich.based.text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
@@ -89,7 +87,7 @@ class Begun {
     /** What stands in the lines of people and is no address yet. */
     val typed = mutableStateMapOf<String, String>()
     /** One address after the other, by line. */
-    val gates = listOf("to", "cc", "bcc").associateWith { Mutex() }
+    val gates = listOf("to", "cc", "bcc").associateWith { PeopleGate() }
     val faults = mutableStateListOf<String>()
     var reading by mutableIntStateOf(0)
     var pen: MailPen? = null
@@ -179,6 +177,7 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, begun: Begun, le
                 if (name == "send" && begun.reading > 0) { store.haptics.play(Haptics.Kind.Error); return@launch }
                 // Once more all that stands here, right before: should one of these have been missed, nothing old goes out.
                 set("subject", subject.text)
+                for (gate in begun.gates.values) gate.sync()
                 for (line in begun.gates.keys) set("typed", line, typed[line].orEmpty())
                 val open = typed.toMap()
                 val said = ask(name)

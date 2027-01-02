@@ -11,7 +11,7 @@ import { diffProperties } from "../model/property-records.js";
 import { differentColumns, type Actor } from "../model/provenance.js";
 import { applyProvenance } from "./provenance-ops.js";
 import { mergeBlockEdit } from "./merge-edit.js";
-import { singleRelations } from "./relations.js";
+import { keepingLinks, replacedRelation, singleRelations } from "./relations.js";
 import type { Block, Database, DatabaseView, PropertyRecord, PropertySchema, PropertyValue, RecordKind, WireRecord, Workspace } from "../model/records.js";
 
 export type RecordKeyString = `${RecordKind}:${string}`;
@@ -1512,6 +1512,8 @@ export class WorkspaceStore {
       const expect = undo ? entry.after : entry.before;
       let keys: RecordKeyString[] = [];
       const merged = new Map<RecordKeyString, WireRecord>();
+      /** Zeilen, deren Relation inzwischen jemand ganz anders gewählt hat. */
+      const replaced = new Set<string>();
       let skipped = 0;
       // BSD-604: ID je Schlüssel einmal bestimmen, nicht in jedem Vergleich (100 000 Records: ~1,7 Mio. Vergleiche)
       const sorted = [...restore.keys()].map((k) => [k, parseKey(k).id] as const)
@@ -1520,11 +1522,22 @@ export class WorkspaceStore {
       for (const key of sorted) {
         const current = this.record(key);
         if (!WorkspaceStore.sameContent(current, expect.get(key))) {
+          if (replacedRelation(expect.get(key), restore.get(key), current)) { skipped += 1; replaced.add(parseKey(key).id); continue; }
           const both = this.restored(expect.get(key), restore.get(key), current);
           if (!both) { skipped += 1; continue; }
           merged.set(key, both);
         }
         keys.push(key);
+      }
+      if (replaced.size > 0) {
+        // Bleibt die fremde Wahl, dann auch auf der Gegenseite
+        for (const key of keys) {
+          const side = keepingLinks(merged.get(key) ?? restore.get(key), this.record(key), replaced);
+          if (side) merged.set(key, side);
+        }
+        const changing = keys.filter((key) => !merged.has(key) || !WorkspaceStore.sameContent(merged.get(key), this.record(key)));
+        skipped += keys.length - changing.length;
+        keys = changing;
       }
       const cyclic = this.cyclicMoves(keys, (key) => merged.get(key) ?? restore.get(key));
       if (cyclic.size > 0) {

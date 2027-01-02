@@ -144,7 +144,7 @@ export interface NativeParts {
   search: { sections: NativeSection[]; chips: { id: string; label: string; on: boolean }[]; status?: string; empty?: { title: string; text: string }; retry?: true };
   /** Liste einer Datenbank, auch Tasks (NativeList.tsx). `page` sagt, welche: Jede hat in der Hülle ihren eigenen Schirm. */
   list: {
-    page: string; /** Was die Auswahl neben dem Titel wählt, sonst das Projekt. */ scopeLabel?: string; scopeSymbol?: string; notes?: NativeNote[]; /** Fehlt sie, stehen die Zeilen untereinander. */ layout?: "board" | "gallery" | "calendar" | "timeline" | "chart" | "map" | "form" | "dashboard" | "table"; title: string; detail?: string; icon?: string; tabs?: NativeChoice[]; tab?: string; scopes?: NativeChoice[]; scope?: string;
+    page: string; /** Was die Auswahl neben dem Titel wählt, sonst das Projekt. */ scopeLabel?: string; scopeSymbol?: string; notes?: NativeNote[]; /** Fehlt sie, stehen die Zeilen untereinander. */ layout?: "board" | "gallery" | "calendar" | "timeline" | "chart" | "map" | "form" | "dashboard" | "table"; title: string; /** Ein Tipp auf den Titel meldet `rename` (Android). */ renames?: true; detail?: string; icon?: string; tabs?: NativeChoice[]; tab?: string; scopes?: NativeChoice[]; scope?: string;
     views: NativeChoice[]; tools: NativeChoice[]; sections: NativeSection[]; /** Die Zeilen folgen dem Suchfeld. */ searching?: true; more?: true; sortable?: true;
     /** Wechselt `rev`, öffnet sich das Feld für eine neue Zeile. */
     create?: { label: string; rev: number }; note?: { text: string; button: string; /** Welche Änderung sie zurücknimmt; Android schickt sie mit dem Tipp zurück. */ id?: number }; empty?: NativeEmpty;

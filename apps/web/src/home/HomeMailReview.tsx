@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { sidePart } from "../shell/part.js";
 import { BasedButton, BasedPhoneRow } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
@@ -9,7 +10,7 @@ import { commandVisible } from "../shell/beta.js";
 import type { StoreClient } from "../worker/client.js";
 import { mailBriefLabel, pendingMail } from "./mailBrief.js";
 
-const Dialog = lazy(() => import("../mail/ReplyReview.js").then(m => ({ default: m.ReplyReviewDialog })));
+const Dialog = sidePart("Replies", () => import("../mail/ReplyReview.js").then((m) => m.ReplyReviewDialog), <span role="status">Opening replies…</span>);
 
 export function useHomeMail(client: StoreClient, ready: boolean, showLink: boolean) {
   const store = mailStore();
@@ -21,9 +22,7 @@ export function useHomeMail(client: StoreClient, ready: boolean, showLink: boole
   const action = enabled && <>
     {showLink && count > 0 && !nativeScreens() && <div className="phone-group"><BasedPhoneRow lead={<Icon name="mail" size={20} />} title={mailBriefLabel(count)}
       testID="home-review-replies" onClick={review} /></div>}
-    {open && <Suspense fallback={<span role="status">Opening replies…</span>}>
-      <Dialog store={store} client={client} initialAccount={open} onClose={() => setOpen(undefined)} />
-    </Suspense>}
+    {open && <Dialog store={store} client={client} initialAccount={open} onClose={() => setOpen(undefined)} />}
   </>;
   return { count, action, review };
 }
@@ -39,8 +38,6 @@ export function RunReplies({ client, accountID, mail }: { client: StoreClient; a
   }
   return <>
     <BasedButton label="Review account replies" onClick={() => setOpen(true)} />
-    {open && <Suspense fallback={<span role="status">Opening replies…</span>}>
-      <Dialog store={store} client={client} initialAccount={accountID} onClose={() => setOpen(false)} />
-    </Suspense>}
+    {open && <Dialog store={store} client={client} initialAccount={accountID} onClose={() => setOpen(false)} />}
   </>;
 }

@@ -1,44 +1,16 @@
 // `based` – Ein-/Ausgabe: argv, Umgebung, Konfigurationsdatei, MCP über Streamable HTTP (POST /mcp mit Bearer-Token),
 // stdin. Entscheidungen stehen in args.ts, config.ts und cli.ts (getestet).
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { loadArchive, propertyRecords } from "@based/core";
 import { CLIError, parseArgs, VERSION } from "./args.js";
 import { BasedCLI, type MCPSession } from "./cli.js";
 import { checkURL, configFileContents, configPath, FALLBACK_NOTICE, resolveConfig } from "./config.js";
 import { connectProgram, disconnectProgram } from "./agent-connect.js";
-import { handleHook, httpCall, OpenRunFiles, type HookInput } from "./agent-hook.js";
-import { bridge } from "./mcp-proxy.js";
+import { configIO, processIO, reportError, runLight, type CLIIO } from "./light.js";
 import { formatReports, listReports } from "./reports.js";
-
-const readFile = (p: string) => {
-  try {
-    return readFileSync(p, "utf8");
-  } catch {
-    return undefined;
-  }
-};
-const fileMode = (p: string) => {
-  try {
-    return statSync(p).mode & 0o777;
-  } catch {
-    return undefined;
-  }
-};
-
-/** Läuft ein Prozess noch? (Signal 0 prüft nur; EPERM heißt: läuft, gehört aber jemand anderem.) */
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === "EPERM";
-  }
-};
 
 /** Token am Terminal ohne Echo lesen (wie `getpass`). */
 function promptHidden(label: string): Promise<string> {
@@ -65,13 +37,6 @@ function promptHidden(label: string): Promise<string> {
   });
 }
 
-async function readStdin(): Promise<string> {
-  if (process.stdin.isTTY) return "";
-  const chunks: Buffer[] = [];
-  for await (const c of process.stdin) chunks.push(c as Buffer);
-  return Buffer.concat(chunks).toString("utf8");
-}
-
 /**
  * Verbindet einen MCP-Client mit `<url>/mcp`. Der Token geht nur im Authorization-Header. Die CLI ruft Werkzeuge beim
  * Namen und prüft vorher, ob der Server sie hat – deshalb die ganze Liste (`tools=all`), nicht die kurze für Modelle.
@@ -94,14 +59,12 @@ export async function connect(url: string, token: string): Promise<MCPSession & 
   };
 }
 
-export async function main(argv: string[], io: { env?: Record<string, string | undefined>; home?: string; out?: (s: string) => void; err?: (s: string) => void; stdin?: () => Promise<string> } = {}): Promise<number> {
-  const env = io.env ?? process.env;
-  const home = io.home ?? env.HOME ?? homedir();
-  const out = io.out ?? ((s: string) => void process.stdout.write(s + "\n"));
-  const err = io.err ?? ((s: string) => void process.stderr.write(s + "\n"));
-  const stdin = io.stdin ?? readStdin;
+export async function main(argv: string[], io: Partial<CLIIO> = {}): Promise<number> {
+  const all = processIO(io), { env, home, out, err, stdin } = all, files = configIO(all);
   try {
     const { command, options } = parseArgs(argv);
+    const light = await runLight(command, options, all);
+    if (light !== undefined) return light;
     if (command.name === "help" || command.name === "version") {
       await new BasedCLI({ listTools: async () => [], callTool: async () => ({}) }, { out }).execute(command);
       return 0;
@@ -128,7 +91,7 @@ export async function main(argv: string[], io: { env?: Record<string, string | u
           return [];
         }
       };
-      out(formatReports(listReports(home, { listDirs, readFile, exists: existsSync }, command.limit), home, options.json));
+      out(formatReports(listReports(home, { listDirs, readFile: files.readFile, exists: existsSync }, command.limit), home, options.json));
       return 0;
     }
     if (command.name === "check") {
@@ -159,30 +122,11 @@ export async function main(argv: string[], io: { env?: Record<string, string | u
       disconnectProgram(command.program, { home, env, out });
       return 0;
     }
-    if (command.name === "hook") {
-      // Immer Erfolg: ein Hook, der scheitert, darf die Sitzung des Agenten nicht aufhalten.
-      try {
-        const input = JSON.parse(await stdin()) as HookInput;
-        const c = resolveConfig(options, { env, home, readFile, fileMode, alive });
-        const said = await handleHook(input, new OpenRunFiles(home), httpCall(c.url, c.token, input.hook_event_name === "SessionEnd" ? 1200 : 5000));
-        if (said) out(said);
-      } catch { /* Server aus, keine Anmeldung, fremde Eingabe */ }
-      return 0;
-    }
-    const config = resolveConfig(options, { env, home, readFile, fileMode, alive });
-    // Auf stderr: stdout bleibt für Skripte und das MCP-Protokoll, wie es ist.
-    if (config.fallback && (command.name === "config" || command.name === "mcp")) err(FALLBACK_NOTICE);
+    const config = resolveConfig(options, files);
+    // Auf stderr: stdout bleibt für Skripte, wie es ist.
+    if (config.fallback && command.name === "config") err(FALLBACK_NOTICE);
     if (command.name === "config") {
       out(`Server: ${config.url}\nToken:  from ${config.tokenSource}`);
-      return 0;
-    }
-    if (command.name === "mcp") {
-      // BSD-581: stdout gehört dem Protokoll; Meldungen nur auf stderr. Endet, wenn der Client stdin schließt.
-      const upstream = new StreamableHTTPClientTransport(new URL(config.url + (process.env.BASED_MCP_TOOLS?.trim().toLowerCase() === "all" ? "/mcp?tools=all" : "/mcp")), { requestInit: { headers: { Authorization: `Bearer ${config.token}` } } });
-      const local = new StdioServerTransport();
-      const done = bridge(local, upstream, (e) => err(`based mcp: ${e.message}`), config.fallback ? FALLBACK_NOTICE : undefined);
-      process.stdin.once("end", () => void local.close());
-      await done;
       return 0;
     }
     const session = await connect(config.url, config.token);
@@ -203,11 +147,6 @@ export async function main(argv: string[], io: { env?: Record<string, string | u
     }
     return 0;
   } catch (e) {
-    if (e instanceof CLIError) {
-      err(`based: ${e.message}`);
-      return e.exitCode;
-    }
-    err(`based: ${e instanceof Error ? e.message : String(e)}`);
-    return 1;
+    return reportError(e, err);
   }
 }

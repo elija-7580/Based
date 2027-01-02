@@ -8,6 +8,8 @@ struct ScreenControls<Extra: View>: View {
     let store: ScreenStore
     let part: ScreenStore.Part
     var name: String?
+    /// For the name where it does not fit.
+    var short: String?
     /// In place of a name, where the bar has said it already.
     var note: String?
     var tabs: [ChoiceModel] = []
@@ -18,11 +20,33 @@ struct ScreenControls<Extra: View>: View {
     var searches = false
     var search: () -> Void = {}
     @ViewBuilder var extra: Extra
+    @Environment(\.dynamicTypeSize) private var type
+    /// Very large text gets a line of its own for the name: beside the signs only its first letters would fit (#681).
+    private var above: Bool { name != nil && type.isAccessibilitySize }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if above, let name { title(name, 0.5).fixedSize(horizontal: false, vertical: true) }
+            signs
+        }
+        .buttonStyle(.borderless).tint(.primary)
+    }
+
+    private func title(_ name: String, _ least: CGFloat = 0.8) -> some View {
+        Text(name).font(.title.bold()).lineLimit(1).minimumScaleFactor(least).accessibilityAddTraits(.isHeader).padding(.leading, 4)
+    }
+
+    private var signs: some View {
         HStack(spacing: 0) {
-            if let name { Text(name).font(.title.bold()).lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader).padding(.leading, 4) }
-            else if let note { Text(note).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(1).padding(.leading, 4) }
+            if let name {
+                if !above {
+                    // "December 2026" beside "Today" and three signs: then "Dec 2026", never "December 2…".
+                    ViewThatFits(in: .horizontal) {
+                        title(name)
+                        if let short { title(short).accessibilityLabel(name).accessibilityIdentifier("name-short") }
+                    }
+                }
+            } else if let note { Text(note).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(1).padding(.leading, 4) }
             else { ShowMenu(store: store, part: part, tabs: tabs, tab: tab, views: views) }
             Spacer(minLength: 8)
             extra
@@ -36,7 +60,6 @@ struct ScreenControls<Extra: View>: View {
                     .accessibilityLabel("View options").accessibilityValue(tools.contains { $0.on == true } ? "Changed" : "").accessibilityIdentifier("\(part.rawValue)-options")
             }
         }
-        .buttonStyle(.borderless).tint(.primary)
     }
 }
 

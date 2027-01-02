@@ -14,6 +14,7 @@ import { chatPictureRecipient } from "./attachmentTarget.js";
 import { artifactPrompt } from "./artifacts.js";
 import { resolveModel } from "../ai/model.js";
 import { maskingOn } from "../brain/mask.js";
+import { pictureEngine, pictureModel, pictureTurn } from "./pictureTurn.js";
 import type { SendChoice } from "../brain/runtime.js";
 import type { AiConfig, ModelChoice, ProviderKind } from "./aiConfig.js";
 
@@ -334,6 +335,8 @@ export interface ChatControllerOptions {
   fetch?: typeof globalThis.fetch;
   /** BSD-160: nach jedem Turn (gespeichert) – z. B. als Run-Record mit Verbrauch. */
   onTurnEnd?: (turn: { chatID: string; prompt: string; events: readonly StoredChatEvent[] }) => void;
+  /** BSD-268: nach einem Aufruf mit Bild außerhalb des Chats, für Verbrauch und Budget. */
+  onPictureTurn?: (events: readonly StoredChatEvent[]) => void;
   /** BSD-245: Regeln für den Turn (Einstellungen → Main agent, mit Pfad-Regeln); ohne: nur der Modus. */
   rules?: () => Promise<ChatRules | undefined>;
   /** Seitenpfade für die Regeln des Besitzers (brain companyPolicy.ts). */
@@ -1213,6 +1216,22 @@ export class ChatController {
   private async masked(o: MaskRequest, choice = this.o.config?.activeModel()): Promise<{ write: MaskedWrite; mask: Redactor | undefined }> {
     const mask = this.reachOf(choice) === "external" ? await this.hooks.mask?.(o) : undefined;
     return { mask, write: (system, prompt, signal, opts = {}) => this.writeWith(choice, mask, system, prompt, signal, opts) };
+  }
+
+  /** Wer ein Bild bekäme (BSD-268). Sendet nichts. */
+  pictureModel(): { ready: true; id: string; model: string; local: boolean; server?: boolean } | { ready: false; reason: string } {
+    if (this.override) return { ready: true, id: "test", model: "Test model", local: false };
+    return this.o.config ? pictureModel(this.o.config) : { ready: false, reason: this.modelHint() };
+  }
+
+  /** Ein Bild lesen lassen, ohne Werkzeuge und Verlauf. `id`: das Modell, das dem Menschen angezeigt wurde, sonst keins. */
+  async readPicture(id: string, ask: { system: string; prompt: string; images: readonly ChatImage[] }, signal: AbortSignal): Promise<string> {
+    const cfg = this.o.config, model = !this.override && cfg ? pictureModel(cfg) : undefined;
+    const engine = this.override
+      ? await this.override({ tools: { specs: [], isWrite: () => false, call: async () => ({ text: "No tools here.", isError: true }) }, policy: { mode: "plan" } })
+      : cfg && model?.ready && model.id === id ? await pictureEngine(cfg, model.choice, this.o.fetch) : undefined;
+    if (!engine) throw new Error(model?.ready === false ? model.reason : "The model has changed. Close this and start again.");
+    return pictureTurn(engine, ask, signal, (events) => this.o.onPictureTurn?.(events));
   }
 
   /** Ein Turn ohne Werkzeuge; Text der letzten Antwort (Fehler als Ausnahme). */

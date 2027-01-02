@@ -2,7 +2,7 @@
 // Portiert aus Swift `OpenAIProvider` / `OpenAIStream` (BasedBrain/AI/OpenAI.swift). Ollama läuft wie dort über
 // seinen OpenAI-kompatiblen Endpunkt (`/v1`), ohne Schlüssel.
 import type { JSONValue } from "@based/core";
-import { AIError, type AIProvider, type AIResponse, type ChatMessage, type ProviderEvent, type StreamOptions, type ToolCall } from "../messages.js";
+import { AIError, hasImages, type AIProvider, type AIResponse, type ChatMessage, type ProviderEvent, type StreamOptions, type ToolCall } from "../messages.js";
 import { HTTPFailure, RetryPolicy, streamSSE, type FetchLike } from "../retry.js";
 import type { SSEEvent } from "../sse.js";
 
@@ -72,7 +72,7 @@ export class OpenAIProvider implements AIProvider {
     if (this.resolvedTokenField === "max_completion_tokens") body.stream_options = { include_usage: true };
     const onEvent = opts.onEvent ?? (() => undefined);
     return streamSSE({
-      fetch: this.fetch, url: this.baseURL + "/chat/completions", headers: { Authorization: `Bearer ${this.apiKey}` }, body, policy: this.retry, signal: opts.signal,
+      fetch: this.fetch, url: this.baseURL + "/chat/completions", headers: { Authorization: `Bearer ${this.apiKey}` }, body, policy: this.retry, signal: opts.signal, stay: hasImages(messages),
       makeState: () => new OpenAIStream(),
       handle: (state, e) => state.apply(e, onEvent),
       finish: state => state.response(),

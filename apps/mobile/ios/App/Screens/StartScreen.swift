@@ -29,6 +29,16 @@ struct StartScreen: View {
     }
 }
 
+/// Behind buttons that stay while the words roll: the words fade out above them instead of ending at an edge.
+private struct StartFade: View {
+    let color: Color
+    init(_ color: Color) { self.color = color }
+    var body: some View {
+        LinearGradient(stops: [.init(color: color.opacity(0), location: 0), .init(color: color, location: 0.14)], startPoint: .top, endPoint: .bottom)
+            .ignoresSafeArea(edges: .bottom)
+    }
+}
+
 // MARK: The first question
 
 /// All table, and the figure runs along the lower edge of the screen.
@@ -55,9 +65,12 @@ private struct StartQuestion: View {
             .frame(maxWidth: .infinity, minHeight: big ? 0 : room.height + room.bottom, alignment: .topLeading)
         }
         .scrollBounceBehavior(.basedOnSize)
+        // Where the words go on below the buttons, the bar at the side says so once, and the last line fades. The fade is as high
+        // as the gap between two lines and more, so it always meets one (#681).
+        .scrollIndicatorsFlash(onAppear: true)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // They keep the way on in sight, and leave the words more than half of a small screen.
-            if stays { buttons.dynamicTypeSize(...DynamicTypeSize.accessibility1).padding(.horizontal, 16).padding(.vertical, 12).background(Palette.desk(step.tone)) }
+            if stays { buttons.dynamicTypeSize(...DynamicTypeSize.accessibility1).padding(.horizontal, 16).padding(.top, 44).padding(.bottom, 12).background { StartFade(Palette.desk(step.tone)) } }
         }
         .ignoresSafeArea(.container, edges: big ? [] : .bottom)
         .background(Palette.desk(step.tone))
@@ -346,6 +359,7 @@ private struct StartTour: View {
             }
         }
         .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicatorsFlash(onAppear: true)
         .safeAreaInset(edge: .bottom, spacing: 0) { if leads { footer.dynamicTypeSize(...DynamicTypeSize.accessibility1) } }
         .background(Palette.ground)
         .modifier(StartClock(tone: step.tone))
@@ -443,10 +457,7 @@ private struct StartTour: View {
             }
         }
         .padding(.horizontal, 16).padding(.top, 16)
-        .background {
-            LinearGradient(stops: [.init(color: Palette.ground.opacity(0), location: 0), .init(color: Palette.ground, location: 0.14)], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea(edges: .bottom)
-        }
+        .background { StartFade(Palette.ground) }
     }
 
     private func choose(_ id: String) {

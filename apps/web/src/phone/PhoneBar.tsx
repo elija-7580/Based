@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { backgroundPart } from "../shell/part.js";
 import { forYouCount } from "../inbox/forYouRows.js";
 import { BasedAskField, BasedIconButton, BasedNavRow } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
@@ -31,8 +32,8 @@ import "./rows.css";
 import "./console.css";
 import "./native.css";
 
-// Lässt sich der Hinweis nicht laden, fehlt nur er; die Leiste bleibt.
-const ModelMissing = lazy(() => import("./ModelMissing.js").catch((): Pick<typeof import("./ModelMissing.js"), "default"> => ({ default: () => null })));
+// Lässt sich der Hinweis nicht laden, fehlt nur er, bis es klappt; die Leiste bleibt.
+const ModelMissing = backgroundPart("Model hint", () => import("./ModelMissing.js").then((m) => m.default));
 
 export { PhoneCapture } from "./PhoneCapture.js";
 
@@ -230,7 +231,7 @@ export function PhoneBar({ client, writable, history, route, ai, advanced, notif
           </div>
         </div>
       </footer>
-      {ai && writable && client ? <Suspense fallback={null}><ModelMissing client={client} onChange={setMissing} /></Suspense> : null}
+      {ai && writable && client ? <ModelMissing client={client} onChange={setMissing} /> : null}
     </>
   );
 }

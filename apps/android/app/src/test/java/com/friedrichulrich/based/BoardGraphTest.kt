@@ -3,6 +3,8 @@
 package com.friedrichulrich.based
 
 import com.friedrichulrich.based.model.BoardModel
+import com.friedrichulrich.based.model.BoardPoint
+import com.friedrichulrich.based.model.BoardRect
 import com.friedrichulrich.based.model.GraphBox
 import com.friedrichulrich.based.model.GraphModel
 import com.friedrichulrich.based.model.GraphNaming
@@ -11,6 +13,8 @@ import com.friedrichulrich.based.model.GraphView
 import com.friedrichulrich.based.model.boardFlat
 import com.friedrichulrich.based.model.boardNear
 import com.friedrichulrich.based.model.boardSeek
+import com.friedrichulrich.based.model.heard
+import com.friedrichulrich.based.model.reach
 import com.friedrichulrich.based.model.read
 import java.io.File
 import java.nio.file.Files
@@ -111,6 +115,13 @@ class BoardGraphTest {
         assertEquals("pen.red.1", model.pen!!.saved[0].id)
     }
 
+    /** #619: what lies beside the frame stays away, and only its own place can be told from a broken one. */
+    @Test fun aSlideKnowsWhereItsFrameLies() {
+        fun slide(more: String) = read<BoardModel>(json("""{"page":"p","title":"T","count":1,"tool":"select","seat":"p","present":{"at":1,"of":2,"title":"Room"$more}}"""))!!.present!!.frame
+        assertEquals(BoardRect(10.0, 20.0, 300.0, 200.0), slide(""","box":[10,20,300,200]"""))
+        for (broken in listOf("", ""","box":[]""", ""","box":[10,20,0,200]""")) assertNull(slide(broken))
+    }
+
     @Test fun writingStaysInSight() {
         assertEquals("Letters large enough", 2.0, boardNear(0.5, 8.0, 100.0, 400.0), 1e-9)
         assertEquals("No wider than the screen", 1.0, boardNear(3.0, 16.0, 368.0, 400.0), 1e-9)
@@ -120,6 +131,22 @@ class BoardGraphTest {
         assertEquals(50.0, boardSeek(330.0, 350.0, 300.0), 0.0)
         assertEquals("The upper end of a very large letter", 12.0, boardSeek(20.0, 900.0, 300.0), 0.0)
         assertEquals("one two", boardFlat("one\r\n\ntwo\n"))
+    }
+
+    /** While frames are presented the board stays where it is, also for TalkBack: an object is met where it can be seen. */
+    @Test fun anObjectIsMetWhereItShows() {
+        val seen = BoardRect(0.0, 100.0, 400.0, 200.0)
+        assertEquals(BoardPoint(150.0, 150.0), reach(BoardRect(100.0, 100.0, 100.0, 100.0), seen))
+        assertEquals("Its middle lies outside", BoardPoint(375.0, 200.0), reach(BoardRect(350.0, 150.0, 300.0, 100.0), seen))
+        assertNull(reach(BoardRect(500.0, 0.0, 50.0, 50.0), seen))
+    }
+
+    @Test fun aScreenReaderFindsAllThatIsOnTheScreen() {
+        val here = (1..100).toList()
+        assertEquals("Nobody listens", 80, heard(here, listOf(0), 80, false).size)
+        assertEquals(here, heard(here, listOf(0), 80, true))
+        assertEquals("Others only as far as there is room", listOf(1, 2, 7), heard(listOf(1, 2), listOf(7, 8), 3, true))
+        assertEquals("Beside a presented frame there is nothing", listOf(1, 2), heard(listOf(1, 2), emptyList(), 3, true))
     }
 
     @Test fun theGraphKnowsItsDatabasesAndItsMiddle() {
