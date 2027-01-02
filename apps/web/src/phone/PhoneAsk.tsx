@@ -13,6 +13,7 @@ import { jumpToBlock } from "../brain/jump.js";
 import { feel } from "@based/ui/native";
 import { BasedChip, BasedDialog, BasedPhoneRow } from "@based/ui/astryx";
 import { AnswerMarkdown } from "../chat/ChatMessages.js";
+import { answerOnce, isAnswering, useAnswering } from "../components/answering.js";
 import { Composer } from "../components/Composer.js";
 import { ModelState } from "../components/ModelState.js";
 import type { PaletteCommand } from "../components/NewPalette.js";
@@ -177,6 +178,7 @@ export function NativeAsk(props: PhoneAskProps) {
   // Ändert sich irgendetwas an dem, was zu lesen war, ist es ein neuer Stand, und ein Tipp auf den alten zählt nicht.
   const read = card ? JSON.stringify(card) : "", state = useRef({ read: "", key: "" });
   if (state.current.read !== read) state.current = { read, key: card ? `${card.id}:${++states}` : "" };
+  const answering = useAnswering(card?.id ?? "");
   const key = state.current.key, pressed = useRef(""), [pressing, setPressing] = useState("");
   const press: Record<string, () => unknown> = !card ? {} : {
     file: () => act(() => rt.runner.dismiss(card.id)), confirm: () => act(() => rt.runner.confirm(card.id)), undo: () => act(() => rt.runner.undo(card.id)), retry: () => act(() => rt.runner.retry(card.id)),
@@ -200,7 +202,7 @@ export function NativeAsk(props: PhoneAskProps) {
     ],
     lines: card ? askLines(card) : [], answer: said,
     // Solange ein Tipp unterwegs ist, sehen auch die anderen Knöpfe so aus, wie sie sind: gesperrt.
-    buttons: pressing === key ? buttons.map((b) => ({ ...b, disabled: true as const })) : buttons,
+    buttons: pressing === key || answering ? buttons.map((b) => ({ ...b, disabled: true as const })) : buttons,
     sources: sources.map((s) => rows.row({ id: s.key, title: s.title, lead: symbolLead(SOURCE_ICON[s.type] ?? "page") }, () => leave(s.route))),
     ...(missing ? { notice: config.serverModel() !== undefined ? { text: model.fix ?? "Model unavailable. Check your connection or sign-in." } : { text: "New requests will wait.", button: "Set up a model" } } : {}),
     ...(error ? { error } : {}),
@@ -211,8 +213,8 @@ export function NativeAsk(props: PhoneAskProps) {
     type, send: (value: string, rev?: number) => { if (!stale(rev)) void submit(type(value)); },
     // Je Stand zählt ein Tipp, bis er scheitert: Doppelt getippt legte „Save as page“ sonst zwei Seiten an.
     press: async (id: string, of: string) => {
-      const run = id.startsWith("option:") ? () => act(() => rt.runner.answer(card!.id, id.slice(7), card!.question?.acceptance)) : press[id];
-      if (!card || !run || of !== key || pressed.current === key || !writable && WRITES.test(id)) return;
+      const run = id.startsWith("option:") ? () => answerOnce(card!.id, () => act(() => rt.runner.answer(card!.id, id.slice(7), card!.question?.acceptance))) : press[id];
+      if (!card || !run || of !== key || isAnswering(card.id) || pressed.current === key || !writable && WRITES.test(id)) return;
       pressed.current = key;
       setPressing(key);
       if (await run() === false && pressed.current === key) { pressed.current = ""; setPressing(""); }

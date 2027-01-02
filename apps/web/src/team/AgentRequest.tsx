@@ -46,7 +46,7 @@ export function AgentRequest({ snap, task, runner, readOnly, onSettings }: {
       {said && !question?.text.includes(said) ? <AgentText text={said} /> : null}
       {readOnly ? <p className="t-desc">Read-only workspace</p> : null}
       {error ? <p role="alert">{error}</p> : null}
-      {!readOnly && question && <QuestionChoices key={JSON.stringify([task.id, question])} question={question} projects={snap.projects} disabled={busy}
+      {!readOnly && question && <QuestionChoices key={JSON.stringify([task.id, question])} taskID={task.id} question={question} projects={snap.projects} disabled={busy}
         onAnswer={(o, context) => decide(() => context ? runner.answer(task.id, o, context) : runner.answer(task.id, o))} />}
       <div className="agent-request-actions">
         {!readOnly && proposal && card.canConfirm ? <BasedButton label={card.confirmLabel} variant={card.danger ? "danger" : "primary"} disabled={busy} onClick={() => void decide(() => runner.confirm(task.id))} /> : null}

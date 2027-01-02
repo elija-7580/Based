@@ -154,7 +154,7 @@ export function RequestEntry({ entry, client, runner, projectName, writable, dis
         : said && !(card.phase === "question" && card.question?.text.includes(said)) && <AgentText text={said} className="thread-result" />}
       {request?.data.goalReview?.state === "complete" && <AgentText text={request.data.goalReview.text} className="thread-result" />}
       {card.question && card.phase === "question" && <AgentQuestion text={card.question.text} />}
-      {writable && !uncertain && card.phase === "question" && card.question && <QuestionChoices key={JSON.stringify([card.id, card.question])} question={card.question}
+      {writable && !uncertain && card.phase === "question" && card.question && <QuestionChoices key={JSON.stringify([card.id, card.question])} taskID={card.id} question={card.question}
         projects={card.question.clarification?.allowProject ? client.getState().agents?.projects : undefined} disabled={disabled}
         onAnswer={(o, context) => act(card.id, () => context ? runner.answer(card.id, o, context) : runner.answer(card.id, o))} />}
       {writable && <div className="thread-actions">

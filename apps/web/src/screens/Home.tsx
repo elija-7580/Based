@@ -72,7 +72,7 @@ import { chooseHome, classicHome, continuingPages } from "../home/dailyHome.js";
 import "../home/dailyHome.css";
 import { agendaList, foldOverdue, MORE_LATE, workList } from "../home/overview.js";
 import { HomeAgenda } from "../home/HomeAgenda.js";
-import { settleApproval } from "../home/settleApproval.js";
+import { settleApproval, type ApprovalAnswer } from "../home/settleApproval.js";
 import { canAlwaysAllow } from "../home/projectPolicy.js";
 import { NeedsYou as NeedsYouRows } from "../home/NeedsYou.js";
 import { HomeList } from "../home/HomeList.js";
@@ -427,15 +427,16 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const run = snap?.runs.find((r) => r.id === n.runID);
     return run?.data.approval?.callID === n.callID && canAlwaysAllow(run, n.tool, snap?.main.permissions.rules);
   };
+  /** Der Fehler geht auch an die Freigabe zurück: Sonst stünde dort „Allowed“, obwohl nichts erlaubt ist. */
+  const settle = async (n: Extract<NeedsYou, { kind: "approval" }>, how: ApprovalAnswer) => {
+    setError(undefined);
+    try {
+      if (how === "always" && !canRemember(n)) throw new Error("This request has changed. Read it again before you answer.");
+      await settleApproval(client, rt.agents, n, how);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); throw e; }
+  };
   const approve = (n: Extract<NeedsYou, { kind: "approval" }>, how: "allow" | "always" | "no") =>
-    act(async () => {
-      if (isRequest(n.runID)) {
-        onNavigate({ name: "notifications", request: n.runID });
-        return;
-      }
-      if (how === "always" && !canRemember(n)) return;
-      await settleApproval(client, rt.agents, n, how === "no" ? "deny" : how);
-    });
+    isRequest(n.runID) ? onNavigate({ name: "notifications", request: n.runID }) : settle(n, how === "no" ? "deny" : how);
 
   const stopRun = (runID: string) =>
     act(() => rt.stopRun(runID));
@@ -992,10 +993,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const needs = needsItems.length;
   // Antwort direkt in der Zeile; ein Fehler steht am Eingabefeld und lässt die Zeile stehen.
   const answerApproval = async (it: HomeItem, allow: boolean) => {
-    if (it.needs?.kind !== "approval") return;
-    setError(undefined);
-    try { await settleApproval(client, rt.agents, it.needs, allow ? "allow" : "deny"); }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)); throw e; }
+    if (it.needs?.kind === "approval") await settle(it.needs, allow ? "allow" : "deny");
   };
   const summary = homeListSummary(today);
   // Only the list knows about mail and unfiled ideas. Do not repeat a narrower count in the agent update.

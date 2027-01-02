@@ -175,6 +175,29 @@ it("solange eine Seite entsteht, sind die Knöpfe sichtbar gesperrt, nach einem 
   expect(sent!.error).toBe("Offline");
 });
 
+it("ein zweiter Tipp nimmt kein Ergebnis ab, das erst während der laufenden Antwort kam", async () => {
+  const asked = (resultKey: string) => ({ id: "t9", data: { input: "Website", state: "question", source: "composer", delegatedRunIDs: ["lauf"], updatedAt: 1, question: { text: `${resultKey} draft`, options: ["Mark complete", "File as note"], resultKey } } });
+  let fail = (_: Error) => {};
+  runner.answer.mockImplementationOnce(() => new Promise<void>((_, no) => { fail = no; }));
+  put(asked("first"));
+  show("t9");
+  await vi.waitFor(() => expect(sent?.buttons.map((b) => b.id)).toContain("option:Mark complete"));
+  const first = sent!.key;
+  void say("press", "option:Mark complete", first);
+  await settle();
+  put(asked("second"));
+  flushSync(() => tell());
+  await vi.waitFor(() => expect(sent!.key).not.toBe(first));
+  expect(sent!.buttons.every((b) => b.disabled)).toBe(true);
+  await say("press", "option:Mark complete", sent!.key);
+  expect(runner.answer).toHaveBeenCalledOnce();
+  fail(new Error("The result changed. Review the updated request."));
+  await vi.waitFor(() => expect(sent!.buttons.some((b) => b.disabled)).toBe(false), 3_000);
+  // Jetzt ist das neue Ergebnis zu lesen, und ein Tipp darauf gilt.
+  await say("press", "option:Mark complete", sent!.key);
+  expect(runner.answer).toHaveBeenLastCalledWith("t9", "Mark complete", expect.objectContaining({ resultKey: "second" }));
+});
+
 it("ein Fehler der vorigen Frage steht nicht unter der nächsten", async () => {
   let fail = (_: Error) => {};
   runner.confirm.mockImplementationOnce(() => new Promise<void>((_, no) => { fail = no; }));

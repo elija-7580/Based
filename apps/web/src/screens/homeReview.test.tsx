@@ -12,8 +12,8 @@ import { later, mount, settle } from "../shell/testDom.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { Home } from "./Home.js";
 
-const seen = vi.hoisted(() => ({ preview: undefined as unknown, submit: undefined as unknown, assign: vi.fn(), answer: vi.fn(), realPreview: false }));
-vi.mock("../tasks/runtime.js", () => { const ui = { ready: true, approvals: [], active: [] }; return { tasksRuntime: () => ({ canConverse: () => true, getState: () => ui, subscribe: () => () => undefined, agents: {}, runner: { answer: seen.answer } }) }; });
+const seen = vi.hoisted(() => ({ preview: undefined as unknown, submit: undefined as unknown, assign: vi.fn(), answer: vi.fn(), realPreview: false, approvals: [] as object[] }));
+vi.mock("../tasks/runtime.js", () => { const ui = { ready: true, get approvals() { return seen.approvals; }, active: [] }; return { tasksRuntime: () => ({ canConverse: () => true, getState: () => ui, subscribe: () => () => undefined, agents: { pendingApprovals: [] }, runner: { answer: seen.answer } }) }; });
 vi.mock("../home/HomePreview.js", async (load) => {
   const real = await load<typeof import("../home/HomePreview.js")>();
   return { ...real, HomePreview: (p: Parameters<typeof real.HomePreview>[0]) => { seen.preview = p; return seen.realPreview ? <real.HomePreview {...p} /> : null; } };
@@ -65,7 +65,7 @@ beforeEach(() => {
     },
     taskAssignees: () => ({ assignable: true, assignees: [] }), undoable: () => ({ ok: true, step: "s" }) };
 });
-afterEach(() => { seen.realPreview = false; seen.answer.mockReset(); view.unmount(); for (const k of [...doneItems.get()]) doneItems.remove(k as string); vi.unstubAllGlobals(); });
+afterEach(() => { seen.realPreview = false; seen.approvals = []; seen.answer.mockReset(); view.unmount(); for (const k of [...doneItems.get()]) doneItems.remove(k as string); vi.unstubAllGlobals(); });
 
 it("E14-003: eine Zuweisung, die spät ankommt, zieht die Auswahl nicht vom Auftrag weg, dem man gerade schreibt", async () => {
   const run = (id: string, status: string, more: object) => ({ id, data: { kind: "subagent", status, title: id, agentID: "A", createdAt: Date.now() - 60_000, updatedAt: Date.now() - 30_000, startedAt: Date.now() - 60_000, finishedAt: status === "done" ? Date.now() - 30_000 : undefined, ...more } });
@@ -250,10 +250,32 @@ it.each(["classic", "daily"] as const)("sagt auf Home (%s), warum „Mark comple
     await settle();
     expect(seen.answer).toHaveBeenCalledExactlyOnceWith("abnahme", "Mark complete", expect.objectContaining({ resultKey: "first" }));
     view.render(<Home client={c} state={state(delegated("second", "Second draft"))} showDetails={false} onOpenPage={() => undefined} onNavigate={() => undefined} onNewPage={() => undefined} />);
+    // Der zweite Klick eines Doppelklicks träfe sonst die neue Karte und nähme ein Ergebnis ab, das niemand gelesen hat.
+    expect(view.button("Mark complete")?.disabled).toBe(true);
+    view.press("Mark complete");
+    await settle();
+    expect(seen.answer).toHaveBeenCalledOnce();
     reject.reject(new Error("The result changed. Review the updated request."));
     await settle();
     expect(view.text()).toContain("Second draft");
     expect(view.text().split("The result changed. Review the updated request.")).toHaveLength(2);
-    expect(view.button("Mark complete")?.disabled).toBe(false);
+    await vi.waitFor(() => expect(view.button("Mark complete")?.disabled).toBe(false), 3_000);
   } finally { flushSync(() => chooseHome("classic")); }
+});
+
+it("zeigt nach einer gescheiterten Freigabe kein „Allowed“ und lässt noch einmal antworten", async () => {
+  const ask = { ...snap, runs: [{ id: "lauf", data: { kind: "subagent", status: "needsYou", title: "Research", agentID: "A", createdAt: Date.now() - 60_000, updatedAt: Date.now() - 30_000, startedAt: Date.now() - 60_000 } }] } as unknown as AgentSnapshot;
+  seen.realPreview = true;
+  seen.approvals = [{ runID: "lauf", callID: "c1", name: "create_page", input: { title: "Plan" } }];
+  await show(ask);
+  flushSync(() => (document.querySelector<HTMLElement>("[data-testid=home-row]"))!.click());
+  // Dieselbe Frage steht auch in der Zeile; gemeint ist die geöffnete Ansicht daneben.
+  const opened = () => document.querySelector<HTMLElement>("[data-testid=home-approval]")!;
+  const allow = () => [...opened().querySelectorAll("button")].find((b) => b.textContent?.trim() === "Allow");
+  await vi.waitFor(() => expect(allow()?.disabled).toBe(false));
+  flushSync(() => allow()!.click());
+  await settle();
+  expect(view.text()).toContain("This request was already answered. Nothing was changed.");
+  expect(opened().textContent).not.toContain("Allowed");
+  expect(allow()?.disabled).toBe(false);
 });
