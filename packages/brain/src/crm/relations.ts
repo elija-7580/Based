@@ -16,7 +16,7 @@ import { historyOf } from "./history.js";
 import { meetingTranscript, meetingBlocks, FIRST_KEY, dbops, isTrashed, keyBetween, plainText, setRelation, trashPages, type Block, type PropertyValue, type WorkspaceStore } from "@based/core";
 import { objectLinks } from "../domain/links.js";
 import { absorbIncoming, absorbLinks, absorbMentions, absorbPrivateNote, absorbRow } from "./absorb.js";
-import { absorbEvidence, type Source } from "./decisions.js";
+import { absorbDecisions, evidenceKeys, type Source } from "./decisions.js";
 import { allPeople,
   COMPANIES_DB_ID, P, PEOPLE_BLOCK_ID, PEOPLE_DB_ID, RHYTHMS, bump, companyItem, dateMs, dateValue, hasSpace, isRow, listPipelines, liveRows,
   personItem, pipelineBlocks, prop, putDatabase, pv, related, selected, textOf, toMs, view, type CompanyItem, type PersonItem,
@@ -148,12 +148,25 @@ export function link(store: WorkspaceStore, o: { fromID: string; toID: string; t
   return edgeID ? { edgeID, existed: false } : { error: "missing" };
 }
 
+const isEmpty = (x: unknown) => x === undefined || x === null || x === "" || x === false || (Array.isArray(x) && !x.length);
+
+/** Eine Zeile, auf der nichts steht als die Beziehung selbst: keine Notiz, kein Wert in einer weiteren Spalte, kein Seiteninhalt. */
+function isBare(store: WorkspaceStore, e: Block): boolean {
+  const own = new Set<string>([P.from, P.to, P.kind]);
+  return !plainText(e.text ?? "").trim() && !store.children("b:" + e.id).length
+    && Object.entries(e.values ?? {}).every(([id, v]) => own.has(id) || Object.entries(v ?? {}).every(([kind, x]) => kind === "uniqueID" || isEmpty((x as { _0?: unknown } | undefined)?._0)));
+}
+
+/**
+ * Eine Beziehung lösen. Ein leeres Doppel von einem anderen Gerät stünde sonst gleich wieder da und geht mit. Eines mit
+ * eigenem Inhalt oder einem Beleg aus einer anderen Quelle bleibt.
+ */
 export function unlink(store: WorkspaceStore, edgeID: string): boolean {
   const e = store.blocks.get(edgeID);
   if (!isRow(e) || e.parent !== "d:" + LINKS_DB_ID) return false;
-  // Ein Zwilling vom anderen Gerät stünde sonst gleich wieder da. Einer mit eigener Notiz bleibt.
-  const key = edgeKey(e), note = plainText(e.text ?? "").trim();
-  trashPages(store, edges(store).filter((x) => x.id === edgeID || (edgeKey(x) === key && ["", note].includes(plainText(x.text ?? "").trim()))).map((x) => x.id));
+  const key = edgeKey(e), twins = edges(store).filter((x) => x.id !== edgeID && edgeKey(x) === key && isBare(store, x));
+  const mine = new Set(twins.length ? evidenceKeys(store, edgeID) : []);
+  trashPages(store, [edgeID, ...twins.map((x) => x.id).filter((id) => evidenceKeys(store, id).every((k) => mine.has(k)))]);
   return true;
 }
 
@@ -279,8 +292,8 @@ export function callEncounters(store: WorkspaceStore, id: string): Encounter[] {
 
 export interface ContactSuggestion {
   sources?: Encounter[];
-  /** Was es schon gibt und gemeint sein könnte: gleicher Name (`name`) oder gleichnamige Firma mit anderer Domain (`company`). */
-  unsure?: { reason: "name" | "company" | (string & {}); id: string; name: string }[];
+  /** Was es schon gibt und gemeint sein könnte: gleicher Name (`name`), gleichnamige Firma mit anderer Domain (`company`) oder mehrere Firmen mit dieser Domain (`domain`). */
+  unsure?: { reason: "name" | "company" | "domain" | (string & {}); id: string; name: string }[];
   email: string;
   name: string;
   /** Firma, zu der die Adresse gehört (bekannt oder aus der Domain benannt). */
@@ -314,11 +327,11 @@ export function currentEncounters(seen: readonly Encounter[]): Encounter[] {
  */
 export function suggestContacts(store: WorkspaceStore, seen: readonly Encounter[], limit = SUGGESTIONS_MAX, /** Aus dieser Quelle schon entschieden. */ decided?: (email: string, source: Source | undefined) => boolean): ContactSuggestion[] {
   const known = new Set<string>();
-  const companies = new Map<string, string>();
+  const companies = new Map<string, string[]>();
   // Etappe 4b: auch wer in deiner eigenen Personen-Datenbank steht, ist bekannt
   for (const p of allPeople(store)) if (p.email) known.add(p.email.toLowerCase());
   if (hasSpace(store)) {
-    for (const b of liveRows(store, COMPANIES_DB_ID)) for (const d of parseDomains(textOf(b, P.domain))) if (!companies.has(d)) companies.set(d, plainText(b.text ?? "").trim() || companyNameFromDomain(d));
+    for (const b of liveRows(store, COMPANIES_DB_ID)) for (const d of parseDomains(textOf(b, P.domain))) companies.set(d, [...(companies.get(d) ?? []), plainText(b.text ?? "").trim() || companyNameFromDomain(d)]);
   }
   const byEmail = new Map<string, ContactSuggestion>();
   const occasions = new Set<string>();
@@ -344,7 +357,9 @@ export function suggestContacts(store: WorkspaceStore, seen: readonly Encounter[
     }
     const item: ContactSuggestion = { email, name: s.name?.trim() || personNameFromEmail(email), title: s.title, atMs: s.atMs, count: 1 };
     if (s.source) item.sources = [s];
-    if (isCompanyDomain(domain)) item.companyName = companies.get(domain) ?? companyNameFromDomain(domain);
+    // Mehrere Firmen mit dieser Domain: Welche gemeint ist, entscheidet der Mensch (suggestions.ts, `unsure`)
+    const firms = companies.get(domain) ?? [];
+    if (isCompanyDomain(domain) && firms.length < 2) item.companyName = firms[0] ?? companyNameFromDomain(domain);
     byEmail.set(email, item);
   }
   // Die eigene Adresse: steht in mehr als der Hälfte der Anlässe (ab drei Anlässen) und häufiger als jede andere.
@@ -497,7 +512,10 @@ export function merge(store: WorkspaceStore, keepID: string, dropID: string): bo
         const symmetric = !RELATION_TYPES.find((t) => t.id === x.kind)?.reverse;
         const twin = seen.get(`${x.kind}|${from}|${to}`) ?? (symmetric ? seen.get(`${x.kind}|${to}|${from}`) : undefined);
         if (from === to || twin) {
-          if (twin && from !== to) absorbEdge(store, twin, e.id);
+          if (twin && from !== to) {
+            absorbEdge(store, twin, e.id);
+            absorbDecisions(store, twin, e.id);
+          }
           trashPages(store, [e.id]);
           continue;
         }
@@ -524,7 +542,7 @@ export function merge(store: WorkspaceStore, keepID: string, dropID: string): bo
       }
     }
     absorbPrivateNote(store, keepID, dropID);
-    absorbEvidence(store, keepID, dropID);
+    absorbDecisions(store, keepID, dropID);
     absorbLinks(store, keepID, dropID);
     absorbIncoming(store, keepID, dropID);
     absorbMentions(store, keepID, dropID);

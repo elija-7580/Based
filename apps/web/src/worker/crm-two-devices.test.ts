@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // CRM auf zwei Geräten (#727): Beide verarbeiten denselben Anlass, ohne voneinander zu wissen, und gleichen danach über den
-// Testserver ab. Kein Vorschlag und kein Verlaufseintrag steht doppelt da, und von Hand Geändertes gewinnt.
+// Testserver ab. Entschiedenes gilt auf beiden, der Verlauf zeigt jede Quelle einmal, und keine Arbeit von Hand geht verloren.
 import { WorkspaceTools } from "@based/brain";
 import {
   customersRequest, deals, duplicatesOf, evidenceFor, historyOf, overview, relationsOf, saveDeal, updateRecord, createPipeline,
   type ContactSuggestion, type CustomersQuery, type Encounter, type ReviewAction, type UnclearMatch,
 } from "@based/brain/crm";
-import { canonicalStringify, plainText, type WorkspaceStore } from "@based/core";
+import { canonicalStringify, plainText, restorePages, trashPages, type Block, type WorkspaceStore } from "@based/core";
 import { openWorkspace, SyncClient } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { beforeEach, expect, it } from "vitest";
@@ -15,13 +15,13 @@ import { CONTACTS, LAST_MAIL, MEETING, NEWCOMER, seedCompany, START_MS } from ".
 import { FakeServer } from "../../../../packages/sync/test/fake-server.js";
 
 let clock = 0;
-function device(server: FakeServer, node: string) {
-  const { store, persistence } = openWorkspace(openNodeDatabase(), { node, propertyRecords: server.store.propertyRecords });
+function device(server: FakeServer, node: string, database = openNodeDatabase()) {
+  const { store, persistence } = openWorkspace(database, { node, propertyRecords: server.store.propertyRecords });
   store.clock.wallClock = () => (clock += 1);
   const sync = new SyncClient(store, persistence, { baseURL: "https://based.test/", token: server.token, fetch: server.fetch, pageSize: 500 });
   const request = <T>(q: CustomersQuery) => customersRequest(store, q) as T;
   return {
-    store, sync, request,
+    store, sync, request, database,
     review: (seen: readonly Encounter[]) => request<{ list: ContactSuggestion[]; actions: ReviewAction[]; unclear: UnclearMatch[] }>({ op: "reviewSuggestions", seen: [...seen] }),
     note: (text: string, source: string, date = "2026-12-07") => new WorkspaceTools(store).callSync("crm_note", { id: ada(store), text, date, source } as never).text,
   };
@@ -31,9 +31,13 @@ const ada = (store: WorkspaceStore) => byEmail(store, CONTACTS.purchasing.email)
 const page = (store: WorkspaceStore) => store.children("b:" + ada(store)).map((k) => store.blocks.get(k)!).map((b) => plainText(b.text));
 
 let server: FakeServer, a: ReturnType<typeof device>, b: ReturnType<typeof device>;
-/** Erst B, dann A: A war am längsten ohne Verbindung, seine Uhr ist bei allem die spätere. */
-async function settle() {
-  for (let i = 0; i < 4; i++) for (const d of [b, a]) { clock += 1000; await d.sync.syncOnce(); }
+/** Gleicht ab, das zuerst genannte Gerät zuerst. Liest den Speicher nicht: Was noch nicht geladen ist, bleibt ungeladen. */
+async function exchange(order = [b, a]) {
+  for (let i = 0; i < 4; i++) for (const d of order) { clock += 1000; await d.sync.syncOnce(); }
+}
+/** Abgleichen und prüfen, dass danach beide dasselbe haben. Nur am Ende eines Falls: `allRecords` lädt alles. */
+async function settle(order?: (typeof a)[]) {
+  await exchange(order);
   const of = (s: WorkspaceStore) => s.allRecords().filter((r) => r.data.stamp?.millis !== 0).map((r) => canonicalStringify(r)).sort();
   expect(of(a.store)).toEqual(of(b.store));
 }
@@ -46,39 +50,102 @@ beforeEach(async () => {
   a = device(server, "AAAAAAAA");
   b = device(server, "BBBBBBBB");
   seedCompany((q) => a.request(q));
-  await a.sync.syncOnce();
-  await settle();
+  await exchange([a, b]);
   later();
 });
 
 const MAIL = "based://mail/thread-angebot";
 
-it("dieselbe Mail auf beiden Geräten ergibt einen Verlaufseintrag und eine Überschrift", async () => {
+const OTHER = "based://mail/thread-termin";
+const texts = (d: typeof a) => historyOf(d.store, ada(d.store)).map((e) => e.text);
+/** Jemand schreibt den Eintrag auf der Seite um; der Link auf die Quelle bleibt dabei stehen oder fällt weg. */
+function rewrite(d: typeof a, text: string, keepLink = true) {
+  const line = d.store.children("b:" + ada(d.store)).at(-1)!;
+  d.store.transact("Edit", (tx) => tx.update(line, (x: Block) => {
+    const link = Array.isArray(x.text) ? x.text.filter((run) => run.m) : [];
+    x.text = keepLink ? [{ t: `2026-12-07 · ${text} ` }, ...link] : `2026-12-07 · ${text}`;
+  }));
+}
+
+it("dieselbe Mail auf beiden Geräten steht im Verlauf einmal, auf der Seite geht nichts verloren", async () => {
   b.note("Fragt nach einem Angebot.", MAIL);
   later();
   a.note("Bittet um ein Angebot für zwei Geräte.", MAIL);
   await settle();
-  expect(page(a.store)).toHaveLength(2);
-  expect(historyOf(a.store, ada(a.store))).toHaveLength(1);
+  for (const d of [a, b]) {
+    expect(texts(d)).toEqual(["Bittet um ein Angebot für zwei Geräte."]);
+    expect(page(d.store).join("\n")).toContain("Fragt nach einem Angebot.");
+    expect(d.note("Noch einmal dieselbe Mail.", MAIL)).toMatch(/Nothing was added/);
+  }
 });
 
-it("von Hand umgeschrieben bleibt umgeschrieben, auch wenn das andere Gerät dieselbe Mail später verarbeitet", async () => {
+const same = () => { a.note("Bittet um ein Angebot.", MAIL); later(); };
+const ACTIONS: Record<string, () => void> = {
+  "dieselbe Mail": same,
+  "dieselbe Mail und Undo": () => { same(); a.store.undo(); },
+  "dieselbe Mail, Undo und Redo": () => { same(); a.store.undo(); later(); a.store.redo(); },
+  "dieselbe Mail, Kontakt gelöscht und wiederhergestellt": () => { same(); const id = ada(a.store); trashPages(a.store, [id]); later(); restorePages(a.store, [id]); },
+  "eine andere Mail und Undo": () => { a.note("Schlägt einen Termin vor.", OTHER); later(); a.store.undo(); },
+};
+const cases = Object.keys(ACTIONS).flatMap((action) => [["A", "B"], ["B", "A"]].flatMap((order) => [true, false].map((keepLink) => ({ action, order: order.join(" vor "), first: order[0]!, keepLink }))));
+
+it.each(cases)("Umgeschriebenes bleibt, am anderen Gerät: $action ($order, Link behalten: $keepLink)", async ({ action, first, keepLink }) => {
   b.note("Fragt nach einem Angebot.", MAIL);
-  await b.sync.syncOnce();
-  const line = b.store.children("b:" + ada(b.store)).at(-1)!;
-  b.store.transact("Edit", (tx) => tx.update(line, (x) => { x.text = "2026-12-07 · Von Hand: will zwei Geräte."; }));
   later();
-  a.note("Bittet um ein Angebot.", MAIL);
-  await settle();
-  expect(historyOf(a.store, ada(a.store)).map((e) => e.text)).toEqual(["Von Hand: will zwei Geräte."]);
+  rewrite(b, "Von Hand: will zwei Geräte.", keepLink);
+  later();
+  ACTIONS[action]!();
+  later();
+  await settle(first === "A" ? [a, b] : [b, a]);
+  for (const d of [a, b]) {
+    expect(texts(d)).toContain("Von Hand: will zwei Geräte.");
+    if (keepLink || action.endsWith("Mail und Undo")) expect(texts(d)).toEqual(["Von Hand: will zwei Geräte."]);
+    expect(d.note("Noch einmal dieselbe Mail.", MAIL)).toMatch(/Nothing was added/);
+  }
 });
 
-it("verschiedene Anlässe auf beiden Geräten landen in einem Abschnitt", async () => {
+it("verschiedene Anlässe auf beiden Geräten stehen alle im Verlauf, auch unter zwei Überschriften", async () => {
   b.note("Fragt nach einem Angebot.", MAIL, "2026-12-07");
   a.note("Auftakt war gut.", "based://event/termin-auftakt", "2026-12-08");
   await settle();
-  expect(page(a.store).filter((t) => t === "History")).toHaveLength(1);
-  expect(historyOf(a.store, ada(a.store)).map((e) => e.text)).toEqual(["Auftakt war gut.", "Fragt nach einem Angebot."]);
+  for (const d of [a, b]) expect(texts(d)).toEqual(["Auftakt war gut.", "Fragt nach einem Angebot."]);
+});
+
+it("nimmt ein Gerät seinen ersten Eintrag samt Überschrift zurück, bleibt der Eintrag des anderen im Verlauf", async () => {
+  a.note("Fragt nach einem Angebot.", MAIL);
+  await exchange([a, b]);
+  later();
+  b.note("Schlägt einen Termin vor.", OTHER);
+  await exchange();
+  later();
+  a.store.undo();
+  await settle();
+  for (const d of [a, b]) expect(texts(d)).toEqual(["Schlägt einen Termin vor."]);
+});
+
+it("macht ein Gerät einen Eintrag rückgängig, den das andere inzwischen umgeschrieben hat, bleibt das Umgeschriebene", async () => {
+  a.note("Fragt nach einem Angebot.", MAIL);
+  await exchange([a, b]);
+  later();
+  rewrite(b, "Von Hand: will zwei Geräte.");
+  await exchange();
+  later();
+  a.store.undo();
+  await settle();
+  for (const d of [a, b]) {
+    expect(texts(d)).toEqual(["Von Hand: will zwei Geräte."]);
+    expect(d.note("Noch einmal dieselbe Mail.", MAIL)).toMatch(/Nothing was added/);
+  }
+});
+
+it("eine frisch geöffnete Datei, noch nicht ganz geladen, kennt Entscheidungen und Verlauf", async () => {
+  b.note("Fragt nach einem Angebot.", MAIL);
+  b.request({ op: "dismissSuggestion", item: b.review(LAST_MAIL).list[0]! });
+  await exchange();
+  const fresh = device(server, "AAAAAAAA", a.database);
+  expect(fresh.review(LAST_MAIL).list).toEqual([]);
+  expect(fresh.note("Bittet um ein Angebot.", MAIL)).toMatch(/Nothing was added/);
+  expect(texts(fresh)).toEqual(["Fragt nach einem Angebot."]);
 });
 
 it("abgelehnt gilt auf beiden Geräten, und zwei Ablehnungen nehmen sich nichts weg", async () => {
@@ -126,6 +193,11 @@ it("dieselben Kollegen auf beiden Geräten verbunden: eine Beziehung", async () 
     expect(relationsOf(d.store, ada(d.store)).map((r) => r.name)).toEqual([CONTACTS.technology.name]);
     expect(d.review(day).actions).toEqual([]);
   }
+  // Das Doppel vom anderen Gerät hat denselben Beleg: Einmal lösen genügt.
+  later();
+  a.request({ op: "unlink", edgeID: relationsOf(a.store, ada(a.store))[0]!.edgeID });
+  await settle();
+  for (const d of [a, b]) expect(relationsOf(d.store, ada(d.store))).toEqual([]);
 });
 
 const offer: Encounter = { email: CONTACTS.purchasing.email, title: "Angebot", atMs: START_MS, source: { kind: "calendar", id: "termin-angebot" } };
@@ -133,21 +205,28 @@ async function withDeal() {
   const pipeline = createPipeline(a.store, "Deals", "company", ["Anfrage", "Angebot", "Verhandlung"]);
   const made = saveDeal(a.store, { pipelineID: pipeline.id, recordID: overview(a.store).companies[0]!.id }, { title: "Messgeräte", stage: "Anfrage", amount: 100 });
   if ("error" in made) throw new Error(made.error);
-  await settle();
+  await exchange([a, b]);
   later();
   return { rowID: made.rowID, deal: (d: typeof a) => deals(d.store, START_MS)[0]! };
 }
 
-it("eine von Hand gesetzte Stufe gewinnt gegen einen später übernommenen Vorschlag", async () => {
+it("dasselbe Feld zugleich geändert: die spätere Änderung gilt, und der Beleg nennt Vorher und Nachher", async () => {
   const { rowID, deal } = await withDeal();
   saveDeal(b.store, { rowID }, { stage: "Verhandlung" });
-  await b.sync.syncOnce();
   later();
   expect(a.request({ op: "applySuggestion", item: a.review([offer]).actions[0]! })).toEqual({ id: rowID, existed: false });
-  expect(deal(a).stage).toBe("Angebot");
   await settle();
   for (const d of [a, b]) {
-    expect(deal(d).stage).toBe("Verhandlung");
+    expect(deal(d).stage).toBe("Angebot");
+    expect(evidenceFor(d.store, rowID)).toMatchObject([{ field: "stage", before: "Anfrage", after: "Angebot" }]);
+  }
+  later();
+  saveDeal(b.store, { rowID }, { stage: "Verhandlung" });
+  later();
+  saveDeal(a.store, { rowID }, { amount: 300 });
+  await settle();
+  for (const d of [a, b]) {
+    expect(deal(d)).toMatchObject({ stage: "Verhandlung", amount: 300 });
     expect(d.review([offer]).actions).toEqual([]);
   }
 });

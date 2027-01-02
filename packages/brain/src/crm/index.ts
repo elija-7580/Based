@@ -60,11 +60,11 @@ export type CustomersQuery =
   /** Dazu Kollegen, Änderungen an Deals und unklare Zuordnungen (Antwort: Suggestions). */
   | { op: "reviewSuggestions"; seen: Encounter[]; callID?: string }
   | { op: "suggest"; seen: Encounter[]; callID?: string }
-  /** Person aus einem Vorschlag anlegen; mit `sources` bleibt der Beleg, und die Quellen sind erledigt. */
+  /** Person aus einem Vorschlag anlegen; mit `sources` bleibt der Beleg, und die Quellen sind erledigt (Antwort: Created oder `error`). */
   | ({ op: "acceptSuggestion" } & AcceptContact)
-  /** Kollegen verbinden oder einen Wert am Deal setzen, solange der angezeigte noch gilt (Antwort: ApplyResult). */
+  /** Kollegen verbinden oder einen Wert am Deal setzen, solange Kontakt, Firma und angezeigter Wert noch passen (Antwort: ApplyResult). */
   | { op: "applySuggestion"; item: ReviewAction }
-  /** Kommt aus denselben Quellen nicht wieder. */
+  /** Kommt aus denselben Quellen nicht wieder (Antwort: `dismissed` oder `error`). */
   | { op: "dismissSuggestion"; item: ContactSuggestion | ReviewAction | UnclearMatch }
   /** Deal ändern: Stage, Ergebnis, Betrag, Abschluss, nächster Schritt (Antwort: SaveDealResult). */
   | { op: "handoffDeal"; rowID: string; name: string; kickoffDay?: string }

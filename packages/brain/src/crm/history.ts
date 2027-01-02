@@ -4,7 +4,8 @@
 // Geschriebener Verlauf (BSD-723): ein Agent hält je Person oder Firma fest, was war und welchen Eindruck es macht.
 // Kein neues Feld: die Einträge sind eine gewöhnliche Liste unter der Überschrift „History“ auf der Seite des Records
 // (Reiter „Notes“), neueste oben. Jeder ist damit lesbar, änderbar und löschbar wie anderer Text.
-import { derivedID, keyOf, plainText, type Block, type MarkdownBlock, putMarkdownBlocks, sortKeys, type Tx, type WorkspaceStore } from "@based/core";
+import { plainText, putMarkdownBlocks, sortKeys, toRichText, type Block, type MarkdownBlock, type WorkspaceStore } from "@based/core";
+import { noted, noteEntry, untouchedLines } from "./decisions.js";
 
 export const HISTORY_TITLE = "History";
 /** Steht dabei, wenn ein Agent Einträge liest: sie fassen oft Mails anderer zusammen. */
@@ -12,72 +13,91 @@ export const HISTORY_NOTICE = "History entries can summarise mail written by oth
 
 const heading = (b: Block | undefined) => !!b && /^heading/i.test(b.type) && plainText(b.text).trim().toLowerCase() === HISTORY_TITLE.toLowerCase();
 
+const DATED = /^(\d{4}-\d{2}-\d{2}) · ([\s\S]+)$/;
+/** Die Zeile ohne das Wort „Source“, das den Link trägt. */
+const lineOf = (b: Pick<Block, "text">) => plainText(b.text).trim().replace(/ Source$/, "");
+const dayOf = (b: Pick<Block, "text">) => DATED.exec(lineOf(b))?.[1];
+const linksOf = ({ text }: Pick<Block, "text">): string[] => (Array.isArray(text) ? text.flatMap((run) => run.m?.link ?? []) : []);
+/** Datum vorn, Quellenlink hinten: So schreibt nur `addHistory`. */
+const isSourced = (b: Block) => !!dayOf(b) && / Source$/.test(plainText(b.text).trim()) && linksOf(b).length > 0;
+
 /**
  * Die Einträge unter der Überschrift bis zum ersten Block, der keine Liste ist. Haben zwei Geräte den ersten Eintrag zugleich
- * angelegt (ältere Version), stehen zwei Überschriften da: Gelesen werden alle, neue Einträge kommen unter die erste.
+ * angelegt, stehen zwei Überschriften da: Gelesen werden alle, neue Einträge kommen unter die erste. Nimmt ein Gerät seine
+ * Überschrift zurück, zählen die Einträge anderer darunter weiter, erkannt an Datum und Quellenlink der Zeile.
  */
 function entries(store: WorkspaceStore, id: string): { headingID?: string; first: Block[]; items: Block[] } {
-  const sections: { headingID: string; items: Block[] }[] = [];
-  let open = false;
+  let headingID: string | undefined, sections = 0, open = false;
+  const first: Block[] = [], items: Block[] = [];
   for (const k of store.children("b:" + id)) {
     const b = store.blocks.get(k);
     if (!b) continue;
-    if (heading(b)) sections.push({ headingID: b.id, items: [] });
-    else if (open && /list/i.test(b.type)) sections.at(-1)!.items.push(b);
-    else { open = false; continue; }
-    open = true;
+    if (heading(b)) {
+      headingID ??= b.id;
+      sections += 1;
+      open = true;
+      continue;
+    }
+    const list = /list/i.test(b.type);
+    open &&= list;
+    if (open && sections === 1) first.push(b);
+    if (open || (list && isSourced(b))) items.push(b);
   }
-  const [first] = sections;
-  return { ...(first ? { headingID: first.headingID } : {}), first: first?.items ?? [], items: sections.flatMap((s) => s.items) };
+  return { ...(headingID ? { headingID } : {}), first, items };
 }
 
 export interface HistoryEntry { atMs: number; day: string; text: string }
 
-/** Einträge mit Datum, neueste zuerst. Zeilen ohne Datum hat jemand von Hand geschrieben; sie bleiben nur auf der Seite. */
+/**
+ * Einträge mit Datum, neueste zuerst. Zeilen ohne Datum hat jemand von Hand geschrieben; sie bleiben nur auf der Seite.
+ * Haben zwei Geräte dieselbe Quelle verarbeitet, erscheint sie einmal, und zwar so, wie sie zuletzt geschrieben wurde. Hat jemand
+ * eine der Zeilen umgeschrieben, steht die umgeschriebene da, auch wenn die andere jünger ist.
+ */
 export function historyOf(store: WorkspaceStore, id: string, nowMs = Date.now()): HistoryEntry[] {
-  return entries(store, id).items.flatMap((b) => {
-    const m = /^(\d{4}-\d{2}-\d{2}) · ([\s\S]+)$/.exec(plainText(b.text).trim());
-    const at = m ? Date.parse(`${m[1]}T12:00:00`) : Number.NaN;
-    return m && !Number.isNaN(at) ? [{ atMs: Math.min(at, nowMs), day: m[1]!, text: m[2]!.replace(/ Source$/, "") }] : [];
+  const groups = new Map<string, Block[]>();
+  for (const b of entries(store, id).items) {
+    const day = dayOf(b), link = linksOf(b).at(-1);
+    if (!day || Number.isNaN(Date.parse(day))) continue;
+    const key = link ? JSON.stringify([day, link]) : b.id;
+    groups.set(key, [...(groups.get(key) ?? []), b]);
+  }
+  let untouched: ReturnType<typeof untouchedLines> | undefined;
+  const shown = [...groups.values()].flatMap((group) => {
+    if (group.length === 1) return group;
+    const isUntouched = (untouched ??= untouchedLines(store));
+    const byHand = group.filter((b) => !isUntouched(lineOf(b)));
+    if (!byHand.length) return [group.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a))];
+    return [...new Map(byHand.map((b) => [lineOf(b), b])).values()];
+  });
+  return shown.map((b) => {
+    const [, day, text] = DATED.exec(lineOf(b))!;
+    return { atMs: Math.min(Date.parse(`${day}T12:00:00`), nowMs), day: day!, text: text! };
   }).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
 }
 
-const links = (b: Block) => JSON.stringify(b.text ?? "");
-
-const ID = "crm-history-v1";
-
 /**
- * Einen Eintrag anlegen, nach Datum einsortiert. `source` (Link auf Mail, Termin, Seite) macht ihn wiederholbar: steht
- * dieselbe Quelle an diesem Tag oder derselbe Satz schon da, passiert nichts (`false`). `parse` ist der Markdown-Leser des Aufrufers.
- *
- * Überschrift und Eintrag haben abgeleitete Kennungen: Verarbeiten zwei Geräte dieselbe Mail, legen sie denselben Block an,
- * auch wenn ihre Sätze verschieden sind. Er gibt jeder Änderung von Hand nach (`Tx.yields`). Umgeschrieben bleibt er, wie er
- * ist, und gelöscht kommt er aus derselben Quelle nicht wieder.
+ * Einen Eintrag anlegen, nach Datum einsortiert. `source` (Link auf Mail, Termin, Seite) macht ihn wiederholbar: Gab es aus genau
+ * dieser Quelle an diesem Tag schon einen, passiert nichts (`false`), auch wenn er umgeschrieben oder gelöscht ist. Das steht in
+ * der Entscheidung, die mit der Zeile entsteht (decisions.ts). Ohne Quelle zählt nur derselbe Satz. `parse` ist der
+ * Markdown-Leser des Aufrufers. `true` heißt gespeichert; in einer umgebenden Transaktion prüft das deren Aufrufer.
  */
 export function addHistory(store: WorkspaceStore, id: string, entry: { day: string; text: string; source?: string }, parse: (md: string) => MarkdownBlock[]): boolean {
+  const blocks = parse(`- ${entry.day} · ${entry.text}${entry.source ? ` [Source](${entry.source})` : ""}`);
+  if (!blocks[0]) return false;
+  const added = { text: toRichText(blocks[0].text) }, line = lineOf(added);
   const { headingID, first, items } = entries(store, id);
-  const line = `${entry.day} · ${entry.text}`;
-  if (items.some((b) => (entry.source && links(b).includes(entry.source) && plainText(b.text).trim().startsWith(entry.day)) || plainText(b.text).trim().replace(/ Source$/, "") === line)) return false;
-  const gone = (key: string) => store.persistence?.tombstone(keyOf("block", key)) !== undefined;
-  const entryID = derivedID(ID, id, entry.day, entry.source ?? entry.text);
-  const taken = store.blocks.has(entryID) || gone(entryID);
-  if (entry.source && taken) return false;
-  const blocks = parse(`- ${line}${entry.source ? ` [Source](${entry.source})` : ""}`);
-  if (!blocks.length) return false;
+  const link = entry.source && (linksOf(added).at(-1) ?? entry.source);
+  if (link ? noted(store, id, entry.day, link) || items.some((b) => dayOf(b) === entry.day && linksOf(b).includes(link)) : items.some((b) => lineOf(b) === line)) return false;
   const parent = "b:" + id;
-  const put = (tx: Tx, list: MarkdownBlock[], at: Parameters<typeof sortKeys>[2], key: string | undefined) => {
-    putMarkdownBlocks(store, tx, list, parent, sortKeys(store, parent, at, list.length), key);
-    if (key) tx.yields(keyOf("block", key));
-  };
   store.transact("Add to history", (tx) => {
     let after = headingID;
     if (!after) {
-      const shared = derivedID(ID, id);
-      put(tx, parse(`## ${HISTORY_TITLE}`), { kind: "end" }, store.blocks.has(shared) || gone(shared) ? undefined : shared);
+      putMarkdownBlocks(store, tx, parse(`## ${HISTORY_TITLE}`), parent, sortKeys(store, parent, { kind: "end" }, 1));
       after = store.children(parent).at(-1)!;
     }
-    const newer = first.filter((b) => plainText(b.text).trim().slice(0, 10) > entry.day).at(-1);
-    put(tx, blocks, { kind: "after", id: newer?.id ?? after }, taken ? undefined : entryID);
+    const newer = first.filter((b) => (dayOf(b) ?? "") > entry.day).at(-1);
+    putMarkdownBlocks(store, tx, blocks, parent, sortKeys(store, parent, { kind: "after", id: newer?.id ?? after }, blocks.length));
+    if (link) noteEntry(store, tx, id, entry.day, link, line);
   });
-  return true;
+  return !store.isReadOnly;
 }

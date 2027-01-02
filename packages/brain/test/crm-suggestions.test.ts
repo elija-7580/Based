@@ -74,7 +74,7 @@ describe("Entscheidungen", () => {
   it("Quelle und Zeitpunkt bleiben an der Übernahme, auch nach dem Zusammenführen; Adresse, Name und Betreff stehen nicht darin", () => {
     const [found] = review([...LAST_MAIL, ...MEETING]).list;
     const { id } = request<{ id: string }>({ op: "acceptSuggestion", name: found!.name, email: found!.email, linkCompany: true, rhythm: "", sources: found!.sources! });
-    const proof = [{ source: { kind: "calendar", id: "termin-auftakt" }, atMs: START_MS + 7 * DAY }, { source: { kind: "mail", id: "thread-angebot" }, atMs: START_MS + 2 * DAY }];
+    const proof = [{ source: { kind: "calendar", id: `termin-auftakt@${START_MS + 7 * DAY}` }, atMs: START_MS + 7 * DAY }, { source: { kind: "mail", id: "thread-angebot" }, atMs: START_MS + 2 * DAY }];
     expect(evidenceFor(store, id)).toMatchObject(proof);
     request({ op: "dismissSuggestion", item: review([PRIVATE.mail]).list[0]! });
     const written = JSON.stringify(records());
@@ -177,7 +177,7 @@ describe("Änderungen übernehmen", () => {
     const [item] = review(day).actions;
     expect(item!.colleague).toBeDefined();
     const made = request<{ id: string }>({ op: "applySuggestion", item: item! });
-    expect(evidenceFor(store, made.id)).toMatchObject([{ source: { kind: "calendar", id: "termin-auftakt" }, atMs: START_MS }]);
+    expect(evidenceFor(store, made.id)).toMatchObject([{ source: { kind: "calendar", id: `termin-auftakt@${START_MS}` }, atMs: START_MS }]);
     unlink(store, made.id);
     expect(review(day).actions).toEqual([]);
     const other = day.map((e) => ({ ...e, source: { kind: "calendar" as const, id: "termin-zwei" } }));

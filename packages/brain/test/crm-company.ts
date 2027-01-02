@@ -41,10 +41,10 @@ export const MAIL: readonly (readonly Encounter[])[] = [0, 1, 2].map((reply) =>
   [CONTACTS.purchasing, NEWCOMER].map(({ name, email }) => ({ name, email, title: reply ? "Re: Angebot Messgeräte" : "Angebot Messgeräte", atMs: START_MS + reply * DAY, source: THREAD })));
 export const LAST_MAIL: readonly Encounter[] = MAIL.at(-1)!;
 
-const EVENT = { kind: "calendar", id: "termin-auftakt" } as const;
-/** Ein Termin, der sich wöchentlich wiederholt (zwei Tage derselben Serie). */
+/** Ein Termin, der sich wöchentlich wiederholt: Jeder Tag hat seine eigene Kennung, wie aus einem Kalender-Abo. */
+const occurrence = (atMs: number) => ({ kind: "calendar", id: `termin-auftakt@${atMs}` }) as const;
 export const MEETING: readonly Encounter[] = [0, 7].flatMap((days) =>
-  [CONTACTS.purchasing, CONTACTS.technology, NEWCOMER].map(({ name, email }) => ({ name, email, title: "Auftakt Messgeräte", atMs: START_MS + days * DAY, source: EVENT })));
+  [CONTACTS.purchasing, CONTACTS.technology, NEWCOMER].map(({ name, email }) => ({ name, email, title: "Auftakt Messgeräte", atMs: START_MS + days * DAY, source: occurrence(START_MS + days * DAY) })));
 
 /** Ein Gespräch: Teilnehmende und eine Adresse, die nur im Transkript steht. */
 export const CALL = { title: "Rückfragen Messgeräte", attendees: [CONTACTS.technology.email], transcript: `Schreib bitte an ${NEWCOMER.email}, danke.` } as const;
