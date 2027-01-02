@@ -1,5 +1,33 @@
-success 310ad3c2d2b6603bf928b6b43eebb093ead812a1
-  ✓  260 [webkit] › e2e/welcome.spec.ts:602:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (3.6s)
+success 14e7fe82f765779b21cf3404715eab65a9e897e9
+  ✓  231 [webkit] › e2e/sidebar-multi.spec.ts:118:1 › Zugeklappt heißt nicht mehr gewählt, und ein unverändertes Umbenennen schreibt nichts zurück (4.4s)
+  ✓  232 [webkit] › e2e/settings-search.spec.ts:129:1 › Suche: ein Treffer in einem Reiter öffnet den Reiter; ein übliches Wort führt zur gemeinten Zeile (retry #1) (4.1s)
+  ✓  233 [webkit] › e2e/sweep-findings.spec.ts:10:1 › Kein „to navigate“ von Astryx: Tastenhinweise zeigt Based nur beim Halten von ⌘ (3.0s)
+  ✓  234 [webkit] › e2e/settings-search.spec.ts:142:1 › ⌘K findet auch Einstellungen und nennt ihre Seite (4.2s)
+  ✓  236 [webkit] › e2e/settings-search.spec.ts:153:1 › eine Seite mit nur einem gleichnamigen Abschnitt nennt ihren Namen einmal (2.9s)
+  ✓  235 [webkit] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen (4.5s)
+  ✓  238 [webkit] › e2e/sweep-findings.spec.ts:47:1 › Voice notes: eigener Leerzustand statt „No meetings yet“ (2.8s)
+  ✓  237 [webkit] › e2e/team-skills.spec.ts:11:1 › Skills: importieren, ausschalten, öffnen (7.9s)
+  ✓  240 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (4.1s)
+  ✓  241 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (4.3s)
+  ✓  239 [webkit] › e2e/welcome.spec.ts:48:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (15.1s)
+  ✓  242 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (4.2s)
+  ✓  243 [webkit] › e2e/welcome.spec.ts:119:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (5.7s)
+  ✓  245 [webkit] › e2e/welcome.spec.ts:144:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (3.6s)
+  ✓  244 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (7.2s)
+  ✓  246 [webkit] › e2e/welcome.spec.ts:156:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (4.1s)
+  ✓  247 [webkit] › e2e/welcome.spec.ts:195:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (7.2s)
+  ✓  248 [webkit] › e2e/welcome.spec.ts:230:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (8.2s)
+  ✓  249 [webkit] › e2e/welcome.spec.ts:269:1 › Vorlagen auch später über ⌘N: Journal (2.8s)
+  ✓  250 [webkit] › e2e/welcome.spec.ts:284:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (5.5s)
+  ✓  251 [webkit] › e2e/welcome.spec.ts:306:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (9.8s)
+  ✓  252 [webkit] › e2e/welcome.spec.ts:335:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (6.2s)
+  ✓  253 [webkit] › e2e/welcome.spec.ts:385:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (3.9s)
+  ✓  254 [webkit] › e2e/welcome.spec.ts:403:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (3.5s)
+  ✓  255 [webkit] › e2e/welcome.spec.ts:434:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (6.8s)
+  ✓  256 [webkit] › e2e/welcome.spec.ts:473:1 › choosing an existing workspace starts no worker before credentials are checked (3.1s)
+  ✓  257 [webkit] › e2e/welcome.spec.ts:500:1 › First launch: Skip leads to the choice, then home with bottom navigation and project chat (7.0s)
+  ✓  258 [webkit] › e2e/welcome.spec.ts:539:1 › Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen (4.9s)
+  ✓  259 [webkit] › e2e/welcome.spec.ts:602:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (4.2s)
 
 
   1) [webkit] › e2e/settings-search.spec.ts:129:1 › Suche: ein Treffer in einem Reiter öffnet den Reiter; ein übliches Wort führt zur gemeinten Zeile 
@@ -27,35 +55,7 @@ success 310ad3c2d2b6603bf928b6b43eebb093ead812a1
 
     Error Context: test-results/settings-search-Suche-ein--0f2c9-t-führt-zur-gemeinten-Zeile-webkit/error-context.md
 
-  2) [webkit] › e2e/welcome.spec.ts:48:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke 
-
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator:  getByTestId('tour-step')
-    Expected: "data"
-    Received: "models"
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toHaveAttribute" getByTestId('tour-step') with timeout 5000ms
-      - waiting for getByTestId('tour-step')
-        13 × locator resolved to <section data-step="models" class="welcome-tour" data-arrow-nav="off" data-testid="tour-step" aria-labelledby="tour-title">…</section>
-           - unexpected value "models"
-
-
-      64 |     await expect(step(page)).toHaveAttribute("data-step", "models");
-      65 |     await page.keyboard.press("ArrowLeft");
-    > 66 |     await expect(step(page)).toHaveAttribute("data-step", "data");
-         |                              ^
-      67 |     // Neuladen mitten im Einstieg: derselbe Schritt
-      68 |     await page.reload();
-      69 |     await ready(page);
-        at /home/runner/work/Based/Based/apps/web/e2e/welcome.spec.ts:66:30
-
-    Error Context: test-results/welcome-Frischer-Speicher--42bf4-nleitungsseiten-danach-Home-webkit/error-context.md
-
-  2 flaky
+  1 flaky
     [webkit] › e2e/settings-search.spec.ts:129:1 › Suche: ein Treffer in einem Reiter öffnet den Reiter; ein übliches Wort führt zur gemeinten Zeile 
-    [webkit] › e2e/welcome.spec.ts:48:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke 
   13 skipped
-  243 passed (12.0m)
+  244 passed (14.1m)

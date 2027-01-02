@@ -1,61 +1,61 @@
-success 310ad3c2d2b6603bf928b6b43eebb093ead812a1
-  ✓  458 [chromium] › e2e/website-pricing.spec.ts:6:1 › Website pricing counts only selected tools and remembers their seats (1.7s)
-  ✓  459 [chromium] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren (1.7s)
-  ✓  460 [chromium] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da (2.8s)
-  ✓  456 [chromium] › e2e/shared-accounts.spec.ts:225:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (11.8s)
-  ✓  461 [chromium] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall (2.1s)
-  ✓  463 [chromium] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an (1.7s)
-  ✓  457 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 dark (13.7s)
-(node:20540) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 14e7fe82f765779b21cf3404715eab65a9e897e9
+  ✓  436 [chromium] › e2e/team.spec.ts:173:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (6.9s)
+  ✓  435 [chromium] › e2e/shared-accounts.spec.ts:130:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (dark) (9.7s)
+  ✓  437 [chromium] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (5.2s)
+(node:19965) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  464 [chromium] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web (2.4s)
-  ✓  462 [chromium] › e2e/shared-accounts.spec.ts:265:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (7.1s)
-  ✓  466 [chromium] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert (2.8s)
-(node:20736) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  438 [chromium] › e2e/team.spec.ts:173:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (6.9s)
+  ✓  439 [chromium] › e2e/shared-accounts.spec.ts:165:1 › Kalender-Link: am ersten Gerät verbunden, am zweiten in der Liste, die Adresse bleibt am Server (8.4s)
+(node:20145) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  468 [chromium] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar (5.0s)
-  ✓  465 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 light (11.4s)
-  ✓  469 [chromium] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (1.6s)
-  ✓  471 [chromium] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (1.9s)
-  ✓  472 [chromium] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (1.5s)
-  ✓  473 [chromium] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (2.1s)
-  ✓  467 [chromium] › e2e/shared-accounts.spec.ts:284:1 › Asana signs in through the server once, including after a canceled attempt (14.3s)
-  ✓  474 [chromium] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (1.5s)
-  ✓  470 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (10.9s)
-  ✓  475 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (9.9s)
-  ✓  476 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (10.6s)
-  ✓  477 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (10.1s)
-  ✓  478 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (10.8s)
-  ✓  479 [chromium] › e2e/voice.spec.ts:211:1 › Voice note survives the window closing before Stop (7.1s)
+  ✓  441 [chromium] › e2e/team.spec.ts:281:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (7.0s)
+  ✓  440 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 light (12.7s)
+  ✓  442 [chromium] › e2e/shared-accounts.spec.ts:187:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (light) (8.9s)
+(node:20336) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  443 [chromium] › e2e/team.spec.ts:281:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (7.8s)
+  ✓  446 [chromium] › e2e/team.spec.ts:318:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (1.9s)
+  ✓  447 [chromium] › e2e/team.spec.ts:332:1 › Team: Agent mit festen Skills und Verbindungen (1.9s)
+  ✓  448 [chromium] › e2e/team.spec.ts:345:1 › Team: Runtimes zeigt, wo Agenten laufen können (1.9s)
+  ✓  444 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 dark (12.9s)
+  ✓  445 [chromium] › e2e/shared-accounts.spec.ts:187:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (dark) (9.5s)
+  ✓  449 [chromium] › e2e/team.spec.ts:357:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (2.5s)
+(node:20574) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  452 [chromium] › e2e/team.spec.ts:376:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (4.5s)
+  ✓  451 [chromium] › e2e/shared-accounts.spec.ts:225:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (light) (10.8s)
+  ✓  453 [chromium] › e2e/team.spec.ts:376:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (4.7s)
+  ✓  450 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 light (12.6s)
+(node:20713) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  455 [chromium] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (4.4s)
+  ✓  457 [chromium] › e2e/website-pricing.spec.ts:6:1 › Website pricing counts only selected tools and remembers their seats (1.6s)
+  ✓  458 [chromium] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren (2.0s)
+  ✓  454 [chromium] › e2e/shared-accounts.spec.ts:225:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (10.5s)
+(node:21044) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  459 [chromium] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da (3.5s)
+  ✓  461 [chromium] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall (2.4s)
+  ✓  456 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 dark (14.2s)
+  ✓  462 [chromium] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an (1.7s)
+  ✓  460 [chromium] › e2e/shared-accounts.spec.ts:265:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (6.0s)
+  ✓  464 [chromium] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web (1.9s)
+(node:21223) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  466 [chromium] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert (2.1s)
+  ✓  467 [chromium] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar (5.2s)
+  ✓  463 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 light (10.7s)
+  ✓  468 [chromium] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.2s)
+  ✓  470 [chromium] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (1.4s)
+  ✓  471 [chromium] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (889ms)
+  ✓  465 [chromium] › e2e/shared-accounts.spec.ts:284:1 › Asana signs in through the server once, including after a canceled attempt (15.8s)
+  ✓  472 [chromium] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (1.8s)
+  ✓  473 [chromium] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (1.7s)
+  ✓  469 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (12.1s)
+  ✓  474 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (9.9s)
+  ✓  475 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (10.1s)
+  ✓  476 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (9.9s)
+  ✓  477 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (10.0s)
+  ✓  478 [chromium] › e2e/voice.spec.ts:211:1 › Voice note survives the window closing before Stop (7.5s)
 
-
-  1) [chromium] › e2e/hangs.spec.ts:136:1 › 3-s-Hänger mit Neuladen mitten drin: nach dem Start „Ended in a hang“ mit Aktivität und Schritten 
-
-    Error: expect(locator).toHaveCount(expected) failed
-
-    Locator:  getByTestId('diagnostics-tab-hangs').getByTestId('hang-session').first().getByTestId('hang-item').filter({ hasText: /[23]\.\d s · Main thread/ })
-    Expected: 1
-    Received: 0
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toHaveCount" getByTestId('diagnostics-tab-hangs').getByTestId('hang-session').first().getByTestId('hang-item').filter({ hasText: /[23]\.\d s · Main thread/ }) with timeout 5000ms
-      - waiting for getByTestId('diagnostics-tab-hangs').getByTestId('hang-session').first().getByTestId('hang-item').filter({ hasText: /[23]\.\d s · Main thread/ })
-        14 × locator resolved to 0 elements
-           - unexpected value "0"
-
-
-      153 |   const prev = section.getByTestId("hang-session").first();
-      154 |   await prev.getByRole("button", { name: "Show hangs" }).click();
-    > 155 |   await expect(prev.getByTestId("hang-item").filter({ hasText: /[23]\.\d s · Main thread/ })).toHaveCount(1);
-          |                                                                                               ^
-      156 |   await diagTab(page, "Log");
-      157 |   await expect(page.getByTestId("diagnostics-log")).toContainText("previous session ended in a hang");
-      158 |   // Absturzbericht von Hand: Art „hang“
-        at /home/runner/work/Based/Based/apps/web/e2e/hangs.spec.ts:155:95
-
-    Error Context: test-results/hangs-3-s-Hänger-mit-Neula-302bb-mit-Aktivität-und-Schritten-chromium/error-context.md
-
-  1 flaky
-    [chromium] › e2e/hangs.spec.ts:136:1 › 3-s-Hänger mit Neuladen mitten drin: nach dem Start „Ended in a hang“ mit Aktivität und Schritten 
-  477 passed (12.7m)
+  478 passed (12.4m)

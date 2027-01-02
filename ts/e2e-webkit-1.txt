@@ -1,61 +1,61 @@
-failure 310ad3c2d2b6603bf928b6b43eebb093ead812a1
-    > 61 |   await page.getByRole("menuitem", { name, exact: true }).click();
-         |                                                           ^
-      62 | };
-      63 | /** Was zu einem Konto gehört, steht im Menü an seiner Zeile; bei einem einzigen Konto im Kopf der Postfächer. */
-      64 | const accountOption = async (page: Page, item: string, who?: string) => {
-        at openView (/home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:61:59)
-        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:934:3
+success 14e7fe82f765779b21cf3404715eab65a9e897e9
+  ✓  235 [webkit] › e2e/steady-answers.spec.ts:180:96 › gallery: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (3.4s)
+  ✓  237 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (3.3s)
+  ✓  238 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (2.2s)
+  ✓  239 [webkit] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (1.8s)
+  ✓  236 [webkit] › e2e/tasks-area.spec.ts:66:3 › Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (dark) (9.1s)
+  ✓  240 [webkit] › e2e/tasks-area.spec.ts:147:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln (3.7s)
+  ✓  242 [webkit] › e2e/tasks-area.spec.ts:191:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (light) (2.7s)
+  ✓  243 [webkit] › e2e/tasks-area.spec.ts:191:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (dark) (3.0s)
+  ✓  241 [webkit] › e2e/typed-text-kept.spec.ts:36:1 › An open table cell keeps its text over a reload and a closed tab (9.8s)
+  ✓  244 [webkit] › e2e/tasks-area.spec.ts:220:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (light) (5.5s)
+  ✓  246 [webkit] › e2e/tasks-area.spec.ts:220:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) (4.5s)
+  ✓  247 [webkit] › e2e/tasks-area.spec.ts:303:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (light) (3.8s)
+  ✓  248 [webkit] › e2e/tasks-area.spec.ts:303:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (4.0s)
+  ✓  245 [webkit] › e2e/typed-text-kept.spec.ts:70:1 › An idea and a page comment come back in a new tab until they are saved or closed, and never in a second open tab (18.5s)
+  ✓  249 [webkit] › e2e/tasks-area.spec.ts:349:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (5.2s)
+  ✓  251 [webkit] › e2e/tasks-area.spec.ts:349:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (3.4s)
+  ✓  250 [webkit] › e2e/typed-text-kept.spec.ts:99:1 › A note on a board is saved while someone types without a pause (9.0s)
+  ✓  252 [webkit] › e2e/tasks-area.spec.ts:395:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (1.7s)
+  ✓  254 [webkit] › e2e/tasks-area.spec.ts:410:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (3.7s)
+  ✓  253 [webkit] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (3.9s)
+  ✓  256 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (3.8s)
+  ✓  255 [webkit] › e2e/tasks-area.spec.ts:435:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (4.9s)
+  ✓  257 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (3.4s)
+  ✓  258 [webkit] › e2e/tasks-area.spec.ts:472:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (2.9s)
+  ✓  259 [webkit] › e2e/tasks-area.spec.ts:512:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (2.7s)
+  ✓  260 [webkit] › e2e/tasks-area.spec.ts:535:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (2.6s)
+  ✓  261 [webkit] › e2e/tasks-area.spec.ts:560:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (4.1s)
 
-    Error Context: test-results/mail-Mail-im-kleinsten-Fen-33ba4-e-Liste-nichts-läuft-heraus-webkit/error-context.md
 
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+  1) [webkit] › e2e/chain-agents.spec.ts:78:1 › A3: Mailkonto verbinden, Routine „When mail arrives“, Mail trifft ein, Senden erst nach Allow 
 
-    Test timeout of 30000ms exceeded.
+    Error: expect(locator).toContainText(expected) failed
 
-    Error: locator.click: Test timeout of 30000ms exceeded.
+    Locator: getByTestId('agents-preview').getByTestId('run-approval')
+    Expected substring: "wants to draft an email"
+    Timeout: 30000ms
+    Error: element(s) not found
+
     Call log:
-      - waiting for getByRole('menuitem', { name: 'Archive', exact: true })
-        - locator resolved to <div tabindex="-1" data-size="md" role="menuitem" data-align="center" data-density="balanced" data-astryx-pressable="" class="astryx-item x78zum5 x6s0dn4 x1txdalj xw1s368 x1n2onr6 x15406qy xkvfbh3 xlr8y92 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x7ngsy6 x10ogxw0 xubczrd x18xnkjv x14e4jsf x6su2wr xif6eam x1ocadqd x1ukh9kf xrkptjy xjscm90 x1kec4ew x13r5q6d x1dn949c xw7rim2 xr9xsjc x1bxn267 x1osot8d xbkwwzw x10t12yn x1dn5vsf x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x9f619 …>…</div>
-      - attempting click action
-        - waiting for element to be visible, enabled and stable
-        - element is visible, enabled and stable
-        - scrolling into view if needed
-        - done scrolling
-        - performing click action
-        - <div role="row" tabindex="0" data-unread="" class="mail-row" draggable="true" aria-selected="false" data-testid="mail-row" id="mail-row-t-numbers" data-thread="t-numbers" data-object="mail:t-numbers">…</div> from <div class="mail-rows-wrap">…</div> subtree intercepts pointer events
-      - retrying click action
-        - waiting for element to be visible, enabled and stable
-        - element is not visible
-      - retrying click action
-        - waiting 20ms
-        2 × waiting for element to be visible, enabled and stable
-          - element is not visible
-        - retrying click action
-          - waiting 100ms
-        48 × waiting for element to be visible, enabled and stable
-           - element is not visible
-         - retrying click action
-           - waiting 500ms
-        - waiting for element to be visible, enabled and stable
+      - Expect "toContainText" getByTestId('agents-preview').getByTestId('run-approval') with timeout 30000ms
+      - waiting for getByTestId('agents-preview').getByTestId('run-approval')
 
 
-      59 |   // schmales Fenster: die selteneren Postfächer stehen hinter „More“
-      60 |   await page.getByTestId("mail-more").getByRole("button").click();
-    > 61 |   await page.getByRole("menuitem", { name, exact: true }).click();
-         |                                                           ^
-      62 | };
-      63 | /** Was zu einem Konto gehört, steht im Menü an seiner Zeile; bei einem einzigen Konto im Kopf der Postfächer. */
-      64 | const accountOption = async (page: Page, item: string, who?: string) => {
-        at openView (/home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:61:59)
-        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:934:3
+      121 |   };
+      122 |   await open();
+    > 123 |   await expect(approval).toContainText("wants to draft an email", { timeout: 30_000 });
+          |                          ^
+      124 |   await approval.getByRole("button", { name: /^Allow/ }).click();
+      125 |   await expect(approval).toContainText("wants to send an email", { timeout: 30_000 });
+      126 |   // Wer freigibt, sieht, an wen die Antwort geht und was darin steht (vorher stand dort nur die Kennung der Mail).
+        at /home/runner/work/Based/Based/apps/web/e2e/chain-agents.spec.ts:123:26
 
-    Error Context: test-results/mail-Mail-im-kleinsten-Fen-33ba4-e-Liste-nichts-läuft-heraus-webkit-retry1/error-context.md
+    Error Context: test-results/chain-agents-A3-Mailkonto--bddf4--ein-Senden-erst-nach-Allow-webkit/error-context.md
 
-  1 failed
-    [webkit] › e2e/mail.spec.ts:925:1 › Mail im kleinsten Fenster: die Lesefläche ersetzt die Liste, nichts läuft heraus 
+    Error Context: test-results/chain-agents-A3-Mailkonto--bddf4--ein-Senden-erst-nach-Allow-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/chain-agents.spec.ts:78:1 › A3: Mailkonto verbinden, Routine „When mail arrives“, Mail trifft ein, Senden erst nach Allow 
   2 skipped
-  256 passed (14.4m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --workers=2 --grep-invert @perf /e2e/mail\.spec\.ts$ /e2e/tasks-area\.spec\.ts$ /e2e/action-keys\.spec\.ts$ /e2e/own-services\.spec\.ts$ /e2e/phone-lookup\.spec\.ts$ /e2e/steady-answers\.spec\.ts$ /e2e/typed-text-kept\.spec\.ts$ /e2e/phone\.spec\.ts$ /e2e/brain\.spec\.ts$ /e2e/chain-agents\.spec\.ts$ /e2e/database-speed\.spec\.ts$ /e2e/based-field\.spec\.ts$ /e2e/calendar\.spec\.ts$ /e2e/fields-and-lists\.spec\.ts$ /e2e/phone-native-graph\.spec\.ts$ /e2e/beta-data\.spec\.ts$ /e2e/shell-layout\.spec\.ts$ /e2e/chat-early\.spec\.ts$ /e2e/mac-access\.spec\.ts$ /e2e/replay/record-sample\.spec\.ts$ /e2e/app-pass\.spec\.ts$ /e2e/sync-assets\.spec\.ts$ /e2e/database-click\.spec\.ts$ /e2e/backups\.spec\.ts$ /e2e/phone-gestures\.spec\.ts$ /e2e/mac-review-2\.spec\.ts$ /e2e/database-columns\.spec\.ts$ /e2e/assign-task\.spec\.ts$ /e2e/mac-round-3\.spec\.ts$ /e2e/editor-bookmark\.spec\.ts$ /e2e/text-direction\.spec\.ts$ /e2e/sidebar-look\.spec\.ts$ /e2e/mac-soft\.spec\.ts$ /e2e/composer-draft\.spec\.ts$ /e2e/motion\.spec\.ts$ /e2e/idea-filing-entry\.spec\.ts$ /e2e/ui-finish-widths\.spec\.ts$ /e2e/paper-brief\.spec\.ts$ /e2e/sidebar-inline-db\.spec\.ts$ /e2e/web-app\.spec\.ts$
+  256 passed (10.2m)

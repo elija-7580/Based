@@ -1,61 +1,61 @@
-success 310ad3c2d2b6603bf928b6b43eebb093ead812a1
-  ✓  280 [webkit] › e2e/today.spec.ts:93:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (3.5s)
-  ✓  279 [webkit] › e2e/sidebar-nav.spec.ts:229:1 › A personalized rail still compacts and can be unpinned across reload (5.3s)
-  ✓  281 [webkit] › e2e/today.spec.ts:118:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (3.4s)
-  ✓  282 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (6.0s)
-  ✓  283 [webkit] › e2e/today.spec.ts:150:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (4.0s)
-  ✓  285 [webkit] › e2e/today.spec.ts:182:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (3.0s)
+success 14e7fe82f765779b21cf3404715eab65a9e897e9
+  ✓  232 [webkit] › e2e/phone-rows.spec.ts:136:1 › Mail on a phone: left archives with Undo, right marks as read (2.5s)
+  ✓  235 [webkit] › e2e/phone-rows.spec.ts:152:1 › A page with to-dos: progress ring at the title, a held checkbox drags the block, a tap still checks (3.3s)
+  ✓  234 [webkit] › e2e/phone-swiftui.spec.ts:176:1 › „Open in Chat“ führt in den Bereich Chat, und von dort kommt man wieder heraus (3.7s)
+  ✓  236 [webkit] › e2e/phone-rows.spec.ts:180:1 › Library on a phone: touch and hold a page opens its menu, the header has none of its own (2.7s)
+  ✓  237 [webkit] › e2e/phone-swiftui.spec.ts:209:1 › „Ask Based“ bei einem Kunden öffnet sein neues Gespräch im Bereich Chat (2.8s)
+  ✓  239 [webkit] › e2e/phone-swiftui.spec.ts:222:1 › Suche ist ein eigener Tab und führt zurück (2.7s)
+  ✓  238 [webkit] › e2e/phone-rows.spec.ts:192:1 › Inbox on a phone: touch and hold shows what a notification can do (3.2s)
+(node:25335) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  241 [webkit] › e2e/phone-rows.spec.ts:210:3 › Schmales Fenster mit Maus › Nach dem Verkleinern steht jede Aufgabe auf einer Kante, ohne Platz für unsichtbare Werkzeuge (2.5s)
+  ✓  242 [webkit] › e2e/review-calendar.spec.ts:39:1 › 28: eine andere Länge behält die gewählte Zeit, und was wegfällt, steht da (4.6s)
+  ✓  243 [webkit] › e2e/review-calendar.spec.ts:60:1 › 51: „Share availability“ steht bei 1280 neben den Tagen, nicht darüber (1.9s)
+  ✓  244 [webkit] › e2e/review-calendar.spec.ts:71:1 › 24: eine Sprachnotiz heißt auf ihrer Seite so und führt zu den Sprachnotizen zurück, auch nach dem Neuladen (2.6s)
+  ✓  240 [webkit] › e2e/provider-login.spec.ts:98:1 › Claude-Abo: auf dem Server anmelden, ohne Terminal (light) (10.2s)
+  ✓  245 [webkit] › e2e/review-calendar.spec.ts:92:1 › 22: ein voller Tag klappt im Monat an seinem Platz auf und wieder zu (4.1s)
+  ✓  247 [webkit] › e2e/review-calendar.spec.ts:107:1 › 22: aus der Liste der Aufgaben führt ein Knopf in dieselbe Woche zurück (1.8s)
+  ✓  246 [webkit] › e2e/provider-login.spec.ts:149:1 › Claude-Abo in Based Notes: keine Anmeldung über Based, nur der Weg im eigenen Claude Code (light) (7.4s)
+  ✓  248 [webkit] › e2e/review-calendar.spec.ts:119:1 › 27: Escape schließt die Aufgaben und die Kalenderdateien, wo der Fokus auch steht (4.2s)
+  ✓  250 [webkit] › e2e/review-calendar.spec.ts:149:1 › 23: die Suche findet, was in den Notizen eines Meetings steht (2.6s)
+  ✓  249 [webkit] › e2e/provider-login.spec.ts:185:1 › OpenRouter: anmelden statt API-Key kopieren (light) (5.8s)
+  ✓  251 [webkit] › e2e/review-calendar.spec.ts:164:3 › 26: eine Überschneidung steht schon vor dem Speichern da, die nächste freie Zeit ist ein Klick (light) (3.4s)
+  ✓  253 [webkit] › e2e/review-calendar.spec.ts:164:3 › 26: eine Überschneidung steht schon vor dem Speichern da, die nächste freie Zeit ist ein Klick (dark) (3.3s)
+  ✓  254 [webkit] › e2e/review-calendar.spec.ts:189:1 › 55: Calendar, Meetings und Voice notes stehen immer an derselben Stelle, schmal in einem Umschalter (2.2s)
+  ✓  255 [webkit] › e2e/review-calendar.spec.ts:211:1 › 49, 82: bei 1280 gehört dem Lesen der größere Teil, und Anhänge zeigen ihre Art (1.7s)
+  ✓  252 [webkit] › e2e/provider-login.spec.ts:98:1 › Claude-Abo: auf dem Server anmelden, ohne Terminal (dark) (10.6s)
+  ✓  256 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) (3.9s)
+  ✓  258 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) (3.1s)
+  ✓  257 [webkit] › e2e/provider-login.spec.ts:149:1 › Claude-Abo in Based Notes: keine Anmeldung über Based, nur der Weg im eigenen Claude Code (dark) (7.5s)
+  ✓  259 [webkit] › e2e/run-memories.spec.ts:25:3 › Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt (light) (4.9s)
+  ✓  260 [webkit] › e2e/provider-login.spec.ts:185:1 › OpenRouter: anmelden statt API-Key kopieren (dark) (5.4s)
+  ✓  261 [webkit] › e2e/run-memories.spec.ts:25:3 › Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt (dark) (4.9s)
+  ✓  262 [webkit] › e2e/settings-rows.spec.ts:10:3 › Einstellungszeilen: Knopf bleibt rechts neben langem Hinweis (1280 × 820) (5.4s)
+  ✓  263 [webkit] › e2e/sidebar-nav.spec.ts:18:1 › Leiste: eine beschriftete Zeile je Bereich; unten Trash und Settings; Graph und Coding bleiben über More und ⌘K erreichbar @smoke (5.6s)
+  ✓  264 [webkit] › e2e/settings-rows.spec.ts:10:3 › Einstellungszeilen: Knopf bleibt rechts neben langem Hinweis (1728 × 1000) (5.6s)
+  ✓  265 [webkit] › e2e/sidebar-nav.spec.ts:95:1 › Rechtsklick: oben anpinnen, ausblenden, wieder zeigen – bleibt nach Neuladen @smoke (4.1s)
+  ✓  266 [webkit] › e2e/sidebar-scroll.spec.ts:10:1 › @smoke Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile bleibt unter der Maus (3.0s)
+  ✓  268 [webkit] › e2e/smoke.spec.ts:12:1 › Shell mit Seitenleiste und Home @smoke (2.4s)
+  ✓  269 [webkit] › e2e/smoke.spec.ts:25:1 › Composer zeigt nur Wahlen, die etwas bewirken @smoke (1.8s)
+  ✓  267 [webkit] › e2e/sidebar-nav.spec.ts:122:3 › Hülle: Leiste und Calendar in drei Größen (light) (6.8s)
+  ✓  270 [webkit] › e2e/smoke.spec.ts:30:1 › Theme-, Stil- und Calm-Umschalter ändern die Wurzel-Attribute @smoke (5.0s)
+  ✓  271 [webkit] › e2e/sidebar-nav.spec.ts:122:3 › Hülle: Leiste und Calendar in drei Größen (dark) (5.4s)
+  ✓  272 [webkit] › e2e/smoke.spec.ts:60:1 › Show agent details lässt das Eingabefeld auf Home ohne Technik-Zeile @smoke (3.0s)
+  ✓  274 [webkit] › e2e/today.spec.ts:24:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (3.2s)
+  ✓  273 [webkit] › e2e/sidebar-nav.spec.ts:161:1 › Einträge ziehen: oben umsortieren, in den Fuß und zurück; bleibt nach Neuladen; Reset (5.1s)
+  ✓  276 [webkit] › e2e/sidebar-nav.spec.ts:209:3 › Rechtsklick auf die Fußzeile: Menü bleibt im Fenster (1280 × 820) (2.7s)
+  ✓  275 [webkit] › e2e/today.spec.ts:43:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (4.5s)
+  ✓  277 [webkit] › e2e/sidebar-nav.spec.ts:209:3 › Rechtsklick auf die Fußzeile: Menü bleibt im Fenster (900 × 600) (2.7s)
+  ✓  278 [webkit] › e2e/today.spec.ts:93:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (3.4s)
+  ✓  280 [webkit] › e2e/today.spec.ts:118:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (3.2s)
+  ✓  279 [webkit] › e2e/sidebar-nav.spec.ts:229:1 › A personalized rail still compacts and can be unpinned across reload (5.5s)
+  ✓  281 [webkit] › e2e/today.spec.ts:150:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (4.6s)
+  ✓  282 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (5.7s)
+  ✓  283 [webkit] › e2e/today.spec.ts:182:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (2.4s)
+  ✓  285 [webkit] › e2e/today.spec.ts:197:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (3.2s)
   ✓  284 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (5.9s)
-  ✓  286 [webkit] › e2e/today.spec.ts:197:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (2.2s)
-  ✓  287 [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar (4.4s)
-  ✓  288 [webkit] › e2e/ui-finish-tools.spec.ts:63:1 › Wird das Fenster beim Suchen in der Library schmaler oder breiter, geht das Tippen weiter (1.6s)
-  ✓  289 [webkit] › e2e/ui-finish-tools.spec.ts:79:1 › Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen (3.2s)
+  ✓  286 [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar (4.9s)
+  ✓  287 [webkit] › e2e/ui-finish-tools.spec.ts:63:1 › Wird das Fenster beim Suchen in der Library schmaler oder breiter, geht das Tippen weiter (1.4s)
+  ✓  288 [webkit] › e2e/ui-finish-tools.spec.ts:79:1 › Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen (3.2s)
 
-
-  1) [webkit] › e2e/daily-home.spec.ts:116:1 › mail drafts and a failed run wait under Needs you with their action; finished work is one click away 
-
-    Test timeout of 30000ms exceeded.
-
-    Error: locator.click: Test timeout of 30000ms exceeded.
-    Call log:
-      - waiting for getByTestId('home-finished').getByRole('button', { name: '1 finished' })
-        - locator resolved to <button type="button" class="backlink" aria-expanded="false">…</button>
-      - attempting click action
-        2 × waiting for element to be visible, enabled and stable
-          - element is visible, enabled and stable
-          - scrolling into view if needed
-          - done scrolling
-          - <dialog open="" aria-modal="true" data-variant="standard" aria-labelledby="_r_28_" data-astryx-layer-root="" data-testid="mail-reply-review" class="astryx-dialog x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x1wfwxd8 x1vwwbsn x9ynric xjm74w1 xxovm9e xw6l6zx x1j61x8r x1yc453h x7ssn7h xzugeeo x6mezaz x1i21sxh xp3md9m x19pm5ym xeaf4i8 x1lldw8n x1h4wwuj xxydokm x1qkaldv x1c9qq8g xixxii4 x1bpp3o7 x1717udv xc342km x13rsnn2 xng3xce xx61lck x1w1tqly x10xzikg xvuvksw xuacgfc x1kcpxr7 xdt5ytf xg7h5cd xish69e xqgc…>…</dialog> from <div class="home-top">…</div> subtree intercepts pointer events
-        - retrying click action
-        - waiting 20ms
-        2 × waiting for element to be visible, enabled and stable
-          - element is visible, enabled and stable
-          - scrolling into view if needed
-          - done scrolling
-          - <dialog open="" aria-modal="true" data-variant="standard" aria-labelledby="_r_28_" data-astryx-layer-root="" data-testid="mail-reply-review" class="astryx-dialog x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x1wfwxd8 x1vwwbsn x9ynric xjm74w1 xxovm9e xw6l6zx x1j61x8r x1yc453h x7ssn7h xzugeeo x6mezaz x1i21sxh xp3md9m x19pm5ym xeaf4i8 x1lldw8n x1h4wwuj xxydokm x1qkaldv x1c9qq8g xixxii4 x1bpp3o7 x1717udv xc342km x13rsnn2 xng3xce xx61lck x1w1tqly x10xzikg xvuvksw xuacgfc x1kcpxr7 xdt5ytf xg7h5cd xish69e xqgc…>…</dialog> from <div class="home-top">…</div> subtree intercepts pointer events
-        - retrying click action
-          - waiting 100ms
-        49 × waiting for element to be visible, enabled and stable
-           - element is visible, enabled and stable
-           - scrolling into view if needed
-           - done scrolling
-           - <dialog open="" aria-modal="true" data-variant="standard" aria-labelledby="_r_28_" data-astryx-layer-root="" data-testid="mail-reply-review" class="astryx-dialog x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x1wfwxd8 x1vwwbsn x9ynric xjm74w1 xxovm9e xw6l6zx x1j61x8r x1yc453h x7ssn7h xzugeeo x6mezaz x1i21sxh xp3md9m x19pm5ym xeaf4i8 x1lldw8n x1h4wwuj xxydokm x1qkaldv x1c9qq8g xixxii4 x1bpp3o7 x1717udv xc342km x13rsnn2 xng3xce xx61lck x1w1tqly x10xzikg xvuvksw xuacgfc x1kcpxr7 xdt5ytf xg7h5cd xish69e xqgc…>…</dialog> from <div class="home-top">…</div> subtree intercepts pointer events
-         - retrying click action
-           - waiting 500ms
-        - waiting for element to be visible, enabled and stable
-
-
-      132 |   const finished = page.getByTestId("home-finished");
-      133 |   await expect(finished.getByRole("button")).toHaveCount(1);
-    > 134 |   await finished.getByRole("button", { name: "1 finished" }).click();
-          |                                                              ^
-      135 |   await finished.getByRole("button", { name: /Summarize the meeting/ }).click();
-      136 |   await expect(page.getByTestId("home-preview")).toContainText("Three decisions");
-      137 |   await expect(page.getByTestId("home-preview").getByRole("button", { name: "Details" })).toBeVisible();
-        at /home/runner/work/Based/Based/apps/web/e2e/daily-home.spec.ts:134:62
-
-    Error Context: test-results/daily-home-mail-drafts-and-68287-shed-work-is-one-click-away-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/daily-home.spec.ts:116:1 › mail drafts and a failed run wait under Needs you with their action; finished work is one click away 
-  287 passed (10.9m)
+  288 passed (10.7m)

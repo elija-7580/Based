@@ -1,61 +1,61 @@
-success 310ad3c2d2b6603bf928b6b43eebb093ead812a1
-  ✓  230 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (light) (3.8s)
-  ✓  231 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (dark) (1.5s)
-  ✓  232 [webkit] › e2e/switch-parity.spec.ts:42:1 › AI-Knopf in der Kopfzeile öffnet und schließt das Chat-Panel (wie ⌘J) (2.7s)
-  ✓  233 [webkit] › e2e/switch-parity.spec.ts:55:1 › ⇧⌘U öffnet die Elternseite; oben angekommen passiert nichts (2.7s)
-  ✓  234 [webkit] › e2e/switch-parity.spec.ts:67:1 › Datenbank-Zeile: Breadcrumb zeigt Datenbank und Seiten darüber, ⇧⌘U springt zur Datenbank (3.5s)
-(node:22934) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  235 [webkit] › e2e/switch-parity.spec.ts:90:1 › Einstellungen → Pages: neue Seiten mit Serif und voller Breite, Rechtschreibprüfung aus (3.9s)
-  ✓  227 [webkit] › e2e/server-update.spec.ts:120:3 › Server update: offered, confirmed, followed through the restart and a closed app (light) (24.7s)
-  ✓  236 [webkit] › e2e/switch-parity.spec.ts:109:1 › Bild: Doppelklick zeigt es groß, Esc schließt; Breite bleibt nach dem Neuladen (5.5s)
-  ✓  238 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (light) (3.6s)
-  ✓  239 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (dark) (2.9s)
-(node:23386) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-{"t":"2027-01-02T13:36:16.742Z","level":"warning","category":"server","message":"access denied","client":"device 087ce3db-01ef-4a56-b45d-5b554e86d3cb","path":"/two-factor/v1/start","attempts":1}
-(node:23515) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  237 [webkit] › e2e/server-update.spec.ts:120:3 › Server update: offered, confirmed, followed through the restart and a closed app (dark) (24.2s)
-  ✓  240 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (13.2s)
-{"t":"2027-01-02T13:37:36.283Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
-  ✓  242 [webkit] › e2e/two-factor-company.spec.ts:191:1 › Frisches Gerät: Besitzer braucht den Code (6.5s)
-  ✓  241 [webkit] › e2e/server-update.spec.ts:176:1 › Server update: the old version came back, and the app says so (11.3s)
-{"t":"2027-01-02T13:38:08.234Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":2}
-  ✓  243 [webkit] › e2e/two-factor-company.spec.ts:225:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (7.4s)
-  ✓  245 [webkit] › e2e/two-factor-company.spec.ts:284:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (344ms)
-  ✓  244 [webkit] › e2e/server-update.spec.ts:189:1 › Server update: offered by itself after the start, and Later is kept after reopening (14.4s)
-  ✓  247 [webkit] › e2e/server-update.spec.ts:203:1 › Server update: no button without access, for another server or without a setup (4.6s)
-  ✓  246 [webkit] › e2e/two-factor-company.spec.ts:294:1 › Pflicht für alle: der Besitzer schaltet sie ein, ein Mitglied sieht die Frist und richtet danach beim Anmelden ein (18.3s)
-  ✓  249 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (4.2s)
-  ✓  250 [webkit] › e2e/unlinked.spec.ts:57:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (2.8s)
-  ✓  248 [webkit] › e2e/server-update.spec.ts:224:1 › Server update: reopened while sending, the app keeps it and says when nothing arrived (17.3s)
-  ✓  251 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 light (14.0s)
-  ✓  252 [webkit] › e2e/server-update.spec.ts:245:1 › Server update: one question only, whatever else asks or ends meanwhile (8.8s)
-  ✓  254 [webkit] › e2e/server-update.spec.ts:263:1 › Server update: the row keeps its place while checking, and an interrupted update says what comes first (5.4s)
-  ✓  255 [webkit] › e2e/server-update.spec.ts:281:1 › Server update: when only a newer app helps, the row leads to the app update (3.4s)
-  ✓  256 [webkit] › e2e/server-update.spec.ts:292:1 › Server update is not offered in the browser (1.7s)
-  ✓  253 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 dark (15.0s)
-  ✓  257 [webkit] › e2e/workspace-slots.spec.ts:7:1 › local workspaces keep same-titled pages separate through a full round trip (11.6s)
-  ✓  259 [webkit] › e2e/mac-review.spec.ts:22:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (4.7s)
-  ✓  258 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 light (16.5s)
-  ✓  260 [webkit] › e2e/mac-review.spec.ts:44:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (5.4s)
-  ✓  262 [webkit] › e2e/mac-review.spec.ts:66:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (4.7s)
-  ✓  263 [webkit] › e2e/mac-review.spec.ts:81:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (4.0s)
-  ✓  264 [webkit] › e2e/mac-review.spec.ts:90:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (2.9s)
-  ✓  261 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 dark (17.5s)
-  ✓  265 [webkit] › e2e/mac-review.spec.ts:116:1 › 3: Zurück fragt bei einem angefangenen Termin nach (5.5s)
-  ✓  267 [webkit] › e2e/mac-review.spec.ts:130:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (6.5s)
-  ✓  266 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 light (13.5s)
-  ✓  268 [webkit] › e2e/mac-review.spec.ts:130:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (8.9s)
-  ✓  270 [webkit] › e2e/mac-review.spec.ts:130:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (7.7s)
-  ✓  269 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (13.8s)
-  ✓  271 [webkit] › e2e/mac-review.spec.ts:130:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (8.4s)
-  ✓  272 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (14.3s)
-  ✓  273 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (13.2s)
-  ✓  274 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (13.2s)
-  ✓  275 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (13.4s)
-  -  276 [webkit] › e2e/voice.spec.ts:211:1 › Voice note survives the window closing before Stop
+success 14e7fe82f765779b21cf3404715eab65a9e897e9
+  ✓  250 [webkit] › e2e/server-update.spec.ts:224:1 › Server update: reopened while sending, the app keeps it and says when nothing arrived (17.8s)
+  ✓  252 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 light (14.4s)
+  ✓  253 [webkit] › e2e/server-update.spec.ts:245:1 › Server update: one question only, whatever else asks or ends meanwhile (8.7s)
+  ✓  255 [webkit] › e2e/server-update.spec.ts:263:1 › Server update: the row keeps its place while checking, and an interrupted update says what comes first (5.4s)
+  ✓  256 [webkit] › e2e/server-update.spec.ts:281:1 › Server update: when only a newer app helps, the row leads to the app update (3.4s)
+  ✓  254 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 dark (14.8s)
+  ✓  257 [webkit] › e2e/server-update.spec.ts:292:1 › Server update is not offered in the browser (1.4s)
+  ✓  259 [webkit] › e2e/workspace-slots.spec.ts:7:1 › local workspaces keep same-titled pages separate through a full round trip (11.1s)
+  ✓  260 [webkit] › e2e/mac-review.spec.ts:22:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (4.5s)
+  ✓  258 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 light (16.7s)
+  ✓  261 [webkit] › e2e/mac-review.spec.ts:44:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (5.3s)
+  ✓  263 [webkit] › e2e/mac-review.spec.ts:66:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (4.2s)
+  ✓  264 [webkit] › e2e/mac-review.spec.ts:81:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (4.8s)
+  ✓  262 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 dark (15.2s)
+  ✓  265 [webkit] › e2e/mac-review.spec.ts:90:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (3.2s)
+  ✓  267 [webkit] › e2e/mac-review.spec.ts:116:1 › 3: Zurück fragt bei einem angefangenen Termin nach (4.4s)
+  ✓  266 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 light (13.2s)
+  ✓  268 [webkit] › e2e/mac-review.spec.ts:130:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (7.6s)
+  ✓  270 [webkit] › e2e/mac-review.spec.ts:130:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (7.8s)
+  ✓  269 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (14.8s)
+  ✓  271 [webkit] › e2e/mac-review.spec.ts:130:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (8.0s)
+  ✓  273 [webkit] › e2e/mac-review.spec.ts:130:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (7.5s)
+  ✓  272 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (12.2s)
+  ✓  274 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (13.4s)
+  ✓  275 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (13.2s)
+  ✓  276 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (13.5s)
+  -  277 [webkit] › e2e/voice.spec.ts:211:1 › Voice note survives the window closing before Stop
 
+
+  1) [webkit] › e2e/mail-delivery.spec.ts:35:1 › A server with undo defaults to ten seconds, but explicit Send now sends a signed message immediately 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByTestId('mail-compose-dialog').getByTestId('mail-delivery').getByRole('button')
+    Expected substring: "Send now"
+    Received string:    "Delivery: 10 s to undo"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toContainText" getByTestId('mail-compose-dialog').getByTestId('mail-delivery').getByRole('button') with timeout 5000ms
+      - waiting for getByTestId('mail-compose-dialog').getByTestId('mail-delivery').getByRole('button')
+        14 × locator resolved to <button type="button" data-size="md" aria-haspopup="menu" data-elevation="none" aria-expanded="false" aria-controls="_r_3k_" data-variant="secondary" data-astryx-pressable="" class="astryx-button xx47ajj x16bblx1 x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2wr xif6eam…>…</button>
+           - unexpected value "Delivery: 10 s to undo"
+
+
+      42 |   await delivery.click();
+      43 |   await page.getByRole("menuitem", { name: /Send now/ }).click();
+    > 44 |   await expect(delivery).toContainText("Send now");
+         |                          ^
+      45 |   await draft.getByRole("combobox", { name: "To", exact: true }).fill("ann@example.org");
+      46 |   await draft.getByLabel("Subject").fill("Immediate delivery");
+      47 |   const body = draft.getByLabel("Message", { exact: true });
+        at /home/runner/work/Based/Based/apps/web/e2e/mail-delivery.spec.ts:44:26
+
+    Error Context: test-results/mail-delivery-A-server-wit-612eb--signed-message-immediately-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/mail-delivery.spec.ts:35:1 › A server with undo defaults to ten seconds, but explicit Send now sends a signed message immediately 
   10 skipped
-  266 passed (13.7m)
+  265 passed (14.1m)
