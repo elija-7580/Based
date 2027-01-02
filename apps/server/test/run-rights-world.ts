@@ -11,13 +11,23 @@ import { AgentStore, CodingSessions, fromOpen, MAIN_AGENT_ID, said } from "@base
 import { changeWorkspaceEvent } from "@based/brain/calendar";
 import { spawnAgent } from "@based/brain/acp-node";
 import { addView, agentPerson, plainText, pv, setValue, updateView, type Block } from "@based/core";
-import { expect } from "vitest";
-import { contextOfRoute, markedContext, viewContextPrompt, type ViewContext } from "../../web/src/chat/viewContext.js";
+import { expect, vi } from "vitest";
 import { ServerAgents } from "../src/agent-engine.js";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
 import { auth, get, post, startApp } from "./helpers.js";
 import { accountInput, ME, until } from "./mail-helpers.js";
 import { apps, HOUR, say, tasks } from "./run-helpers.js";
+
+/** Was hier vom Code der App gebraucht wird. Sie hat eigene Typen (DOM), dieser Server andere (Node). */
+export interface ViewContext { key: string; label: string; prompt: string }
+interface ViewContextModule {
+  contextOfRoute(route: { name: "page"; id: string }, titles: ReadonlyMap<string, string>): ViewContext | undefined;
+  markedContext(page: { id: string; title: string }, marked: { blocks: readonly string[]; text: string }): ViewContext;
+  viewContextPrompt(state: { context: ViewContext; dismissed: boolean }): string | undefined;
+  routeOfView(key: string): { name: string; id?: string } | undefined;
+}
+const { contextOfRoute, markedContext, viewContextPrompt, routeOfView } = await vi.importActual<ViewContextModule>("../../web/src/chat/viewContext.ts");
+export const openedPage = (context: ViewContext) => { const route = routeOfView(context.key); return route?.name === "page" ? route.id : undefined; };
 
 export type Access = "key" | "chatgpt" | "claude";
 export const ACCESS: readonly Access[] = ["key", "chatgpt", "claude"];
