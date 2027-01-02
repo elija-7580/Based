@@ -161,6 +161,14 @@ sowie Importer (≈ 165 kB) und Whiteboard (≈ 75 kB), die erst beim Import bzw
 (Backlog, nach dem 23.11.). Die Küstenlinien der Karte (67 kB roh, 25 kB gzip) lädt seit dem Review vom 19.11. erst
 die erste Karte; `e2e/beta-build.spec.ts` prüft das.
 
+**02.01.2027, Startdatei:** zod (≈ 30 KiB gzip) und die Abfragen mit ihren Formeln (≈ 20 KiB) hingen nur an kleinen
+Helfern und stehen nicht mehr im Startskript: 574,1 → 524,4 KiB, Grenze jetzt 531 KiB. Die Stile des Meeting-Blocks laden
+mit ihm: Start-CSS 96,4 → 95,5 KiB, Grenze weiter 97 KiB. Zeit bis zur Bedienbarkeit unverändert (Median 3,37 s statt
+3,38 s, je 16 Läufe im Wechsel, leeres Profil, 10 Mbit/s, CPU halb so schnell, erstes Bild 0,79 s statt 0,85 s).
+`packages/core/test/start-parts.test.ts` hält die Helfer frei von beidem. Nicht im Start-CSS fehlen dürfen Stile, die
+gleich starke Regeln anderer Dateien überschreiben oder von ihnen überschrieben werden (etwa `pairing.css` und
+`.settings-group > *`): Dort zählt die Reihenfolge.
+
 ## Laufzeit-Analyse 20.11.2026 (Store-Worker in Node, Elijas Größenordnung)
 
 Workspace aus 20 000 Seiten mit je 25 Blöcken und einer Datenbank mit 100 000 Zeilen (620 000 Records), Store-Host
