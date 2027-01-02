@@ -2,6 +2,7 @@
 // die Einstellungen des Hauptagenten liegen als Records im Store (AgentStore); geplant und gerechnet wird im
 // Hauptthread (tasks/runtime.ts), weil Engine und API-Schlüssel dort leben. Jede Liste, die sich ändert (lokal, anderer
 // Tab, Sync), geht als `agents`-Ereignis an alle Clients.
+import { briefText, fixed, fromOpen, said } from "@based/brain";
 import { dueRule, dueState, finishedSince, personalPriorities, projectOnlyRows, type BriefingSource, type FinishedQuery } from "@based/brain/home";
 import { WORKSPACE_EVENT, workspaceEventByID, workspaceEventIndex, workspaceEventsOfTask, workspaceCalendarRevision, importAppointments, workspaceEvents, changeWorkspaceEvent, type EventChange } from "@based/brain/calendar";
 import { canonicalEqual, ensureWorkspaceRuns, isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type JSONValue, type NotionComment, type StoreChange, type WorkspaceStore } from "@based/core";
@@ -366,7 +367,7 @@ export class AgentHost {
       case "undoAssign": return this.checked(() => undoAssign(this.store, a.rowID, a.back));
       // Tasks → GitHub issues: derselbe Weg wie der Befehl task.assign, ohne etwas nach GitHub zu schreiben
       case "setPersonalIssue": return this.checked(() => s.setPersonalIssue(a.id, a.personal));
-      case "assignIssue": return this.checked(() => s.assignIssue(a.id, a.to, "Review and propose a response."));
+      case "assignIssue": return this.checked(() => s.assignIssue(a.id, a.to, fixed`Review and propose a response.`));
       case "callTranscribed": return this.routines.transcribed(a.id);
       case "callTasks": return domain.openCallTasks(this.store, a.email);
       case "finishCallTask": return this.checked(() => domain.finishCallTask({
@@ -435,9 +436,9 @@ export class AgentHost {
       case "deleteAgent": case "deleteSquad": case "saveTeam": case "deletePlan": case "trashProject": case "deleteSchedule": case "removeMilestone": return this.remove(a);
       case "createSquad": return this.checked(() => s.createSquad(a.input));
       case "updateSquad": return this.checked(() => s.updateSquad(a.id, a.patch));
-      case "say": return this.checked(() => s.say(a.text, { ...(a.foreign ? { foreign: true } : {}), ...(a.id ? { id: a.id } : {}), ...(a.context ? { context: a.context } : {}), ...(a.keepDecisions ? { keepDecisions: true } : {}), ...(a.via ? { via: a.via } : {}) }));
+      case "say": return this.checked(() => s.say(said(a.text), { ...(a.foreign ? { foreign: true } : {}), ...(a.id ? { id: a.id } : {}), ...(a.context ? { context: fromOpen(this.store, a.context) } : {}), ...(a.keepDecisions ? { keepDecisions: true } : {}), ...(a.via ? { via: a.via } : {}) }));
       case "conversation": return s.conversation();
-      case "assign": return this.checked(() => s.assign(a.to, a.task, a.projectID ? { projectID: a.projectID } : {}));
+      case "assign": return this.checked(() => s.assign(a.to, said(a.task), a.projectID ? { projectID: a.projectID } : {}));
       case "projectWorkflow": return this.checked(() => changeProjectWorkflow(s, a.action));
       case "createPlan": return this.checked(() => s.createPlan(a.input, a.id));
       case "startPlan": return this.checked(() => s.startPlan(a.id));
@@ -452,7 +453,7 @@ export class AgentHost {
       }
       case "retryRun": return this.checked(() => s.restartRun(a.id, a.attempt ?? 0));
       case "reopenReview": return this.checked(() => s.reopenReview(a.id, a.stamp));
-      case "followUp": return this.checked(() => s.followUp(a.id, a.text));
+      case "followUp": return this.checked(() => s.followUp(a.id, said(a.text)));
       case "ensureRuns": {
         const home = ensureWorkspaceRuns(this.store);
         if (!home) return undefined;
@@ -472,7 +473,7 @@ export class AgentHost {
       case "updatePlan": return this.checked(() => s.updatePlan(a.id, a.patch));
       case "projects": return s.projects();
       case "createProject": return this.checked(() => s.createProject(a.name, { ...(a.goal ? { goal: a.goal } : {}), createLead: a.createLead === true }));
-      case "messageProject": return this.checked(() => s.messageProject(a.id, a.text, a.expected, a.useOpenCode === true, a.runID));
+      case "messageProject": return this.checked(() => s.messageProject(a.id, said(a.text), a.expected, a.useOpenCode === true, a.runID));
       case "updateProject": return this.checked(() => {
         const now = a.expected && s.projects().find((p) => p.id === a.id);
         const conflict = now && projectConflict(now, a.expected!, a.patch);
@@ -530,7 +531,7 @@ export class AgentHost {
       case "taskComment": return this.checked(() => addTaskComment(s, a.rowID, a.body));
       case "taskActivity": return taskActivity(s, a.rowID);
       case "codingTask": return codingTask(s, a.rowID);
-      case "codingBrief": return codingBrief(s, a);
+      case "codingBrief": return briefText(codingBrief(s, a));
       case "startCodingRun": return this.checked(() => startCodingRun(s, a));
       case "followCodingRun": return followCodingRun(s, a.runID, a.session);
       case "handInCodingRun": return this.checked(() => { handInCodingRun(s, a.runID, a.result); });

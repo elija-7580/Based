@@ -169,22 +169,6 @@ export function startableRuns(runs: readonly Rec<RunData>[]): Rec<RunData>[] {
     .sort((a, b) => rank(a) - rank(b) || a.data.startedAt - b.data.startedAt);
 }
 
-/** Ergebnisse der Abhängigkeiten als Text für den Lauf (leer, wenn er keine hat). */
-export function dependencyContext(run: RunData, byID: ReadonlyMap<string, Rec<RunData>>): string {
-  const deps = Array.isArray(run.dependsOn) ? run.dependsOn : [];
-  const lines = deps.map((d) => byID.get(d)).filter((r): r is Rec<RunData> => !!r).map((r) => `- ${r.data.title || r.name}: ${(r.data.result ?? "").trim() || "(no result)"}`);
-  const role = typeof run.role === "string" && run.role && run.role !== "watcher" ? `Your role in this plan: ${run.role}.${ROLE_HINT[run.role] ? " " + ROLE_HINT[run.role] : ""}` : "";
-  return [role, lines.length ? "Steps this one builds on are finished. Their results:\n" + lines.join("\n") : ""].filter(Boolean).join("\n");
-}
-
-const ROLE_HINT: Record<string, string> = {
-  orchestrator: "Split the work, hand out parts and keep the plan on track; do not do the parts yourself.",
-  advisor: "Read the results of the others and judge them against the goal; do not change content yourself.",
-  implementer: "Do exactly this step and say briefly what you changed.",
-  reviewer: "Check the result of the steps before you; only read, do not change content. Say plainly whether it is good enough and what is missing.",
-  researcher: "Find and check sources; report what you found with links. Do not change content.",
-};
-
 /**
  * Rollen-Rechte: Prüfer, Advisor und Rechercheure ändern nichts. Ihr Lauf geht in den Plan-Modus – Schreibschritte
  * werden nur gesammelt und stehen im Ergebnis, statt ausgeführt zu werden.

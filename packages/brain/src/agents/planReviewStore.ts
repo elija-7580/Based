@@ -60,10 +60,10 @@ export function reviewAuthors(review: RunReview, runs: readonly Rec<RunData>[]):
 }
 
 /** Letzte Kontrolle vor dem Start eines Prüflaufs. Rückgabe: warum stattdessen ein Mensch prüft. */
-export function reviewClaimProblem(run: RunData, host: PlanReviewHost): string | undefined {
-  const review = validReview(run.review);
+export function reviewClaimProblem(run: Rec<RunData>, host: PlanReviewHost): string | undefined {
+  const review = validReview(run.data.review);
   if (!review) return "The review order can't be read. Check the result yourself.";
-  const dependent = reviewerProblem(run.agentID, reviewAuthors(review, host.runs()));
+  const dependent = reviewerProblem(run.data.agentID, reviewAuthors(review, host.runs()));
   if (dependent) return dependent;
   const prompt = reviewPrompt(run, { get: (id) => host.run(id) });
   return "problem" in prompt ? prompt.problem : undefined;

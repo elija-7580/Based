@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { said, briefText } from "../src/index.js";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { expect, it } from "vitest";
 import { AgentStore, localBackend, MAIN_AGENT_ID, parsePlan, ScriptedEngine, TaskRunner, WorkspaceTools } from "../src/index.js";
@@ -86,7 +87,7 @@ it("binds the OpenCode override to this assignment without changing the agent or
 it("never overwrites an existing run or page on redelivery and rechecks the lead", () => {
   const { agents, project, lead, turn } = setup();
   const id = crypto.randomUUID();
-  const submit = (text: string, key: string = id) => agents.messageProject(project.id, text, lead, false, key);
+  const submit = (text: string, key: string = id) => agents.messageProject(project.id, said(text), lead, false, key);
   const first = submit("Test");
   agents.updateRun(first.id, { status: "done", result: "Ready" });
   expect(submit("Test").data.result).toBe("Ready");
@@ -120,9 +121,9 @@ it("keeps a project question linked, read-only and on the same account across a 
   expect(next.messageProject(project.id, "Und warum?", target, false, id).id).toBe(reply.id);
   expect(next.runs().filter(r => r.data.parentID === a.id)).toHaveLength(1);
   expect(next.tasks()).toHaveLength(0);
-  expect(next.contextPack(id)).toContain("First request");
-  expect(next.contextPack(id)).toContain("First result");
-  expect(next.contextPack(id)).not.toContain("Other result");
+  expect(briefText(next.contextPack(id))).toContain("First request");
+  expect(briefText(next.contextPack(id))).toContain("First result");
+  expect(briefText(next.contextPack(id))).not.toContain("Other result");
   expect(next.followUp(a.id, "Continue").data.account).toBe(account);
   next.updateProject(project.id, { lead: null });
   expect(next.claimRun(id, "server")).toBe(false);
@@ -140,7 +141,7 @@ it("uses the actual answer of a planner task without making a second task or wri
   const done = agents.apply(task.id, { type: "executed", applied: [], undo: [], result: "Summary", answer: "Full explanation" });
   const follow = agents.messageProject(p.id, "Und warum?", { agentID: MAIN_AGENT_ID, replyTo: done.data.runID! });
   expect(follow.data.parentID).toBe(done.data.runID);
-  expect(agents.contextPack(follow.id)).toContain("Full explanation");
+  expect(briefText(agents.contextPack(follow.id))).toContain("Full explanation");
   agents.updateRun(done.data.runID!, { model: "Display/label" });
   agents.saveMain(d => { d.model = "claude/auto"; d.account = "10000000-0000-4000-8000-000000000001"; });
   expect(() => agents.messageProject(p.id, "Again?", { agentID: MAIN_AGENT_ID, replyTo: done.data.runID! })).toThrow(/original account/);
