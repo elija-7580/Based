@@ -9,6 +9,7 @@ import { asksForBriefing, overviewBrief } from "./briefing.js";
 import { isCheckIn } from "./checkIn.js";
 import { CONVERSATION_SYSTEM, conversationHistory, isConversationTurn } from "./conversation.js";
 import { dependencyContext, runsByID } from "./graph.js";
+import { openView } from "./openView.js";
 import type { ProjectData, Rec, RunData } from "./records.js";
 import type { AgentStore } from "./store.js";
 
@@ -21,6 +22,8 @@ export interface RunSurroundings {
   before: readonly Rec<RunData>[];
   /** Seiten und Gedächtnis (`AgentStore.contextPack`). */
   pack: Brief;
+  /** Was der Nutzer dabei offen hatte (`shownView`); ohne Angabe, wie es am Lauf steht. */
+  open?: Brief | undefined;
   /** Darf nur antworten, nichts ändern. */
   inquiry?: boolean;
   /** Feste Hinweise für genau diesen Lauf. */
@@ -28,11 +31,11 @@ export interface RunSurroundings {
 }
 
 /** Der System-Text eines Laufs. */
-export function runSystem({ run, project, before, pack, inquiry, hints = [] }: RunSurroundings): Brief {
+export function runSystem({ run, project, before, pack, open, inquiry, hints = [] }: RunSurroundings): Brief {
   return joined([
     inquiry ? fixed`Answer the question using the available results and permitted reads. Do not start work, change anything or ask for approval.`
       : isConversationTurn(run.data) ? constant(CONVERSATION_SYSTEM) : constant(SUBAGENT_SYSTEM),
-    from(run.id, typeof run.data.system === "string" ? run.data.system : ""),
+    open ?? openView(run.data) ?? from(run.id, typeof run.data.system === "string" ? run.data.system : ""),
     ...hints,
     project ? from(project.id, `Project: ${project.name}${project.data.goal ? ` — goal: ${project.data.goal}` : ""}`) : EMPTY,
     dependencyContext(run.data, runsByID([...before])),

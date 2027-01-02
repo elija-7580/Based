@@ -10,7 +10,7 @@ import { briefText, EMPTY, fixed, idText, joined, type Brief, type Piece } from 
 export type Withhold = (brief: Brief) => Promise<readonly boolean[]>;
 
 /** Steht im Verlauf eines Laufs, dem die persönlichen Verbindungen fehlen. */
-export const CONNECTIONS_OFF = "Mail, calendar and connected accounts are off for this run, because someone else started it or wrote part of its task. To use them, ask in a new chat in your own words.";
+export const CONNECTIONS_OFF = "Mail, calendar and connected accounts are off for this run, because someone else started it or wrote part of its task. To use them, ask in chat in your own words.";
 
 /** So viele Kennungen nennt ein Hinweis. */
 const IDS_MAX = 20;
