@@ -26,10 +26,13 @@ import { plainMentions } from "./notion-markdown-layout.js";
 import { notionPageLink } from "./notion-api/client.js";
 import { normalize, PLAIN, plain, slice, toRichText, isAtomic, type Marks, type Run } from "./runs.js";
 import { exactTitle, groupBy, MAX_NAMESAKES, plainTitle } from "./row-titles.js";
-import { written, type Place } from "./same-value.js";
+import { ownerOf } from "./row-owner.js";
+import { comparedKind, differs, written, type Place } from "./same-value.js";
 import { ImportCancelled } from "./zip.js";
 
 const TITLE_PROPERTY_ID = "title";
+/** Steht in `rowSource` bei einer Zeilenseite, die zu mehreren Datenbanken gehören könnte. */
+const NO_SOURCE = "";
 
 // MARK: Hilfen
 
@@ -318,6 +321,10 @@ export class NotionHTMLImporter {
   private readonly sourceFiles = new Map<string, string>();
   /** Zeilenseite → Block ihrer Quelle, wenn sich mehrere Quellen einen Ordner teilen. */
   private readonly rowSource = new Map<string, string>();
+  /** Datenbanken, zu denen eine Seite gehören könnte, ohne dass es feststeht: sie beweisen keine fehlende Zeile. */
+  private readonly openSources = new Set<string>();
+  /** Ordner, für die `splitFolder` schon entschieden hat. */
+  private readonly splitFolders = new Set<string>();
   /** Blöcke der Quellen, die ihre Seite nicht zeigt. */
   private readonly sourceBlocks = new Set<string>();
   private linkedViews = 0;
@@ -377,7 +384,7 @@ export class NotionHTMLImporter {
     const run = (later?: Set<string>) => {
       for (const f of files) {
         if (this.consumed.has(f) || (later && orphans.some((d) => f.startsWith(d + "/")))) continue;
-        const dbBlock = this.dbBlockByFolder.get(dirname(f));
+        const source = this.rowSource.get(f), dbBlock = source === undefined ? this.dbBlockByFolder.get(dirname(f)) : source === NO_SOURCE ? undefined : source;
         if (dbBlock === undefined && later?.has(dirname(f))) continue;
         const dbID = dbBlock !== undefined ? this.databaseByBlock.get(dbBlock) : undefined;
         const pid = this.pageFiles.get(this.folderOwner.get(dirname(f)) ?? dirname(f) + ".html");
@@ -536,8 +543,7 @@ export class NotionHTMLImporter {
       this.applyHeader(header, props, article, ctx);
       // Zeigt ihre Ansicht keine Zeile, liegen die Zeilenseiten trotzdem im Ordner daneben.
       const rowsIn = this.ownFolder(k);
-      const { shown: shownSource, others } = this.otherSources(k, id, headerNames(table), rowsIn);
-      for (const td of table.all((n) => n.tag === "td" && n.has("cell-title"))) { const f = this.rowFile(td, ctx.dir); if (f !== undefined && this.rowSource.has(f)) this.rowSource.set(f, id); }
+      const { shown: shownSource, others } = this.otherSources(k, id, headerNames(table), rowsIn, this.rowFiles(table, ctx.dir));
       this.importDatabase(table, title, desc, id, parent, false, ctx, props, this.files.isDirectory(rowsIn) && !this.files.isFile(rowsIn) ? rowsIn : undefined,
         // Eingebettet trägt die CSV daneben die ID der Tabelle, nicht die der Seite: sonst fehlten Zeilen ohne eigene Seite.
         embedded && tableID !== undefined ? this.csvTwin(id, rowsIn, ctx.dir) ?? this.csvOfTable(tableID, rowsIn, ctx.dir) : undefined);
@@ -1411,7 +1417,7 @@ export class NotionHTMLImporter {
   /** Seite ohne Eigenschaften, deren Zeile in der CSV auch nur einen Titel hat. */
   private isEmptyRow(doc: HTMLNode, csv: CSVTwin): boolean {
     const title = trimSpaces(doc.first((n) => n.has("page-title"))?.textContent ?? "");
-    return csv.rows.some((x) => trimSpaces(x[0] ?? "") === title && x.slice(1).every((v) => trimSpaces(v) === ""));
+    return csv.rows.some((x) => exactTitle(x[0] ?? "") === exactTitle(title) && x.slice(1).every((v) => trimSpaces(v) === ""));
   }
 
   /** Zeilenseiten im Ordner einer Datenbank, die ihre Tabelle nicht zeigt (Filter der exportierten Ansicht). */
@@ -1424,7 +1430,7 @@ export class NotionHTMLImporter {
       if (listed.has(file) || elsewhere.has(file) || this.consumed.has(file) || notionIDInFileName(basename(file)) === undefined) continue;
       // Mehrere Quellen teilen sich den Ordner: welche es ist, steht schon fest.
       const source = this.rowSource.get(file);
-      if (source !== undefined && source !== blockID) continue;
+      if (source !== undefined && source !== blockID && source !== csv?.id) continue;
       const doc = this.load(file);
       const props = doc?.first((n) => n.tag === "table" && n.has("properties"));
       if (!doc || (!props && source === undefined && !(csv && this.isEmptyRow(doc, csv)))) continue;
@@ -1442,7 +1448,7 @@ export class NotionHTMLImporter {
    * Datenbank mit mehreren Quellen: die Seite zeigt nur eine, jede hat ihre CSV „Titel <ID>_Name der Quelle <Quellen-ID>.csv“.
    * Die zur Tabelle passt (Spalten), bleibt bei ihr; die anderen werden eigene Datenbanken daneben.
    */
-  private otherSources(file: string, pageID: string, heads: string[], folder: string): { shown?: { id: string; name: string }; others: { id: string; name: string; header: string[]; hasPages: boolean }[] } {
+  private otherSources(file: string, pageID: string, heads: string[], folder: string, listed: ReadonlySet<string>): { shown?: { id: string; name: string }; others: { id: string; name: string; header: string[]; hasPages: boolean }[] } {
     const own = basename(stripExtension(file)) + "_";
     const found = new Map<string, NotionSource>();
     for (const f of this.files.list(dirname(file)).sort(comparePaths)) {
@@ -1450,47 +1456,80 @@ export class NotionHTMLImporter {
       const id = m ? notionUUID(m[2]!) : undefined;
       if (!m || id === undefined || !this.files.isFile(f)) continue;
       const known = found.get(id);
-      if (known) { known.files.push(f); continue; }
-      const [header = [], ...rows] = decodeCSV(this.files.readText(f) ?? "");
-      found.set(id, { id, name: m[1]!, header: header.map((h) => h.replace(/^\uFEFF/, "")), rows, files: [f] });
+      if (known && !listsEveryRow(f)) { known.files.push(f); continue; }
+      const [head = [], ...rows] = decodeCSV(this.files.readText(f) ?? "", true), header = head.map((h) => h.replace(/^\uFEFF/, ""));
+      found.set(id, { ...(known ?? { id, name: m[1]!, header }), list: { header, rows }, dir: dirname(f), files: [...(known?.files ?? []), f], everyColumn: true });
     }
     const shared = (o: NotionSource) => heads.filter((h) => o.header.includes(h)).length;
     const all = [...found.values()], shown = all.reduce<NotionSource | undefined>((a, b) => (a && shared(a) >= shared(b) ? a : b), undefined);
     const others = all.filter((o) => o !== shown && o.header.length > 0);
     for (const o of others) { this.sourceBlocks.add(o.id); for (const f of o.files) this.sourceFiles.set(f, o.id); }
     if (!shown || others.length === 0) return { others: [] };
-    const owned = this.assignRowPages(folder, [shown, ...others]);
-    for (const [f, source] of owned) this.rowSource.set(f, source === shown ? pageID : source.id);
+    const owned = this.assignRowPages(folder, [shown, ...others], new Map([...listed].map((f) => [f, shown])), "its data sources");
+    for (const [f, source] of owned) this.rowSource.set(f, source === undefined ? NO_SOURCE : source === shown ? pageID : source.id);
+    if (this.openSources.has(shown.id)) this.openSources.add(pageID);
     return { shown: { id: shown.id, name: shown.name }, others: others.map((o) => ({ id: o.id, name: o.name, header: o.header, hasPages: [...owned.values()].includes(o) })) };
   }
 
+  /** Dateien, auf die die Zeilen einer Tabelle verweisen. */
+  private rowFiles(table: HTMLNode, dir: string): Set<string> {
+    return new Set(table.all((n) => n.tag === "td" && n.has("cell-title")).flatMap((td) => this.rowFile(td, dir) ?? []));
+  }
+
   /**
-   * Alle Zeilenseiten einer Datenbank mit mehreren Quellen liegen in einem Ordner. Eine Seite nennt nur Spalten ihrer
-   * eigenen Quelle; danach zählen ihr Titel in der CSV, die Werte dort und die Zahl der Spalten.
+   * Gleichnamige Datenbanken teilen sich einen Ordner, wenn er keine Notion-ID trägt. Jede Zeilenseite gehört zu der, deren
+   * Tabelle sie nennt, sonst zu der einzigen, die in Frage kommt (`row-owner.ts`), oder zu keiner.
    */
-  private assignRowPages(folder: string, sources: readonly NotionSource[]): Map<string, NotionSource> {
-    const out = new Map<string, NotionSource>();
+  private splitFolder(folder: string, ctx: Ctx): void {
+    if (this.splitFolders.has(folder) || this.idInName(basename(folder)) !== undefined) return;
+    this.splitFolders.add(folder);
+    const dir = dirname(folder), ids = new Map<string, string>();
+    for (const f of this.files.list(dir)) {
+      const m = /^(.*)\s([0-9a-f]{32})(?:_.+)?\.csv$/i.exec(basename(f)), id = m?.[1] === basename(folder) ? notionUUID(m[2]!) : undefined;
+      if (id !== undefined && this.files.isFile(f)) ids.set(id, joinPath(dir, `${m![1]!} ${m![2]!}.html`));
+    }
+    if (ids.size < 2) return;
+    const listed = new Map<string, NotionSource>(), sources: NotionSource[] = [];
+    for (const [id, page] of ids) {
+      const csv = this.csvTwin(id, dir);
+      if (!csv) continue;
+      const source: NotionSource = { id, name: basename(folder), header: csv.header, list: csv, dir, files: [], everyColumn: csv.complete };
+      sources.push(source);
+      const doc = this.files.isFile(page) ? this.load(page) : undefined, own = ctx.body?.first((n) => notionUUID(n.attr("id") ?? "") === id);
+      for (const f of [...(doc ? this.rowFiles(doc, dir) : []), ...(own ? this.rowFiles(own, ctx.dir) : [])]) if (!listed.has(f)) listed.set(f, source);
+    }
+    for (const [f, source] of this.assignRowPages(folder, sources, listed, "the databases that share its folder")) if (!this.rowSource.has(f)) this.rowSource.set(f, source?.id ?? NO_SOURCE);
+  }
+
+  /** Mehrere Quellen, ein Ordner: wem jede Zeilenseite gehört. `listed`: steht durch eine Tabelle schon fest. `undefined`: keiner. */
+  private assignRowPages(folder: string, sources: readonly NotionSource[], listed: ReadonlyMap<string, NotionSource>, among: string): Map<string, NotionSource | undefined> {
+    const out = new Map<string, NotionSource | undefined>();
     if (!this.files.isDirectory(folder) || this.files.isFile(folder)) return out;
-    const byTitle = sources.map((x) => ({ exact: groupBy(x.rows, (r) => exactTitle(r[0] ?? "")), plain: groupBy(x.rows, (r) => plainTitle(r[0] ?? "")) }));
-    let unsure = 0;
+    const lists = sources.map(({ list: { header, rows }, dir, everyColumn }) => ({
+      header, everyColumn, place: this.place(dir), kinds: header.map((h, i) => { const column = rows.map((r) => r[i] ?? ""); return comparedKind(inferCSVType(h, column), column); }),
+      exact: groupBy(rows, (r) => exactTitle(r[0] ?? "")), plain: groupBy(rows, (r) => plainTitle(r[0] ?? "")),
+    }));
+    let loose = 0;
     for (const file of this.files.list(folder)) {
       if (!this.files.isFile(file) || !isHTMLFile(file) || notionIDInFileName(basename(file)) === undefined) continue;
-      const doc = this.load(file);
+      const known = listed.get(file), doc = known ? undefined : this.load(file);
+      if (known) out.set(file, known);
       if (!doc) continue;
       const title = doc.first((n) => n.has("page-title"))?.textContent ?? "";
-      const values = (doc.first((n) => n.tag === "table" && n.has("properties"))?.all((n) => n.tag === "tr") ?? [])
-        .map((tr) => [tr.first((n) => n.tag === "th")?.textContent ?? "", written(csvText(tr.first((n) => n.tag === "td")), this.place(dirname(file)))] as const);
-      const scores = sources.map((x, i) => {
-        const foreign = values.filter(([name]) => !x.header.includes(name)).length;
-        const exact = byTitle[i]!.exact.get(exactTitle(title)), rows = exact ?? byTitle[i]!.plain.get(plainTitle(title)) ?? [];
-        const equal = Math.max(0, ...rows.slice(0, MAX_NAMESAKES).map((r) => values.filter(([name, v]) => v !== "" && written(r[x.header.indexOf(name)] ?? "", this.place(dirname(x.files[0]!))) === v).length));
-        return -foreign * 1e6 + (exact ? 2e4 : rows.length > 0 ? 1e4 : 0) + equal * 100 + values.length - foreign;
-      });
-      const top = Math.max(...scores), at = scores.indexOf(top);
-      if (at !== scores.lastIndexOf(top)) unsure += 1;
-      out.set(file, sources[at]!);
+      const values = new Map((doc.first((n) => n.tag === "table" && n.has("properties"))?.all((n) => n.tag === "tr") ?? [])
+        .map((tr) => [tr.first((n) => n.tag === "th")?.textContent ?? "", written(csvText(tr.first((n) => n.tag === "td")), this.place(dirname(file)))] as const));
+      const { owner, open } = ownerOf(lists.map((t) => {
+        const cell = (r: readonly string[], i: number) => written(r[i] ?? "", t.place);
+        const agrees = (r: readonly string[]) => t.header.every((h, i) => i === 0 || !differs(cell(r, i), values.get(h) ?? "", t.kinds[i]));
+        const exact = (t.exact.get(exactTitle(title)) ?? []).filter(agrees), rows = exact.length > 0 ? exact : (t.plain.get(plainTitle(title)) ?? []).filter(agrees);
+        const shared = Math.max(0, ...rows.slice(0, MAX_NAMESAKES).map((r) => t.header.filter((h, i) => i > 0 && (values.get(h) ?? "") !== "" && cell(r, i) !== "").length));
+        return { title: exact.length > 0 ? 2 : rows.length > 0 ? 1 : 0, columns: t.header.slice(1).filter((h) => values.has(h)).length, shared, complete: t.everyColumn };
+      }));
+      for (const i of open) this.openSources.add(sources[i]!.id);
+      if (owner === undefined) loose += 1;
+      out.set(file, owner === undefined ? undefined : sources[owner]!);
     }
-    if (unsure > 0) this.builder.warnings.push(`“${cleanTitle(basename(folder)) || "Untitled"}”: ${unsure} row page${unsure === 1 ? "" : "s"} could belong to more than one of its data sources and ${unsure === 1 ? "was" : "were"} added to the first`);
+    if (loose > 0) this.builder.warnings.push(`“${cleanTitle(basename(folder)) || "Untitled"}”: ${loose} row page${loose === 1 ? "" : "s"} could belong to more than one of ${among}; ${loose === 1 ? "it was kept as a page of its" : "they were kept as pages of their"} own, and no row was replaced`);
     return out;
   }
 
@@ -1499,14 +1538,16 @@ export class NotionHTMLImporter {
    * Sie kommen dazu; was nicht sicher verschieden ist, nennt der Bericht. Die Werte folgen mit dem Schema. Das Ergebnis nennt
    * jede Zeile mit ihrer CSV-Zeile.
    */
-  private csvOnlyRows(csv: CSVTwin, dbID: string, title: Run[], rows: RowSource[]): { header: string[]; dir: string; rows: { row: RowSource; raw: string[] }[] } {
+  private csvOnlyRows(csv: CSVTwin, dbID: string, title: Run[], rows: RowSource[], isOpen: boolean): { header: string[]; dir: string; rows: { row: RowSource; raw: string[] }[] } {
     const titleOf = (raw: string) => plainMentions(raw, (path) => this.titles.get(this.idInName(basename(removingPercentEncoding(path) ?? path)) ?? ""));
     const text = (r: RowSource) => { const known = new Map<string, string>(); return (h: string) => { let t = known.get(h); if (t === undefined) known.set(h, (t = written(csvText(r.cells.get(h)), this.place(r.cellDirs.get(h) ?? "")))); return t; }; };
     const had = rows.map((r) => ({ title: plain(r.title), text: text(r) }));
     const kinds = csv.header.map((h, i) => inferCSVType(h, csv.rows.map((r) => r[i] ?? "")));
-    const { only, unsure, unlisted, pairs } = rowsOnlyInCSV({ rows: csv.rows, header: csv.header, kinds, place: this.place(csv.dir), complete: csv.complete }, had, titleOf);
+    const { only: open, unsure, unlisted, pairs } = rowsOnlyInCSV({ rows: csv.rows, header: csv.header, kinds, place: this.place(csv.dir), complete: csv.complete }, had, titleOf);
+    // Ganz leere Zeilen zählen mit: eine, die offen blieb, hebt den Beweis auf (`withdrawOpenLists`). Angelegt wird sie nicht.
+    const isBlank = (r: readonly string[]) => r.every((x) => x === ""), only = open.filter((r) => !isBlank(r)), blank = open.length - only.length;
     // Nur „X_all.csv“ mit der ID dieser Datenbank nennt jede Zeile, und nur, wenn jede Zeile der Tabelle darin steht (`reimport-clear.ts`).
-    if (csv.complete && csv.otherID !== true && unlisted === 0 && unsure.size === 0) this.builder.markProven(dbID);
+    if (csv.complete && csv.otherID !== true && !isOpen && unlisted === 0 && unsure.size === 0) this.builder.markProven({ database: dbID, rows: csv.rows.length, byID: false });
     // Die Seite einer Zeile lässt manche gefüllte Spalte weg; ihre Zeile in der CSV nennt sie.
     const known = rows.flatMap((row, i) => { const raw = pairs.get(i); return raw === undefined ? [] : [{ row, raw }]; });
     const name = plain(title) || "Untitled", count = only.length;
@@ -1519,6 +1560,7 @@ export class NotionHTMLImporter {
       this.rowDatabase.set(row.id, dbID);
       return { row, raw };
     });
+    if (blank > 0) this.builder.warnings.push(`“${name}”: ${blank} empty row${blank === 1 ? "" : "s"} of the CSV file ${blank === 1 ? "has" : "have"} no title, value or page in this export and ${blank === 1 ? "was" : "were"} not added`);
     if (count > 0) this.builder.warnings.push(`“${name}”: ${count} row${count === 1 ? " is" : "s are"} only in the CSV file of the export (the exported view was filtered) and ${count === 1 ? "has" : "have"} the values listed there${unsure.size > 0 ? `; ${unsure.size} of them may already be there under the same title: compare them` : ""}`);
     if (count > 0 && unlisted > 0) this.builder.warnings.push(`“${name}”: ${unlisted} row${unlisted === 1 ? " of the table is" : "s of the table are"} not in the CSV file under ${unlisted === 1 ? "its" : "their"} title — compare ${unlisted === 1 ? "it" : "them"} with the rows from the file`);
     return { header: csv.header, dir: csv.dir, rows: [...known, ...added] };
@@ -1545,16 +1587,16 @@ export class NotionHTMLImporter {
         const name = basename(f);
         if (extname(f).toLowerCase() !== "csv" || !name.toLowerCase().includes(hex)) continue;
         if ((this.sourceFiles.get(f) ?? blockID) !== blockID) continue;
-        out ??= { header: [], titles: [], rows: [], dir, view: undefined, complete: false };
+        out ??= { id: blockID, header: [], titles: [], rows: [], dir, view: undefined, complete: false };
         const suffix = /[0-9a-f]{32}_(.+)\.csv$/i.exec(name)?.[1];
         if (suffix !== undefined && suffix.toLowerCase() !== "all") out.view ??= suffix;
         const whole = listsEveryRow(name);
         if (suffix === undefined || whole || out.header.length === 0) {
-          const table = decodeCSV(this.files.readText(f) ?? "");
+          const table = decodeCSV(this.files.readText(f) ?? "", true);
           if (table[0] && (whole || out.header.length === 0)) {
             out.header = table[0].map((h) => h.replace(/^\uFEFF/, ""));
-            out.rows = table.slice(1).filter((r) => r.some((x) => x !== ""));
-            out.titles = out.rows.map((r) => trimSpaces(r[0] ?? ""));
+            out.rows = table.slice(1);
+            out.titles = out.rows.filter((r) => r.some((x) => x !== "")).map((r) => trimSpaces(r[0] ?? ""));
             out.dir = dir;
             // Auch bei mehreren Quellen: „X <id>_Quelle <id>_all.csv“.
             out.complete = whole;
@@ -1653,6 +1695,7 @@ export class NotionHTMLImporter {
     const listed = new Set(trs.flatMap((tr) => { const cells = tr.elements.filter((e) => e.tag === "td"), f = this.rowFile(cells[ti] ?? cells[0], ctx.dir); return f !== undefined ? [f] : []; }));
     const csv = csvIn ?? this.csvTwin(blockID, this.ownFolder(ctx.file), ctx.dir);
     if (csv) this.csvByDatabase.set(dbID, csv);
+    if (folder !== undefined) this.splitFolder(folder, ctx);
     const unlisted = folder === undefined ? [] : this.unlistedRows(blockID, folder, listed, columns.flatMap((c, i) => (i === ti ? [] : [c.name])), ctx, csv, folder === rowsIn && this.ownsFolderAlone(folder, ctx));
     const addRow = (tr: HTMLNode, ri: number, page?: { file: string; doc: HTMLNode }) => {
       const tds = tr.elements.filter((e) => e.tag === "td");
@@ -1737,7 +1780,7 @@ export class NotionHTMLImporter {
     };
     trs.forEach((tr, ri) => addRow(tr, ri));
     unlisted.forEach((page, i) => addRow(new HTMLNode("tr"), trs.length + i, page));
-    const csvRows = csv && this.csvOnlyRows(csv, dbID, title, rows);
+    const csvRows = csv && this.csvOnlyRows(csv, dbID, title, rows, this.openSources.has(blockID) || this.openSources.has(csv.id));
     for (const name of csvRows?.header.slice(1) ?? []) if (name !== "" && !columns.some((c) => c.name === name) && !extraNames.includes(name)) extraNames.push(name);
 
     // Schema
@@ -1999,7 +2042,7 @@ export class NotionHTMLImporter {
       list.splice(list.indexOf(c), 1);
       const src = c.csv ? this.sourceByCSV(c.csv) : source(c);
       if (this.linkedView(c.blockID, src, c.table, c.parent, true) !== undefined) { if (c.csv) this.builder.guessedViews.add(c.blockID); continue; }
-      if (c.csv) this.builder.warnings.push(`“${plain(c.title) || c.csv.view || "Untitled"}” shows no rows in the export, and no database there has exactly the rows of its CSV file: it was added as its own database with ${c.csv.rows.length} row${c.csv.rows.length === 1 ? "" : "s"} from that file`);
+      if (c.csv) this.builder.warnings.push(`“${plain(c.title) || c.csv.view || "Untitled"}” shows no rows in the export, and no database there has exactly the rows of its CSV file: it was added as its own database with ${c.csv.titles.length} row${c.csv.titles.length === 1 ? "" : "s"} from that file`);
       const ctx = newCtx(c.dir, joinPath(c.dir, "linked.html"), c.blockID);
       this.importDatabase(c.table, c.title, undefined, c.blockID, c.parent, c.inline, ctx, {}, undefined, c.csv);
     }
@@ -2110,11 +2153,11 @@ function split(nodes: HTMLNode[]): { inline: HTMLNode[]; blocks: HTMLNode[] } {
   return { inline, blocks };
 }
 
-/** Eine von mehreren Quellen einer Datenbank, wie ihre CSV sie beschreibt. */
-interface NotionSource { id: string; name: string; header: string[]; rows: string[][]; files: string[] }
+/** Eine von mehreren Datenbanken oder Quellen mit gemeinsamem Ordner. `list`: ihre vollständigste CSV, samt leeren Zeilen. */
+interface NotionSource { id: string; name: string; header: string[]; list: { header: string[]; rows: string[][] }; dir: string; files: string[]; /** Fehlt der Liste keine Spalte? */ everyColumn: boolean }
 
 /** Was die CSV neben einer Datenbank im HTML-Export über sie sagt. */
-interface CSVTwin { header: string[]; titles: string[]; rows: string[][]; dir: string; view: string | undefined; /** aus „X_all.csv“: jede Zeile, jede Spalte */ complete: boolean; /** trägt nicht die ID, aus der die Kennung der Datenbank abgeleitet ist */ otherID?: true }
+interface CSVTwin { /** Notion-ID im Dateinamen */ id: string; header: string[]; /** ohne ganz leere Zeilen */ titles: string[]; /** jede Zeile, auch ganz leere */ rows: string[][]; dir: string; view: string | undefined; /** aus „X_all.csv“: jede Zeile, jede Spalte */ complete: boolean; /** trägt nicht die ID, aus der die Kennung der Datenbank abgeleitet ist */ otherID?: true }
 
 const headerNames = (table: HTMLNode) => (table.first((n) => n.tag === "thead")?.all((n) => n.tag === "th") ?? []).map((th) => th.textContent);
 

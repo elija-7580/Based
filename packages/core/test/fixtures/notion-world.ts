@@ -36,11 +36,13 @@ export interface Shape {
   /** Zeilen, die die exportierte Ansicht zeigt. */
   shown?: (r: WorldRow) => boolean;
   /** Liegen auch die Seiten der Zeilen dabei, die sie nicht zeigt? Notion legt sie je nach Export bei oder nicht. */
-  hiddenPages?: boolean;
+  hiddenPages?: boolean | ((r: WorldRow) => boolean);
   /** Die Ansicht blendet die erste Spalte aus. */
   hideColumn?: boolean;
   /** Spalte „Key“ weglassen: dann unterscheiden sich gleichnamige Zeilen nur über ihren Wert. */
   noKey?: boolean;
+  /** HTML: die Ordner der Zeilenseiten tragen keine Notion-ID, gleichnamige Datenbanken teilen sich also einen. Bei Markdown immer. */
+  plainFolder?: boolean;
 }
 
 /** Werte einer Zeile, wie `s` sie zeigt: Spaltenname und Text. */
@@ -53,7 +55,7 @@ function csvFiles(t: WorldTable, base: string, s: Shape): Tree {
   const kind = s.csv ?? "both";
   return { ...(kind === "both" || kind === "view" ? { [`${base}.csv`]: text(false) } : {}), ...(kind === "both" || kind === "all" ? { [`${base}_all.csv`]: text(true) } : {}) };
 }
-const pages = (t: WorldTable, s: Shape) => t.rows.filter((r) => r.page && (s.hiddenPages !== false || (s.shown?.(r) ?? true)));
+const pages = (t: WorldTable, s: Shape) => t.rows.filter((r) => r.page && ((s.shown?.(r) ?? true) || (typeof s.hiddenPages === "function" ? s.hiddenPages(r) : s.hiddenPages !== false)));
 
 /** Tabellen stehen in „Home“ (`inline`) oder als eigene Seite daneben. */
 export function worldMarkdown(w: World, s: Shape = {}): Tree {
@@ -75,7 +77,7 @@ export function worldHTML(w: World, s: Shape = {}): Tree {
   let home = `<p id="${idOf(HOME_TEXT)}">${w.home}</p>`;
   for (const t of w.tables) {
     const dir = `${t.inline ? `Home ${hexOf(HOME)}/` : ""}${t.title} ${hexOf(t.n)}`;
-    const file = (r: WorldRow) => `${dir}/${fileName(r.title)} ${hexOf(ROWS + r.k)}.html`;
+    const file = (r: WorldRow) => `${s.plainFolder ? dir.slice(0, -33) : dir}/${fileName(r.title)} ${hexOf(ROWS + r.k)}.html`;
     const rows = t.rows.filter((r) => r.page && shown(r)).map((r) => `<tr id="${idOf(ROWS + r.k)}"><td class="cell-title"><a href="${file(r).split("/").map(encodeURIComponent).join("/")}">${escaped(oneLine(r.title)) || "Untitled"}</a></td>${cells(t, r, s, false).map(([, v]) => `<td class="cell-text">${escaped(v)}</td>`).join("")}</tr>`).join("");
     const table = `<table class="collection-content"><thead><tr><th>Name</th>${cells(t, { k: 0, title: "", info: "", page: false }, s, false).map(([n]) => `<th>${n}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>`;
     if (t.inline) home += `<div id="${idOf(t.n)}" class="collection-content"><h4 class="collection-title">${escaped(t.title)}</h4>${table}</div>`;
