@@ -218,7 +218,9 @@ export class StoreClient {
     let n = 0;
     const keys: string[] = [];
     try { for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k?.startsWith(JOURNAL_PREFIX)) keys.push(k); } } catch { return 0; }
-    for (const k of keys.sort()) {
+    // Zurückgenommene Aufgaben zuletzt: Erst dann steht da, was ein anderes Fenster in sie geschrieben hat.
+    const discards = new Set(keys.filter((k) => { try { return storage.getItem(k)?.includes('"discards":'); } catch { return false; } }));
+    for (const k of keys.sort((a, b) => Number(discards.has(a)) - Number(discards.has(b)) || (a < b ? -1 : 1))) {
       let left: UnsavedEdit[] = [], at: number | undefined;
       try {
         const v = JSON.parse(storage.getItem(k) ?? "null") as { v?: unknown; at?: unknown; upserts?: unknown; edits?: unknown } | null;

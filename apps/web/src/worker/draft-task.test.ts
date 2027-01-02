@@ -3,7 +3,7 @@
 //
 // Eine leere neue Aufgabe verschwindet beim Verlassen. Das Fenster kennt nur die offene Seite: Ob anderswo etwas auf die
 // Aufgabe zeigt, weiß erst der Worker.
-import { addRow, createTaskTracker, keyBetween, plainText, type Block, type WorkspaceStore } from "@based/core";
+import { addRow, createTaskTracker, keyBetween, plainText, type Block, type WireRecord, type WorkspaceStore } from "@based/core";
 import { dropDraft, noteDraft } from "@based/database-ui/draft-row";
 import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
@@ -18,8 +18,9 @@ afterEach(() => hosts.splice(0).forEach((h) => h.stop()));
 
 async function setup() {
   const toHost = new Set<(e: { data: RequestMessage }) => void>(), toClient = new Set<(e: { data: Event }) => void>();
-  const db = openNodeDatabase(":memory:");
-  let asleep = false;
+  const db = openNodeDatabase(":memory:"), real = db.run.bind(db);
+  let asleep = false, full = false, foreign = 9000;
+  db.run = (sql, params) => { if (full) throw new Error("database or disk is full"); real(sql, params); };
   const host = new StoreHost({
     post: (e) => { const c = structuredClone(e); setTimeout(() => toClient.forEach((f) => f({ data: c }))); },
     open: async ({ device }) => ({ ...openWorkspace(db, { device }), persistent: true }),
@@ -53,6 +54,12 @@ async function setup() {
   await client.settled();
   return {
     client, worker, store, row, body, parentRow, draft,
+    disk: (isFull: boolean) => { full = isFull; },
+    /** Ein zweites Fenster mit derselben Aufgabe schreibt; es weiß noch nichts von der Zurücknahme. */
+    second: (data: Block, extra: Partial<Extract<RequestMessage, { type: "applyLocal" }>> = {}) => {
+      const before = worker.record(`block:${data.id}`);
+      return host.handle({ type: "applyLocal", id: ++foreign, pageID: row, upserts: [{ kind: "block", data: { ...data, stamp: worker.clock.now() } }], deletions: [], ...(before ? { expected: [before] } : {}), ...extra });
+    },
     /** Was das Fenster jetzt noch schickt, kommt nicht mehr an. */
     sleep: () => { asleep = true; },
     /** Der nächste Start: ein neues Fenster am selben Worker. */
@@ -192,4 +199,48 @@ it("reicht der Platz nur für das Geschriebene, bleibt die Aufgabe mit beiden Se
   expect(t.client.journalUnsaved(tight, JOURNAL_PREFIX + "t")).toBeGreaterThan(0);
   await t.reopen().replayJournal(storage);
   expect([...t.here(t.worker), plainText(t.worker.blocks.get(t.parentRow)?.text)]).toEqual([true, true, true, "Parent one"]);
+});
+
+it("scheitert die Zurücknahme am vollen Speicher, bleibt im Worker alles ganz, und sie wird nachgeholt", async () => {
+  const t = await setup();
+  t.disk(true);
+  dropDraft(t.store, t.row);
+  await vi.waitFor(() => expect(t.worker.isReadOnly).toBe(true));
+  expect(t.here(t.worker)).toEqual([true, true, true]);
+  t.disk(false);
+  expect(t.worker.retryWrites()).toBe(true);
+  await t.client.settled();
+  expect([t.here(t.worker), t.here(t.store)]).toEqual([[false, false, false], [false, false, false]]);
+});
+
+const text = (id: string, parent: string): Block => ({ id, type: "text", parent: "b:" + parent, sk: "a5", createdAt: 0, updatedAt: 0, text: "From the other window" });
+it.each<[string, (row: string, t: Awaited<ReturnType<typeof setup>>) => Block]>([
+  ["in den leeren Absatz", (row) => ({ ...text("BODY", row) })],
+  ["in einen neuen Absatz", (row) => text("NEW", row)],
+  ["den Titel", (row, t) => ({ ...t.worker.blocks.get(row)!, text: "From the other window" })],
+])("schreibt ein anderes Fenster %s, während die Zurücknahme auf Speicher wartet, bleiben Aufgabe und Text", async (_, write) => {
+  const t = await setup();
+  t.disk(true);
+  dropDraft(t.store, t.row);
+  await vi.waitFor(() => expect(t.worker.isReadOnly).toBe(true));
+  const typed = write(t.row, t);
+  await t.second(typed);
+  t.disk(false);
+  t.worker.retryWrites();
+  await t.client.settled();
+  expect(t.here(t.worker)).toEqual([true, true, true]);
+  expect(plainText(t.worker.blocks.get(typed.id)?.text)).toBe("From the other window");
+  await vi.waitFor(() => expect([...t.here(t.store), plainText(t.store.blocks.get(typed.id)?.text)]).toEqual([true, true, true, "From the other window"]));
+});
+
+it("schließen beide Fenster bei vollem Speicher, geht der Text des zweiten beim nächsten Start nicht verloren", async () => {
+  const t = await setup(), storage = memory();
+  const typed = { kind: "block", data: { ...t.worker.blocks.get(t.body)!, text: "From the other window", stamp: t.worker.clock.now() } } as WireRecord;
+  await new Promise((done) => setTimeout(done, 5));
+  t.sleep();
+  dropDraft(t.store, t.row);
+  t.client.journalUnsaved(storage, JOURNAL_PREFIX + "a");
+  storage.setItem(JOURNAL_PREFIX + "b", JSON.stringify({ v: 1, at: Date.now(), upserts: [typed], edits: [{ expected: [t.worker.record(`block:${t.body}`)], upserts: [`block:${t.body}`], deletions: [], seen: [] }] }));
+  await t.reopen().replayJournal(storage);
+  expect([...t.worker.blocks.values()].map((b) => plainText(b.text))).toContain("From the other window");
 });
