@@ -4,12 +4,13 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  MemoryPersistence, QueryEngine, WorkspaceStore, pv, setFilter, type Block, type Database, type DatabaseView, type FilterGroup, type PropertySchema, type WireRecord,
+  formatNumber, MemoryPersistence, QueryEngine, WorkspaceStore, pv, setFilter, type Block, type Database, type DatabaseView, type FilterGroup, type PropertySchema, type WireRecord,
 } from "@based/core";
 import {
   addItem, conditionItem, countConditions, describeCondition, groupItem, isComplete, itemAt, newCondition, removeItem, replaceItem,
   scoped, setCombinator, topConditions, valueKind, EMPTY_FILTER,
 } from "./logic/filters.js";
+import { chartData, DEFAULT_CHART, describeChart } from "./logic/chart.js";
 import { columnWidth, fillWidths, fitColumns, flatten, galleryColumns, hasStoredWidths, lazyIndex, nextRowIndex, sameKeys, subKey, taskWidths } from "./logic/layout.js";
 import { defaultIsAgentEdit, editedTitle, editText, fromInputValue, optionTone, parseNumberInput, rowStatus, parseTextInput, toInputValue, webHref, withDate } from "./logic/values.js";
 import { groupProperty, newRowValues } from "./layouts/shared.js";
@@ -373,5 +374,28 @@ describe("Filter von außen (scope)", () => {
   it("„oder“ in der Ansicht bleibt als eigene Gruppe erhalten", () => {
     const or = { combinator: "or", items: [cond("a"), cond("c")] };
     expect(scoped({ ...view, filter: or }, { combinator: "and", items: [cond("b")] }).filter).toEqual({ combinator: "and", items: [{ group: { _0: or } }, { group: { _0: { combinator: "and", items: [cond("b")] } } }] });
+  });
+});
+
+describe("Zahlen in Diagrammen", () => {
+  const values = [-12345, 2027, 34567].map((n, i) => row(String(i), { n: pv("number", n) }));
+  const chart = { ...DEFAULT_CHART, xPropertyID: "n", yPropertyID: "n", aggregate: "sum" };
+  const make = (config = chart, source = db) => chartData(new QueryEngine(store()), values, source, view({ type: "chart", chart: config }));
+
+  it("gruppiert Achse, Marken und Number, lässt Jahreszahlen der x-Achse und Tabellenzellen in Ruhe", () => {
+    const data = make();
+    expect(data.points.map(p => p.label)).toEqual(["-12,345", "2027", "34,567"]);
+    expect(describeChart(data).marks.map(m => m.text)).toEqual(["-12,345", "2,027", "34,567"]);
+    expect(describeChart(make({ ...chart, kind: "number" })).number?.text).toBe("24,249");
+    expect(chartData(new QueryEngine(store()), [], db, view()).fmt(12345)).toBe("12,345");
+    expect(formatNumber(-12345)).toBe("-12345");
+  });
+
+  it("bewahrt das ausdrücklich gewählte Format auf beiden Achsen", () => {
+    for (const numberFormat of ["number", "numberWithCommas", "euro", "percent"]) {
+      const data = make(chart, { ...db, properties: db.properties.map(p => p.id === "n" ? { ...p, numberFormat } : p) });
+      expect(data.points.map(p => p.label)).toEqual(data.points.map(p => formatNumber(p.value, numberFormat)));
+      expect(data.fmt(-12345.125)).toBe(formatNumber(numberFormat === "percent" ? -12345.125 : -12345.12, numberFormat));
+    }
   });
 });

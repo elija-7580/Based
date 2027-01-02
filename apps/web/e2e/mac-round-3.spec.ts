@@ -46,6 +46,19 @@ async function seed(page: Page, view: Record<string, unknown>, rows: { id: strin
   await expect(page.getByTestId("database-view")).toBeVisible();
 }
 
+test("Diagramme gruppieren positive und negative Werte in Beschriftung, Tooltip und Number", async ({ page }) => {
+  await ready(page);
+  const chart = { xPropertyID: "s", yPropertyID: "n", aggregate: "sum", dateBucket: "month", showLegend: true, showValues: true, sortByValue: false };
+  const rows = [-12345, 34567].map((n, i) => ({ id: crypto.randomUUID(), title: KINDS[i]!, values: { s: pv("select", "k" + i), n: pv("number", n) } }));
+  await seed(page, { type: "chart", name: "Balance", chart: { ...chart, kind: "bar" } }, rows);
+  const bars = page.getByTestId("chart-bar");
+  await expect(bars.locator(".value")).toHaveText(["-12,345", "34,567"]);
+  await expect(bars.locator("title")).toHaveText(["Rent: -12,345", "Tickets: 34,567"]);
+  await expect(bars.first()).toHaveAccessibleName("Rent: -12,345. Show rows");
+  await seed(page, { type: "chart", name: "Total", chart: { ...chart, kind: "number" } }, rows.map(r => ({ ...r, id: crypto.randomUUID() })));
+  await expect(page.locator(".dbui-chart-big")).toHaveText("22,222");
+});
+
 test("Balken unter null hängen an der Nulllinie und bleiben im Bild", async ({ page }) => {
   await ready(page);
   await seed(page, { type: "chart", name: "Balance", chart: { kind: "bar", xPropertyID: "s", yPropertyID: "n", aggregate: "sum", dateBucket: "month", showLegend: true, showValues: true, sortByValue: false } },

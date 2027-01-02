@@ -31,11 +31,22 @@ export interface ChartData {
 export function chartData(engine: QueryEngine, rows: Block[], db: Database, view: DatabaseView): ChartData {
   const config = view.chart ?? DEFAULT_CHART;
   const yProp = config.yPropertyID ? propertyOf(db, config.yPropertyID) : undefined;
+  const format = yProp?.numberFormat ?? "numberWithCommas";
+  const points = config.kind === "number" ? [] : chartPoints(engine, rows, db, config);
+  const xProp = config.xPropertyID ? propertyOf(db, config.xPropertyID) : undefined;
+  // Erst nach dem Sortieren gruppieren. Jahreszahlen aus Datumsfeldern und übliche Jahreszahlen
+  // in Zahlenspalten bleiben ohne Komma. Die Dezimalstellen unterscheiden benachbarte Gruppen.
+  if (xProp?.type === "number" && !xProp.numberFormat) {
+    for (const point of points) {
+      if (/^(19|20)\d{2}$/.test(point.label)) continue;
+      point.label = point.label.replace(/^-?\d+/, n => n.replace(/\B(?=(\d{3})+$)/g, ","));
+    }
+  }
   return {
     config, yProp, calm: (config.colorTheme ?? "auto") === "auto", height: HEIGHTS[config.height ?? "medium"] ?? 300,
     // Prozent wird in der Anzeige gerundet (der Wert ist ein Anteil – vorab auf zwei Stellen runden schnitte ihn ab)
-    fmt: (n) => (yProp ? formatNumber(yProp.numberFormat === "percent" ? n : Math.round(n * 100) / 100, yProp.numberFormat) : formatNumber(Math.round(n * 100) / 100)),
-    points: config.kind === "number" ? [] : themedPoints(chartPoints(engine, rows, db, config), config.colorTheme),
+    fmt: (n) => formatNumber(format === "percent" ? n : Math.round(n * 100) / 100, format),
+    points: themedPoints(points, config.colorTheme),
     number: config.kind === "number" ? chartNumber(engine, rows, db, config) : undefined,
   };
 }
