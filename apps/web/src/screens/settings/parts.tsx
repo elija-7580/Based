@@ -59,9 +59,9 @@ export function Value({ children, mono = false, testID }: { children: ReactNode;
   return <Text type={mono ? "code" : "body"} color="secondary" {...(mono ? { "data-selectable": "" } : {})} {...(testID ? { "data-testid": testID } : {})}>{children}</Text>;
 }
 
-/** Ein Befehl mitten im Satz: Mono und markierbar, ohne Backticks (#608). */
+/** Ein Befehl mitten im Satz: Mono in der Größe des Satzes, markierbar, ohne Backticks (#608). */
 export function Command({ children }: { children: string }) {
-  return <Text type="code" color="secondary" data-selectable="" data-testid="command">{children}</Text>;
+  return <Text type="code" color="secondary" className="settings-command" data-selectable="" data-testid="command">{children}</Text>;
 }
 
 /** Untereinander (Listen in einer Gruppe), optional mit Test-ID. */

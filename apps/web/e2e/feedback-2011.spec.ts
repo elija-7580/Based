@@ -58,6 +58,11 @@ test("This computer: Server mit Details, Karten für Terminal, Coding-Agenten un
   await page.getByTestId("settings-open-sync-advanced").click();
   const cli = page.getByTestId("tool-cli");
   await expect(cli.getByRole("button", { name: "Install…" })).toBeVisible();
+  // #608: Der Befehl steht in Mono so groß wie sein Satz. Größer hob er die Zeile an.
+  const type = (el: Element) => { const s = getComputedStyle(el); return `${s.fontSize} ${s.lineHeight}`; };
+  const command = cli.getByTestId("command");
+  await expect(command).toHaveText(/^based/);
+  expect(await command.evaluate(type)).toBe(await command.locator("..").evaluate(type));
   await expect(cli.getByLabel("Install location")).toHaveCount(0);
   await cli.getByRole("button", { name: "Show details for Terminal command" }).click();
   await expect(cli.getByLabel("Install location")).toBeVisible();
