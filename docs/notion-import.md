@@ -359,6 +359,10 @@ Tests: `packages/core/test/notion-reimport-markdown.test.ts` und `notion-reimpor
 - **Grenze, angehängte CSV-Dateien:** Frühere Fassungen lasen sie im HTML-Export zusätzlich als lose Datenbanken. Diese bleiben stehen,
   die Datei kommt als Anhang dazu. Wer dort nichts geändert hat, kann die alten Datenbanken löschen.
 - **Grenze, Hybrid-Import:** Der alte Aufbau wird dort noch nicht erkannt (GitHub #988).
+- **Grenze, ZIP nach Hybrid oder API:** Der HTML-Export enthält je Datenbank nur die gezeigte Ansicht. Kommt er über einen Bestand
+  aus der API, entfallen dort die übrigen, in Based unveränderten Ansichten; der nächste volle Hybrid- oder API-Lauf holt sie zurück.
+  Eigene Ansichten, Vorlagen samt Standard und Kommentare bleiben. Test: `packages/brain/test/notion-import-mix.test.ts`.
+- **Der Bericht führt hin.** Hinweise zu behaltenen Blöcken und Zeilen und zu aufgelösten Kopien haben Sprungziele, höchstens 50 je Hinweis.
 - Nicht zu unterscheiden sind Zeilen mit gleichem Titel und gleichen Werten. Wird eine Zeile ohne Seite in Based umbenannt und in
   Notion geändert, steht sie danach zweimal da.
 
