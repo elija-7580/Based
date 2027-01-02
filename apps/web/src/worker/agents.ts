@@ -107,6 +107,8 @@ export type AgentAction =
   | { op: "runActivity"; id: string }
   | { op: "scheduleActivity"; id: string }
   | { op: "retryRun"; id: string; attempt?: number }
+  /** Nacharbeit oder neue unabhängige Prüfung (ADR 0020). `stamp`: der Stand, den der Mensch gesehen hat. */
+  | { op: "reopenReview"; id: string; stamp: string }
   | { op: "followUp"; id: string; text: string }
   /** Datenbank „Runs“ (24.12.2026): anlegen, falls sie fehlt, und Läufen von vorher eine Zeile geben. */
   | { op: "ensureRuns" }
@@ -449,6 +451,7 @@ export class AgentHost {
         return schedule && scheduleActivity(schedule, s.runs(), triggerOf(schedule.data)?.serverCalendar ? workspaceEvents(this.store) : [], Date.now(), run => s.activity(run));
       }
       case "retryRun": return this.checked(() => s.restartRun(a.id, a.attempt ?? 0));
+      case "reopenReview": return this.checked(() => s.reopenReview(a.id, a.stamp));
       case "followUp": return this.checked(() => s.followUp(a.id, a.text));
       case "ensureRuns": {
         const home = ensureWorkspaceRuns(this.store);

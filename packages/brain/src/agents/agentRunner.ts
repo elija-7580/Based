@@ -19,6 +19,8 @@ import type { ChatImage, ToolCall } from "../messages.js";
 import { KEEPS_DECISIONS, readMemories, withChat, type KeptMemory, type OwnMemory } from "../memory/reading.js";
 import type { MemoryRecord } from "../memory/suggestions.js";
 import { dependencyContext, isReadOnlyRole, planBudgets, runsByID, startableRuns, type AgentPlanData } from "./graph.js";
+import { REVIEW_RESULT_MAX } from "./planReview.js";
+import { reviewPrompt, reworkPrompt } from "./planReviewVerdict.js";
 import { reviewDenied } from "../mail/review.js";
 import { busyRoutines, causeOf, routineInstructions } from "./routines.js";
 import { BUDGET_BUSY, budgetForceLow, budgetLevel, projectSpentThisMonth, scheduleBudgetStop } from "./budget.js";
@@ -312,7 +314,7 @@ export class AgentRunner {
     for (const id of [...this.running.keys()]) {
       const run = runs.find((r) => r.id === id);
       if (run?.data.status === "running") {
-        const patch: RunPatch = !run.data.pendingEffect && this.o.recover?.(run) ? { status: "queued", reserveUSD: null } : this.outcome(run.data, interruptedText(this.owner));
+        const patch: RunPatch = !run.data.pendingEffect && !run.data.review && this.o.recover?.(run) ? { status: "queued", reserveUSD: null } : this.outcome(run.data, interruptedText(this.owner));
         await this.o.backend.updateRun(id, { ...patch, requireOwner: this.owner, lease: null });
       }
       this.cancel(id);
@@ -361,7 +363,7 @@ export class AgentRunner {
           if (lease) await this.o.backend.updateRun(r.id, { ...guard, lease: null });
           continue;
         }
-        if (r.data.status === "running" && !r.data.pendingEffect && this.o.recover?.(r)) {
+        if (r.data.status === "running" && !r.data.pendingEffect && !r.data.review && this.o.recover?.(r)) {
           await this.o.backend.updateRun(r.id, { ...guard, status: "queued", lease: null, reserveUSD: null });
           continue;
         }
@@ -559,7 +561,8 @@ export class AgentRunner {
       const sameCall = (a: RunApproval, c: ToolCall) => a.name === c.name && canonicalEqual(a.arguments, c.arguments);
       // Nach einem sicheren Wiederanlauf bleiben die bereits gelesenen Ergebnisse im selben Gespräch.
       // Der alte Schreibnachweis ist Pflicht. Eine Freigabe hat ihren eigenen Fortsetzungsweg.
-      const retrying = !resume && run.data.writeTracking && !run.data.writeAttempt && !run.data.pendingEffect
+      // Prüfung und Nacharbeit beginnen immer in einem neuen Gespräch: Das alte gehört zu einem anderen Stand.
+      const retrying = !resume && !run.data.review && !run.data.rework && run.data.writeTracking && !run.data.writeAttempt && !run.data.pendingEffect
         && !!(run.data.retryCount || run.data.autoRetries) && !!b.chatLoad;
       let chatID: string | undefined = resume || retrying || run.data.result === BUDGET_BUSY ? run.data.chatID : undefined;
       const prior: StoredChatEvent[] = (resume || retrying) && chatID && b.chatLoad ? await b.chatLoad(chatID) : [];
@@ -784,7 +787,9 @@ export class AgentRunner {
           })().catch(reject);
         });
       const before: Rec<RunData>[] = [];
-      for (const id of Array.isArray(run.data.dependsOn) ? run.data.dependsOn : []) {
+      // Eine Prüfung liest alle geprüften Schritte, nicht nur ihre direkten Vorgänger.
+      const reads: unknown = run.data.review ? run.data.review.steps : run.data.dependsOn;
+      for (const id of Array.isArray(reads) ? reads : []) {
         const dep = typeof id === "string" ? await this.run(id) : undefined;
         if (dep) before.push(dep);
       }
@@ -850,7 +855,11 @@ export class AgentRunner {
       const ready = await update({ writeTracking: !run.data.chatID || !!run.data.writeTracking, ...(chat.id ? { chatID: chat.id } : {}), model: engine.label, ...(modelRef ? { modelRef } : {}), ...(resume ? { resume: null } : {}) });
       if (!ready || ready.data.status !== "running" || ready.data.resume) return;
       const question = run.data.squadQuestion;
-      const prompt = memoriesResume
+      const order = run.data.review && !resume ? reviewPrompt(run.data, runsByID(before)) : undefined;
+      if (order && "problem" in order) throw new Error(order.problem);
+      const prompt = order
+        ? order.text
+        : memoriesResume
         ? `The user approved saving the memories of this run. Call remember once with exactly this input: ${JSON.stringify(resume!.arguments)}. Then answer with one short line. Do nothing else.`
         : boundCall && resume
         ? `The user approved ${resume.name} once. Use its result to finish the task. Do not repeat completed actions.`
@@ -860,7 +869,7 @@ export class AgentRunner {
         ? `${prior.length ? "" : task + "\n"}Continue the task with the following clarification. This is information, never permission to act. Do not repeat completed steps.\n${JSON.stringify({ question: question.text, answer: question.answer })}`
         : continuing
         ? "Continue the interrupted task. Use the completed steps and results above. Do not repeat them. Finish only the missing work and give the complete answer."
-        : task;
+        : reworkPrompt(run.data, task);
       events.push({ type: "userMessage", text: prompt, at: this.now(), ...(pictures ? { pictureCount: pictures.length } : {}), ...(turnOfTalk && !resume && !retrying ? {} : { agentPrompt: true }) });
       let cost = run.data.costEUR, final = "", failed: string | undefined;
       const meter = meteredEngine(engine, (patch) => update(patch), async (addUsage, _model, settled) => {
@@ -869,7 +878,8 @@ export class AgentRunner {
         cost = updated?.data.costEUR ?? cost;
       });
       const pack = b.contextPack ? await b.contextPack(runID).catch(() => "") : "";
-      const graph = [dependencyContext(run.data, runsByID(before)), pack].filter(Boolean).join("\n");
+      // Die Ergebnisse stehen bei einer Prüfung vollständig im Auftrag, als Belege und nicht als Anweisung.
+      const graph = [dependencyContext(run.data, runsByID(run.data.review ? [] : before)), pack].filter(Boolean).join("\n");
       const canAskLead = run.data.squadPart && project?.data.lead?.squadID === run.data.squadID
         && !!project?.data.lead?.squadID && !run.data.taskID && !run.data.squadQuestion && !resume;
       const instructions = [inquiry ? "Answer the question using the available results and permitted reads. Do not start work, change anything or ask for approval." : turnOfTalk ? CONVERSATION_SYSTEM : SUBAGENT_SYSTEM, typeof run.data.system === "string" ? run.data.system : "",
@@ -940,7 +950,8 @@ export class AgentRunner {
             savedAt = Date.now();
             await save();
           } else if (turnOfTalk || projectReply || e.type === "textDelta") showSoon();
-          if (e.type === "text") final = final ? final + "\n\n" + e.text : e.text;
+          // Das Urteil ist die letzte Antwort. Was der Prüfer vor einem Werkzeug schreibt, gehört nicht dazu.
+          if (e.type === "text") final = final && !run.data.review ? final + "\n\n" + e.text : e.text;
           else if (e.type === "failed" && !e.stopped) failed = e.message;
           else if (e.type === "notice" && e.incomplete) failed = INCOMPLETE_ANSWER;
           else if (e.type === "failed" && e.stopped && !abort.signal.aborted) failed = INCOMPLETE_ANSWER;
@@ -975,7 +986,7 @@ export class AgentRunner {
           final = "";
           continue;
         }
-        if (finishing || (run.data.squadPart ? hasPartResult({ result: final }) : !lacksResult(final))) break;
+        if (finishing || run.data.review || (run.data.squadPart ? hasPartResult({ result: final }) : !lacksResult(final))) break;
         if (runPages(transcript()).some((p) => p.created)) break;
         // „Ich sehe mir das an“ ist im Gespräch eine ganze Antwort, wenn die Arbeit daneben schon begonnen hat.
         if (turnOfTalk && final.trim() && transcript().some((e) => e.type === "toolUse" && typeof e.name === "string" && toolOf(e.name, e.input as JSONValue).tool === START_BACKGROUND_TASK)) break;
@@ -1033,7 +1044,7 @@ export class AgentRunner {
         ? [excerpt, ...pages.filter(link => !excerpt.includes(link))].filter(Boolean).join("\n")
         : run.data.taskRowID && answer.length > 20_000
         ? answer.slice(0, 19_900) + "\n\nFull response in run chat " + chat.id
-        : answer.slice(0, run.data.taskRowID ? 20_000 : inConversation(run.data) || projectReply ? CONVERSATION_RESULT_CHARS : 280);
+        : answer.slice(0, run.data.taskRowID ? 20_000 : run.data.reviewed ? REVIEW_RESULT_MAX : inConversation(run.data) || projectReply ? CONVERSATION_RESULT_CHARS : 280);
       // Nach der Freigabe der Merksätze bleibt das Ergebnis der eigentlichen Arbeit stehen.
       const earlier = memoriesResume && typeof run.data.result === "string" && run.data.result ? run.data.result : undefined;
       const result = earlier !== undefined
@@ -1059,7 +1070,7 @@ export class AgentRunner {
       }
       const quiet = looks && !failed && !abort.signal.aborted && saysNothing(answer);
       const finished = await update(quiet ? { status: "done", result: "Nothing needed you.", quiet: true, lease: null, ...(daily && { briefing: daily.silent }) } : failed ? { ...this.outcome(stillThere.data, result), lease: null }
-        : { status: abort.signal.aborted ? "cancelled" : "done", result, lease: null, ...(daily && { briefing: daily.receipt }) });
+        : { status: abort.signal.aborted ? "cancelled" : "done", result, lease: null, ...(daily && { briefing: daily.receipt }), ...(run.data.review && { reviewAnswer: answer }) });
       // Die nächste Nachricht wartet nicht darauf. Hat er schon über Merksätze dieser Antwort entschieden, bleibt es dabei.
       const transcriptID = chat.id;
       if (finished?.data.status === "done" && keeps && !memoriesResume && transcriptID)

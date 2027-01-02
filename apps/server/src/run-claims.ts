@@ -6,7 +6,7 @@
 // den Schritt, für so lange, wie eine Lease gilt (Regel: packages/brain/src/agents/recovery.ts, `RUN_NEW`).
 // Bis die Lease am Lauf selbst steht, muss auch ein neuer Serverprozess die vorherige Zusage beachten.
 import { createHash } from "node:crypto";
-import { BUDGET_BUSY, isRunFinished, retryWaits, RUN_NEW, runStep, toMs, type RunData } from "@based/brain";
+import { BUDGET_BUSY, dependencyEdge, isRunFinished, retryWaits, RUN_NEW, runStep, toMs, type Rec, type RunData } from "@based/brain";
 import type { SqlDatabase } from "@based/sync";
 import { BadRequest } from "./sync.js";
 
@@ -29,6 +29,22 @@ export class RunClaims {
   constructor(private readonly run: (id: string) => RunData | undefined, private readonly now: () => number = Date.now,
     private readonly executes: () => boolean = () => false, private readonly db?: SqlDatabase) {}
 
+  /**
+   * Hält eine unabhängige Prüfung den Schritt zurück (ADR 0020)? Ältere Apps kennen die Pflicht nicht, hier gilt sie
+   * trotzdem. Nur Schritte mit Prüfpflicht: Ein gewöhnlicher Vorgänger steht vielleicht erst auf dem fragenden Gerät.
+   */
+  private reviewHolds(run: RunData): boolean {
+    const runs = {
+      get: (id: string): Rec<RunData> | undefined => {
+        const data = this.run(id);
+        return data && { id, name: "", data, createdAt: 0, updatedAt: 0 };
+      },
+    };
+    const deps: unknown[] = Array.isArray(run.dependsOn) ? run.dependsOn : [];
+    const guarded = run.review !== undefined || deps.some((id) => typeof id === "string" && this.run(id)?.review !== undefined);
+    return guarded && deps.some((id) => dependencyEdge(run, id, runs) !== "ready");
+  }
+
   /** `true`: Dieses Gerät (`owner`) darf den Schritt beginnen. Dieselbe Kennung darf wieder fragen. */
   claim(input: unknown): boolean | "uncertain" {
     const { run, attempt, owner } = (input ?? {}) as Record<string, unknown>;
@@ -45,6 +61,7 @@ export class RunClaims {
       const step = runStep(status === "needsYou" && known.approval ? { ...known, resume: { ...known.approval, ok: true } } : known);
       const age = newer(attempt, step);
       if (age < 0 || (age === 0 && (isRunFinished(status) || attempt !== step))) return false;
+      if (this.reviewHolds(known)) return false;
     }
     const key = JSON.stringify([run, attempt]);
     const approved = attempt.includes(" ");

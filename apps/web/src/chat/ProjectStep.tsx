@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { hasPartResult, INCOMPLETE_ANSWER, NO_RESULT, type Rec, type RunData } from "@based/brain";
+import { dependencyEdge, hasPartResult, INCOMPLETE_ANSWER, NO_RESULT, reviewHold, runDependencies, runsByID, type Rec, type RunData } from "@based/brain";
 import { pastedSecret } from "@based/brain/secrets";
 import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useState } from "react";
@@ -53,15 +53,16 @@ export function ProjectStep(props: StepProps) {
   if (d.status === "queued") {
     const change = (patch: Pick<RunData, "paused" | "priority">) => act(id, () =>
       client.agents({ op: "setRunQueue", id, patch, attempt: d.retryCount ?? 0, revision: d.queueRevision ?? 0 }));
-    const dependencies = Array.isArray(d.dependsOn) ? d.dependsOn : [];
-    const group = dependencies.length ? client.getState().agents?.runs : undefined;
-    const waiting = dependencies.flatMap(dep => {
-      const prior = group?.find(r => r.id === dep && r.data.projectID === d.projectID && r.data.parentID === d.parentID
+    const group = d.dependsOn?.length ? client.getState().agents?.runs ?? [] : [];
+    const byID = runsByID(group);
+    const waiting = runDependencies(d, byID).flatMap(dep => {
+      const prior = group.find(r => r.id === dep && r.data.projectID === d.projectID && r.data.parentID === d.parentID
         && (!d.squadPart || (r.data.squadPart && r.data.squadID === d.squadID)));
-      return prior?.data.status === "done" && (!d.squadPart || hasPartResult(prior.data)) ? [] : [prior?.data.title || "an earlier step"];
+      return prior?.data.status === "done" && dependencyEdge(d, dep, byID) === "ready" && (!d.squadPart || hasPartResult(prior.data)) ? [] : [prior?.data.title || "an earlier step"];
     });
+    const held = reviewHold(d, byID);
     return <>
-      {waiting.length && !d.paused ? <p role="status" className="t-desc">Waiting for {waiting.join(", ")}.</p>
+      {waiting.length && !d.paused ? <p role="status" className="t-desc">Waiting for {waiting.join(", ")}.{held && ` ${held}`}</p>
         : <RunWait run={d} now={Date.now()} />}
       {writable && !d.external && !d.captureIdea && <div className="thread-actions">
         <BasedButton label={d.paused ? "Resume" : "Pause"} disabled={disabled} onClick={() => change({ paused: !d.paused })} />

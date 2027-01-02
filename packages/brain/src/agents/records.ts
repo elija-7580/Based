@@ -145,6 +145,12 @@ export interface RunData {
   wave?: number;
   /** Rolle im Graphen: orchestrator, advisor, implementer, reviewer, researcher (offene Aufzählung). */
   role?: string;
+  /** Unabhängige Prüfung (02.01.2027, planReview.ts): Auftrag und Urteil eines Prüflaufs. Unlesbar sperrt wie fehlend. */
+  review?: import("./planReview.js").RunReview;
+  /** Ein Prüfschritt liest dieses Ergebnis: Es bleibt länger als eine Vorschau. */
+  reviewed?: true;
+  /** Nacharbeit nach einer Prüfung: Kriterien mit Grund und das Ergebnis davor. */
+  rework?: import("./planReview.js").RunRework;
   /** Plan (`agentPlan`) und Knoten, aus dem der Lauf entstand. */
   planID?: string;
   planNodeID?: string;

@@ -6,6 +6,7 @@
 // Abhängigkeiten, Wellen aus graph.ts); er läuft erst nach „Go ahead“ an der Karte (safety.ts).
 import { z } from "zod";
 import { AGENT_ROLES, computeWaves, validatePlan, type PlanNode } from "./graph.js";
+import { planDependencies, reviewTitles } from "./planReview.js";
 
 const base = {
   /** Idempotenz-ID der Aktion innerhalb des Auftrags („a1“ …); fehlt sie, vergibt `parsePlan` eine. */
@@ -30,6 +31,10 @@ const graphStep = z.object({
   /** Name eines eigenen Agenten (AGENTS-Liste); leer = Hauptagent. */
   agent: z.string().trim().min(1).max(80).optional(),
   depends_on: z.array(z.string().trim().min(1).max(40)).max(GRAPH_STEPS_MAX).optional(),
+  /** Woran der Schritt gemessen wird, je Eintrag ein Kriterium. */
+  acceptance: z.array(text(300)).max(10).optional(),
+  /** Unabhängige Prüfung der Schritte aus `depends_on` (planReview.ts). Der Mensch sieht sie vor dem Start auf der Karte. */
+  review: z.boolean().optional(),
 });
 
 export type GraphStep = z.infer<typeof graphStep>;
@@ -40,6 +45,7 @@ export function graphNodes(steps: readonly GraphStep[]): PlanNode[] {
     id: st.id, title: st.title,
     ...(st.instructions ? { instructions: st.instructions } : {}), ...(st.role ? { role: st.role } : {}),
     ...(st.agent ? { agent: st.agent } : {}), ...(st.depends_on?.length ? { dependsOn: [...new Set(st.depends_on)] } : {}),
+    ...(st.acceptance?.length ? { acceptance: [...new Set(st.acceptance)] } : {}), ...(st.review ? { review: true as const } : {}),
   }));
 }
 
@@ -92,7 +98,7 @@ export const ACTION_CATALOG = `- answer {text}: answer a pure question directly 
 - create_task {title, due? (YYYY-MM-DD), projectID?}: a to-do, optionally with a due date.
 - file_to_project {projectID | projectName, note}: file the input into a project as an update (a new projectName creates the project).
 - spawn_agent {title, instructions, model?, estimateEUR?, projectID?}: start a sub-agent for research or longer work.
-- plan_graph {title, goal?, nodes: [{id, title, instructions?, role? (orchestrator|advisor|implementer|reviewer|researcher), agent? (name from AGENTS), depends_on? [ids]}], estimateEUR?, projectID?}: a bigger order as a graph of 2-12 steps; independent steps run in parallel, depends_on waits for results. Starts only after the user's OK.
+- plan_graph {title, goal?, nodes: [{id, title, instructions?, role? (orchestrator|advisor|implementer|reviewer|researcher), agent? (name from AGENTS), depends_on? [ids], acceptance? [criteria], review?}], estimateEUR?, projectID?}: a bigger order as a graph of 2-12 steps; independent steps run in parallel, depends_on waits for results. review: true (only when the user asks for an independent check) makes a step judge the acceptance criteria of the steps it depends on; its agent must be from AGENTS and must not do any of those steps. Starts only after the user's OK.
 - schedule {title, when, prompt?}: a reminder or recurring run. when: "YYYY-MM-DD HH:MM", "daily HH:MM", "weekdays HH:MM", "weekly mon HH:MM", "every 2h".
 - update_project {projectID, name?, status? (active|paused|done), goal?}: rename a project, change its goal, or pause, finish or reopen it.
 - trash_project {projectID}: delete a project (it moves to the Trash). Based shows the user one confirmation with a delete button and explains what happens, so never ask first.
@@ -211,6 +217,8 @@ export interface GraphStepView {
   agent?: string;
   /** Titel der Vorgänger (für die Karte). */
   after: string[];
+  /** Unabhängige Prüfung: diese Kriterien beurteilt der Agent, bevor es weitergeht. Fehlt bei gewöhnlichen Schritten. */
+  review?: string[];
 }
 
 /** Schritte eines `plan_graph` nach Wellen (computeWaves), für Karte und Protokoll. */
@@ -221,9 +229,10 @@ export function graphWaves(a: PlanGraphAction): { wave: number; steps: GraphStep
   const cols = new Map<number, GraphStepView[]>();
   for (const n of nodes) {
     const w = waves.get(n.id) ?? 1;
-    const step: GraphStepView = { id: n.id, title: n.title, after: (n.dependsOn ?? []).map((d) => titles.get(d) ?? d) };
+    const step: GraphStepView = { id: n.id, title: n.title, after: planDependencies(n).map((d) => titles.get(d) ?? d) };
     if (n.role) step.role = n.role;
     if (typeof n.agent === "string") step.agent = n.agent;
+    if (n.review) step.review = reviewTitles(nodes, n).map((c) => c.title);
     cols.set(w, [...(cols.get(w) ?? []), step]);
   }
   return [...cols.entries()].sort((x, y) => x[0] - y[0]).map(([wave, steps]) => ({ wave, steps }));

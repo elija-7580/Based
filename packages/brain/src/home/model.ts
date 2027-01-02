@@ -6,6 +6,7 @@
 //   • Agent-Detail und Projekt-Detail (Kennzahlen, Timeline je Beteiligtem, Protokoll)
 import { dateText } from "@based/core";
 import { dependencyState } from "../agents/graph.js";
+import { dependencyEdge, reviewHold, runDependencies } from "../agents/planReview.js";
 import { isCheckIn } from "../agents/checkIn.js";
 import { retryText, retryWaits } from "../agents/recovery.js";
 import { BUDGET_BUSY, projectSpentThisMonth } from "../agents/budget.js";
@@ -395,9 +396,9 @@ export function homeModel(i: HomeInput): HomeModel {
       const card = ringCard(r);
       const state = dependencyState(d, byID);
       if (state !== "ready") {
-        const blocker = d.dependsOn?.map((id) => byID.get(id)).find((dep) =>
-          state === "blocked" ? !dep || ["failed", "cancelled"].includes(dep.data.status) : dep?.data.status !== "done");
-        card.waitingFor = (state === "blocked" ? "Blocked by " : "Waiting for ") + (blocker?.data.title || blocker?.name || "a missing step");
+        const blocker = runDependencies(d, byID).map((id) => ({ id, run: byID.get(id) })).find(({ id }) => dependencyEdge(d, id, byID) === state)?.run;
+        const held = reviewHold(d, byID);
+        card.waitingFor = (state === "blocked" ? "Blocked by " : "Waiting for ") + (blocker?.data.title || blocker?.name || "a missing step") + (held ? `: ${held}` : "");
       }
       if (state === "ready" && d.result === BUDGET_BUSY) card.waitingFor = BUDGET_BUSY;
       if (retryWaits(d, nowMs)) card.waitingFor = retryText(d);
