@@ -117,11 +117,13 @@ for (const theme of ["light", "dark"] as const) {
     const look = (row: Locator) => row.evaluate(async (el) => {
       // Mitten im Farbübergang ist die Fläche halb durchsichtig und sagt nichts über den Endzustand.
       await Promise.all(el.getAnimations().map((a) => a.finished));
-      // Gemalte Farbe: color-mix() steht je Browser anders im berechneten Stil.
+      // Gemalte Farbe: color-mix() steht je Browser anders im berechneten Stil. Der Grund liegt darunter, denn die
+      // Farbe beim Überfahren ist durchscheinend: Ohne ihn zählte nur ihr Ton, nicht was man sieht.
       const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
-      const light = (c: string) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); return ctx.getImageData(0, 0, 1, 1).data[0]!; };
+      const ground = getComputedStyle(el.closest(".sidebar-view, .area-column")!).backgroundColor;
+      const light = (c: string) => { ctx.clearRect(0, 0, 1, 1); for (const fill of [ground, c]) { ctx.fillStyle = fill; ctx.fillRect(0, 0, 1, 1); } return ctx.getImageData(0, 0, 1, 1).data[0]!; };
       const s = getComputedStyle(el), r = el.getBoundingClientRect(), edge = parseFloat(s.borderTopWidth);
-      return { fill: light(s.backgroundColor), ground: light(getComputedStyle(el.closest(".sidebar-view, .area-column")!).backgroundColor), clip: s.backgroundClip, top: r.top + edge, bottom: r.bottom - edge, row: [r.top, r.bottom] };
+      return { fill: light(s.backgroundColor), ground: light(ground), clip: s.backgroundClip, top: r.top + edge, bottom: r.bottom - edge, row: [r.top, r.bottom] };
     });
     const rail = page.getByTestId("rail"), column = page.getByTestId("area-column");
     for (const [chosen, next] of [

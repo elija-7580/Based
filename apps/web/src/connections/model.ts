@@ -223,7 +223,7 @@ export function mergeAccounts(items: readonly ConnectionItem[]): ConnectionItem[
 export interface CalendarKind { id: string; name: string; purpose: string; placeholder: string; steps: string; keywords: readonly string[] }
 
 export const CALENDAR_KINDS: readonly CalendarKind[] = [
-  { id: "google", name: "Google calendar link", purpose: "Subscribe to one Google calendar by its secret link. Read only.",
+  { id: "google", name: "Google calendar link", purpose: "Subscribe to one Google calendar by its secret iCal link. Read only.",
     placeholder: "https://calendar.google.com/calendar/ical/…/basic.ics",
     steps: "In Google Calendar open Settings, pick your calendar, go to “Integrate calendar” and copy the “Secret address in iCal format”.",
     keywords: ["gmail", "gcal", "events", "meetings", "agenda"] },

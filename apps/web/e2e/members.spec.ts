@@ -236,7 +236,7 @@ test("Frisches Gerät: Admin meldet sich an und verwaltet Mitglieder, aber nicht
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30_000 });
     await openSync(page);
-    await expect(page.getByText(`${ADMIN} · Admin`)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(`${ADMIN} · Admin`, { exact: true })).toBeVisible({ timeout: 20_000 });
     // Kein Schalter für das Server-Token, keine Wiederherstellungs-Codes: beides gehört dem Besitzer.
     await expect(page.getByText("Server token from other devices")).toHaveCount(0);
     const list = page.getByTestId("members-list");

@@ -58,11 +58,11 @@ export const LISTINGS: Readonly<Record<string, Listing>> = {
   "caldav:google": { provider: "google", name: "Google Calendar", purpose: "Read and edit your Google calendars", connects: ["calendar"], worksIn: "Calendar and Home", access: "write", how: "Sign in with Google", keywords: ["google", "calendar", "gcal", "gmail", "events", "agenda", "caldav", "write"] },
   "contacts:google": { ...contacts("google", "Google Contacts", "Sign in with Google"), keywords: ["google", "contacts", "people", "address book", "phone"] },
   [GOOGLE_WORKSPACE]: { provider: "google", name: "Google Workspace tools", purpose: "Drive, Docs, Sheets and more", connects: ["files", "calendar", "tools"], worksIn: "Chat, agents and Drive", access: "write", how: "Sign in with Google", keywords: ["google", "workspace", "drive", "docs", "sheets", "slides", "calendar", "tasks", "gmail", "files", "documents", "mcp", "tools", "agent", "write", "edit"] },
-  "calendar:google": link("google", "Google calendar link", "Shows its events, cannot change them", ["google", "gcal"]),
+  "calendar:google": link("google", "Google calendar link", "Shows events, cannot change them", ["google", "gcal"]),
   // iCloud
   "account:icloud": { provider: "icloud", name: "iCloud Mail and Calendar", purpose: "Read and write mail and calendars", connects: ["mail", "calendar", "contacts"], worksIn: "Mail, Calendar and People", access: "write", how: "1 app password", keywords: ["icloud", "apple", "mail", "calendar", "caldav", "imap", "me.com", "contacts", "carddav"] },
   "contacts:icloud": { ...contacts("icloud", "iCloud Contacts", "App password"), keywords: ["icloud", "apple", "contacts", "people", "address book", "carddav", "phone"] },
-  "calendar:icloud": link("icloud", "iCloud calendar link", "Shows its events, cannot change them", ["icloud", "apple"]),
+  "calendar:icloud": link("icloud", "iCloud calendar link", "Shows events, cannot change them", ["icloud", "apple"]),
   // Outlook
   "contacts:microsoft": { ...contacts("microsoft", "Outlook Contacts", "Sign in with Microsoft"), keywords: ["outlook", "microsoft", "hotmail", "live", "office", "365", "exchange", "contacts", "people", "address book", "phone"] },
   // Infomaniak
@@ -77,7 +77,7 @@ export const LISTINGS: Readonly<Record<string, Listing>> = {
   "caldav:other": { name: "Other calendar account", purpose: "Nextcloud, mailbox.org and other CalDAV", connects: ["calendar"], worksIn: "Calendar and Home", access: "write", how: "CalDAV address and password", keywords: ["calendar", "caldav", "manual", "manuell", "nextcloud", "mailbox.org", "write", "events"] },
   "contacts:carddav": { name: "Other contacts account", purpose: "Nextcloud, mailbox.org and other CardDAV", connects: ["contacts"], worksIn: "People", access: "write", how: "Server address and password", keywords: ["contacts", "people", "address book", "carddav", "nextcloud", "owncloud", "mailbox.org", "phone"] },
   "github:issues": { name: "GitHub issues and pull requests", purpose: "Issues as tasks, with pull requests and CI", connects: ["tools"], worksIn: "Tasks and agents", access: "write", how: "Access token", keywords: ["github", "issues", "pull request", "ci", "checks", "labels", "repository", "tasks"] },
-  "calendar:ics": link(undefined, "Calendar link", "Shows .ics events, cannot change them", ["outlook", "other"]),
+  "calendar:ics": link(undefined, "Calendar link", "Shows events, cannot change them", ["outlook", "other"]),
 };
 
 const ORDER = Object.keys(LISTINGS);
