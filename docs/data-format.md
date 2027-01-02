@@ -658,3 +658,10 @@ Neue Unteraufträge übernehmen die Zuordnungen ihrer Eltern und Zeitpläne in d
 Records. Die Tabelle gehört zur Serversicherung. Sie wird weder an Geräte synchronisiert noch aus übertragenen
 Autorennamen rekonstruiert. Für alte Aufträge ohne Zuordnung gelten die bisherigen Prüfungen. Die Records und die
 Version der Workspace-Datei bleiben unverändert.
+
+### Ausgangsstände von vor dem bestätigten · 02.01.2027
+
+Ein Eintrag in `sync.base.*` der lokalen Datei kann zusätzlich `older: true` tragen: Das Fenster hat diesen Stand
+beim Trennen mitgemeldet, er liegt aber vor dem zuletzt bestätigten. Er zählt beim Zusammenführen deshalb nicht als
+spätere Änderung. Das Feld gehört dem Gerät und geht nicht in den Sync. Eine ältere Version liest es nicht und
+behandelt den Eintrag wie einen gewöhnlichen Ausgangsstand. Kein Record und keine Tabelle ändert sich, keine Migration.
