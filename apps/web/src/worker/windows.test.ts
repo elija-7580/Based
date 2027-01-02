@@ -3,7 +3,8 @@
 //
 // Mehrere Fenster an einem Worker, jede Nachricht einzeln zugestellt: Was ein Fenster schreibt, steht am Ende im Worker
 // und in allen Fenstern, egal was sich unterwegs überholt.
-import { addRow, createTaskTracker, plainText, recordKey, setRelation, trashPages, type Block, type PropertyValue, type WireRecord, type WorkspaceStore } from "@based/core";
+import { addRow, createPage, createTaskTracker, plainText, recordKey, setRelation, setRelationLimitOne, trashPages, type Block, type PropertyValue, type WireRecord, type WorkspaceStore } from "@based/core";
+import { dropDraft, noteDraft } from "@based/database-ui/draft-row";
 import { openWorkspace, SyncClient } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -37,7 +38,7 @@ function contents(blocks: Iterable<Block>): Map<string, string> {
 /** So steht ein Inhalt aus `contents` auf einer Seite: Zahlen und Texte einer Spalte hinter deren Namen. */
 const shownOn = (lines: string[], value: string) => { const n = (/^\{"number":\{"_0":(.*)\}\}$/.exec(value) ?? [])[1]; return lines.some((l) => (n === undefined ? l === value : l.endsWith(`: ${n}`))); };
 
-async function setup(count: number) {
+async function setup(count: number, options: { single?: boolean; propertyRecords?: boolean } = {}) {
   const windows = Array.from({ length: count }, () => ({ up: [] as RequestMessage[], down: [] as Event[], hear: new Set<(e: { data: Event }) => void>() }));
   const sent = new Map<number, string[]>();
   /** Wann ein Inhalt zuletzt im Worker stand, und wann ein Fenster ihn zuletzt selbst eingegeben oder zurückgeholt hat. */
@@ -56,7 +57,7 @@ async function setup(count: number) {
   /** Ablehnungen, zu denen das Fenster noch nichts gesagt hat. */
   const untold = new Set<number>();
   const db = openNodeDatabase(":memory:");
-  const workspace = openWorkspace(db, { node: "AAAAAAAA" });
+  const workspace = openWorkspace(db, { node: "AAAAAAAA", ...(options.propertyRecords === undefined ? {} : { propertyRecords: options.propertyRecords }) });
   const host = new StoreHost({
     post: (e) => {
       const c = structuredClone(e);
@@ -122,6 +123,7 @@ async function setup(count: number) {
   await wait(clients[0]!.init({}));
   const worker = (host as unknown as { store: WorkspaceStore }).store;
   const { databaseID, properties } = createTaskTracker(worker, { parent: "w", title: "Tasks", undoable: false });
+  if (options.single) setRelationLimitOne(worker, databaseID, properties.subtasks, true);
   // Namen für Spalten, damit eine Kopie sie nennen kann
   worker.transact("Columns", (tx) => { const d = worker.databases.get(databaseID)!; tx.put({ kind: "database", data: { ...d, properties: [...d.properties, { id: "S", name: "Amount", type: "number" }, { id: "C", name: "Count", type: "number" }, { id: "N", name: "Notes", type: "text" }, ...["W0", "W1", "W2"].map((id) => ({ id, name: id, type: "number" }))] } } as WireRecord); }, { undoable: false });
   const parents = ["Parent", "Other"].map((title) => addRow(worker, databaseID, { title })!);
@@ -135,6 +137,106 @@ async function setup(count: number) {
 
 const put = (s: WorkspaceStore, id: string, column: string, n: number) => s.transact("t", (tx) => { const b = s.blocks.get(id)!; tx.put({ kind: "block", data: { ...b, values: { ...b.values, [column]: num(n) } } as Block }); });
 const cells = (s: WorkspaceStore, id: string, ...columns: string[]) => columns.map((c) => (s.blocks.get(id)?.values?.[c] as { number?: { _0: number } } | undefined)?.number?._0);
+
+describe.each([false, true])("Zwei Fenster, Property-Records %s", (propertyRecords) => {
+  it.each(["undo", "redo"] as const)("%s über eine wieder angelegte Spalte lässt alle Blöcke erreichbar", async (direction) => {
+    const t = await setup(2, { propertyRecords }), [a, b] = t.stores as [WorkspaceStore, WorkspaceStore];
+    const root = t.worker.databases.get(t.databaseID)!.blockID, at = a.now();
+    a.transact("Blocks", (tx) => ["p", "x"].forEach((id, i) => tx.put({ kind: "block", data: { id, type: "toggle", parent: "b:" + root, sk: "a" + i, createdAt: at, updatedAt: at } as Block })));
+    a.transact("Wrap", (tx) => {
+      tx.put({ kind: "block", data: { id: "col", type: "column", parent: "b:p", sk: "a0", createdAt: at, updatedAt: at } as Block });
+      tx.update("x", (x) => { x.parent = "b:col"; });
+    });
+    if (direction === "redo") a.undo();
+    else a.transact("Unwrap", (tx) => {
+      tx.update("x", (x) => { x.parent = "b:" + root; });
+      tx.remove("block:col");
+    });
+    await t.settle();
+    b.transact("Move", (tx) => tx.update("p", (p) => { p.parent = "b:x"; }));
+    await t.settle();
+    expect(a.blocks.get("p")?.parent).toBe("b:x");
+    a[direction]();
+    await t.settle();
+    for (const s of [t.worker, a, b]) expect(s.descendants(root)).toEqual(["x", "p", "col"]);
+    expect(t.notices).toEqual([]);
+  });
+
+  it.each([false, true])("Limit to 1 page: nach der Rücknahme ersetzt U den erwähnten Entwurf T in einer Änderung (Schreibfehler %s)", async (failure) => {
+    const t = await setup(2, { single: true, propertyRecords }), [a, b] = t.stores as [WorkspaceStore, WorkspaceStore];
+    const p = t.parents[0]!, db = a.databases.get(t.databaseID)!;
+    const children = db.properties.find((c) => c.id === t.parent)!.relation!.syncedPropertyID!;
+    const values = { [t.parent]: { relation: { _0: [p] } } };
+    const old = addRow(a, t.databaseID, { values })!;
+    noteDraft(a, db, old);
+    await t.settle();
+    const elsewhere = createPage(t.worker, { title: "Notes" }), at = t.worker.now();
+    t.worker.transact("Mention", (tx) => tx.put({ kind: "block", data: { id: "MENTION", type: "text", parent: "b:" + elsewhere, sk: "a0", createdAt: at, updatedAt: at, text: [{ t: "T", mention: { page: { _0: old } } }] } as Block }));
+    expect(a.blocks.has("MENTION")).toBe(false);
+    put(b, p, "S", 7);
+    put(b, old, "C", 8);
+    const other = t.parents[1]!;
+    if (failure) setRelation(b, old, t.parent, [p, other]);
+    await t.up(1);
+    await t.up(1);
+    if (failure) await t.up(1);
+    expect(dropDraft(a, old)).toBe(true);
+    const next = addRow(a, t.databaseID, { values, title: "U" })!;
+    await t.up(0);
+    expect(idsIn(t.worker.blocks.get(p)?.values?.[children])).toEqual([old]);
+    const writes: string[][] = [];
+    const stop = t.worker.observe((c) => writes.push(c.keys));
+    if (failure) {
+      const run = t.db.run.bind(t.db);
+      t.db.run = () => { throw new Error("database or disk is full"); };
+      await t.up(0);
+      t.db.run = run;
+      expect(t.worker.isReadOnly).toBe(true);
+      expect(t.worker.blocks.has(next)).toBe(false);
+      expect(idsIn(t.worker.blocks.get(p)?.values?.[children])).toEqual([old]);
+      expect(idsIn(t.worker.blocks.get(old)?.values?.[t.parent])).toEqual([p, other]);
+      t.worker.retryWrites();
+    }
+    await t.settle();
+    stop();
+    if (!failure) expect(t.notices).toEqual([]);
+    expect(t.refused.size).toBe(0);
+    expect(writes.map((keys) => new Set(keys))).toEqual([new Set([p, old, next].map((id) => "block:" + id))]);
+    for (const s of [t.worker, a, b]) {
+      expect(idsIn(s.blocks.get(p)?.values?.[children])).toEqual([next]);
+      expect(idsIn(s.blocks.get(next)?.values?.[t.parent])).toEqual([p]);
+      expect(idsIn(s.blocks.get(old)?.values?.[t.parent])).toEqual(failure ? [other] : []);
+      if (failure) expect(idsIn(s.blocks.get(other)?.values?.[children])).toEqual([old]);
+      expect(cells(s, old, "C")).toEqual([8]);
+      expect(cells(s, p, "S")).toEqual([7]);
+    }
+  });
+
+  it.each(["anderes Fenster", "andere Wahl"])("Limit to 1 page: keine fremde Wahl ablösen (%s)", async (why) => {
+    const t = await setup(2, { single: true, propertyRecords }), [a, b] = t.stores as [WorkspaceStore, WorkspaceStore];
+    const p = t.parents[0]!, db = a.databases.get(t.databaseID)!;
+    const children = db.properties.find((c) => c.id === t.parent)!.relation!.syncedPropertyID!;
+    const values = { [t.parent]: { relation: { _0: [p] } } };
+    const old = addRow(a, t.databaseID, { values })!;
+    noteDraft(a, db, old);
+    if (why === "anderes Fenster") await t.up(0); // b kennt T noch nicht
+    else await t.settle();
+    t.worker.setText(p, [{ t: "T", mention: { page: { _0: old } } }]);
+    expect(dropDraft(a, old)).toBe(true);
+    await t.up(0);
+    const chosen = why === "anderes Fenster" ? old : t.tasks[0]!;
+    if (chosen !== old) {
+      setRelation(b, p, children, [chosen]);
+      await t.up(1);
+    }
+    const next = addRow(chosen === old ? b : a, t.databaseID, { values, title: "U" })!;
+    await t.settle();
+    expect(t.notices).toContain(COPY_IT);
+    expect(t.worker.blocks.has(next)).toBe(false);
+    expect(idsIn(t.worker.blocks.get(p)?.values?.[children])).toEqual([chosen]);
+    expect(idsIn(t.worker.blocks.get(chosen)?.values?.[t.parent])).toEqual([p]);
+  });
+});
 
 it("kommt eine ältere Änderung nach einer neueren an, zeigt jedes Fenster sie, und die nächste nimmt sie nicht zurück", async () => {
   const t = await setup(2), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore], row = t.parents[0]!;

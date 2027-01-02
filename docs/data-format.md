@@ -342,11 +342,21 @@ Code: `packages/core/src/interop/reimport-merge.ts`, Tests: `packages/core/test/
 
 | Feld | an | Inhalt |
 |---|---|---|
-| `importedSchema` | Datenbank (bei Spalten als Records: am Kern) | Titel, Beschreibung, Sperre und `properties`, wie die Quelle sie beim letzten Import nannte; in Based gelöschte Spalten bleiben darin stehen, auch wenn die Quelle sie gerade nicht nennt |
+| `importedSchema` | Datenbank (bei Spalten als Records: am Kern) | Titel, Beschreibung, Sperre und `properties`, wie die Quelle sie beim letzten Import nannte; in Based gelöschte Spalten bleiben darin stehen, auch wenn die Quelle sie gerade nicht nennt. Ebenso bleiben Spalten gemerkt, die der Export ausblendet; als Typ steht der, den der Import gewählt hat |
 | `importFingerprint` | Ansicht | Hash ihres Inhalts nach dem Import, ohne Zeiten, Stempel und `sortKey` (gleicher Name wie am Block, eigene Berechnung) |
 | `importViews` | Block der Datenbank | `ids`: `viewIDs` der Quelle; `sortKeys`: Ansicht → Sortierschlüssel der Quelle, auch für Widgets und für in Based gelöschte Ansichten |
+| `importSource` | Zeile mit abgeleiteter Kennung | Notion-ID ihrer Seite, wenn erst ein späterer Export die Seite mitbrachte. Die Zeile behält ihre Kennung; der nächste Import findet sie über dieses Feld auch nach einer Umbenennung (GitHub #622) |
+| `importSource` | Datenbank (bei Spalten als Records: am Kern) | Kennung, unter der der Export sie führt, wenn sie in Based unter einer früheren steht. Der nächste Import erkennt sie daran, auch wenn sich Name, Platz und Zeilen geändert haben (GitHub #622) |
+| `importSourceGuess` (seit 02.01.2027) | Datenbank (bei Spalten als Records: am Kern) | Statt `importSource`, wenn nur Titel, Spalten und Zeilen für die Zuordnung sprachen. Der nächste Import erkennt sie daran wieder, legt dort aber nie eine Zeile in den Papierkorb. Ältere Apps lassen das Feld unangetastet (GitHub #622) |
 | `importedTemplates` (seit 01.01.2027) | Datenbank (bei Spalten als Records: am Kern) | `ids`: je importierte Vorlagen, auch in Based gelöschte; `default`: Standardvorlage der Quelle, `null` = keine, fehlt = nicht festzustellen |
 
+- **Geänderte Zeile, anderer Spaltentyp:** Rät der Import den Typ einer CSV-Spalte neu (aus einer Auswahl wird Text), bekommt auch
+  eine in Based geänderte Zeile einen neuen `importFingerprint`: den ihrer Quellzeile im neuen Typ. Ihre Werte bleiben, sie gilt
+  weiter als geändert, und der nächste Import erkennt sie (GitHub #622).
+- **Aus der Quelle verschwundene Seite oder Datenbank:** Sie bleibt stehen, auch unverändert, und der Bericht nennt sie. Bis
+  01.01.2027 kam eine Seite in den Papierkorb; eine Tabelle in einer Seite wurde gelöscht, und ihre Zeilen blieben ohne Ort
+  zurück (GitHub #622). Eine Zeile kommt nur in den Papierkorb, wenn die Datenbank über ihre Notion-ID feststeht, der Export
+  deren vollständige Liste beweist und sie dort fehlt ([Regeln](notion-import.md#erneuter-export-import-zip-markdown-und-html)).
 - **Based gewinnt:** Weicht ein Feld einer Spalte vom gemerkten Stand ab, bleibt es (Name, Typ, Formel, Relation, Optionen
   einzeln); die übrigen Felder folgen der Quelle. Eine geänderte Ansicht bleibt als Ganzes, ein Dashboard auch dann, wenn eines
   seiner Widgets geändert ist. Eigene Spalten, Optionen und Ansichten bleiben, gelöschte kommen nicht zurück, die eigene
@@ -688,3 +698,18 @@ Der lokale `meta`-Wert `sync.v2.firstPush` (`"1"`) steht, sobald etwas hinausgin
 war. Ein Serverwechsel entfernt ihn mit den übrigen Cursorn. Fehlt er, gilt das bisherige Verhalten; ältere Versionen
 lesen ihn nicht. Keine Migration, kein Record ändert sich. Wer mit unbestätigten Änderungen auf eine ältere Version
 zurückgeht, führt dort auch auf unbelegte Stände zusammen.
+
+### Quellen eines Auftrags · 02.01.2027
+
+Ein neuer Lauf kann in `props.run.textOrigins` zu `instructions` und `system` nennen, aus welchen Records der Text stammt:
+`{ refs: ["b:<Block>", "d:<Datenbank>", "said", "outside", "unknown"], parts: [[Länge, Stelle in refs, …], …] }`. Die
+Abschnitte decken den Text lückenlos ab; einer ohne Stelle ist fester Text von Based. Das Feld ist optional. Fehlt es oder
+passt es nicht mehr zum Text, gilt die Herkunft als nicht angegeben. Die Felder `instructions` und `system` bleiben
+gewöhnlicher Text, und ältere Apps lassen `textOrigins` unangetastet. Vorhandene Läufe werden nicht ergänzt.
+
+### Verfasser eines GitHub-Issues · 02.01.2027
+
+`agentTask.githubIssue.author?: string` ist der GitHub-Login, der das Issue verfasst hat. Das Feld ist optional und kommt mit
+dem nächsten Abgleich eines Issues dazu, das sich bei GitHub geändert hat. Fehlt es, ist der Verfasser nicht bekannt; ein Update
+ergänzt nichts nachträglich. Der Server legt daneben die lokale Tabelle `server_ever_shared` an. Sie hält fest, ob hier je ein
+anderes Konto, ein Gast oder ein Bearbeitungslink Zugang hatte, und wird nicht synchronisiert.
