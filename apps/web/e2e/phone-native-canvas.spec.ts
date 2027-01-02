@@ -85,6 +85,22 @@ kept("Ein Strich der Hülle liegt auf dem Board, einmal, und übersteht Neuladen
   expect((await objects(page)).all).toHaveLength(1);
 });
 
+test("Meldungen des Boards stehen auch hier: ⇧⌘Z nach „Turn into page“, wenn die Seite endgültig gelöscht ist", async ({ page }) => {
+  await board(page);
+  await note(page, 120, 200, "Buy paint");
+  expect(await ask(page, "board", "tap", 120, 200, CAM, false)).toBe("chosen");
+  await expect.poll(async () => (await model(page)).chosen?.actions.map((a) => a.id)).toContain("toPage");
+  await act(page, "board", "action", "toPage");
+  await expect.poll(async () => (await objects(page)).all[0]!.id).toMatch(/^wbp-/);
+  await act(page, "board", "undo");
+  await expect.poll(async () => labels(page)).toEqual(["Sticky note: Buy paint"]);
+  await command(page, { op: "emptyTrash" });
+  await act(page, "board", "redo");
+  // Dialoge zeichnet die Hülle selbst.
+  await expect.poll(async () => JSON.stringify(await part(page, "form"))).toContain("The new page was deleted for good, so the board stays as it was.");
+  await expect.poll(async () => labels(page)).toEqual(["Sticky note: Buy paint"]);
+});
+
 test("Zettel schreiben, wählen, verschieben, färben, löschen; ein Zug schickt nur, was sich bewegt", async ({ page }) => {
   await board(page);
   await note(page, 120, 200, "Buy paint");

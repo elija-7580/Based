@@ -13,6 +13,7 @@ import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "rea
 import { assets } from "../assetBridge.js";
 import { isGuest } from "../shell/guest.js";
 import { pickPage } from "../shell/pagePick.js";
+import { showMessage } from "../shell/prompts.js";
 import { deviceNode } from "../shell/storage.js";
 import { BoardFeed, boardFits, BoardHand, editOf, presetOf, type BoardCam, type BoardDraft, type BoardDrafts, type BoardPatch, type BoardStroke } from "./boardFeed.js";
 import { readOnBoard } from "./boardReading.js";
@@ -87,6 +88,7 @@ export function NativeBoard(p: Props) {
       camera: boardCameras.get(pageID), drafts: boardDrafts(pageID), taskAt: boardTaskAt, onOpenPage: (id) => openPage(id),
       onOpenFile: (o) => saveBoardFile(o, (ref) => assets()?.resolveFileUrl(ref) ?? Promise.reject(new Error("no file store"))),
     });
+    made.ctl.onNotice = (text) => void showMessage(text, { title: "Board" });
     // Fehlende Karten von Unterseiten, wie in BoardView: einmal, ohne eigenen Schritt im Rückgängig.
     if (!readOnly) {
       const missing = boardPagesWithoutCard(store, pageID);

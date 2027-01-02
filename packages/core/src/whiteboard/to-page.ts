@@ -78,7 +78,8 @@ export function insertPageFromBoard(store: WorkspaceStore, tx: Tx, boardID: stri
 
 /**
  * Stand der Seite mit allem darin und allem, was sie anderswo nennt (Kommentar, Erwähnung): Ist er gleich geblieben, hat
- * niemand etwas daran getan. Ihre Karte auf dem Board zählt nicht.
+ * niemand etwas daran getan. Ihre Karte auf dem Board zählt nicht, auch nicht als Ende einer Verbindung, und nichts, was
+ * selbst im Papierkorb liegt (die Seite, in die ihre Karte mit umgezogen war).
  */
 function stampOf(store: WorkspaceStore, pageID: string): string {
   const inside = [pageID, ...subtree(store, pageID)], own = new Set(inside), card = boardPageCardID(pageID);
@@ -86,18 +87,18 @@ function stampOf(store: WorkspaceStore, pageID: string): string {
   const marks = inside.map((id) => [id, store.blocks.get(id)?.updatedAt]);
   store.scanBlocks(pages, (b) => {
     if (own.has(b.id) || b.id === card) return;
-    const json = JSON.stringify(b);
-    if (pages.some((id) => json.includes(id))) marks.push([b.id, b.updatedAt]);
+    const json = JSON.stringify(b).replaceAll(card, "");
+    if (pages.some((id) => json.includes(id)) && !isTrashed(store, b.id)) marks.push([b.id, b.updatedAt]);
   });
   return JSON.stringify(marks.sort());
 }
 
 /** Was mit der Seite aus „Turn into page“ geschehen soll: Stand merken, mit ⌘Z wegräumen, mit ⇧⌘Z zurückholen. */
-export type BoardPageStep = { do: "stamp" } | { do: "trash"; stamp: string } | { do: "restore" };
+export type BoardPageStep = { do: "stamp" } | { do: "trash"; stamp: string } | { do: "restore"; stamp: string };
 /**
  * Den Schritt ausführen, ohne eigenen Undo-Schritt: Der des Boards gilt für beides. Hat seit `stamp` jemand etwas an der
- * Seite getan, bleibt sie („kept“). Sonst kommt ihr Stand zurück, oder „gone“, wenn es sie nicht mehr gibt. Braucht den ganzen
- * Store: Die Replik eines Boards sieht nicht, was woanders in die Seite geschrieben wurde.
+ * Seite getan, bleibt sie („kept“); das gilt auch nach dem Zurückholen, wenn jemand sie inzwischen selbst geholt oder
+ * geändert hat. Sonst kommt ihr Stand zurück, oder „gone“, wenn es sie nicht mehr gibt. Braucht den ganzen Store: Die Replik eines Boards sieht nicht, was woanders in die Seite geschrieben wurde.
  */
 export function stepBoardPage(store: WorkspaceStore, pageID: string, step: BoardPageStep): string {
   if (!store.blocks.has(pageID)) return "gone";
@@ -105,6 +106,10 @@ export function stepBoardPage(store: WorkspaceStore, pageID: string, step: Board
     if (isTrashed(store, pageID)) return "gone";
     if (store.isReadOnly || stampOf(store, pageID) !== step.stamp) return "kept";
     store.atomic("Move to Trash", () => trashPages(store, [pageID]), { undoable: false });
-  } else if (step.do === "restore") store.atomic("Restore", () => restorePages(store, [pageID]), { undoable: false });
+  } else if (step.do === "restore") {
+    const untouched = isTrashed(store, pageID) && stampOf(store, pageID) === step.stamp;
+    store.atomic("Restore", () => restorePages(store, [pageID]), { undoable: false });
+    if (!untouched) return "kept";
+  }
   return stampOf(store, pageID);
 }
