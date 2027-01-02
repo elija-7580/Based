@@ -9,12 +9,13 @@ import { statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import type { RunRights } from "./run-access.js";
 import { AgentStore, getRecord, PROJECT_TYPE, type AgentEngineRequest, type ProjectData } from "@based/brain";
-import { chatgptStatus, claudePlanStatus, CodingError, toolCatalog, type ChatGPTStatus, type ClaudePlanStatus, type CodexChatBackend, type CodexLogin, type CodingSessions } from "@based/brain";
+import { chatgptStatus, childEnvironment, claudePlanStatus, CodingError, toolCatalog, type ChatGPTStatus, type ClaudePlanStatus, type CodexChatBackend, type CodexLogin, type CodingSessions } from "@based/brain";
 import { desktopChannel, type WorkspaceStore } from "@based/core";
 import { claudeLoggedIn, which } from "@based/brain/acp-node";
 import { allowedFolder } from "./agent-hosts.js";
 import { accountStatus, claudeSubscription } from "./runtime-account-routes.js";
 import { CliChecks } from "./cli-checks.js";
+import type { Provider } from "./runtime-accounts.js";
 
 /** Rechner, auf dem die Agenten laufen: Home (CLI-Verlauf, Logins), Umgebung, freigegebene Variablen je Agent. */
 export interface CodingHost {
@@ -45,6 +46,26 @@ export function approvedValues(host: CodingHost, agentId: string): Record<string
   return out;
 }
 
+/** Variables that decide which account or service a program uses. */
+const BILLING: Readonly<Record<Provider, RegExp>> = {
+  claude: /^(HOME$|CLAUDE_CONFIG_DIR$|ANTHROPIC_|CLAUDE_CODE_)/,
+  codex: /^(HOME$|OPENAI_|AZURE_OPENAI_|CODEX_)/,
+};
+
+/**
+ * Does the program's account report speak for the sessions Based starts on this account? The report (`inspectAccount`)
+ * runs without the approved variables and without those of the program's definition. A session gets both, so they can
+ * send it to another account or service. `host` is the one of this account; a named account (`original` false) gets neither.
+ */
+export function reportCovers(coding: CodingSessions, host: CodingHost, provider: Provider, original = true): boolean {
+  const extra = original ? coding.agents().find((a) => a.id === provider)?.env ?? {} : {};
+  const session: Readonly<Record<string, string>> = { HOME: host.home,
+    ...childEnvironment(host.env, { agentId: provider, approved: host.approvedEnv[provider] ?? [], extra }) };
+  const report: Readonly<Record<string, string>> = childEnvironment(host.env, { agentId: provider, extra: { HOME: host.home } });
+  return [...new Set([...Object.keys(session), ...Object.keys(report)])]
+    .every((name) => !BILLING[provider].test(name) || (session[name] || "") === (report[name] || ""));
+}
+
 /** Zustand „ChatGPT über Codex“ (`GET /coding/chatgpt`). `overview`: nicht auf eine CLI warten, die gerade hängt. */
 export async function chatgptStatusOf(coding: CodingSessions, host: CodingHost, overview = false): Promise<ChatGPTStatus> {
   const path = await which("codex", host.env), checks = CliChecks.of(host);
@@ -55,7 +76,8 @@ export async function chatgptStatusOf(coding: CodingSessions, host: CodingHost, 
   if (approved.OPENAI_API_KEY || approved.CODEX_API_KEY) {
     return { ...status, ready: false, login: "apiKey" as const, summary: "The codex session has an API credential. Remove it from BASED_CODING_ENV and restart the server before using your subscription.", fix: undefined };
   }
-  return status;
+  // The login stays usable. Only the claim that a session is covered by the subscription needs the same target.
+  return login === "chatgpt" && !reportCovers(coding, host, "codex") ? { ...status, subscription: false } : status;
 }
 
 /** Zustand „Claude-Abo über Claude Code“ (`GET /coding/claude`). */
@@ -76,16 +98,13 @@ export async function claudeStatusOf(coding: CodingSessions, host: CodingHost): 
   return status;
 }
 
-/** Variables that can send a Claude session to another account or service. The account report runs without them. */
-const OTHER_BILLING = /^(ANTHROPIC|CLAUDE_CODE)_/;
-
 /**
  * `claudeStatusOf` plus the proof of a subscription. It changes nothing about who may start a session. Without a clear
  * report within `waitMs` the proof is missing; the report goes on and counts for the next question.
  */
 export async function claudePlanOf(coding: CodingSessions, host: CodingHost, waitMs?: number): Promise<ClaudePlanStatus> {
   const status = await claudeStatusOf(coding, host);
-  if (!status.ready || Object.entries(approvedValues(host, "claude")).some(([name, value]) => value && OTHER_BILLING.test(name))) return status;
+  if (!status.ready || !reportCovers(coding, host, "claude")) return status;
   const proof = claudeSubscription(coding).catch(() => false);
   let timer: NodeJS.Timeout | undefined;
   const late = waitMs === undefined ? [] : [new Promise<false>((done) => { timer = setTimeout(() => done(false), waitMs); })];

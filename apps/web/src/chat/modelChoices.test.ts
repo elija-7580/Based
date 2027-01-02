@@ -65,6 +65,10 @@ describe("Beschriftung am Modellknopf auf Home", () => {
     // Ein benanntes Konto und ChatGPT starten nur mit geprüfter Abo-Anmeldung.
     expect(claude([], { account: "work" })).toEqual(["Subscription", "Subscription"]);
     expect(modelText(at(false), pick("chatgpt", "auto")).detail).toBe("Subscription");
+    // Leitet der Server die Sitzungen um, verneint er das Abo des Standardkontos; ein benanntes Konto erbt das nicht.
+    const redirected: Partial<ServerProvider>[] = [{ id: "chatgpt", ready: true, subscription: false }];
+    expect(modelText(at(false, redirected), pick("chatgpt", "auto")).detail).toBe("Billing unknown");
+    expect(modelText(at(false, redirected), pick("chatgpt", "auto", { account: "work" })).detail).toBe("Subscription");
     expect([providerGroup("claude", true), providerGroup("claude", false)]).toEqual(["Claude subscription", "Claude"]);
   });
   it("behauptet für andere Agentenprogramme kein Abo", () => {

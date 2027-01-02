@@ -269,8 +269,10 @@ export interface RunPatch {
   durationMs?: number;
   /** A selection. It ends an automatic binding, also when it names the same plan. */
   modelRef?: string;
-  /** Binds a run without a selection to the plan its default resolved to. Never replaces a selection. */
+  /** Binds a run without a selection to the plan its default resolved to, or to another one later. Never replaces a selection. */
   autoModelRef?: string;
+  /** With `autoModelRef`: the run's own plan that this approved alternative stands in for. Absent: it is the own plan. */
+  autoModelFrom?: string;
   /** Tatsächliche Auswahl des Planers, nur am Hauptlauf eines Projektauftrags. */
   plannerSelection?: AssignOptions["selection"];
   /** Antwort nur auf genau die unverändert offene Freigabe anwenden. */
@@ -1182,9 +1184,12 @@ export class AgentStore {
       if (patch.modelRef) {
         d.modelRef = patch.modelRef;
         delete d.autoModelRef;
-      } else if (patch.autoModelRef && !d.modelRef && !d.model) {
+        delete d.autoModelFrom;
+      } else if (patch.autoModelRef && !d.model && (!d.modelRef || d.modelRef === d.autoModelRef)) {
         d.modelRef = patch.autoModelRef;
         d.autoModelRef = patch.autoModelRef;
+        if (patch.autoModelFrom) d.autoModelFrom = patch.autoModelFrom;
+        else delete d.autoModelFrom;
       }
       if (patch.plannerSelection && d.kind === "main" && d.taskID && d.projectID && !d.modelRef) {
         d.modelRef = patch.plannerSelection.model;

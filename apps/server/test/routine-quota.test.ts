@@ -10,7 +10,7 @@ import { Scheduler } from "../src/scheduler.js";
 const start = Date.UTC(2026, 11, 29, 12);
 const model = "chatgpt/auto";
 const sample = (checkedAt: number, usedPercent: number, label = "5 hours", resetsAt = checkedAt + 60_000): PlanReport =>
-  ({ checkedAt, model, windows: [{ label, usedPercent, resetsAt }] });
+  ({ checkedAt, model, subscription: true, windows: [{ label, usedPercent, resetsAt }] });
 
 it("distinguishes warnings, exhausted windows and stale evidence", () => {
   expect(checkQuota(sample(start, 80), start).state).toBe("available");
@@ -381,7 +381,9 @@ it.each<[string, { before?: boolean; waiting?: boolean }, boolean]>([
       await poll();
       const after = agents.run(run.id)!.data;
       expect(after.modelRef).toBe(moves ? plans.target : model);
-      expect(after.autoModelRef).toBeUndefined();
+      expect(after.autoModelRef).toBe(moves ? plans.target : undefined);
+      // The own plan is kept, so that the alternative can be taken back before the run starts.
+      expect(after.autoModelFrom).toBe(moves ? model : undefined);
       expect(after.result).toContain(moves ? "Using the approved alternative claude/auto." : "Next check at");
     } finally { stop(); }
   }
@@ -422,4 +424,172 @@ it.each([model, "claude/claude-opus-5-6"])("leaves a run alone when it was assig
     for (let i = 0; i < 3; i++) { quota.ready(agents.run(run.id)!); await settle(); }
     expect(agents.run(run.id)?.data.modelRef).toBe(chosen);
   } finally { stop(); }
+});
+
+/** What `routineUsage` returns when the run would start a session the report does not describe. */
+const withoutProof = ({ model, checkedAt, windows }: PlanReport): PlanReport => ({ model, checkedAt, windows });
+
+it.each([[model, "ChatGPT"], ["claude/auto", "Claude"]])("does not switch while the sessions of %s are not covered by its report", async (open, name) => {
+  const { agents, store, queue, now } = fixture();
+  const target = "claude/auto";
+  const stop = addCompanyPolicySource(() => ({ v: 1, execution: { subscriptionFallback: target } }), store);
+  const quota = new RoutineQuota(agents, async ref => {
+    const report = week(ref, ref === target ? 20 : 100, now() + 60_000, now());
+    return report.model === open ? withoutProof(report) : report;
+  }, now, () => {});
+  try {
+    const run = queue();
+    for (let i = 0; i < 4; i++) { expect(quota.ready(agents.run(run.id)!)).toBe(false); await settle(); }
+    expect(agents.run(run.id)?.data).toMatchObject({ status: "queued", modelRef: model, autoModelRef: model,
+      result: `Waiting for subscription capacity. ChatGPT reached the weekly limit. Approved alternative not used: ${name} sessions on this server may not use the subscription. Next check at 2026-12-29 12:01:00 UTC.` });
+  } finally { stop(); }
+});
+
+it("starts and holds a run on its own plan as before when the report does not cover the session", async () => {
+  const { agents, queue, now } = fixture();
+  let used = 20;
+  const quota = new RoutineQuota(agents, async ref => withoutProof(week(ref, used, now() + 60_000, now())), now, () => {});
+  const patches: Partial<NewRun>[] = [{}, { model }, { modelRef: model }];
+  for (const patch of patches) {
+    const run = queue(patch);
+    quota.ready(run);
+    await settle();
+    expect(quota.ready(agents.run(run.id)!)).toBe(true);
+  }
+  used = 100;
+  const full = new RoutineQuota(agents, async ref => withoutProof(week(ref, used, now() + 60_000, now())), now, () => {});
+  const run = queue({ model });
+  full.ready(run);
+  await settle();
+  expect(full.ready(agents.run(run.id)!)).toBe(false);
+  expect(agents.run(run.id)?.data).toMatchObject({ model, result: "Waiting for subscription capacity. ChatGPT reached the weekly limit. Next check at 2026-12-29 12:01:00 UTC." });
+});
+
+interface Plans {
+  /** The workspace rule allows the alternative. */
+  allowed: boolean;
+  /** Used percent of the run's own plan. */
+  own: number;
+  /** Used percent of the alternative. Undefined: no report. */
+  other: number | undefined;
+  /** The report on the alternative covers the session. */
+  proven: boolean;
+}
+
+/** A run that the check has moved to the free alternative. No engine has started it yet. */
+async function moved() {
+  const { store, open, queue, now, advance } = fixture();
+  const target = "claude/auto";
+  let plans: Plans = { allowed: true, own: 100, other: 20, proven: true };
+  const inspect = async (ref: string | undefined): Promise<PlanReport | undefined> => {
+    if (ref !== target) return week(ref, plans.own, now() + 86_400_000, now());
+    if (plans.other === undefined) return undefined;
+    const report = week(target, plans.other, now() + 60_000, now());
+    return plans.proven ? report : withoutProof(report);
+  };
+  const serve = (on: WorkspaceStore) => {
+    const agents = new AgentStore(on, now);
+    return { on, agents, quota: new RoutineQuota(agents, inspect, now, () => {}),
+      stop: addCompanyPolicySource(() => plans.allowed ? { v: 1, execution: { subscriptionFallback: target } } : undefined, on) };
+  };
+  const { id } = queue();
+  let server = serve(store);
+  const data = () => server.agents.run(id)!.data;
+  const poll = async () => {
+    const ready: boolean[] = [];
+    for (let i = 0; i < 4; i++) { ready.push(server.quota.ready(server.agents.run(id)!)); await settle(); }
+    return ready;
+  };
+  await poll();
+  expect(data()).toMatchObject({ status: "queued", modelRef: target, autoModelRef: target, autoModelFrom: model });
+  return { id, target, now, inspect, data, poll, advance, server: () => server, stop: () => server.stop(),
+    change: (patch: Partial<Plans>) => { plans = { ...plans, ...patch }; },
+    restart: () => { server.stop(); server = serve(open()); } };
+}
+
+it.each<[string, Partial<Plans>, string]>([
+  ["the rule is withdrawn", { allowed: false }, "ChatGPT reached the weekly limit. Next check at"],
+  ["its usage is unknown", { other: undefined }, "Approved alternative: latest usage unavailable. Next check at"],
+  ["it is full as well", { other: 100 }, "Approved alternative: Claude reached the weekly limit. Next check at"],
+  ["its report no longer covers the session", { proven: false }, "Approved alternative not used: Claude sessions on this server may not use the subscription. Next check at"],
+])("returns a run from the alternative to its own plan before it starts when %s", async (_case, change, words) => {
+  for (const restart of [false, true]) {
+    const run = await moved();
+    try {
+      run.change(change);
+      run.advance(121_000);
+      if (restart) run.restart();
+      expect(await run.poll()).toEqual([false, false, false, false]);
+      expect(run.data()).toMatchObject({ status: "queued", modelRef: model, autoModelRef: model, result: expect.stringContaining(words) });
+      expect(run.data().autoModelFrom).toBeUndefined();
+    } finally { run.stop(); }
+  }
+});
+
+it("does not wait for a new report when the rule is withdrawn right after the switch", async () => {
+  const run = await moved();
+  try {
+    run.change({ allowed: false });
+    expect((await run.poll())[0]).toBe(false);
+    expect(run.data()).toMatchObject({ modelRef: model, autoModelRef: model, result: expect.stringContaining("Next check at") });
+  } finally { run.stop(); }
+});
+
+it("keeps the alternative over a restart while the rule, its usage and its proof hold", async () => {
+  const run = await moved();
+  try {
+    run.advance(121_000);
+    run.restart();
+    expect(await run.poll()).toEqual([false, true, true, true]);
+    expect(run.data()).toMatchObject({ modelRef: run.target, autoModelRef: run.target, autoModelFrom: model });
+  } finally { run.stop(); }
+});
+
+it.each([true, false])("retries a run that was cancelled before it started only on a plan that is still allowed: %s", async allowed => {
+  const run = await moved();
+  try {
+    const { agents } = run.server();
+    agents.updateRun(run.id, { status: "cancelled" });
+    run.change({ allowed });
+    agents.retryRun(run.id);
+    expect(run.data()).toMatchObject({ status: "queued", retryCount: 1, modelRef: run.target });
+    // The retry is an explicit request, so the own plan starts without waiting, as for any other retry.
+    expect((await run.poll()).at(-1)).toBe(true);
+    expect(run.data().modelRef).toBe(allowed ? run.target : model);
+    expect(run.data().autoModelFrom).toBe(allowed ? model : undefined);
+    expect(run.data().result || undefined).toBeUndefined();
+  } finally { run.stop(); }
+});
+
+it("leaves the same plan alone once the user has chosen it", async () => {
+  const run = await moved();
+  try {
+    run.server().agents.updateRun(run.id, { modelRef: run.target });
+    run.change({ allowed: false, proven: false });
+    run.advance(121_000);
+    run.restart();
+    expect((await run.poll()).at(-1)).toBe(true);
+    expect(run.data().modelRef).toBe(run.target);
+    expect(run.data().autoModelRef).toBeUndefined();
+    expect(run.data().autoModelFrom).toBeUndefined();
+  } finally { run.stop(); }
+});
+
+it.each([true, false])("starts a moved run exactly once on the plan that is allowed at that moment: %s", async allowed => {
+  const run = await moved();
+  const { agents, on } = run.server();
+  const calls: (string | undefined)[] = [];
+  run.change({ allowed, own: allowed ? 100 : 10 });
+  run.advance(121_000);
+  const scheduler = new Scheduler(on, { now: run.now, routineUsage: run.inspect, engine: ({ policy, model: ref }) => {
+    calls.push(ref);
+    return new ScriptedEngine({ policy, tools: new WorkspaceTools(on), script: [{ text: "Done" }] });
+  } });
+  try {
+    for (let i = 0; i < 4; i++) { await scheduler.cycle(); await settle(); }
+    await vi.waitFor(() => expect(agents.run(run.id)?.data.status).toBe("done"));
+    expect(calls).toEqual([allowed ? run.target : model]);
+    // From here on the plan belongs to the run that used it.
+    expect(run.data().autoModelFrom).toBeUndefined();
+  } finally { await scheduler.stop(); run.stop(); }
 });

@@ -9,11 +9,15 @@ const thinking: Record<string, string> = { low: "Low", auto: "Standard", high: "
 /** Runs without a price per token, by the same rule as the cost basis that the run records. */
 const free = (config: AiConfig, choice: ModelChoice): boolean => runsLocally(choice.ref, ollamaHere(config, choice));
 /**
- * Does a subscription pay for this model? ChatGPT and named accounts only start with a plan login. Claude Code also runs
- * with an account billed by usage, so there the server's account report decides. Other programs report nothing.
+ * Does a subscription pay for this model? Named accounts only start with a plan login. So does ChatGPT, unless the server
+ * says that its sessions may use another service. Claude Code also runs with an account billed by usage, so there only the
+ * server's account report proves a plan. Other programs report nothing.
  */
-const onSubscription = (config: AiConfig, choice: ModelChoice): boolean => choice.kind === "chatgpt"
-  || (choice.kind === "claude" && (!!choice.account || config.providers().some(p => p.id === "claude" && p.subscription === true)));
+const onSubscription = (config: AiConfig, { kind, account }: ModelChoice): boolean => {
+  if (kind !== "chatgpt" && kind !== "claude") return false;
+  const reported = config.providers().find(p => p.id === kind)?.subscription;
+  return !!account || (kind === "chatgpt" ? reported !== false : reported === true);
+};
 
 export function modelPreview(config: AiConfig, choice: ModelChoice): string {
   const session = providerInfo(choice.kind).viaServer;

@@ -73,6 +73,8 @@ export interface ChatGPTStatus {
   agent: string;
   /** Arbeitsordner für Chat-Sitzungen (erster `--coding-root`). */
   cwd: string | undefined;
+  /** False: signed in with ChatGPT, but the session may use another service or account. Absent: nothing speaks against it. */
+  subscription?: boolean | undefined;
 }
 
 /** Zustand aus den Funden (rein; der Server liefert Pfad, Version, Login). */
@@ -154,15 +156,15 @@ export interface PlanStatus {
   fix: string | undefined;
   agent: string;
   cwd: string | undefined;
-  /** The program's own account report names a subscription. Absent: no proof, so the cost basis stays open. */
+  /** The program's own account report names a subscription. False: the session may be billed elsewhere. Absent: no proof, so the cost basis stays open. */
   subscription?: boolean | undefined;
-  /** Codex only: a ChatGPT login is a subscription, an API key is not. */
+  /** Codex only: a ChatGPT login is a subscription, an API key is not. Counts unless `subscription` denies it. */
   login?: CodexLogin | undefined;
 }
 
 /** True only with a reported subscription. Being ready or signed in also fits an account billed by usage. */
 export const provenSubscription = (status: Pick<PlanStatus, "subscription" | "login">): boolean =>
-  status.subscription === true || status.login === "chatgpt";
+  status.subscription ?? status.login === "chatgpt";
 
 /** Sessions that started with a proven subscription, per shared session map. A later message asks for no new report. */
 const provenSessions = new WeakMap<Map<string, string>, Set<string>>();

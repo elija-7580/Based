@@ -1,7 +1,7 @@
 // BSD-243 Teil 2: Modell für Läufe auf dem Server (Zeitpläne bei geschlossener App). Eingerichtet über
 // BASED_ANTHROPIC_API_KEY (+ optional BASED_AGENT_MODEL); Werkzeuge: die Workspace-Werkzeuge über den Server-Store.
 // MCP-Verbindungen laufen mit, sobald ihre Anmeldung am Server liegt (shared-accounts.ts, shared-tools.ts).
-import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, ModelEngine, OpenAIProvider, planSessionChoice, RedactingEngine, RedactingProvider, WorkspaceTools, type ChatEngine, type AgentRunnerOptions, type AIProvider, type CodingSessions, type FetchLike } from "@based/brain";
+import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, ModelEngine, OpenAIProvider, planSessionChoice, provenSubscription, RedactingEngine, RedactingProvider, WorkspaceTools, type ChatEngine, type AgentRunnerOptions, type AIProvider, type CodingSessions, type FetchLike } from "@based/brain";
 import { isLoopback, modelDetails, runsLocally, ModelPolicyError, checkRunModel, AgentStore, isConversationTurn, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import { pdfTextNode } from "./drive-tools.js";
@@ -121,8 +121,11 @@ export interface ServerProviderStatus {
   /** Der Schlüssel kam aus der App (shared-accounts.ts); `models` stehen damit auf allen Geräten im Chat. */
   shared?: true;
   models?: string[];
-  /** The program's own account report names a subscription. Absent: no proof, so nothing may be called one. */
-  subscription?: true;
+  /**
+   * The program's own account report names a subscription. Absent: no proof, so nothing may be called one. False (ChatGPT
+   * only): signed in with a plan, but the sessions on this server may use another service or account.
+   */
+  subscription?: boolean;
   /** Ollama on this server's own computer. Absent: a remote address, or nobody knows how it is billed. */
   local?: true;
   details?: ReturnType<typeof modelDetails>[];
@@ -413,7 +416,7 @@ export class ServerAgents {
     if (plan) {
       const [c, g] = await Promise.all([claudePlanOf(plan.coding, plan.host, OVERVIEW_REPORT_WAIT_MS), chatgptStatusOf(plan.coding, plan.host, true)]);
       out.push({ id: "claude", name: "Claude plan (Claude Code)", kind: "plan", ready: c.ready, summary: c.summary, fix: c.fix, isDefault: false, ...(c.subscription && { subscription: true }) });
-      out.push({ id: "chatgpt", name: "ChatGPT plan (Codex)", kind: "plan", ready: g.ready, summary: g.summary, fix: g.fix, isDefault: false, ...(g.login === "chatgpt" && { subscription: true }) });
+      out.push({ id: "chatgpt", name: "ChatGPT plan (Codex)", kind: "plan", ready: g.ready, summary: g.summary, fix: g.fix, isDefault: false, ...(g.login === "chatgpt" && { subscription: provenSubscription(g) }) });
     } else {
       out.push({ id: "claude", name: "Claude plan (Claude Code)", kind: "plan", ready: false, summary: "Agent sessions are off on this server.", fix: noRoot, isDefault: false });
       out.push({ id: "chatgpt", name: "ChatGPT plan (Codex)", kind: "plan", ready: false, summary: "Agent sessions are off on this server.", fix: noRoot, isDefault: false });

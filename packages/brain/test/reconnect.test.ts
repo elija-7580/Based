@@ -80,6 +80,13 @@ describe("Antwort bei einem Neustart des Servers", () => {
         expect(basisOf(await run(b))).toBe(basis);
       });
 
+    it("Codex mit ChatGPT-Anmeldung, deren Sitzungen auf diesem Server ein anderes Ziel nutzen: undefined", async () => {
+      const { b } = backend([answer]);
+      const status = b.chatgpt;
+      b.chatgpt = async () => ({ ...await status(), login: "chatgpt", subscription: false });
+      expect(basisOf(await run(b))).toBeUndefined();
+    });
+
     it.each([
       ["mit belegtem Abo", { subscription: true }, "subscription"],
       // Bereit und angemeldet ist auch ein Konto, das nach Verbrauch abrechnet.

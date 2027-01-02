@@ -639,4 +639,35 @@ describe("Automatisch gebundener Plan (#794)", () => {
       expect(agents.run(id)?.data.autoModelRef).toBeUndefined();
     }
   });
+
+  it("merkt sich zum Ersatz den eigenen Plan, bis der Lauf zurückkehrt oder jemand wählt", () => {
+    const { agents } = setup();
+    const onAlternative = { autoModelRef: "claude/auto", autoModelFrom: "chatgpt/auto" };
+    const returned = queued(agents), chosen = queued(agents);
+    for (const id of [returned, chosen]) {
+      agents.updateRun(id, { autoModelRef: "chatgpt/auto" });
+      expect(agents.run(id)?.data.autoModelFrom).toBeUndefined();
+      agents.updateRun(id, onAlternative);
+      expect(agents.run(id)?.data).toMatchObject({ modelRef: "claude/auto", ...onAlternative });
+    }
+    agents.updateRun(returned, { autoModelRef: "chatgpt/auto" });
+    expect(agents.run(returned)?.data).toMatchObject({ modelRef: "chatgpt/auto", autoModelRef: "chatgpt/auto" });
+    expect(agents.run(returned)?.data).not.toHaveProperty("autoModelFrom");
+    // Dieselbe Kennung ausdrücklich gewählt ist eine Wahl, kein Ersatz mehr.
+    agents.updateRun(chosen, { modelRef: "claude/auto" });
+    agents.updateRun(chosen, { autoModelRef: "chatgpt/auto" });
+    expect(agents.run(chosen)?.data.modelRef).toBe("claude/auto");
+    for (const key of ["autoModelRef", "autoModelFrom"]) expect(agents.run(chosen)?.data).not.toHaveProperty(key);
+  });
+
+  it("übernimmt auch mit gemerktem Plan keinen Ersatz für eine feste Auswahl", () => {
+    const { agents } = setup();
+    const fixed = queued(agents, { modelRef: "claude/opus" }), named = queued(agents, { model: "claude/opus" });
+    for (const id of [fixed, named]) {
+      const before = { ...agents.run(id)!.data };
+      agents.updateRun(id, { autoModelRef: "chatgpt/auto", autoModelFrom: "claude/auto" });
+      const { modelRef, autoModelRef, autoModelFrom } = agents.run(id)!.data;
+      expect({ modelRef, autoModelRef, autoModelFrom }).toEqual({ modelRef: before.modelRef, autoModelRef: undefined, autoModelFrom: undefined });
+    }
+  });
 });

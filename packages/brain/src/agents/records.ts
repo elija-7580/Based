@@ -82,6 +82,8 @@ export interface RunData {
   modelRef?: string;
   /** The plan that the quota check bound to a default run. Equal to `modelRef` only while nobody has chosen a model. */
   autoModelRef?: string;
+  /** The run's own plan, while `autoModelRef` is the approved alternative for it. Only the rule allows that, so a start needs it again. */
+  autoModelFrom?: string;
   /** Distinguishes an explicit retry from an offline replay of the initial queue entry. */
   retryCount?: number;
   /** Von selbst wiederholt nach einem vorübergehenden Fehler (recovery.ts): Zahl der Versuche und frühester nächster Beginn. */

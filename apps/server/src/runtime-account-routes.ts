@@ -9,7 +9,7 @@ import { chatgptLoginHandler } from "./chatgpt-login.js";
 import { claudeLoginHandler } from "./claude-login.js";
 import { RuntimeAccounts, type RuntimeAccount } from "./runtime-accounts.js";
 import { claudeWindows, resetMs, type UsageWindow, type PlanUsage } from "./plan-usage.js";
-import { approvedValues, type CodingHost } from "./plan-backend.js";
+import { approvedValues, reportCovers, type CodingHost } from "./plan-backend.js";
 import type { RoutineUsage } from "./routine-quota.js";
 import { CliChecks } from "./cli-checks.js";
 import { error, json, type Router, type Route } from "./router.js";
@@ -76,7 +76,10 @@ export async function inspectAccount(host: CodingHost, a: RuntimeAccount): Promi
 
 const profiles = new WeakMap<CodingSessions,RuntimeAccounts>();
 const revisions = new WeakMap<CodingSessions, number>();
-/** Unlike the aggregate usage view, a routine must inspect the exact execution profile. */
+/**
+ * Unlike the aggregate usage view, a routine must inspect the exact execution profile. `subscription` marks a report that
+ * also describes the session a run would start. Without it the usage may belong to an account the run never touches.
+ */
 export function routineUsage(coding: CodingSessions, defaultModel: () => Promise<string | undefined>, now = Date.now): RoutineUsage {
   return async (model, account) => {
     const ref = model ?? await defaultModel();
@@ -87,9 +90,11 @@ export function routineUsage(coding: CodingSessions, defaultModel: () => Promise
     if (row.provider !== provider || row.disconnected || (!account && !row.original)) return;
     const checkedAt = now();
     const revision = revisions.get(coding);
-    const report = await inspectAccount(accounts.cli(row), row);
+    const host = accounts.cli(row);
+    const report = await inspectAccount(host, row);
     if (report.state !== "ready" || accounts.account(row.id) !== row || revisions.get(coding) !== revision) return;
-    return { model: ref, ...(account ? { account } : {}), checkedAt, windows: report.windows };
+    return { model: ref, ...(account ? { account } : {}), checkedAt, windows: report.windows,
+      ...(reportCovers(coding, host, provider, !!row.original) && { subscription: true as const }) };
   };
 }
 
