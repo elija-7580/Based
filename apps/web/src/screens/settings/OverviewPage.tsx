@@ -4,39 +4,34 @@
 // Einstellungen → Overview (Elijá, 25.12.2026: „bitte die Einstellungen krass überarbeiten“). Die erste Seite: was etwas
 // braucht, und was man wirklich umstellt. Hier wird nichts Eigenes gespeichert: jede Bedienung ist dieselbe wie auf der
 // Seite, zu der sie gehört. Die Wege zu den Seiten stehen in der Liste daneben, nicht noch einmal hier.
-import { BasedPicker } from "@based/ui/astryx";
-import { useEffect, useSyncExternalStore } from "react";
-import { PERMISSIONS } from "../../chat/AiSettingsSection.js";
-import { aiConfig } from "../../chat/aiConfig.js";
-import { ModelPicker } from "../../chat/ModelPicker.js";
-import { registerBuiltinConnections } from "../../connections/builtin.js";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { loadConnections } from "../../connections/late.js";
 import { grouped, mergeAccounts } from "../../connections/model.js";
 import { connectionSources } from "../../connections/sources.js";
 import { aiSetting } from "../../shell/ai.js";
 import { settingsPageVisible } from "../../shell/beta.js";
 import { isGuest } from "../../shell/guest.js";
+import { sidePart } from "../../shell/part.js";
 import { syncConfig } from "../../shell/storage.js";
 import { SYNC_LABEL, syncText } from "../../shell/syncText.js";
-import type { PermissionMode } from "@based/brain";
 import { Group, Groups, LinkRows, Row, SYNC_PROBLEM, type SettingsLink } from "./parts.js";
 import type { SettingsSectionProps } from "./registry.js";
 import { ThemeChoice } from "./ThemeChoice.js";
 
+// Solange die AI-Zeilen laden, steht der Name der Zeile schon da und die Gruppe springt nicht.
+const OverviewAI = sidePart("Overview", () => import("./OverviewAI.js").then((m) => m.OverviewAI), <Row label="What Based may do alone" />);
+
 /** Verbindungen, wie die Seite „Connections“ sie zählt; ohne den Bereich (Beta, Gast) keine. */
 function useConnections(client: SettingsSectionProps["client"], ai: boolean) {
   const on = settingsPageVisible("connections") && !isGuest();
-  if (on) registerBuiltinConnections(client);
   useSyncExternalStore(connectionSources.subscribe, connectionSources.getVersion);
-  useEffect(() => { if (on) connectionSources.refresh(); }, [on]);
+  useEffect(() => { if (on) void loadConnections(client).then(() => connectionSources.refresh()); }, [on, client]);
   return on ? grouped(mergeAccounts(connectionSources.items()), { ai }).flatMap((g) => g.items) : undefined;
 }
 
 export function OverviewPage({ client, state, appearance, setAppearance, navigate }: SettingsSectionProps) {
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get) && settingsPageVisible("agents");
-  const config = aiConfig();
-  const models = useSyncExternalStore(config.subscribe, config.getState);
-  useEffect(() => { if (ai && !models.loaded) void config.load(); }, [ai, config, models.loaded]);
-  const usable = config.models().some((m) => m.usable);
+  const [modelMissing, setModelMissing] = useState(false);
   const connections = useConnections(client, ai);
   const open = (page: string) => () => navigate({ name: "settings", page });
 
@@ -44,7 +39,7 @@ export function OverviewPage({ client, state, appearance, setAppearance, navigat
   const broken = connections?.filter((c) => c.state === "reconnect") ?? [];
   const needs: SettingsLink[] = [
     ...(SYNC_PROBLEM.has(status.state) && !isGuest() ? [{ id: "needs-sync", icon: "sync" as const, label: SYNC_LABEL[status.state], hint: syncText(status), onOpen: open("sync") }] : []),
-    ...(ai && models.loaded && !usable ? [{ id: "needs-model", icon: "model" as const, label: "Choose a model", onOpen: open("agents") }] : []),
+    ...(ai && modelMissing ? [{ id: "needs-model", icon: "model" as const, label: "Choose a model", onOpen: open("agents") }] : []),
     ...(broken.length ? [{ id: "needs-connections", icon: "link" as const, label: broken.length === 1 ? `Reconnect ${broken[0]!.name}` : `Reconnect ${broken.length} connections`,
       hint: broken.length === 1 ? broken[0]!.stateText : broken.map((c) => c.name).join(", "), onOpen: open("connections") }] : []),
   ];
@@ -56,13 +51,7 @@ export function OverviewPage({ client, state, appearance, setAppearance, navigat
       </section> : null}
       <Group>
         <Row label="Theme"><ThemeChoice value={appearance.theme} onChange={(theme) => setAppearance({ ...appearance, theme })} /></Row>
-        {ai && usable ? <Row label="Chat model">
-          <ModelPicker label="Chat model" testID="overview-model" config={config} short="name" />
-        </Row> : null}
-        {ai ? <Row label="What Based may do alone" hint={PERMISSIONS.find((p) => p.mode === models.settings.permission)?.desc}>
-          <BasedPicker label="What Based may do alone" brief value={models.settings.permission} testID="overview-permission"
-            options={PERMISSIONS.map((p) => ({ id: p.mode, label: p.name, description: p.desc }))} onChange={(v) => config.setPermission(v as PermissionMode)} />
-        </Row> : null}
+        {ai ? <OverviewAI onModelMissing={setModelMissing} /> : null}
       </Group>
       {synced && !isGuest() ? <LinkRows label="Devices" links={[{ id: "overview-device", icon: "phone", label: "Add a device", onOpen: open("pair") }]} /> : null}
     </Groups>

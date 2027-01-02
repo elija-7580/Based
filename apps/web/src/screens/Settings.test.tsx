@@ -22,7 +22,7 @@ vi.mock("../secrets/settingsSection.js", () => ({}));
 vi.mock("../desktop/LocalServerSection.js", () => ({}));
 vi.mock("../desktop/AIAppsSection.js", () => ({}));
 vi.mock("../desktop/AIRequestsSection.js", () => ({}));
-vi.mock("../tasks/AgentSettingsSection.js", () => ({}));
+vi.mock("../tasks/settingsSection.js", () => ({}));
 
 it("opens device status through sync on a phone and keeps developer controls opt-in", () => {
   const host = document.createElement("main");

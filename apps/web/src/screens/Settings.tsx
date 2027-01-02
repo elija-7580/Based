@@ -15,7 +15,7 @@ import type { Route } from "../shell/router.js";
 import { aiSetting } from "../shell/ai.js";
 import { settingsPageVisible } from "../shell/beta.js";
 import { takeSettingsSection, type SettingsTarget } from "../shell/quickCommands.js";
-import { registerBuiltinConnections } from "../connections/builtin.js";
+import { loadConnections } from "../connections/late.js";
 import { connectIntent } from "../connections/intent.js";
 import { reveal } from "./settings/reveal.js";
 import { devViewPref, syncConfig } from "../shell/storage.js";
@@ -25,7 +25,7 @@ import { isGuest } from "../shell/guest.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import { NARROW_WINDOW } from "../components/Sidebar.js";
 import { SYNC_LABEL } from "../shell/syncText.js";
-import { AstryxKit } from "./settings/AstryxKit.js";
+const AstryxKit = sidePart("Design kit", () => import("./settings/AstryxKit.js").then((m) => m.AstryxKit));
 const UxUpgradeDemo = sidePart("UX demo", () => import("./settings/uxDemo/UxUpgradeDemo.js").then((m) => m.UxUpgradeDemo));
 import { LinkRows, SYNC_PROBLEM } from "./settings/parts.js";
 import { settingsRegistry } from "./settings/registry.js";
@@ -37,7 +37,7 @@ import "../desktop/LocalServerSection.js";
 import "../desktop/AIAppsSection.js";
 import "../desktop/AIRequestsSection.js";
 // BSD-595: bis 19.11.2026 in App.tsx (zog den Hauptagenten in den Start-Chunk)
-import "../tasks/AgentSettingsSection.js";
+import "../tasks/settingsSection.js";
 import "./settings/settings.css";
 import { PAGE_TONES } from "../home/pageTone.js";
 
@@ -150,6 +150,11 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const searching = query.trim() !== "";
+  // Die Suche findet auch einzelne Verbindungen. Ihre Quellen kommen nach; sind sie da, zeichnet die Liste neu.
+  const [, setConnectionsReady] = useState(false);
+  useEffect(() => {
+    if (settingsPageVisible("connections")) void loadConnections(client).then(() => setConnectionsReady(true));
+  }, [client, searching]);
   const resultList = useRef<HTMLDivElement>(null);
   const header = useRef<HTMLDivElement>(null);
   const previous = useRef(pageID);
@@ -225,7 +230,7 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
       <span className="settings-leave"><BasedButton label="Back" variant="ghost" icon={<Icon name="back" size={16} />} onClick={onClose} /><strong className="t-section">Settings</strong></span>
       <span className="settings-search" data-testid="settings-search">
         <BasedField label="Search settings" labelHidden type="search" placeholder="Search settings" value={query}
-          onChange={(v) => { if (settingsPageVisible("connections")) registerBuiltinConnections(client); setQuery(v); setActive(0); }} onKeyDown={onSearchKey} />
+          onChange={(v) => { setQuery(v); setActive(0); }} onKeyDown={onSearchKey} />
       </span>
       {searching ? <div ref={resultList}>{results}</div> : groups.map((g, group) => (
         <List key={g.id} density={narrow ? "balanced" : "compact"} {...(g.title ? { header: <Text type="supporting" weight="semibold" color="secondary" className="settings-nav-head">{g.title}</Text> } : {})}>

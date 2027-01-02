@@ -326,18 +326,25 @@ test("Beta-Build: die Offline-Liste enthält alles, was ihre Dateien fest einbin
   const later = new Set(scripts.filter(([, , mode]) => mode === "lazy").map(([path]) => path));
   expect(later.size).toBeGreaterThan(0);
   const missing: string[] = [];
+  const imports = new Map<string, string[]>();
   for (const [path] of scripts.filter(([p]) => !later.has(p))) {
     const code = await (await request.get("/" + path)).text();
-    for (const [, file] of code.matchAll(/(?:\bimport|\bfrom)\s*"\.\/([^"]+\.m?js)"/g)) {
-      if (later.has("assets/" + file) && !/^(?:tools|aiConfig|cloudTools|mcp)-/.test(file!)) missing.push(`${path} → ${file}`);
+    imports.set(path, [...code.matchAll(/(?:\bimport|\bfrom)\s*"\.\/([^"]+\.m?js)"/g)].map(([, file]) => "assets/" + file));
+    for (const file of imports.get(path)!) {
+      if (later.has(file) && !/^assets\/(?:tools|aiConfig|cloudTools|mcp)-/.test(file)) missing.push(`${path} → ${file}`);
     }
   }
   expect(missing).toEqual([]);
+  // Für die Einstellungen gilt die Ausnahme nicht: Sie binden auch über andere Dateien keinen AI-Code fest ein (#1013).
+  const settings = new Set([...imports.keys()].filter((path) => /^assets\/Settings-/.test(path)));
+  expect(settings.size).toBeGreaterThan(0);
+  for (const path of settings) for (const file of imports.get(path) ?? []) settings.add(file);
+  expect([...settings].filter((path) => later.has(path))).toEqual([]);
 });
 
-// #1013: Die Einstellungen brauchen AI-Code und öffnen in der Beta offline noch nicht. Bis dahin steht dort die Fehlerseite,
-// statt dass das Fenster bei „Opening…“ bleibt und tausende Anfragen stellt.
-test("Beta-Build: nie geöffnete Einstellungen zeigen offline die Fehlerseite, online öffnen sie danach", async ({ playwright, browserName, baseURL }) => {
+// #1013: Wer offline zum ersten Mal in die Einstellungen geht, sieht alle Seiten. Was AI-Code braucht, lädt für sich: in der
+// Beta nur noch das „Design kit“ für Entwickler. Dort steht, dass das Netz fehlt, und der Knopf lädt den Teil nach.
+test("Beta-Build: nie geöffnete Einstellungen öffnen offline, ein Teil mit AI-Code sagt, was fehlt", async ({ playwright, browserName, baseURL }) => {
   test.skip(browserName !== "chromium", "Playwright sieht in WebKit die Anfragen hinter dem Offline-Worker nicht");
   const { page, close } = await fresh(playwright, browserName, baseURL!, "light");
   try {
@@ -348,16 +355,32 @@ test("Beta-Build: nie geöffnete Einstellungen zeigen offline die Fehlerseite, o
     await page.context().setOffline(true);
     await page.reload();
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-    let lost = 0;
-    page.on("requestfailed", (r) => { if (/\/assets\//.test(r.url())) lost += 1; });
-    await page.evaluate(() => { location.hash = "prefs-appearance"; });
+    const lost: string[] = [];
+    page.on("requestfailed", (r) => { if (/\/assets\/[^/]+\.(?:m?js|css)$/.test(r.url())) lost.push(r.url().split("/").pop()!); });
     const failed = page.getByTestId("view-error");
-    await expect(failed).toBeVisible();
+    await page.evaluate(() => { location.hash = "prefs-appearance"; });
+    await expect(page.getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible();
+    const links = page.locator("[data-testid^='settings-link-']");
+    const pages = await links.evaluateAll((all) => all.map((el) => el.getAttribute("data-testid")!));
+    expect(pages.length).toBeGreaterThan(5);
+    for (const id of pages) {
+      await page.getByTestId(id).getByRole("button").click();
+      await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", id.replace("settings-link-", ""));
+      await expect(page.locator(".settings-section").first()).not.toBeEmpty();
+      await expect(page.locator(".part-loading"), id).toHaveCount(0);
+      await expect(failed, id).toHaveCount(0);
+    }
+    expect(lost).toEqual([]);
+
+    await page.evaluate(() => { location.hash = "prefs-kit"; });
+    await expect(failed).toContainText("You’re offline");
+    await expect(page.getByTestId("settings-link-appearance")).toBeVisible();
+    // Kein Dauerlauf: ein gescheiterter Teil fragt nicht ohne Ende nach.
     await page.waitForTimeout(1200);
-    expect(lost).toBeLessThanOrEqual(30);
+    expect(lost.length).toBeLessThanOrEqual(30);
     await page.context().setOffline(false);
     await failed.getByRole("button", { name: "Reload this view" }).click();
-    await expect(page.getByRole("heading", { name: "Appearance" }).first()).toBeVisible();
+    await expect(page.getByTestId("astryx-kit")).toBeVisible();
   } finally {
     await close();
   }

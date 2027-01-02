@@ -62,7 +62,7 @@ import { PHONE_LAYOUT_QUERY } from "../../phone/usePhoneLayout.js";
 import { accountConfigured, passwordHint, recoverAccount, signIn, type AccountInfo } from "../../shell/account.js";
 import { clockSkewText } from "./clockSkew.js";
 import { nativeScreens } from "../../mobile/nativeScreens.js";
-import { AiSettingsSection } from "../../chat/AiSettingsSection.js";
+import { sidePart } from "../../shell/part.js";
 import { featureVisible, productName, workspaceNameHint } from "../../shell/beta.js";
 import { TranscriptionSetup } from "../../meeting/TranscriptionSetup.js";
 import { registerSettingsSection, type SettingsSectionProps } from "./registry.js";
@@ -72,6 +72,9 @@ import { updateLayout, useLayoutOptions, workViews, type LayoutOptions } from ".
 import { offerUndo } from "../../shell/pageUndo.js";
 import { resetSidebar } from "../../shell/resetSidebar.js";
 import { dailyNavigation, NAV, cleanNavPrefs, hideNav, navAvailable, shownLayout, showNav, type NavID } from "../../shell/sidebarNav.js";
+
+// Braucht AI-Code, den die Beta nicht vorab ablegt: lädt erst, wenn der Abschnitt gezeichnet wird (#1013).
+const AiSettingsSection = sidePart("AI settings", () => import("../../chat/AiSettingsSection.js").then((m) => m.AiSettingsSection));
 
 type ChoiceKey = "font" | "style" | "marker" | "density";
 interface Choice { key: ChoiceKey; label: string; hint?: string; options: { value: string; label: string; swatch?: string }[] }
