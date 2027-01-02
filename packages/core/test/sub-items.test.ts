@@ -47,14 +47,18 @@ describe("Unterzeilen", () => {
     }
   });
 
-  it("ein Board ohne eigene Spaltenliste behält beim Wechsel zur Tabelle seine Spalten", () => {
+  it("neue Tabelle und Board ohne eigene Spaltenliste, das zur Tabelle wird: alle Spalten außer dem Paar", () => {
     const m = make();
     const all = visiblePropertyIDs(m.view(), m.db());
     const board = addView(m.s, m.blockID, "board")!;
     dbops.updateView(m.s, board, (v) => { delete v.properties; });
+    const status = m.db().properties.map((p) => p.id).filter((id) => !all.includes(id));
     setSubItems(m.s, m.view().id, true);
+    expect(m.s.views.get(board)!.properties).toBeUndefined();
     dbops.setViewType(m.s, board, "table");
-    expect(visiblePropertyIDs(m.s.views.get(board)!, m.db())).toEqual(expect.arrayContaining(all));
+    expect(visiblePropertyIDs(m.s.views.get(board)!, m.db())).toEqual([...all, ...status]);
+    const table = addView(m.s, m.blockID, "table")!;
+    expect(visiblePropertyIDs(m.s.views.get(table)!, m.db())).toEqual([...all, ...status]);
   });
 
   it("Ausschalten lässt Spalten und Werte stehen, erneutes Einschalten nimmt dasselbe Paar, auch in einer anderen Ansicht", () => {
@@ -120,6 +124,42 @@ describe("Unterzeilen", () => {
       m.s.undo();
       expect(m.s.blocks.size).toBe(before);
     }
+  });
+
+  it("Aufgaben: Ober- und Unteraufgabe zusammen kopiert gehören zusammen, obwohl „Parent task“ mehrere erlaubt", () => {
+    const m = make();
+    const { databaseID } = createTaskTracker(m.s, { parent: "w" });
+    const db = m.s.databases.get(databaseID)!, children = subtasksProperty(db)!.id, parent = subtasksProperty(db)!.relation!.syncedPropertyID!;
+    const [top, sub, other] = ["Top", "Sub", "Other"].map((title) => addRow(m.s, databaseID, { title })!) as [string, string, string];
+    for (const id of [sub, other]) setRelation(m.s, id, parent, [top]);
+    const [topCopy, subCopy] = dbops.duplicateRows(m.s, [top, sub]) as [string, string];
+    expect(m.ids(subCopy, parent)).toEqual([topCopy]);
+    expect(m.ids(sub, parent)).toEqual([top]);
+    expect(m.ids(top, children)).toEqual([sub, other]);
+    expect(m.ids(topCopy, children)).toEqual([subCopy, other]);
+    expect(m.ids(other, parent)).toEqual([top, topCopy]);
+  });
+
+  it("Abhängigkeiten in eine Richtung bleiben beim Kopieren, wie sie waren; gegenseitige folgen den Kopien", () => {
+    const m = make();
+    const { databaseID } = createTaskTracker(m.s, { parent: "w" });
+    const blockedBy = dbops.dependencyProperty(m.s.databases.get(databaseID))!.id;
+    const [first, second, outside] = ["First", "Second", "Outside"].map((title) => addRow(m.s, databaseID, { title })!) as [string, string, string];
+    setRelation(m.s, second, blockedBy, [first, outside]);
+    const [, copy] = dbops.duplicateRows(m.s, [first, second]) as [string, string];
+    expect(m.ids(copy, blockedBy)).toEqual([first, outside]);
+    expect(m.ids(second, blockedBy)).toEqual([first, outside]);
+
+    const blocks = "blocks", waits = "waits";
+    m.s.transact("Pair", (tx) => tx.put({ kind: "database", data: { ...m.db(), properties: [...m.db().properties,
+      { id: blocks, name: "Blocks", type: "relation", relation: { databaseID: m.databaseID, syncedPropertyID: waits } },
+      { id: waits, name: "Waits for", type: "relation", relation: { databaseID: m.databaseID, syncedPropertyID: blocks } }] } }));
+    const [a, b, c] = ["A", "B", "C"].map((title) => addRow(m.s, m.databaseID, { title })!) as [string, string, string];
+    setRelation(m.s, b, waits, [a, c]);
+    const [aCopy, bCopy] = dbops.duplicateRows(m.s, [a, b]) as [string, string];
+    expect(m.ids(bCopy, waits)).toEqual([aCopy, c]);
+    expect(m.ids(aCopy, blocks)).toEqual([bCopy]);
+    expect([m.ids(b, waits), m.ids(a, blocks), m.ids(c, blocks)]).toEqual([[a, c], [b], [b, bCopy]]);
   });
 
   it("ohne gültiges Paar gilt die Ansicht als flach: Spalte gelöscht, fremde oder halbe Relation", () => {

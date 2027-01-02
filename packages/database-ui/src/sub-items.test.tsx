@@ -8,6 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addProperty, createDatabase, MemoryPersistence, pv, setGroupBy, setRelation, setSubItems, setValue, subItemsOf, plainText, WorkspaceStore } from "@based/core";
+import { BasedApproval, resetApprovalKeys } from "@based/ui/astryx";
 import { DatabaseView } from "./DatabaseView.js";
 
 let host: HTMLElement, root: Root;
@@ -183,5 +184,23 @@ describe("Unterzeilen in der Tabelle", () => {
     act(() => setGroupBy(m.store, m.viewID, { propertyID: status.id }));
     expect(host.querySelector("[data-group-head]")!.getAttribute("aria-level")).toBe("1");
     expect(rows()[0]![0]).toBe("2");
+  });
+
+  it.each([false, true])("Y und D in der verschachtelten Tabelle beantworten keine sichtbare Freigabe, außerhalb schon (Tippen öffnet die Zelle: %s)", (typeToEdit) => {
+    resetApprovalKeys();
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 40));
+    const m = make(), answers: string[] = [];
+    nest(m);
+    act(() => root.render(<><BasedApproval text="Send the report?" onAnswer={(c) => { answers.push(c); }} /><DatabaseView store={m.store} databaseID={m.databaseID} viewID={m.viewID} typeToEdit={typeToEdit} /></>));
+    expect(grid().getAttribute("role")).toBe("treegrid");
+    act(() => grid().focus());
+    press("ArrowDown");
+    // Auf dem Namen und auf „Tags“: Dort tut ein Buchstabe nichts, die Taste käme also bis zum Fenster.
+    for (const key of ["y", "d"]) { press(key); press("Escape"); }
+    press("ArrowRight");
+    for (const key of ["y", "d"]) press(key);
+    expect(answers).toEqual([]);
+    act(() => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "d", bubbles: true, cancelable: true })); });
+    expect(answers).toEqual(["deny"]);
   });
 });

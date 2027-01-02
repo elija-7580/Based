@@ -9,6 +9,7 @@ import { keyBetween, keysBetween } from "../sortkeys.js";
 import { databaseOfRow, enumCase, propertyByName, richPlain, TITLE_PROPERTY_ID, titleProperty } from "../query/engine.js";
 import { newID, plainString, propertyConversion } from "./conversion.js";
 import { mirrorOf } from "./relations.js";
+import { hideSubItemColumns } from "./sub-items.js";
 import { afterRemoteMerge, keyOf, type Tx, type WorkspaceStore } from "./store.js";
 
 export type ViewType = DatabaseView["type"];
@@ -976,12 +977,14 @@ export function duplicateRows(store: WorkspaceStore, rowIDs: readonly string[]):
   });
 }
 
-/** Ober- und Unterzeile zusammen kopiert: Die Kopie zeigt auf die mitkopierte Zeile statt auf deren Original. */
+/**
+ * Zusammen kopierte Zeilen, die in beide Richtungen verbunden sind (Ober- und Unterzeile, Unteraufgaben): Die Kopie zeigt
+ * auf die mitkopierte Zeile statt auf deren Original. Relationen in eine Richtung („Blocked by“) behalten ihr Ziel.
+ */
 function linkCopies(store: WorkspaceStore, rowID: string, copies: ReadonlyMap<string, string>, tx: Tx) {
   const db = databaseOfRow(store, rowID);
   for (const p of db?.properties ?? []) {
-    const mirror = p.type === "relation" ? mirrorOf(store, db!.id, p.id) : undefined;
-    if (!mirror || !(p.relation?.limitOne || mirror.relation?.limitOne)) continue;
+    if (p.type !== "relation" || p.relation?.databaseID !== db!.id || !mirrorOf(store, db!.id, p.id)) continue;
     const ids = relationIDs(tx.block(rowID)?.values?.[p.id]);
     if (ids.some((id) => copies.has(id))) tx.update(rowID, (b) => setRowValue(b, p.id, pv("relation", ids.map((id) => copies.get(id) ?? id))));
   }
@@ -1567,6 +1570,7 @@ export function addView(store: WorkspaceStore, blockID: string, type: string, na
   const existing = viewsForBlock(store, blockID);
   const v = newView(store, db.id, blockID, name ?? defaultViewName(type), type, keyBetween(existing[existing.length - 1]?.sortKey, undefined));
   viewDefaults(v, db);
+  hideSubItemColumns(store, v, db);
   return store.transact("Add view", (tx) => {
     if (type === "map" && !v.mapPropertyID) {
       const p = newProperty(uniquePropertyName("Place", db), "place");
@@ -1647,6 +1651,7 @@ export function setViewType(store: WorkspaceStore, viewID: string, type: string)
     if (type === "chart" && !x.chart && probe.chart) x.chart = probe.chart;
     if (type === "map" && !x.mapPropertyID && probe.mapPropertyID) x.mapPropertyID = probe.mapPropertyID;
     if (!x.properties && probe.properties) x.properties = probe.properties;
+    hideSubItemColumns(store, x, db);
   }, "Change layout");
 }
 
