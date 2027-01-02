@@ -45,7 +45,7 @@ export { ClipboardHTMLImporter, importedJSON, notionColor } from "./interop/clip
 export type { ImportedBlock } from "./interop/clipboard.js";
 export { HTMLExporter, escapeAttribute, escapeText } from "./interop/export.js";
 export type { HTMLExporterOptions } from "./interop/export.js";
-export { agreeRelations, relationLimitViolations, relationsBetween, setRelation, singleRelations } from "./store/relations.js";
+export { agreeRelations, mirrorOf, relationLimitViolations, relationsBetween, setRelation, singleRelations } from "./store/relations.js";
 export { PRIVATE, topmost, createPage, createTeamspace, deleteForever, deleteTeamspace, duplicatePages, renameTeamspace, setTeamspaceIcon, dropPages, emptyTrash, hasPageTitle, insertPage, isDescendant, isPageLike, movePages, renamePage, restorePages, sameSection, sectionOf, setFavorite, sortKeys, subtree, trashPages, trashedPages } from "./store/pages.js";
 export { renameWorkspace, setWorkspaceIcon } from "./store/pages.js";
 export { breakCycles, cyclicBlocks, nestedPages, orphanCandidates, orphanedBlocks, RECOVERED_BLOCKS_PAGE_ID, rescueOrphans } from "./store/orphans.js";
