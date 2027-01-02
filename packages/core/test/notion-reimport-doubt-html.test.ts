@@ -156,7 +156,9 @@ describe("Mehrere Quellen teilen sich einen Ordner", () => {
 
   it("eine Spalte, die nur eine Quelle kennt, zählt mehr als der Titel in der anderen", () => {
     const { s } = load(lab(`Reed,${long("big")}\n`, pageFile(folder, { id: 6, title: "Ivy", bed: "small", column: "Size" })));
-    expect(where(s, 6)).toContain("Size");
+    // Neben der Zeile aus der CSV der zweiten Quelle; die erste behält ihre eigene „Ivy“ und bekommt keine Spalte dazu.
+    expect(titles(s, s.blocks.get(uuid(6))!.parent).sort()).toEqual(["Ivy", "Reed"]);
+    expect([...s.databases.values()].map((d) => d.properties.map((p) => p.name).join("+")).sort()).toEqual(["Name+Bed", "Name+Size"]);
   });
 
   it("ähnlicher Titel in der einen, genau dieser in der anderen: die zweite", () => {
