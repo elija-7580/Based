@@ -5,7 +5,7 @@ import type { Block, Database, PropertySchema } from "../model/records.js";
 import { cellText, QueryEngine } from "./engine.js";
 import { formatMoment, longDate, plainNumber, shortDate, type DateValue, type Value } from "./value.js";
 
-const CURRENCY: Record<string, string> = {
+export const CURRENCY: Readonly<Record<string, string>> = {
   dollar: "$", euro: "€", pound: "£", yen: "¥", franc: "CHF ", rupee: "₹", won: "₩", yuan: "CN¥", real: "R$", ruble: "₽", lira: "₺",
 };
 

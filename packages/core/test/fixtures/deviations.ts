@@ -66,7 +66,23 @@ function hiddenStampColumn(swift: unknown): unknown {
   return x;
 }
 
+const KEEP_REASON = "GitHub #622 (02.01.2027): Ein erneuter Import legt Seiten, die in der Quelle fehlen, nicht mehr in den Papierkorb; der Bericht nennt Behaltenes und Entferntes";
+type Reimported = { records: { data: { id: string; trashedAt?: unknown } }[]; result: { warnings: string[] } | null };
+
+/** Das letzte Ergebnis ohne „trashedAt“ an `kept`, mit den Berichtszeilen nach „Updated …“. */
+function keepsPages(swift: unknown, lines: string[], kept?: string): unknown {
+  const x = structuredClone(swift) as Reimported[], last = x.at(-1)!;
+  for (const r of last.records) if (r.data.id === kept) delete r.data.trashedAt;
+  last.result!.warnings.splice(1, 0, ...lines);
+  return x;
+}
+const REMOVED_ONE = "Removed 1 unchanged block from an earlier import because its page no longer has it.";
+
 export const DEVIATIONS: Record<string, Record<string, Deviation>> = {
+  "import/reimport.json": {
+    "in Notion gelöscht: nur unverändert weg": { reason: KEEP_REASON, output: (swift) => keepsPages(swift, [REMOVED_ONE, "Not in this export, kept: 1 page, row or database: “Sub”."], "11111111-0000-0000-0000-000000000002") },
+    "entfernter Block rettet Unterseite in den Papierkorb": { reason: KEEP_REASON, output: (swift) => keepsPages(swift, [REMOVED_ONE, "Not in this export, kept: 1 page, row or database: “Inside”."], "11111111-0000-0000-0000-000000000002") },
+  },
   "export/export.utc.json": {
     // Swift schreibt „<tag>“ aus dem Text unverändert ins Markdown – ein Leser (und der Import) nimmt es als HTML.
     "Markdown: p-root": {
@@ -141,6 +157,9 @@ export const DEVIATIONS: Record<string, Record<string, Deviation>> = {
     },
     "Kartenansicht und Orte": { reason: STAMP_REASON, output: hiddenStampColumn },
     "Alles Freigegebene (Suche)": { reason: STAMP_REASON, output: hiddenStampColumn },
-    "Reimport aktualisiert an Ort und Stelle (BSD-32)": { reason: STAMP_REASON, output: hiddenStampColumn },
+    "Reimport aktualisiert an Ort und Stelle (BSD-32)": {
+      reason: `${STAMP_REASON}; ${KEEP_REASON}`,
+      output: (swift) => { const x = hiddenStampColumn(swift) as { reports: { warnings: string[] }[] }; x.reports.at(-1)!.warnings.splice(1, 0, REMOVED_ONE); return x; },
+    },
   },
 };

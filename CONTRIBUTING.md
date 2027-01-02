@@ -16,4 +16,5 @@ A few things before your first pull request:
 5. **Name:** forks need their own name, see [`TRADEMARK.md`](TRADEMARK.md).
 
 Setup, layout and checks are in the [`README`](README.md); rules for code and design in [`AGENTS.md`](AGENTS.md).
-Before a pull request: `ci/typecheck/run-ts.sh --fast` must be green.
+Run focused tests locally and open a draft pull request for GitHub Actions to run `ts-fast`.
+Mark it ready for review after the last planned push. Both `ts-fast` and the browser jobs must pass before merge.
