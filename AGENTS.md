@@ -47,17 +47,27 @@ Records geschrieben; was von Zeitzone, Nutzer oder Einstellung des Geräts abhä
 
 - Fehlt `pnpm` oder läuft ein anderes Node als 22: `eval "$(scripts/pnpm.sh --env)"` oder `scripts/pnpm.sh <Argumente>`.
   Keine eigenen Werkzeugordner anlegen.
-- Pro Änderung `ci/typecheck/run-ts.sh --fast` ausführen. Das umfasst Typen, Lint, Tests beider Datenformate,
-  Fixtures, Laden nach Bedarf, Chromium-Smoke und Beta. Für sichtbare Änderungen `--e2e-area <Muster>` anhängen
-  (Dateiname oder Titel, beide Browser). Bei parallelen Läufen getrennte `BASED_E2E_PORT` bis 38000 wählen, Traces ausschalten.
-  Unit- und Browser-Tests warten von selbst, solange ein anderer Arbeitsordner sie auf derselben Maschine ausführt.
-  Unabhängige Prüfungen parallelisieren, ohne die Maschine zu überlasten.
+- Lokal nur gezielte Einzeltests und manuelle Abnahme, z. B. `pnpm test:unit packages/core/test/backup.test.ts`
+  oder `node --test ci/gate-slot.test.mjs`. Keine eigenständigen Komplettläufe, Paketserien, repo-weiten Typprüfungen,
+  Lint-, Browser- oder Simulatorläufe auf dem Mac. Auch bei wartender CI keine lokale Kopie starten.
+- Für freigegebene PR-Arbeit Änderungen bündeln, den Branch pushen und früh einen Entwurfs-PR öffnen.
+  GitHub Actions prüft mit `ts-fast` Typen, Lint, Skripte, beide Datenformate, Fixtures, Laden nach Bedarf,
+  Chromium-Smoke und Beta. Ergebnisse am aktuellen PR-Stand prüfen, Fehler eingrenzen und nach dem Fix erneut prüfen.
+  Bei rein lokaler Arbeit ohne Freigabe zur Veröffentlichung die ausstehende CI benennen.
+- Bei sichtbaren Änderungen die betroffenen Specs in Chromium und WebKit prüfen. Für einzelne Fälle im Entwurf
+  den Workflow `CI` auf dem Branch mit `only` (Dateiname), `times=1` und je einem Lauf pro `browser` starten.
+  Für Android den Workflow `android`, für iOS und Watch `mobile` nutzen. Simulator-UI-Tests in `mobile` mit
+  `simulator=true` und passenden `tests` starten. Geräteabnahme bleibt separat.
+- Größere lokale Läufe nur auf ausdrücklichen Wunsch. `ci/typecheck/run-ts.sh --fast` und die Testbefehle
+  im Projektstamm teilen sich einen Platz je Nutzer auf der Maschine. Vitest nutzt dort standardmäßig zwei Worker,
+  höchstens vier. Sperre nicht umgehen. Bei belegtem Platz nach 30 Minuten Abbruch (Status 75), kein Testergebnis.
+  Für lokale Browserfälle `BASED_E2E_PORT` bis 38000 wählen und Traces ausschalten.
 - `@smoke` bleibt Kernabläufen vorbehalten. Identische, farbunabhängige Fälle beider Themes in `ci/e2e-theme-split.json`
   eintragen, außer bei geteiltem Zustand oder abweichenden Erwartungen. Swift unter `legacy/` nur für Änderungen
   dort oder an `fixtures/` prüfen. Tests der aktiven nativen Apps bleiben davon unabhängig.
 - Zeitmessungen (`@perf`, `expectWithinBudget`) gelten lokal. Bei Überschreitung wiederholen und Ursache untersuchen,
   keine Schwellen anheben. Der separate CI-Job `perf` läuft auf main und bei manuellem Start, ohne den Merge zu blockieren.
-- Solange weitere Pushes geplant sind, PR als Entwurf öffnen. „Ready for review“ startet die komplette PR-Browsermatrix.
+- PR bis zum letzten geplanten Push im Entwurf lassen. „Ready for review“ startet die komplette PR-Browsermatrix.
   Erst nach grüner CI für den aktuellen Stand mergen, einschließlich `ts-fast` und der Browserjobs.
   Die [CI-Definition](.github/workflows/ci.yml) regelt Umfang und Auslöser. PR-Ergebnisse in Actions prüfen.
 - Für ein Update zählt nur der volle Lauf auf main (`ci-logs` → `ts/status.txt`, „Umfang: voll“) oder ein vollständiger
