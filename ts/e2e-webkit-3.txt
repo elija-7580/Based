@@ -1,61 +1,61 @@
-success d150d2d47b12b39bad5bbd434955927057e49ab7
-  ✓  228 [webkit] › e2e/phone-panel.spec.ts:378:1 › Ein Dialog und ein Hinweis mit Undo stehen nicht noch einmal in der Liste dahinter (3.4s)
-  ✓  230 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 900 dark (3.3s)
-  ✓  231 [webkit] › e2e/project-team.spec.ts:13:49 › Two project findings and an exact follow-up · light (6.0s)
-  ✓  232 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1280 light (3.1s)
-  ✓  234 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1280 dark (3.4s)
-  ✓  233 [webkit] › e2e/project-team.spec.ts:13:49 › Two project findings and an exact follow-up · dark (6.0s)
-  ✓  235 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1728 light (3.3s)
-(node:22455) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 61b7453c62af20b0b5e9d2a7f26367be8d2418ab
+  ✓  228 [webkit] › e2e/phone-panel.spec.ts:378:1 › Ein Dialog und ein Hinweis mit Undo stehen nicht noch einmal in der Liste dahinter (2.9s)
+  ✓  230 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 900 dark (3.0s)
+  ✓  231 [webkit] › e2e/project-team.spec.ts:13:49 › Two project findings and an exact follow-up · light (5.0s)
+  ✓  232 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1280 light (2.7s)
+  ✓  234 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1280 dark (3.2s)
+  ✓  233 [webkit] › e2e/project-team.spec.ts:13:49 › Two project findings and an exact follow-up · dark (5.1s)
+  ✓  235 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1728 light (2.7s)
+(node:22522) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  237 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1728 dark (2.6s)
-  ✓  238 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 390 light (3.7s)
-  ✓  239 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 390 dark (3.3s)
-  ✓  240 [webkit] › e2e/private-actions.spec.ts:49:1 › Private actions approval uses a separate origin and clears input (744ms)
-(node:22851) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  237 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1728 dark (2.4s)
+  ✓  238 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 390 light (3.1s)
+  ✓  239 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 390 dark (3.1s)
+  ✓  240 [webkit] › e2e/private-actions.spec.ts:49:1 › Private actions approval uses a separate origin and clears input (656ms)
+(node:22914) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  241 [webkit] › e2e/sharing.spec.ts:100:1 › Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404 (7.5s)
+  ✓  241 [webkit] › e2e/sharing.spec.ts:100:1 › Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404 (7.4s)
   ✓  236 [webkit] › e2e/second-tab.spec.ts:103:52 › Der zweite Tab wurde ohne Verbindung geöffnet: der Satz steht vorwärts und vollständig da, auch danach (21.0s)
-  ✓  242 [webkit] › e2e/sharing.spec.ts:171:1 › dunkel: Panel und veröffentlichte Seite; ohne Server ein ehrlicher Hinweis (11.7s)
-  ✓  244 [webkit] › e2e/shortcut-toggle.spec.ts:30:1 › ⌘F zweimal: Suchleiste zu, Schreibmarke zurück (3.0s)
-  ✓  245 [webkit] › e2e/shortcut-toggle.spec.ts:41:31 › ⌘K zweimal: Quick Find zu, Schreibmarke zurück (2.4s)
-  ✓  246 [webkit] › e2e/shortcut-toggle.spec.ts:41:31 › ⌘P zweimal: Quick Find zu, Schreibmarke zurück (1.9s)
-  ✓  247 [webkit] › e2e/shortcut-toggle.spec.ts:52:1 › ⌘N zweimal: Neu-Palette zu, Schreibmarke zurück (2.1s)
-  ✓  248 [webkit] › e2e/shortcut-toggle.spec.ts:62:1 › ⌘, zweimal: Einstellungen auf und zurück zur Seite (2.4s)
-  ✓  249 [webkit] › e2e/shortcut-toggle.spec.ts:73:1 › Quick Find: Seite öffnen lässt den Fokus nicht in die Seitenleiste springen (2.0s)
-  ✓  243 [webkit] › e2e/second-tab.spec.ts:103:52 › Der zweite Tab wurde ohne Verbindung neu geladen: der Satz steht vorwärts und vollständig da, auch danach (23.9s)
-  ✓  250 [webkit] › e2e/shortcut-toggle.spec.ts:93:1 › ⌘N: „New page“ lässt den Fokus nicht in die Seitenleiste springen (2.7s)
-  ✓  252 [webkit] › e2e/shortcut-toggle.spec.ts:110:1 › Quick Find: nach Weitertippen ist der erste Eintrag ausgewählt, Enter öffnet ihn (3.3s)
-  ✓  253 [webkit] › e2e/startup-perf.spec.ts:132:1 › Tippen zeichnet nur das eigene Textfeld neu (4.5s)
-  ✓  251 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 400 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (14.6s)
-  ✓  254 [webkit] › e2e/storage-loss.spec.ts:34:1 › Workspace weg beim Start: Based sagt es; erster Besuch und geleerter Workspace bleiben still (9.0s)
-  ✓  256 [webkit] › e2e/storage-loss.spec.ts:76:3 › Kein Platz beim ersten Besuch: der Hinweis steht, bis es wieder geht · 1280 (4.3s)
-  ✓  257 [webkit] › e2e/storage-loss.spec.ts:76:3 › Kein Platz beim ersten Besuch: der Hinweis steht, bis es wieder geht · 393 (2.9s)
+  ✓  242 [webkit] › e2e/sharing.spec.ts:171:1 › dunkel: Panel und veröffentlichte Seite; ohne Server ein ehrlicher Hinweis (11.2s)
+  ✓  244 [webkit] › e2e/shortcut-toggle.spec.ts:30:1 › ⌘F zweimal: Suchleiste zu, Schreibmarke zurück (2.7s)
+  ✓  245 [webkit] › e2e/shortcut-toggle.spec.ts:41:31 › ⌘K zweimal: Quick Find zu, Schreibmarke zurück (2.0s)
+  ✓  246 [webkit] › e2e/shortcut-toggle.spec.ts:41:31 › ⌘P zweimal: Quick Find zu, Schreibmarke zurück (2.0s)
+  ✓  247 [webkit] › e2e/shortcut-toggle.spec.ts:52:1 › ⌘N zweimal: Neu-Palette zu, Schreibmarke zurück (1.8s)
+  ✓  248 [webkit] › e2e/shortcut-toggle.spec.ts:62:1 › ⌘, zweimal: Einstellungen auf und zurück zur Seite (2.2s)
+  ✓  249 [webkit] › e2e/shortcut-toggle.spec.ts:73:1 › Quick Find: Seite öffnen lässt den Fokus nicht in die Seitenleiste springen (1.9s)
+  ✓  250 [webkit] › e2e/shortcut-toggle.spec.ts:93:1 › ⌘N: „New page“ lässt den Fokus nicht in die Seitenleiste springen (1.5s)
+  ✓  243 [webkit] › e2e/second-tab.spec.ts:103:52 › Der zweite Tab wurde ohne Verbindung neu geladen: der Satz steht vorwärts und vollständig da, auch danach (23.1s)
+  ✓  251 [webkit] › e2e/shortcut-toggle.spec.ts:110:1 › Quick Find: nach Weitertippen ist der erste Eintrag ausgewählt, Enter öffnet ihn (2.8s)
+  ✓  253 [webkit] › e2e/startup-perf.spec.ts:132:1 › Tippen zeichnet nur das eigene Textfeld neu (4.2s)
+  ✓  254 [webkit] › e2e/storage-loss.spec.ts:34:1 › Workspace weg beim Start: Based sagt es; erster Besuch und geleerter Workspace bleiben still (8.0s)
+  ✓  252 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 400 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (14.3s)
+  ✓  255 [webkit] › e2e/storage-loss.spec.ts:76:3 › Kein Platz beim ersten Besuch: der Hinweis steht, bis es wieder geht · 1280 (2.8s)
+  ✓  257 [webkit] › e2e/storage-loss.spec.ts:76:3 › Kein Platz beim ersten Besuch: der Hinweis steht, bis es wieder geht · 393 (3.3s)
   -  258 [webkit] › e2e/storage-loss.spec.ts:98:1 › Websitedaten gelöscht, während Based offen ist: nicht mehr „On this device“
-  ✓  259 [webkit] › e2e/storage-loss.spec.ts:112:1 › Erster Besuch, dann offline: noch nie geöffnete Ansichten gehen auf (2.6s)
-  ✓  255 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 900 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (13.5s)
-  ✓  260 [webkit] › e2e/sweep-findings.spec.ts:10:1 › Kein „to navigate“ von Astryx: Tastenhinweise zeigt Based nur beim Halten von ⌘ (1.9s)
-  ✓  262 [webkit] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen (3.3s)
-  ✓  263 [webkit] › e2e/sweep-findings.spec.ts:47:1 › Voice notes: eigener Leerzustand statt „No meetings yet“ (2.3s)
-  ✓  264 [webkit] › e2e/today.spec.ts:19:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (3.4s)
-  ✓  265 [webkit] › e2e/today.spec.ts:38:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (3.2s)
-  ✓  261 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 1500 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (14.0s)
-  ✓  266 [webkit] › e2e/today.spec.ts:88:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (3.5s)
-  ✓  267 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (3.6s)
-  ✓  268 [webkit] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (3.2s)
-  ✓  269 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (3.6s)
-  ✓  271 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (3.6s)
-  ✓  270 [webkit] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (5.1s)
-  ✓  273 [webkit] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (2.7s)
-  ✓  272 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (5.2s)
-  -  275 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
-  -  276 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
-  -  277 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
-  -  278 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
-  -  279 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
-  -  280 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
-  -  281 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
-  ✓  274 [webkit] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (2.7s)
+  ✓  259 [webkit] › e2e/storage-loss.spec.ts:112:1 › Erster Besuch, dann offline: noch nie geöffnete Ansichten gehen auf (3.3s)
+  ✓  260 [webkit] › e2e/sweep-findings.spec.ts:10:1 › Kein „to navigate“ von Astryx: Tastenhinweise zeigt Based nur beim Halten von ⌘ (1.5s)
+  ✓  261 [webkit] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen (2.1s)
+  ✓  262 [webkit] › e2e/sweep-findings.spec.ts:47:1 › Voice notes: eigener Leerzustand statt „No meetings yet“ (996ms)
+  ✓  256 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 900 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (13.4s)
+  ✓  263 [webkit] › e2e/today.spec.ts:19:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (3.1s)
+  ✓  265 [webkit] › e2e/today.spec.ts:38:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (4.3s)
+  ✓  266 [webkit] › e2e/today.spec.ts:88:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (3.1s)
+  ✓  267 [webkit] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (2.4s)
+  ✓  264 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 1500 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (13.9s)
+  ✓  268 [webkit] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (3.3s)
+  ✓  269 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (3.6s)
+  ✓  270 [webkit] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (2.8s)
+  ✓  272 [webkit] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (2.6s)
+  ✓  271 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (3.8s)
+  -  274 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
+  -  275 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
+  -  276 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
+  -  277 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
+  -  278 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
+  -  279 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
+  -  280 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
+  ✓  273 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (2.0s)
+  ✓  281 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (2.9s)
 
   21 skipped
-  260 passed (10.8m)
+  260 passed (9.8m)

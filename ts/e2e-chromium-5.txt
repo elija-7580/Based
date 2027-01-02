@@ -1,61 +1,61 @@
-success d150d2d47b12b39bad5bbd434955927057e49ab7
-  ✓  413 [chromium] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (light) (12.1s)
-  ✓  415 [chromium] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (7.4s)
-(node:18605) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 61b7453c62af20b0b5e9d2a7f26367be8d2418ab
+  ✓  391 [chromium] › e2e/shared-accounts.spec.ts:129:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (light) (12.8s)
+  ✓  399 [chromium] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (light) (3.6s)
+(node:17966) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  414 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 dark (14.5s)
-  ✓  417 [chromium] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (8.8s)
-  ✓  416 [chromium] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (dark) (12.0s)
-(node:18825) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  398 [chromium] › e2e/sidebar-nav.spec.ts:226:1 › A personalized rail still compacts and can be unpinned across reload (4.3s)
+  ✓  401 [chromium] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (dark) (3.7s)
+  ✓  403 [chromium] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (2.7s)
+  ✓  404 [chromium] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (1.9s)
+  ✓  400 [chromium] › e2e/shared-accounts.spec.ts:129:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (dark) (11.6s)
+  ✓  402 [chromium] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (9.6s)
+  ✓  405 [chromium] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (2.4s)
+(node:18139) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  419 [chromium] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (7.4s)
-  ✓  418 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 light (14.3s)
-  ✓  421 [chromium] › e2e/team.spec.ts:312:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (3.2s)
-  ✓  423 [chromium] › e2e/team.spec.ts:326:1 › Team: Agent mit festen Skills und Verbindungen (3.3s)
-  ✓  420 [chromium] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (light) (13.2s)
+  ✓  408 [chromium] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (2.2s)
+  ✓  409 [chromium] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (1.7s)
+  ✓  407 [chromium] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (10.2s)
+  ✓  406 [chromium] › e2e/shared-accounts.spec.ts:164:1 › Kalender-Link: am ersten Gerät verbunden, am zweiten in der Liste, die Adresse bleibt am Server (11.4s)
+(node:18399) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  411 [chromium] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (6.6s)
+  ✓  410 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 light (13.4s)
+  ✓  412 [chromium] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (light) (10.3s)
+(node:18595) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  413 [chromium] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (7.9s)
+  ✓  415 [chromium] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (dark) (9.4s)
+  ✓  414 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 dark (13.0s)
+  ✓  416 [chromium] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (7.2s)
+(node:18705) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  419 [chromium] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (7.7s)
+  ✓  417 [chromium] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (light) (9.0s)
+  ✓  420 [chromium] › e2e/team.spec.ts:312:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (2.2s)
+(node:18901) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  418 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 light (12.7s)
+  ✓  422 [chromium] › e2e/team.spec.ts:326:1 › Team: Agent mit festen Skills und Verbindungen (2.6s)
   ✓  424 [chromium] › e2e/team.spec.ts:339:1 › Team: Runtimes zeigt, wo Agenten laufen können (2.0s)
-(node:19055) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  425 [chromium] › e2e/team.spec.ts:351:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (1.8s)
+  ✓  421 [chromium] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (11.9s)
+  ✓  426 [chromium] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (4.6s)
+(node:19199) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  426 [chromium] › e2e/team.spec.ts:351:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (2.1s)
-  ✓  427 [chromium] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (5.0s)
-  ✓  422 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 dark (14.7s)
-  ✓  425 [chromium] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (13.0s)
-  ✓  428 [chromium] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (6.2s)
-(node:19275) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  423 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 dark (13.9s)
+  ✓  427 [chromium] › e2e/shared-accounts.spec.ts:264:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (6.6s)
+  ✓  428 [chromium] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (5.9s)
+(node:19351) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  430 [chromium] › e2e/shared-accounts.spec.ts:264:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (5.6s)
-(node:19394) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  429 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 light (12.2s)
-  ✓  431 [chromium] › e2e/workspace-slots.spec.ts:7:1 › local workspaces keep same-titled pages separate through a full round trip (11.5s)
-  ✓  433 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (12.7s)
-  ✓  432 [chromium] › e2e/shared-accounts.spec.ts:283:1 › Asana signs in through the server once, including after a canceled attempt (17.4s)
-  ✓  434 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (10.9s)
-  ✓  435 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (10.5s)
-  ✓  436 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (10.4s)
-  ✓  437 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (11.0s)
-  ✓  438 [chromium] › e2e/voice.spec.ts:209:1 › Voice note survives the window closing before Stop (8.1s)
+  ✓  431 [chromium] › e2e/workspace-slots.spec.ts:7:1 › local workspaces keep same-titled pages separate through a full round trip (9.1s)
+  ✓  429 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 light (11.5s)
+  ✓  430 [chromium] › e2e/shared-accounts.spec.ts:283:1 › Asana signs in through the server once, including after a canceled attempt (15.6s)
+  ✓  432 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (10.4s)
+  ✓  433 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (10.0s)
+  ✓  434 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (10.6s)
+  ✓  435 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (9.9s)
+  ✓  436 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (10.0s)
+  ✓  437 [chromium] › e2e/voice.spec.ts:209:1 › Voice note survives the window closing before Stop (7.2s)
 
-
-  1) [chromium] › e2e/hangs.spec.ts:67:1 › Busy-Loops von 300 ms und 1 s erscheinen mit Dauer, Aktivität, Ursache und Schritten 
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: "main"
-    Received: "worker"
-
-      71 |   await hang(page, 300);
-      72 |   const short = await testHang(page, 300);
-    > 73 |   expect(short.source).toBe("main");
-         |                        ^
-      74 |   expect(short.ms).toBeGreaterThanOrEqual(250);
-      75 |   expect(short.ms).toBeLessThan(1000);
-      76 |   expect(short.activity).toBe("route settings");
-        at /home/runner/work/Based/Based/apps/web/e2e/hangs.spec.ts:73:24
-
-    Error Context: test-results/hangs-Busy-Loops-von-300-m-0c2eb-vität-Ursache-und-Schritten-chromium/error-context.md
-
-  1 flaky
-    [chromium] › e2e/hangs.spec.ts:67:1 › Busy-Loops von 300 ms und 1 s erscheinen mit Dauer, Aktivität, Ursache und Schritten 
   3 skipped
-  433 passed (13.6m)
+  434 passed (11.5m)

@@ -1,61 +1,61 @@
-success d150d2d47b12b39bad5bbd434955927057e49ab7
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  401 [chromium] › e2e/steady-answers.spec.ts:52:3 › am Telefon › Papierkorb: ein doppelter Tipp auf Restore holt nur diese Seite zurück (5.0s)
-{"t":"2027-01-02T08:58:06.252Z","level":"warning","category":"server","message":"access denied","client":"device d914a2b9-c4de-4697-a8c4-a4554f888ca2","path":"/two-factor/v1/start","attempts":1}
-  ✓  402 [chromium] › e2e/steady-answers.spec.ts:75:1 › Tabelle: Delete löscht die gewählten Zeilen, ein doppelter Klick auf New legt eine an (2.5s)
-  ✓  403 [chromium] › e2e/steady-answers.spec.ts:99:1 › Galerie: ein doppelter Klick auf New unter den Karten legt eine an (2.1s)
-  ✓  399 [chromium] › e2e/sync-assets.spec.ts:104:1 › Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter, wenn die Datei nicht ladbar ist (14.2s)
-  ✓  404 [chromium] › e2e/steady-answers.spec.ts:115:1 › Aufgaben: Neuladen direkt nach New task lässt keine leere Aufgabe stehen, eine getippte bleibt (6.0s)
-  ✓  405 [chromium] › e2e/sync-assets.spec.ts:169:1 › komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Server nimmt gzip an und antwortet gepackt (1.8s)
-  ✓  400 [chromium] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (14.0s)
-  ✓  406 [chromium] › e2e/steady-answers.spec.ts:167:59 › list: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (2.3s)
-  ✓  409 [chromium] › e2e/steady-answers.spec.ts:167:59 › gallery: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (2.3s)
-{"t":"2027-01-02T08:59:35.908Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
-  ✓  410 [chromium] › e2e/steady-answers.spec.ts:167:59 › board: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (2.2s)
-  ✓  408 [chromium] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (6.3s)
-  ✓  407 [chromium] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (8.6s)
-  ✓  411 [chromium] › e2e/steady-answers.spec.ts:180:96 › list in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (2.8s)
-  ✓  414 [chromium] › e2e/steady-answers.spec.ts:180:96 › gallery in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (3.2s)
-{"t":"2027-01-02T09:00:07.910Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":2}
-  ✓  412 [chromium] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (6.9s)
-  ✓  416 [chromium] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (230ms)
-  ✓  415 [chromium] › e2e/steady-answers.spec.ts:180:96 › gallery: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (3.0s)
-  ✓  413 [chromium] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (7.2s)
-(node:17911) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  418 [chromium] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (4.8s)
-  ✓  420 [chromium] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (5.3s)
-{"t":"2027-01-02T08:58:42.207Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mail/v1/wait","attempts":1}
-  ✓  421 [chromium] › e2e/website-pricing.spec.ts:6:1 › Website pricing counts only selected tools and remembers their seats (1.9s)
-{"t":"2027-01-02T08:58:42.874Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
-  ✓  419 [chromium] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (9.9s)
-  ✓  422 [chromium] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren (1.8s)
-  ✓  417 [chromium] › e2e/two-factor-company.spec.ts:290:1 › Pflicht für alle: der Besitzer schaltet sie ein, ein Mitglied sieht die Frist und richtet danach beim Anmelden ein (18.1s)
-  ✓  424 [chromium] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da (3.8s)
-  ✓  426 [chromium] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall (1.6s)
-  ✓  423 [chromium] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (8.0s)
-  ✓  427 [chromium] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an (2.4s)
-{"t":"2027-01-02T08:58:54.057Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  429 [chromium] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web (1.8s)
-  ✓  428 [chromium] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (3.8s)
-  ✓  425 [chromium] › e2e/screen-review.spec.ts:26:1 › Freigaben: wer fragt und um welche Seite es geht, auf Home und unter Agents (7.7s)
-  ✓  430 [chromium] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert (2.2s)
-  ✓  431 [chromium] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (5.2s)
-  ✓  432 [chromium] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar (5.2s)
-  ✓  433 [chromium] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (4.1s)
-  ✓  434 [chromium] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (3.7s)
-  ✓  435 [chromium] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (4.1s)
-  ✓  436 [chromium] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (3.5s)
-  ✓  437 [chromium] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (3.1s)
-  ✓  438 [chromium] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (4.2s)
-  ✓  439 [chromium] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (3.6s)
-  ✓  440 [chromium] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (3.4s)
-  ✓  441 [chromium] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (3.8s)
-  ✓  442 [chromium] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (3.3s)
-  ✓  443 [chromium] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (3.4s)
-  ✓  444 [chromium] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (3.6s)
-  ✓  445 [chromium] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (4.1s)
-  ✓  446 [chromium] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (3.2s)
+success 61b7453c62af20b0b5e9d2a7f26367be8d2418ab
+  ✓  426 [chromium] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da (4.9s)
+  ✓  423 [chromium] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (10.0s)
+  ✓  427 [chromium] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall (2.3s)
+  ✓  425 [chromium] › e2e/screen-review.spec.ts:26:1 › Freigaben: wer fragt und um welche Seite es geht, auf Home und unter Agents (8.9s)
+{"t":"2027-01-02T09:36:06.463Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  429 [chromium] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an (2.2s)
+  ✓  428 [chromium] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (3.9s)
+  ✓  431 [chromium] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web (1.7s)
+  ✓  432 [chromium] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert (2.1s)
+  ✓  430 [chromium] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (7.1s)
+  ✓  433 [chromium] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar (5.3s)
+  ✓  434 [chromium] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (4.5s)
+  ✓  435 [chromium] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (4.0s)
+  ✓  436 [chromium] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (4.3s)
+  ✓  437 [chromium] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (3.8s)
+  ✓  438 [chromium] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (3.3s)
+  ✓  439 [chromium] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (4.0s)
+  ✓  440 [chromium] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (3.6s)
+  ✓  441 [chromium] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (3.5s)
+  ✓  442 [chromium] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (4.3s)
+  ✓  443 [chromium] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (3.4s)
+  ✓  444 [chromium] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (3.6s)
+  ✓  445 [chromium] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (3.6s)
+  ✓  446 [chromium] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (4.2s)
+  ✓  447 [chromium] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (3.4s)
 
+
+  1) [chromium] › e2e/calendar-busycal-tasks.spec.ts:209:1 › Reminder before an event: a note in the app with Open, off by default 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByTestId('event-reminder')
+    Expected substring: "Call with Ana"
+    Timeout: 700ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toContainText" getByTestId('event-reminder') with timeout 700ms
+      - waiting for getByTestId('event-reminder')
+
+
+    Call Log:
+    - Test timeout of 90000ms exceeded
+
+      33 |     if (!await note.isVisible()) await page.clock.fastForward(20_000);
+      34 |     await expect(note).toContainText(text, { timeout: 700 });
+    > 35 |   }).toPass({ timeout: 100_000, intervals: [0] });
+         |      ^
+      36 |   return note;
+      37 | }
+      38 | const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+        at untilReminder (/home/runner/work/Based/Based/apps/web/e2e/calendar-busycal-tasks.spec.ts:35:6)
+        at /home/runner/work/Based/Based/apps/web/e2e/calendar-busycal-tasks.spec.ts:225:22
+
+    Error Context: test-results/calendar-busycal-tasks-Rem-2182f-pp-with-Open-off-by-default-chromium/error-context.md
+
+  1 flaky
+    [chromium] › e2e/calendar-busycal-tasks.spec.ts:209:1 › Reminder before an event: a note in the app with Open, off by default 
   2 skipped
-  444 passed (11.1m)
+  443 passed (11.9m)
