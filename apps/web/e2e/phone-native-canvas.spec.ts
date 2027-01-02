@@ -96,7 +96,7 @@ test("Zettel schreiben, wählen, verschieben, färben, löschen; ein Zug schickt
   await expect.poll(async () => (await model(page)).chosen?.title).toBe("1 object");
   const over = (await objects(page)).over;
   expect(over).toMatchObject({ handles: true });
-  expect((await model(page)).chosen!.actions.map((a) => a.label)).toEqual(["Edit text", "Duplicate", "Bring to front", "Send to back", "Lock in place", "Delete"]);
+  expect((await model(page)).chosen!.actions.map((a) => a.label)).toEqual(["Edit text", "Turn into page", "Link a page", "Duplicate", "Bring to front", "Send to back", "Lock in place", "Delete"]);
 
   await page.evaluate(() => { (window as unknown as { objectsSent: string[][] }).objectsSent = []; });
   await act(page, "board", "touch", "down", [120, 200], CAM, true);
