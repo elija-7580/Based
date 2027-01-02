@@ -1,0 +1,27 @@
+2027-01-02 15:04:36.013 F  Based[20017:107a0] [com.friedrich-ulrich.based.next:still] The app stood still for 4.0 s
+2027-01-02 15:04:51.422 F  Based[20017:ed68] [com.friedrich-ulrich.based.next:touch] Touch began at 296,824 after 0 moves on UIButton native-speak
+2027-01-02 15:04:52.395 F  Based[20017:ed68] [com.friedrich-ulrich.based.next:touch] Touch began at 296,824 after 0 moves on _UIContextMenuContainerView
+2027-01-02 15:04:52.407 F  Based[20017:ed68] [com.friedrich-ulrich.based.next:touch] Touch ended at 296,824 after 0 moves on _UIContextMenuContainerView
+2027-01-02 15:04:55.081 F  Based[20017:ed68] [com.friedrich-ulrich.based.next:touch] Touch began at 206,767 after 0 moves on UIStackView
+2027-01-02 15:05:03.036 F  Based[20017:107a0] [com.friedrich-ulrich.based.next:still] The app stood still for 5.3 s
+2027-01-02 15:05:13.754 F  Based[20017:107a0] [com.friedrich-ulrich.based.next:still] The app stood still for 2.0 s
+2027-01-02 15:05:14.499 F  Based[20017:ed68] [com.friedrich-ulrich.based.next:touch] Touch began at 201,315 after 0 moves on HostingUIButton
+2027-01-02 15:05:14.573 F  Based[20017:ed68] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,315 after 0 moves on HostingUIButton
+2027-01-02 15:05:28.996 F  Based[20017:ed68] [com.friedrich-ulrich.based.next:touch] Touch began at 201,336 after 0 moves on UIStackView
+2027-01-02 15:05:35.925 F  Based[20017:107a0] [com.friedrich-ulrich.based.next:still] The app stood still for 6.5 s
+2027-01-02 15:05:46.815 F  Based[20017:107a0] [com.friedrich-ulrich.based.next:still] The app stood still for 3.3 s
+2027-01-02 15:05:51.821 F  Based[20017:107a0] [com.friedrich-ulrich.based.next:still] The app stood still for 3.9 s
+2027-01-02 15:06:02.767 F  Based[20017:107a0] [com.friedrich-ulrich.based.next:still] The app stood still for 3.7 s
+2027-01-02 15:06:07.142 F  Based[20017:107a0] [com.friedrich-ulrich.based.next:still] The app stood still for 3.4 s
+2027-01-02 15:06:11.572 F  Based[20017:107a0] [com.friedrich-ulrich.based.next:still] The app stood still for 2.1 s
+2027-01-02 15:06:14.316 F  Based[20017:ed68] [com.friedrich-ulrich.based.next:touch] Touch began at 348,233 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 15:06:22.702 F  Based[20017:ed68] [com.friedrich-ulrich.based.next:touch] Touch began at 348,233 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 15:06:27.543 F  Based[20017:ed68] [com.friedrich-ulrich.based.next:touch] Touch began at 38,100 after 0 moves on _UIInteractionView<_UIScrollPocketInteraction, CoreInteractionRepresentableAdaptor<ScrollPocketElementInteractionRepresentable>>
+2027-01-02 15:06:33.777 F  Based[20017:ed68] [com.friedrich-ulrich.based.next:touch] Touch began at 296,824 after 0 moves on UIButton native-speak
+2027-01-02 15:06:34.583 F  Based[20017:ed68] [com.friedrich-ulrich.based.next:touch] Touch began at 296,824 after 0 moves on _UIContextMenuContainerView
+2027-01-02 15:06:34.809 F  Based[20017:ed68] [com.friedrich-ulrich.based.next:touch] Touch ended at 296,824 after 0 moves on _UIContextMenuContainerView
+2027-01-02 15:06:37.195 F  Based[20017:ed68] [com.friedrich-ulrich.based.next:touch] Touch began at 206,767 after 0 moves on UIStackView
+2027-01-02 15:06:48.091 F  Based[20017:ed68] [com.friedrich-ulrich.based.next:touch] Touch began at 351,100 after 0 moves on _UIInteractionView<_UIScrollPocketInteraction, CoreInteractionRepresentableAdaptor<ScrollPocketElementInteractionRepresentable>>
+2027-01-02 15:06:55.371 F  Based[20017:ed68] [com.friedrich-ulrich.based.next:touch] Touch began at 343,451 after 0 moves on _UIInteractionView<_UIScrollPocketInteraction, CoreInteractionRepresentableAdaptor<ScrollPocketElementInteractionRepresentable>>
+2027-01-02 15:06:59.492 F  Based[20017:ed68] [com.friedrich-ulrich.based.next:touch] Touch began at 194,84 after 0 moves on CapsuleButton tab-notifications
+2027-01-02 15:06:59.557 F  Based[20017:ed68] [com.friedrich-ulrich.based.next:touch] Touch ended at 194,84 after 0 moves on CapsuleButton tab-notifications

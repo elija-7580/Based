@@ -1,0 +1,244 @@
+    t =      nans Interface orientation changed to Portrait
+    t =     0.00s Start Test at 2027-01-02 15:08:14.393
+    t =     0.27s Set Up
+    t =     0.29s Open com.friedrich-ulrich.based.next
+    t =     0.29s     Launch com.friedrich-ulrich.based.next
+    t =     6.82s         Setting up automation session
+    t =     7.87s         Wait for com.friedrich-ulrich.based.next to idle
+    t =    11.79s Waiting 120.0s for "Examples ready" Image to exist
+    t =    12.84s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    12.84s         Checking existence of `"Examples ready" Image`
+    t =    13.59s         Capturing element debug description
+    t =    13.81s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    13.81s         Checking existence of `"Examples ready" Image`
+    t =    13.99s         Capturing element debug description
+    t =    14.84s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    14.85s         Checking existence of `"Examples ready" Image`
+    t =    17.75s         Capturing element debug description
+    t =    18.24s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    18.25s         Checking existence of `"Examples ready" Image`
+    t =    21.96s         Capturing element debug description
+    t =    22.87s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    22.87s         Checking existence of `"Examples ready" Image`
+    t =    23.03s         Capturing element debug description
+    t =    23.80s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    23.81s         Checking existence of `"Examples ready" Image`
+    t =    24.14s         Capturing element debug description
+    t =    24.82s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    24.82s         Checking existence of `"Examples ready" Image`
+    t =    26.64s         Capturing element debug description
+    t =    26.84s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    26.84s         Checking existence of `"Examples ready" Image`
+    t =    28.64s Waiting 8.0s for "tab-home" Button to exist
+    t =    29.67s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
+    t =    29.67s         Checking existence of `"tab-home" Button`
+    t =    31.46s Checking existence of `"tab-notifications" Button`
+    t =    31.56s Waiting 8.0s for "tab-notifications" Button to exist
+    t =    32.62s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-notifications" Button`
+    t =    32.62s         Checking existence of `"tab-notifications" Button`
+    t =    32.77s Tap "tab-notifications" Button
+    t =    32.77s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    32.77s     Find the "tab-notifications" Button
+    t =    32.94s     Check for interrupting elements affecting "tab-notifications" Button
+    t =    33.16s     Synthesize event
+    t =    33.51s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    35.88s Waiting 4.0s for Button (First Match) to exist
+    t =    36.88s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    36.88s         Checking existence of `Button (First Match)`
+    t =    37.29s Checking existence of `Button (First Match)`
+    t =    37.57s Waiting 4.0s for Button (First Match) to exist
+    t =    38.62s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    38.62s         Checking existence of `Button (First Match)`
+    t =    38.85s Checking existence of `Button (First Match)`
+    t =    39.03s Waiting 8.0s for "Review one by one" Button to exist
+    t =    40.08s     Checking `Expect predicate `existsNoRetry == 1` for object "Review one by one" Button`
+    t =    40.08s         Checking existence of `"Review one by one" Button`
+    t =    40.32s         Capturing element debug description
+    t =    41.05s     Checking `Expect predicate `existsNoRetry == 1` for object "Review one by one" Button`
+    t =    41.05s         Checking existence of `"Review one by one" Button`
+    t =    41.30s         Capturing element debug description
+    t =    42.04s     Checking `Expect predicate `existsNoRetry == 1` for object "Review one by one" Button`
+    t =    42.04s         Checking existence of `"Review one by one" Button`
+    t =    42.36s         Capturing element debug description
+    t =    43.06s     Checking `Expect predicate `existsNoRetry == 1` for object "Review one by one" Button`
+    t =    43.06s         Checking existence of `"Review one by one" Button`
+    t =    43.41s         Capturing element debug description
+    t =    44.04s     Checking `Expect predicate `existsNoRetry == 1` for object "Review one by one" Button`
+    t =    44.04s         Checking existence of `"Review one by one" Button`
+    t =    44.33s         Capturing element debug description
+    t =    45.09s     Checking `Expect predicate `existsNoRetry == 1` for object "Review one by one" Button`
+    t =    45.09s         Checking existence of `"Review one by one" Button`
+    t =    45.64s         Capturing element debug description
+    t =    46.07s     Checking `Expect predicate `existsNoRetry == 1` for object "Review one by one" Button`
+    t =    46.07s         Checking existence of `"Review one by one" Button`
+    t =    46.40s         Capturing element debug description
+    t =    47.04s     Checking `Expect predicate `existsNoRetry == 1` for object "Review one by one" Button`
+    t =    47.04s         Checking existence of `"Review one by one" Button`
+    t =    47.33s         Capturing element debug description
+    t =    47.33s     Checking existence of `"Review one by one" Button`
+    t =    47.97s Collecting debug information to assist test failure triage
+    t =    47.97s     Requesting snapshot of accessibility hierarchy for app with pid 31163
+    t =    48.71s Requesting snapshot of accessibility hierarchy for app with pid 31163
+    t =    49.33s Requesting snapshot of accessibility hierarchy for app with pid 31163
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2856: error: -[BasedUITests.BasedUITests testReviewDecisions] : failed - Missing: Review one by one
+    t =    50.29s Waiting 5.0s for Any (First Match) to exist
+    t =    51.35s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    51.35s         Checking existence of `Any (First Match)`
+    t =    52.62s         Capturing element debug description
+    t =    53.35s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    53.35s         Checking existence of `Any (First Match)`
+    t =    53.87s         Capturing element debug description
+    t =    54.37s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    54.37s         Checking existence of `Any (First Match)`
+    t =    54.84s         Capturing element debug description
+    t =    55.31s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    55.31s         Checking existence of `Any (First Match)`
+    t =    55.62s         Capturing element debug description
+    t =    55.62s     Checking existence of `Any (First Match)`
+    t =    56.20s Collecting debug information to assist test failure triage
+    t =    56.20s     Requesting snapshot of accessibility hierarchy for app with pid 31163
+    t =    56.79s Requesting snapshot of accessibility hierarchy for app with pid 31163
+    t =    57.54s Requesting snapshot of accessibility hierarchy for app with pid 31163
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2857: error: -[BasedUITests.BasedUITests testReviewDecisions] : XCTAssertTrue failed - The review does not begin with the first request
+    t =    58.01s Waiting 8.0s for "Skip" Button to exist
+    t =    59.07s     Checking `Expect predicate `existsNoRetry == 1` for object "Skip" Button`
+    t =    59.07s         Checking existence of `"Skip" Button`
+    t =    59.46s         Capturing element debug description
+    t =    60.08s     Checking `Expect predicate `existsNoRetry == 1` for object "Skip" Button`
+    t =    60.08s         Checking existence of `"Skip" Button`
+    t =    60.42s         Capturing element debug description
+    t =    61.02s     Checking `Expect predicate `existsNoRetry == 1` for object "Skip" Button`
+    t =    61.02s         Checking existence of `"Skip" Button`
+    t =    61.36s         Capturing element debug description
+    t =    62.08s     Checking `Expect predicate `existsNoRetry == 1` for object "Skip" Button`
+    t =    62.08s         Checking existence of `"Skip" Button`
+    t =    62.39s         Capturing element debug description
+    t =    63.01s     Checking `Expect predicate `existsNoRetry == 1` for object "Skip" Button`
+    t =    63.01s         Checking existence of `"Skip" Button`
+    t =    63.30s         Capturing element debug description
+    t =    64.02s     Checking `Expect predicate `existsNoRetry == 1` for object "Skip" Button`
+    t =    64.02s         Checking existence of `"Skip" Button`
+    t =    64.27s         Capturing element debug description
+    t =    65.02s     Checking `Expect predicate `existsNoRetry == 1` for object "Skip" Button`
+    t =    65.02s         Checking existence of `"Skip" Button`
+    t =    65.41s         Capturing element debug description
+    t =    66.02s     Checking `Expect predicate `existsNoRetry == 1` for object "Skip" Button`
+    t =    66.02s         Checking existence of `"Skip" Button`
+    t =    66.34s         Capturing element debug description
+    t =    66.34s     Checking existence of `"Skip" Button`
+    t =    66.67s Collecting debug information to assist test failure triage
+    t =    66.67s     Requesting snapshot of accessibility hierarchy for app with pid 31163
+    t =    67.22s Requesting snapshot of accessibility hierarchy for app with pid 31163
+    t =    67.95s Requesting snapshot of accessibility hierarchy for app with pid 31163
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2859: error: -[BasedUITests.BasedUITests testReviewDecisions] : failed - Missing: Skip
+    t =    68.08s Waiting 5.0s for Any (First Match) to exist
+    t =    69.11s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    69.12s         Checking existence of `Any (First Match)`
+    t =    69.51s         Capturing element debug description
+    t =    70.11s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    70.11s         Checking existence of `Any (First Match)`
+    t =    70.40s         Capturing element debug description
+    t =    71.12s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    71.12s         Checking existence of `Any (First Match)`
+    t =    71.45s         Capturing element debug description
+    t =    72.08s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    72.08s         Checking existence of `Any (First Match)`
+    t =    72.34s         Capturing element debug description
+    t =    73.09s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    73.09s         Checking existence of `Any (First Match)`
+    t =    73.36s         Capturing element debug description
+    t =    73.36s     Checking existence of `Any (First Match)`
+    t =    73.61s Collecting debug information to assist test failure triage
+    t =    73.61s     Requesting snapshot of accessibility hierarchy for app with pid 31163
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2860: error: -[BasedUITests.BasedUITests testReviewDecisions] : XCTAssertTrue failed - Skip does not move on
+    t =    74.07s Waiting 8.0s for "Previous" Button to exist
+    t =    75.11s     Checking `Expect predicate `existsNoRetry == 1` for object "Previous" Button`
+    t =    75.11s         Checking existence of `"Previous" Button`
+    t =    75.42s         Capturing element debug description
+    t =    76.15s     Checking `Expect predicate `existsNoRetry == 1` for object "Previous" Button`
+    t =    76.16s         Checking existence of `"Previous" Button`
+    t =    76.40s         Capturing element debug description
+    t =    77.15s     Checking `Expect predicate `existsNoRetry == 1` for object "Previous" Button`
+    t =    77.15s         Checking existence of `"Previous" Button`
+    t =    77.54s         Capturing element debug description
+    t =    78.16s     Checking `Expect predicate `existsNoRetry == 1` for object "Previous" Button`
+    t =    78.17s         Checking existence of `"Previous" Button`
+    t =    78.46s         Capturing element debug description
+    t =    79.08s     Checking `Expect predicate `existsNoRetry == 1` for object "Previous" Button`
+    t =    79.08s         Checking existence of `"Previous" Button`
+    t =    79.53s         Capturing element debug description
+    t =    80.15s     Checking `Expect predicate `existsNoRetry == 1` for object "Previous" Button`
+    t =    80.15s         Checking existence of `"Previous" Button`
+    t =    80.47s         Capturing element debug description
+    t =    81.11s     Checking `Expect predicate `existsNoRetry == 1` for object "Previous" Button`
+    t =    81.11s         Checking existence of `"Previous" Button`
+    t =    81.36s         Capturing element debug description
+    t =    82.07s     Checking `Expect predicate `existsNoRetry == 1` for object "Previous" Button`
+    t =    82.07s         Checking existence of `"Previous" Button`
+    t =    82.37s         Capturing element debug description
+    t =    82.38s     Checking existence of `"Previous" Button`
+    t =    83.27s Collecting debug information to assist test failure triage
+    t =    83.27s     Requesting snapshot of accessibility hierarchy for app with pid 31163
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2862: error: -[BasedUITests.BasedUITests testReviewDecisions] : failed - Missing: Previous
+    t =    83.45s Waiting 5.0s for Any (First Match) to exist
+    t =    84.47s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    84.48s         Checking existence of `Any (First Match)`
+    t =    84.85s         Capturing element debug description
+    t =    85.48s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    85.48s         Checking existence of `Any (First Match)`
+    t =    85.74s         Capturing element debug description
+    t =    86.50s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    86.50s         Checking existence of `Any (First Match)`
+    t =    86.89s         Capturing element debug description
+    t =    87.51s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    87.52s         Checking existence of `Any (First Match)`
+    t =    87.90s         Capturing element debug description
+    t =    88.45s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    88.45s         Checking existence of `Any (First Match)`
+    t =    88.76s         Capturing element debug description
+    t =    88.76s     Checking existence of `Any (First Match)`
+    t =    89.01s Collecting debug information to assist test failure triage
+    t =    89.02s     Requesting snapshot of accessibility hierarchy for app with pid 31163
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2863: error: -[BasedUITests.BasedUITests testReviewDecisions] : XCTAssertTrue failed - Previous does not go back
+    t =    89.16s Waiting 8.0s for "Back to list" Button to exist
+    t =    90.20s     Checking `Expect predicate `existsNoRetry == 1` for object "Back to list" Button`
+    t =    90.20s         Checking existence of `"Back to list" Button`
+    t =    90.59s         Capturing element debug description
+    t =    91.22s     Checking `Expect predicate `existsNoRetry == 1` for object "Back to list" Button`
+    t =    91.22s         Checking existence of `"Back to list" Button`
+    t =    91.46s         Capturing element debug description
+    t =    92.16s     Checking `Expect predicate `existsNoRetry == 1` for object "Back to list" Button`
+    t =    92.16s         Checking existence of `"Back to list" Button`
+    t =    92.50s         Capturing element debug description
+    t =    93.22s     Checking `Expect predicate `existsNoRetry == 1` for object "Back to list" Button`
+    t =    93.22s         Checking existence of `"Back to list" Button`
+    t =    93.49s         Capturing element debug description
+    t =    94.22s     Checking `Expect predicate `existsNoRetry == 1` for object "Back to list" Button`
+    t =    94.22s         Checking existence of `"Back to list" Button`
+    t =    94.55s         Capturing element debug description
+    t =    95.16s     Checking `Expect predicate `existsNoRetry == 1` for object "Back to list" Button`
+    t =    95.16s         Checking existence of `"Back to list" Button`
+    t =    95.48s         Capturing element debug description
+    t =    96.22s     Checking `Expect predicate `existsNoRetry == 1` for object "Back to list" Button`
+    t =    96.22s         Checking existence of `"Back to list" Button`
+    t =    96.59s         Capturing element debug description
+    t =    97.16s     Checking `Expect predicate `existsNoRetry == 1` for object "Back to list" Button`
+    t =    97.16s         Checking existence of `"Back to list" Button`
+    t =    97.43s         Capturing element debug description
+    t =    97.43s     Checking existence of `"Back to list" Button`
+    t =    97.76s Collecting debug information to assist test failure triage
+    t =    97.76s     Requesting snapshot of accessibility hierarchy for app with pid 31163
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2864: error: -[BasedUITests.BasedUITests testReviewDecisions] : failed - Missing: Back to list
+    t =    97.91s Waiting 4.0s for Button (First Match) to exist
+    t =    98.93s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    98.93s         Checking existence of `Button (First Match)`
+    t =    99.39s Waiting 5.0s for Button (First Match) to exist
+    t =   100.43s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   100.45s         Checking existence of `Button (First Match)`
+    t =   100.88s Waiting 4.0s for Button (First Match) to exist
+    t =   101.92s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   101.92s         Checking existence of `Button (First Match)`
+    t =   102.36s Waiting 5.0s for Button (First Match) to exist
+    t =   103.41s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   103.41s         Checking existence of `Button (First Match)`
+    t =   103.70s Tear Down

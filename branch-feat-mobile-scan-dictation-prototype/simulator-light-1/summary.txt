@@ -1,0 +1,17 @@
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testScanNote]' started.
+Test Case '-[BasedUITests.BasedUITests testScanNote]' passed (220.622 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testReviewDecisions]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2856: error: -[BasedUITests.BasedUITests testReviewDecisions] : failed - Missing: Review one by one
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2857: error: -[BasedUITests.BasedUITests testReviewDecisions] : XCTAssertTrue failed - The review does not begin with the first request
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2859: error: -[BasedUITests.BasedUITests testReviewDecisions] : failed - Missing: Skip
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2860: error: -[BasedUITests.BasedUITests testReviewDecisions] : XCTAssertTrue failed - Skip does not move on
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2862: error: -[BasedUITests.BasedUITests testReviewDecisions] : failed - Missing: Previous
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2863: error: -[BasedUITests.BasedUITests testReviewDecisions] : XCTAssertTrue failed - Previous does not go back
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2864: error: -[BasedUITests.BasedUITests testReviewDecisions] : failed - Missing: Back to list
+Test Case '-[BasedUITests.BasedUITests testReviewDecisions]' failed (104.580 seconds).
+Test Suite 'BasedUITests' failed at 2027-01-02 15:09:58.974.
+Test Suite 'BasedUITests.xctest' failed at 2027-01-02 15:09:58.976.
+Test Suite 'Selected tests' failed at 2027-01-02 15:09:58.976.
+** TEST EXECUTE FAILED **
