@@ -412,7 +412,7 @@ describe("subscription agents", () => {
 
   it("work of another account gets Based's tools only, whoever would allow more", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "acp-contained-")));
-    const fake = (id: string): AgentDefinition => ({ id, name: id, command: process.execPath, args: [fileURLToPath(new URL("./fixtures/fake-acp-agent.mjs", import.meta.url))], env: {}, icon: "x", enabled: true, note: "" });
+    const fake = (id: string): AgentDefinition => ({ id, name: id, command: process.execPath, args: [fileURLToPath(new URL("./fixtures/fake-acp-agent.mjs", import.meta.url))], env: { FAKE_AGENT_INFO: JSON.stringify({ name: "@agentclientprotocol/claude-agent-acp", version: "0.120.1" }) }, icon: "x", enabled: true, note: "" });
     const started: { servers: string[]; meta: unknown }[] = [];
     const coding = new CodingSessions({ agents: () => [fake("claude"), fake("codex"), fake("gemini")], roots: [root], rules: () => "allow Bash\nallow Edit",
       mcpServers: () => [{ name: "own", url: "http://127.0.0.1:9/own", headers: {} }] as never, chatMcpServers: () => [{ name: "based", url: "http://127.0.0.1:9/mcp", headers: {} }] as never,
@@ -433,7 +433,7 @@ describe("subscription agents", () => {
       const contained = await coding.create({ agentId: "claude", cwd: root, purpose: "chat", contained: true });
       expect(started[0]).toEqual({ servers: ["own", "based"], meta: undefined });
       expect(started[1]).toMatchObject({ servers: ["based"], meta: { claudeCode: { options: { tools: [], strictMcpConfig: true, settingSources: [], skills: [], verbatimPrompts: true,
-        disallowedTools: expect.arrayContaining(["Bash", "Write", "Read", "WebFetch", "Read(//**)"]), settings: { autoMemoryEnabled: false, permissions: { deny: ["Read(//**)"] } },
+        disallowedTools: expect.arrayContaining(["Bash", "Write", "Read", "WebFetch", "Agent", "Skill", "ReadMcpResourceTool", "Read(//**)"]), settings: { autoMemoryEnabled: false, permissions: { deny: ["Read(//**)"] } },
         env: { CLAUDE_CODE_DISABLE_ATTACHMENTS: "1", CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" } } } } });
       expect(await answer(own.id, "run ls")).toContain('"ran"');
       expect(await answer(contained.id, "run ls")).toContain("Denied");

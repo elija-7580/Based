@@ -51,6 +51,8 @@ const CLAUDE = {
   files: ["Edit", "Write", "MultiEdit", "NotebookEdit", "mcp__acp__Edit", "mcp__acp__Write"],
   web: ["WebFetch", "WebSearch"],
   reads: ["Read", "Glob", "Grep", "LS", "NotebookRead", "mcp__acp__Read"],
+  // Unteragenten, Fertigkeiten und Ressourcen: nur in Sitzungen mit Based-Werkzeugen gesperrt.
+  helpers: ["Task", "Agent", "Skill", "ListMcpResourcesTool", "ReadMcpResourceTool", "ReadMcpResourceDirTool"],
 } as const;
 
 const claudeRule = (r: PermissionRule) => (r.pattern === undefined ? r.tool : `${r.tool}(${r.pattern})`);
@@ -64,6 +66,26 @@ export function containedRefusal(agent: AgentDefinition): string | undefined {
     : `Not started: someone else started this or wrote part of it, and ${agent.name} can't be kept away from the files on this computer. Use your Claude plan or an API key, or ask in chat in your own words.`;
 }
 
+const CONTAINED_ADAPTER = "@agentclientprotocol/claude-agent-acp";
+/** Erste Version, die alle Einstellungen aus `containedSessionMeta` kennt; mit contained-cli.test.ts geprüft. */
+const CONTAINED_ADAPTER_SINCE = [0, 82, 0] as const;
+
+function versionAtLeast(version: JSONValue | undefined, least: readonly number[]): boolean {
+  const parts = typeof version === "string" ? /^(\d+)\.(\d+)\.(\d+)$/.exec(version)?.slice(1).map(Number) : undefined;
+  const differs = parts?.findIndex((part, i) => part !== least[i]) ?? -1;
+  return parts !== undefined && (differs < 0 || parts[differs]! > least[differs]!);
+}
+
+/**
+ * Nur der neue Adapter von Claude Code setzt diese Einstellungen um. Es zählt, womit sich das laufende Programm bei
+ * `initialize` meldet, nicht sein Befehl; ohne klare Angabe beginnt keine Sitzung.
+ */
+export function adapterRefusal(agentName: string, info: JSONValue): string | undefined {
+  const { name, version } = table(info);
+  return name === CONTAINED_ADAPTER && versionAtLeast(version, CONTAINED_ADAPTER_SINCE) ? undefined
+    : `Someone else started this or wrote part of it, so ${agentName} may only use Based's tools. That needs a newer adapter. On the computer that runs Based, run “npm install -g ${CONTAINED_ADAPTER}@latest”, restart Based and try again.`;
+}
+
 /** Falls die CLI eines dieser Werkzeuge trotzdem anfragt: ablehnen, auch wenn jemand zustimmen würde. */
 export const CONTAINED_RULES = ["Bash", "Edit", "Delete", "Move", "Read", "Search"].map((tool) => `deny ${tool}`).join("\n");
 
@@ -71,8 +93,8 @@ export const CONTAINED_RULES = ["Bash", "Edit", "Delete", "Move", "Read", "Searc
 const ANY_FILE = "Read(//**)";
 
 /**
- * Nur der Auftrag selbst: ohne Anhänge, CLAUDE.md und eigenes Gedächtnis der CLI. Der Adapter
- * ergänzt damit die Umgebung der CLI, ersetzt sie nicht.
+ * Nur der Auftrag selbst: ohne Anhänge, CLAUDE.md und eigenes Gedächtnis der CLI. Der neue Adapter ergänzt damit die
+ * Umgebung der CLI. Ältere ersetzen sie dadurch ganz, samt Anmeldung; `adapterRefusal` lässt sie nicht zu.
  */
 const CONTAINED_ENV = { CLAUDE_CODE_DISABLE_ATTACHMENTS: "1", CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" };
 
@@ -92,8 +114,8 @@ export function containedSessionMeta(agentID: string): Record<string, JSONValue>
     ...options, tools: [], skills: [], strictMcpConfig: true, settingSources: [], verbatimPrompts: true,
     env: { ...table(options.env), ...CONTAINED_ENV },
     settings: { ...settings, autoMemoryEnabled: false, permissions: { ...permissions, deny: [...list(permissions.deny), ANY_FILE] } },
-    // Ältere Adapter kennen `tools` nicht: dieselben Werkzeuge auch einzeln sperren.
-    disallowedTools: [...new Set([...list(options.disallowedTools), ...CLAUDE.code, ...CLAUDE.files, ...CLAUDE.reads, ...CLAUDE.web, ANY_FILE])],
+    // Zusätzlich zu `tools: []` auch namentlich.
+    disallowedTools: [...new Set([...list(options.disallowedTools), ...CLAUDE.code, ...CLAUDE.files, ...CLAUDE.reads, ...CLAUDE.web, ...CLAUDE.helpers, ANY_FILE])],
   } } };
 }
 

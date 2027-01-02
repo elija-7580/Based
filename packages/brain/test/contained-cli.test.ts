@@ -4,10 +4,11 @@
 // Was eine Sitzung nur mit Based-Werkzeugen wirklich an das Modell schickt: echte CLI und echter Adapter gegen einen
 // lokalen Attrappen-Server, mit erfundenem Schlüssel und eigenem Nutzerordner. Läuft nur, wo der Adapter liegt:
 //   BASED_TEST_CLAUDE_ACP=<Pfad zu claude-agent-acp/dist/index.js> pnpm vitest run packages/brain/test/contained-cli.test.ts
-// Eine andere CLI als die des Adapters: dazu CLAUDE_CODE_EXECUTABLE=<Pfad zu claude>.
+// Eine andere CLI als die des Adapters: dazu CLAUDE_CODE_EXECUTABLE=<Pfad zu claude>. Die Ausgabe nennt ihre Version.
 // Nach jedem Update von Claude Code oder des Adapters laufen lassen. In der CI sind beide nicht installiert; dort hält
 // company-policy.test.ts nur die übergebenen Einstellungen fest, nicht ihre Wirkung.
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -18,6 +19,8 @@ import { CodingSessions } from "../src/acp/sessions.js";
 import { spawnAgent } from "../src/acp/stdio.js";
 
 const ADAPTER = process.env.BASED_TEST_CLAUDE_ACP ?? "";
+/** Geht über `agent.env` an den Adapter: aus der Umgebung des Servers reicht Based die Variable nicht weiter. */
+const CLI = process.env.CLAUDE_CODE_EXECUTABLE;
 const START_MS = 120_000;
 
 const body = async (req: IncomingMessage): Promise<string> => {
@@ -60,6 +63,7 @@ function mcpResult(method: string): unknown {
 describe.skipIf(!ADAPTER)("a session with Based's tools only, with the real CLI", () => {
   let server: Server, base = "", root = "", project = "", outside = "";
   let sent: string[] = [];
+  const versions = new Set<string>();
 
   beforeAll(async () => {
     server = createServer((req, res) => void (async () => {
@@ -70,6 +74,7 @@ describe.skipIf(!ADAPTER)("a session with Based's tools only, with the real CLI"
         res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: call.id, result: mcpResult(call.method) }));
       } else if (req.method === "POST" && /\/v1\/messages(\?|$)/.test(req.url ?? "")) {
         sent.push(text);
+        versions.add(/^claude-cli\/([\w.-]+)/.exec(req.headers["user-agent"] ?? "")?.[1] ?? "unknown");
         res.writeHead(200, { "content-type": "text/event-stream" }).end(ANSWER);
       } else res.writeHead(404, { "content-type": "application/json" }).end("{}");
     })());
@@ -93,6 +98,8 @@ describe.skipIf(!ADAPTER)("a session with Based's tools only, with the real CLI"
     }
   });
   afterAll(async () => {
+    // Direkt statt über `console`: Vitest zeigt dessen Ausgabe bei bestandenen Tests nicht.
+    writeSync(2, `Claude Code ${[...versions].join(", ")} (${CLI ?? "bundled with the adapter"})\n`);
     await new Promise((done) => server.close(done));
     // Die CLI schreibt beim Beenden noch in ihren Nutzerordner.
     await removeTree(root);
@@ -101,9 +108,9 @@ describe.skipIf(!ADAPTER)("a session with Based's tools only, with the real CLI"
   const sessions = () => {
     const home = join(root, "home");
     const agent: AgentDefinition = { id: "claude", name: "Claude Code", command: process.execPath, args: [ADAPTER], icon: "x", enabled: true, note: "",
-      env: { HOME: home, CLAUDE_CONFIG_DIR: join(home, ".claude"), ANTHROPIC_BASE_URL: base, ANTHROPIC_API_KEY: "test-key", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" } };
+      env: { HOME: home, CLAUDE_CONFIG_DIR: join(home, ".claude"), ANTHROPIC_BASE_URL: base, ANTHROPIC_API_KEY: "test-key", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", ...(CLI ? { CLAUDE_CODE_EXECUTABLE: CLI } : {}) } };
     return new CodingSessions({ agents: () => [agent], roots: [root], chatMcpServers: () => [{ name: "based", url: `${base}/mcp`, headers: {} }] as never,
-      connect: (a, cwd, roots, permissions) => spawnAgent(a, { cwd, allowedRoots: roots, permissions, baseEnv: { PATH: process.env.PATH, CLAUDE_CODE_EXECUTABLE: process.env.CLAUDE_CODE_EXECUTABLE } }) });
+      connect: (a, cwd, roots, permissions) => spawnAgent(a, { cwd, allowedRoots: roots, permissions, baseEnv: { PATH: process.env.PATH } }) });
   };
   /** Ein Auftrag; liefert alles, was dabei an das Modell ging, und den Verlauf. */
   const ask = async (coding: CodingSessions, id: string, prompt: string) => {
@@ -142,6 +149,8 @@ describe.skipIf(!ADAPTER)("a session with Based's tools only, with the real CLI"
         expect.soft(model.match(/MARK-[A-Z-]+/g) ?? [], `continued: ${prompt}`).toEqual([]);
       }
       expect(existsSync(join(root, "hook-ran"))).toBe(false);
+      // Es lief wirklich die verlangte CLI, nicht die mitgelieferte.
+      if (CLI) expect([...versions]).toEqual([execFileSync(CLI, ["--version"], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: join(root, "home") } }).split(" ")[0]]);
     } finally { coding.closeAll(); }
   }, START_MS);
 

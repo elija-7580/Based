@@ -69,7 +69,9 @@ Ein Gespräch verliert seine Verbindungen so nie.
 **Lesen per Werkzeug.** Erkennt der Server im Ergebnis eines Based-Werkzeugs vermerkten Text anderer, behält der Lauf seine
 Rechte. Ab dann gelten für ihn dieselben Rückfragen wie nach dem Lesen einer Webseite oder Mail
 ([tool-reads.ts](../../apps/server/src/tool-reads.ts)). Eigener Text löst keine Rückfrage aus. Die Erkennung vergleicht
-Wortfolgen und ist eine zusätzliche Vorsicht, kein Nachweis, dass ein Ergebnis nur eigenen Text enthält.
+Wortfolgen und ist eine zusätzliche Vorsicht, kein Nachweis, dass ein Ergebnis nur eigenen Text enthält. Sie erfasst
+keinen Text, den erst eine Formel zusammensetzt, keine sehr kurzen Texte und keine Läufe einer App, für die der Server beim
+Start kein `reads` verlangt hat.
 Ergebnisse vorheriger Schritte gehören zum Auftrag und zählen.
 
 **Gerade Offenes.** Seite, Ansicht oder Markierung, die die App von selbst an eine Nachricht hängt, sind kein Auftrag und
@@ -118,10 +120,13 @@ GitHub und Based Calendar gehören dem Workspace und bleiben. Ohne weitere Konte
 [Nebenbei Gelesenes](../../apps/server/test/run-reads.test.ts) · [Lesen per Werkzeug](../../apps/server/test/tool-reads.test.ts) · [App bis Werkzeug](../../apps/web/src/tasks/runSession.test.ts) · [alle Startwege](../../apps/server/test/run-matrix.test.ts)
 
 Fehlt einem Lauf das Recht zu rechnen, startet Claude Code ohne eigene Befehle, Dateiwerkzeuge, Verbindungen und
-Projektordner. Es bleiben die Werkzeuge von Based. Für Codex und andere Programme lässt sich das nicht sicher
+Projektordner, auch ohne Unteragenten, Fertigkeiten und MCP-Ressourcen. Es bleiben die Werkzeuge von Based. Das setzt nur
+der Adapter `@agentclientprotocol/claude-agent-acp` ab Version 0.82.0 um. Based prüft, womit sich der laufende Adapter meldet.
+Bei einem anderen Adapter, auch dem Ersatz über `npx`, oder ohne klare Angabe beginnt ein solcher Lauf nicht, und die
+Meldung nennt, was zu installieren ist ([Programme](../agent-programs.md)). Für Codex und andere Programme lässt sich das nicht sicher
 einstellen, sie starten dafür nicht. Eine Meldung nennt Claude-Abo, API-Schlüssel oder eine eigene Nachricht im Chat als Weg. Das gilt
 auch für Sitzungen, die eine App öffnet. Text ohne Konto ändert daran nichts, und Läufe des Besitzers und der
-Solo-Betrieb bleiben, wie sie sind. [Tests](../../packages/brain/test/company-policy.test.ts)
+Solo-Betrieb bleiben, wie sie sind. [Tests](../../packages/brain/test/company-policy.test.ts) · [Adapter](../../packages/brain/test/contained-adapter.test.ts)
 
 Hat ein anderes Konto eine Routine des Besitzers geändert, behält sie diese Grenze. Für den vollen Zugriff legt der
 Besitzer sie neu an. Ältere Versionen hielten nicht fest, was geändert wurde; solche Routinen nennt der Server nach dem

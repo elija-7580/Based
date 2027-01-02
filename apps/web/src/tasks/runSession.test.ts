@@ -65,7 +65,9 @@ async function world() {
   const transport = new FakeMailTransport(), at = { url: "" }, root = temp("run-session-");
   await transport.mailbox(ME).deliver({ from: "anna@example.com", subject: SUBJECT, text: "Here is the offer." });
   const fake = fileURLToPath(new URL("../../../../packages/brain/test/fixtures/fake-acp-agent.mjs", import.meta.url));
-  const agent = (id: string) => ({ id, name: id, command: process.execPath, args: [fake], env: {}, icon: "", enabled: true, note: "" });
+  // So meldet sich der Adapter, mit dem Claude Code nur Based-Werkzeuge bekommen kann.
+  const info = JSON.stringify({ name: "@agentclientprotocol/claude-agent-acp", version: "0.120.1" });
+  const agent = (id: string) => ({ id, name: id, command: process.execPath, args: [fake], env: { FAKE_AGENT_INFO: info }, icon: "", enabled: true, note: "" });
   const selfAccess = new SelfAccess(id => liveSession(coding, id));
   const coding: CodingSessions = new CodingSessions({ agents: () => [agent("claude"), agent("codex")], roots: [root], chatMcpServers: (connections, session) => [selfMcpServer(at.url, selfAccess, connections, session)],
     connect: (a, cwd, roots, permissions) => spawnAgent(a, { cwd, allowedRoots: roots, permissions, baseEnv: { PATH: process.env.PATH } }) });

@@ -34,6 +34,8 @@ export const ACCESS: readonly Access[] = ["key", "chatgpt", "claude"];
 export const OWN_LOGIN = "owner", REPO = "studio/site";
 
 const FAKE_AGENT = fileURLToPath(new URL("../../../packages/brain/test/fixtures/fake-acp-agent.mjs", import.meta.url));
+/** So meldet sich der Adapter, mit dem Claude Code nur Based-Werkzeuge bekommen kann. */
+const ADAPTER_INFO = JSON.stringify({ name: "@agentclientprotocol/claude-agent-acp", version: "0.120.1" });
 const ENDED = ["done", "failed", "needsYou", "cancelled"];
 const LEAD_MINUTES = 15, MINUTE = 60_000;
 const temp = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), name)));
@@ -59,7 +61,7 @@ export async function rightsWorld(access: Access) {
   mkdirSync(code);
   /** Je Sitzung, was sie bekam. */
   const sessions: { tools: boolean; mail: boolean }[] = [];
-  const agent = (id: string, name: string) => ({ id, name, command: process.execPath, args: [FAKE_AGENT], env: {}, icon: "", enabled: true, note: "" });
+  const agent = (id: string, name: string) => ({ id, name, command: process.execPath, args: [FAKE_AGENT], env: { FAKE_AGENT_INFO: ADAPTER_INFO }, icon: "", enabled: true, note: "" });
   const coding = new CodingSessions({ agents: () => [agent("claude", "Claude Code"), agent("codex", "Codex")], roots: [root], chatMcpServers: () => [],
     connect: (a, cwd, roots, permissions) => spawnAgent(a, { cwd, allowedRoots: roots, permissions, baseEnv: { PATH: process.env.PATH } }) });
   const create = coding.create.bind(coding);

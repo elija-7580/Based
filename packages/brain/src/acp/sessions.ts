@@ -13,7 +13,7 @@ import { Permissions, parseMode } from "../agents/permissions.js";
 import type { PermissionMode } from "../engine.js";
 import { pathWithin, normalizePath, type AcpMcpServer, type AgentDefinition } from "./agents.js";
 import type { AcpClient, AcpCommand } from "./client.js";
-import { askingModes, cliRefusal, companyAgent, companySessionMeta, CONTAINED_RULES, containedRefusal, containedPrompt, containedSessionMeta, impersonalSessionMeta, modelRefusal, modelsListed, sessionModelRef } from "./company.js";
+import { adapterRefusal, askingModes, cliRefusal, companyAgent, companySessionMeta, CONTAINED_RULES, containedRefusal, containedPrompt, containedSessionMeta, impersonalSessionMeta, modelRefusal, modelsListed, sessionModelRef } from "./company.js";
 import { AcpEngine } from "./engine.js";
 import { withCodexEffort } from "./chatgpt.js";
 import type { ComputeLevel } from "../routing.js";
@@ -295,6 +295,8 @@ export class CodingSessions {
       const proc = await this.takeSpare(agent, cwd, permissions) ?? await this.o.connect(agent, cwd, [cwd], permissions);
       s.agentProcess = proc;
       stillValid();
+      const unfit = input.contained ? adapterRefusal(agent.name, proc.client.agentInfo) : undefined;
+      if (unfit) throw new Error(unfit);
       // BSD-313: Befehle und Modus kommen auch außerhalb eines Turns; wartende Geräte (Long-Poll) erfahren davon.
       proc.client.onStateChange = () => {
         s.wake();
