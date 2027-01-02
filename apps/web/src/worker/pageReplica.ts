@@ -109,6 +109,8 @@ export class PageReplica {
       const req: Request = { type: "applyLocal", pageID: this.pageID, upserts, deletions };
       const discards = discardedRow(this.store);
       if (discards) req.discards = discards;
+      // Nur dieses Fenster kann die eben zurückgenommene Unteraufgabe durch eine neue ersetzen.
+      if (discards || (c.created && c.origin === "local")) req.window = this.window;
       if (this.applying) req.apart = this.applying;
       if (expected.length && c.origin !== "derived") req.expected = expected;
       if (restored.length && c.origin !== "derived") req.restored = restored;

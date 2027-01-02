@@ -111,6 +111,7 @@ import { StoredEdits } from "./storedEdits.js";
 import { keepCopy, stillValid, TakenEdits } from "./unsaved.js";
 import { EditSetAside, REFUSED, versionKey, type UnsavedEdit } from "./unsavedEdits.js";
 import { setAllAside, setAside } from "./aside.js";
+import { KeptDrafts } from "./keptDrafts.js";
 import { ApartText, onlyTextChanged, type SavedEdit, sameText, withEdit } from "./apart.js";
 import { diskFull, plainError } from "./diskFull.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, RelationCandidates, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords, TemplateSource } from "./protocol.js";
@@ -2115,6 +2116,8 @@ export class StoreHost {
     return true;
   }
 
+  private readonly keptDrafts = new KeptDrafts();
+
   /** `false`: nicht gespeichert, weil die Datei kein Schreiben annimmt. Der Store ist dann unverändert. */
   private edit(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     if (this.store.isReadOnly) return false;
@@ -2122,6 +2125,7 @@ export class StoreHost {
     if (msg.discards && this.store.blocks.has(msg.discards) && (!msg.lww || this.ws?.persistent)) {
       if (this.discardable(msg, msg.discards)) return this.write(this.discarding(msg, msg.discards));
       // Ganz oder gar nicht: Ginge nur das Löschen nicht, verlöre die andere Zeile trotzdem ihren Verweis.
+      this.keptDrafts.remember(this.store, msg, msg.discards);
       if (this.openPages.has(msg.pageID)) for (const key of [...msg.upserts.map(recordKey), ...msg.deletions]) this.notePageChange(msg.pageID, key, true);
       this.scheduleFlush();
       return true;
@@ -2250,6 +2254,7 @@ export class StoreHost {
     if (msg.restored) msg = { ...msg, expected: [...(msg.expected ?? []), ...msg.restored.filter((r) => this.lastKnown(recordKey(r)))] };
     // Validate the entire edit before committing any of its records.
     const merged = new Map<RecordKeyString, WireRecord>(), text = this.textEdit(msg) !== undefined;
+    let detached: Block | undefined;
     const conflict = msg.expected?.some(before => {
       const key = recordKey(before), now = back.has(key) ? this.lastKnown(key) : this.store.record(key);
       if (WorkspaceStore.sameContent(now, before)) return false;
@@ -2257,7 +2262,12 @@ export class StoreHost {
       const ours = msg.upserts.find(r => recordKey(r) === key);
       if (now && ours && this.stored.isThere(msg.edit, ours, now)) return false;
       const single = ours && singleRelations(this.store, ours.data.id);
-      const both = now && ours ? (text ? mergeSeparateBlock(before, ours, now, single) : undefined) ?? mergeBlockEdit(before, ours, now, single) ?? this.mergeSameSpot(before, ours, now, msg.live) : undefined;
+      const replace = (property: string, draft: string, next: string) => {
+        if (detached || now?.kind !== "block") return false;
+        detached = this.keptDrafts.detach(this.store, msg, now.data, property, draft, next);
+        return !!detached;
+      };
+      const both = now && ours ? (text ? mergeSeparateBlock(before, ours, now, single) : undefined) ?? mergeBlockEdit(before, ours, now, single, replace) ?? this.mergeSameSpot(before, ours, now, msg.live) : undefined;
       if (both) merged.set(key, both);
       return !both;
     });
@@ -2289,6 +2299,7 @@ export class StoreHost {
         }
         return [{ ...(both ?? r), data: { ...(both ?? r).data, stamp: this.store.clock.now() } } as WireRecord];
       });
+      if (detached) upserts.push({ kind: "block", data: { ...detached, updatedAt: this.store.now(), stamp: this.store.clock.now() } });
       const last = msg.deletions.flatMap((key) => this.store.record(key) ?? []);
       const saved = this.stored.during(msg.edit, () => {
         this.applyLocal(upserts, msg.deletions, false, msg.live);
