@@ -66,6 +66,18 @@ describe("Zwei Änderungen am selben Block", () => {
     expect(values({ r: rel("a") }, { r: rel("b") }, { r: rel("a"), n: num(1) }, single)).toEqual({ r: rel("b"), n: num(1) });
     expect(values({ r: rel("a") }, { r: rel("b") }, {}, single)).toEqual({ r: rel("b") });
   });
+  it("Limit to 1 page: nur mit gesicherter Gegenseite darf die neue Wahl den zurückgenommenen Entwurf ablösen", () => {
+    const replace = (column: string, previous: string, next: string) => column === "r" && previous === "T" && next === "U";
+    const choose = (old: string[], next: string[], before: string[] = []) => mergeBlockEdit(
+      block({ values: before.length ? { r: rel(...before) } : {} }), block({ values: { r: rel(...next) } }),
+      block({ values: { r: { ...rel(...old), note: "keep" }, n: num(7) } }), () => true, replace,
+    );
+    expect(choose(["T"], ["U"])?.data).toMatchObject({ values: { r: { ...rel("U"), note: "keep" }, n: num(7) } });
+    expect(choose(["W"], ["U"])).toBeUndefined();
+    expect(choose(["T", "W"], ["U"])).toBeUndefined();
+    expect(choose(["T"], ["U", "V"])).toBeUndefined();
+    expect(choose(["T"], ["U"], ["W"])).toBeUndefined();
+  });
   it("unbekannte Angaben an einer Relation bleiben", () => {
     const more = (ids: string[], x: object, y: object) => ({ relation: { _0: ids, ...x }, ...y });
     expect(values({ r: rel("a") }, { r: more(["a", "b"], { later: 1 }, {}) }, { r: more(["a", "c"], {}, { note: "n" }) })).toEqual({ r: more(["a", "c", "b"], { later: 1 }, { note: "n" }) });
