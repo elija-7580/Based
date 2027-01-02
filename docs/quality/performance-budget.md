@@ -169,6 +169,12 @@ mit ihm: Start-CSS 96,4 → 95,5 KiB, Grenze weiter 97 KiB. Zeit bis zur Bedienb
 denen gleich starke Regeln anderer Dateien mitreden (etwa `pairing.css` und `.settings-group > *`): Dort entscheidet die
 Reihenfolge.
 
+**02.01.2027, Store-Worker:** 241,3 → 219,3 KiB, Grenze jetzt 242 KiB. Rollup teilt nur ganze Dateien auf: Braucht der Start
+eine Funktion, kommt alles mit, was nachgeladene Teile aus derselben Datei benutzen. Darum stehen Titel und Zeilen
+(`query/rows.ts`), Seitenlinks (`interop/page-link.ts`), Ansichten (`store/database-views.ts`) und Aufgaben-Tracker
+(`store/database-tasks.ts`) für sich. Nachgeladen wird dadurch nichts Neues. Der Versionsverlauf bleibt fest im Start: Er sichert
+den Stand einer Seite, bevor die erste Änderung gespeichert wird.
+
 ## Laufzeit-Analyse 20.11.2026 (Store-Worker in Node, Elijas Größenordnung)
 
 Workspace aus 20 000 Seiten mit je 25 Blöcken und einer Datenbank mit 100 000 Zeilen (620 000 Records), Store-Host
