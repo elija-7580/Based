@@ -64,3 +64,28 @@ it("hides a view with a period this version does not know, but keeps it stored",
     expect(stored()[0]).toEqual(newer);
   } finally { view.close(); }
 });
+
+it("keeps a view that another window removed and saved again with other filters", () => {
+  const replaced = { ...east, name: "west" };
+  store([{ name: "West", ...west }, east]);
+  const view = show();
+  try {
+    store([east, replaced]);
+    view.press("Remove view");
+    expect(stored()).toEqual([east, replaced]);
+    expect(view.host.querySelector("[role=alert]")?.textContent).toContain("“west” was changed in another window, so it was kept.");
+    // Die Anzeige folgt dem gespeicherten Stand: Zu den Filtern hier gehört keine Ansicht mehr.
+    expect(view.maybeButton("Remove view")).toBeUndefined();
+  } finally { view.close(); }
+});
+
+it("removes a view that another window has already removed without touching the others", () => {
+  store([{ name: "West", ...west }, east]);
+  const view = show();
+  try {
+    store([east]);
+    view.press("Remove view");
+    expect(stored()).toEqual([east]);
+    expect(view.host.querySelector("[role=alert]")).toBeNull();
+  } finally { view.close(); }
+});

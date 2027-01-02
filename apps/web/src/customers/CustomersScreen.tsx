@@ -25,7 +25,7 @@ import { PeopleDatabaseDialog } from "./PeopleDatabaseDialog.js";
 import { PhoneDirectoryDialog } from "./PhoneDirectoryDialog.js";
 import { connectIntent } from "../connections/intent.js";
 import type { BulkResult, CompanyItem, ReviewAction, TransferDeal, ContactSuggestion, CustomersOverview, Encounter, CustomersQuery, DealFilter, DealItem, ImportResult, PersonItem, PipelineInfo, SalesOverview } from "../worker/customers.js";
-import { toCSV, dealHeaders, dealsFromCSV, dealsCSV, contactConflicts, salesCSV, companiesCSV, companiesFromCSV, contactsFromCSV, decodeText, mappedCSV, parseCSV, peopleCSV } from "./csv.js";
+import { toCSV, dealFields, dealsFromCSV, dealsCSV, contactConflicts, salesCSV, companiesCSV, companiesFromCSV, contactsFromCSV, decodeText, mappedCSV, parseCSV, peopleCSV } from "./csv.js";
 import { COMPANIES_BLOCK_ID, COMPANIES_DB_ID, PEOPLE_BLOCK_ID, PEOPLE_DB_ID, personVCard } from "@based/brain/crm";
 import { saveFile } from "./download.js";
 import { contactsFromVCard } from "./vcard.js";
@@ -708,7 +708,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
           {preview.columns?.length ? <>
             <BasedButton label={Object.keys(mapping).length ? "Cancel mapping" : "Map columns"} disabled={saving} onClick={() => setMapping(Object.keys(mapping).length ? {} : { Name: "" })} />
             {Object.keys(mapping).length ? <>
-              {(preview.deals ? dealHeaders : importing.current === "companies" ? ["Name", "Domain", "Description"] : ["Name", "Email", "Phone", "Company", "Job title", "External ID"]).map(field =>
+              {(preview.deals ? dealFields(preview.columns) : importing.current === "companies" ? ["Name", "Domain", "Description"] : ["Name", "Email", "Phone", "Company", "Job title", "External ID"]).map(field =>
                 <BasedPicker key={field} label={field} value={mapping[field] ?? ""} options={[{ id: "", label: "Skip" }, ...preview.columns!.map((label, i) => ({ id: String(i), label: (i + 1) + " · " + label }))]}
                   onChange={id => setMapping({ ...mapping, [field]: id })} />)}
               <BasedButton label="Update preview" onClick={() => preview.remap?.(mapping)} />
@@ -718,7 +718,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
           {preview.conflicts?.length ? <BasedButton label="Export error report" variant="ghost" onClick={() => saveFile("conflicts.csv", toCSV(["Conflict"], preview.conflicts!.map(c => [c])))} /> : null}
           {preview.invalid ? <p role="alert" className="t-desc">{preview.invalid}</p> : null}
           <p className="t-desc">{countLabel(preview.count, "row", "rows")} recognized{preview.skipped ? ` · ${preview.skipped} skipped` : ""}{preview.count > preview.sample.length && preview.sample.length ? ` · first ${preview.sample.length} shown` : ""}</p>
-          {preview.invalid ? null : <p className="t-desc">{preview.deals ? "Customer needs a company domain, a contact email or a name you have only once. Matching IDs only fill empty fields; different values are skipped."
+          {preview.invalid ? null : <p className="t-desc">{preview.deals ? "Customer needs a company domain, a contact email or a name you have only once. Files exported from Based also carry a customer ID. Matching IDs only fill empty fields; different values are skipped."
             : importing.current === "companies" ? "Companies whose domain you already have are skipped." : "People you already have only get missing phone numbers, job titles and LinkedIn profiles."}{preview.count >= IMPORT_LIMIT ? ` Only the first ${IMPORT_LIMIT.toLocaleString("en-US")} rows are imported.` : ""}</p>}
           <ul className="group">{preview.sample.map((line, i) => <li key={i} className="row cust-static"><span className="grow cust-text"><strong title={line}>{line}</strong></span></li>)}</ul>
         </BasedInlineForm> : null}

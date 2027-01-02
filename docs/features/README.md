@@ -220,6 +220,8 @@ Entwicklungsbranch · Deal-CSV unterstützt Feldzuordnung, Konfliktbericht, erne
 
 Entwicklungsbranch · Der Deal-Import belegt dokumentierte Spalten von HubSpot und Attio vor und findet Kunden auch über einen eindeutigen Namen. Andere Anbieter ordnet man von Hand zu. [Anbieter und Grenzen](deal-import.md) · [Code](../../apps/web/src/customers/providerMapping.ts) · [Prüfung](../../apps/web/src/customers/providerMapping.test.ts)
 
+Entwicklungsbranch · Der Deal-Export nennt jeden Kunden lesbar und mit fester Kennung und lässt sich auch bei gleichen Namen, geteilten Adressen und nach einer Umbenennung wieder einlesen. Widersprüche werden Konflikte. [Regeln](deal-import.md#eigener-export) · [Code](../../packages/brain/src/crm/dealCustomer.ts) · [Prüfung](../../packages/brain/test/crm-deal-roundtrip.test.ts)
+
 Entwicklungsbranch · Ein gewonnener Deal startet ein Projekt, auf Wunsch mit einer datierten Folgeaufgabe, und führt danach dorthin zurück. Zwei Geräte, die den Deal offline übergeben, erhalten ein gemeinsames Projekt. [Code](../../packages/brain/src/crm/handoff.ts) · [Prüfung](../../packages/brain/test/crm-sales-handoff.test.ts)
 
 Entwicklungsbranch · Vertriebszahlen nach Team, Owner und Close date filtern, auch nach vergangenem und nächstem Zeitraum. Benannte Ansichten liegen auf dem Gerät und gleichen sich zwischen Fenstern ab. Heute fällige Schritte gelten nicht als überfällig. [Code](../../apps/web/src/customers/SalesViews.tsx) · [Prüfung](../../apps/web/src/customers/SalesViews.test.tsx)

@@ -16,6 +16,7 @@ const isView = (v: unknown): v is View => {
   return typeof name === "string" && !!name.trim() && typeof team === "string" && typeof owner === "string" && typeof period === "string";
 };
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const sameFilters = (a: Filters, b: Filters) => a.team === b.team && a.owner === b.owner && a.period === b.period;
 
 // Only save filters on this device. Every selection runs a fresh workspace query.
 function readViews(): View[] {
@@ -31,7 +32,7 @@ export function SalesViews({ current, apply, children }: { current: Filters; app
   const [error, setError] = useState("");
   // Ansichten mit einem Zeitraum aus einer neueren Version bleiben gespeichert, werden hier aber nicht angeboten.
   const views = stored.filter(v => isSalesPeriod(v.period));
-  const selected = views.find(v => v.owner === current.owner && v.team === current.team && v.period === current.period);
+  const selected = views.find(v => sameFilters(v, current));
   useEffect(() => {
     const onStorage = (e: StorageEvent) => { if (e.key === key || e.key === null) setStored(readViews()); };
     window.addEventListener("storage", onStorage);
@@ -53,12 +54,19 @@ export function SalesViews({ current, apply, children }: { current: Filters; app
     if (latest.some(v => sameName(v.name, label))) return setError("Choose a different view name.");
     persist([...latest, { ...current, name: label }]);
   };
-  const remove = (view: View) => persist(readViews().filter(v => !sameName(v.name, view.name)));
+  // Nur die Ansicht entfernen, die hier zu sehen ist: Unter ihrem Namen kann ein zweites Fenster inzwischen andere Filter gespeichert haben.
+  const remove = (view: View) => {
+    const latest = readViews();
+    const replaced = latest.find(v => sameName(v.name, view.name) && !sameFilters(v, view));
+    if (!replaced) return persist(latest.filter(v => !sameName(v.name, view.name)));
+    setStored(latest);
+    setError("“" + replaced.name + "” was changed in another window, so it was kept.");
+  };
   return <>
     <BasedToolbar label="Deal filters" className="based-tools based-tools-filters cust-bar">
       {children}
       {views.length ? <BasedPicker label="Saved view" value={selected?.name ?? ""} defaultValue="" emptyLabel="Saved view" options={[{ id: "", label: "Reset filters" }, ...views.map(v => ({ id: v.name, label: v.name }))]}
-        onChange={id => apply(views.find(v => v.name === id) ?? { team: "", owner: "", period: "" })} /> : null}
+        onChange={id => { setError(""); apply(views.find(v => v.name === id) ?? { team: "", owner: "", period: "" }); }} /> : null}
       {selected ? <BasedButton label="Remove view" variant="ghost" ariaLabel={"Remove view " + selected.name} onClick={() => remove(selected)} />
         : current.team || current.owner || current.period ? <BasedButton label="Save view" variant="ghost" onClick={() => setName("")} /> : null}
     </BasedToolbar>
