@@ -4,7 +4,7 @@
 // Der erste Push eines Geräts mit vielen Seiten dauert auf einer langsamen Leitung. Andere haben die Seiten schon und
 // ändern sie, während hier noch auf die Antwort gewartet und weitergearbeitet wird: Beide Änderungen bleiben.
 // Gefunden vom Absturz-Dauertest (crash-soak.test.ts): Aus „A-run-1 · B-run-7“ wurde „A-run-123“.
-import { addOption, addProperty, createDatabase, createPage, deleteOption, importArchive, movePages, renamePage, setPageIcon, writeArchive } from "@based/core";
+import { addOption, addProperty, createDatabase, createPage, deleteOption, importArchive, insertPage, movePages, renamePage, setPageIcon, writeArchive, type RichText } from "@based/core";
 import { openWorkspace, SyncClient, type SqlDatabase } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -95,7 +95,10 @@ async function copied(others: number) {
   const files = ["a.db", "b.db"].map((name) => join(dir, name)), db = openNodeDatabase(files[0]!);
   const { store } = openWorkspace(db, { node: "S" });
   const page = createPage(store, { title: "Plan alt" });
-  for (let i = 0; i < others; i++) createPage(store, { title: `S-${i}` });
+  // Für die Aufteilung des Pushs zählt jeder Record. Die Füllseiten brauchen keine 2.300 einzelnen SQLite-Commits.
+  store.transact("Testseiten", (tx) => {
+    for (let i = 0; i < others; i++) insertPage(store, tx, { title: `S-${i}` });
+  });
   const archive = writeArchive(store);
   db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
   db.close();
@@ -183,14 +186,19 @@ describe("Erster Push, der nie ankam: Der ältere Stand am Server nimmt die Änd
   it("Push in Teilen: geändert, während Teil 1 läuft, die Seite liegt in Teil 2", async () => {
     const { app, b, page, file } = await copied(2300);
     let pushes = 0;
+    let titleAfterFirstPush: RichText | undefined;
     const a = device(app.url, "A", file(), async (input, init) => {
       const res = await fetch(input, init);
-      if (isPush(input) && ++pushes === 1) setPageIcon(a.store, page, "📌");
+      if (isPush(input) && ++pushes === 1) {
+        titleAfterFirstPush = app.sync.store.blocks.get(page)?.text;
+        setPageIcon(a.store, page, "📌");
+      }
       return res;
     });
     renamePage(a.store, page, "Plan neu");
     expect(await settle(app, page, a, b)).toEqual({ text: "Plan neu", icon: "📌" });
     expect(pushes).toBeGreaterThan(1);
+    expect(titleAfterFirstPush).toBe("Plan alt");
   });
 
   it("die Änderung dort wartet noch, während hier abgeglichen wird: Beide bleiben", async () => {

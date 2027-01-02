@@ -93,6 +93,8 @@ export function readableNotionFormula(expr: string, names: ReadonlyMap<string, s
   return replacePlaceholders(expr, (id) => `prop("${names.get(pct(id)) ?? names.get(id) ?? id}")`);
 }
 
+/** Merkmal einer Datenquelle, die nicht von Notion kommt, sondern aus einem Export, der vielleicht nicht jede Spalte nennt. */
+export const SOME_COLUMNS = "based_some_columns";
 /** Spalten, deren Wert Notion selbst bestimmt. */
 const COMPUTED_TYPES: ReadonlySet<string> = new Set(["formula", "rollup", "unique_id", "created_time", "last_edited_time", "created_by", "last_edited_by", "last_visited_time", "button", "verification"]);
 const isBlankValue = (v: JSONValue | undefined) => v === undefined || v === null || v === "" || (Array.isArray(v) ? v.length === 0 : typeof v === "object" && Object.keys(v).length === 0);
@@ -604,9 +606,10 @@ class Mapper {
       const page = this.snap.pages.get(rid);
       if (page === undefined || this.mappedPages.has(rid)) continue;
       this.mappedPages.add(rid);
-      const values: Record<string, PropertyValue> = {};
+      const values: Record<string, PropertyValue> = {}, silent = new Set((this.schemas.get(ds) ?? []).filter((s) => s.type !== "title").map((s) => s.id));
       for (const [name, v] of Object.entries(jobj(at(page, "properties")) ?? {})) {
         const s = this.prop(ds, v, name);
+        if (s) silent.delete(s.id);
         if (!s) { const where = `“${plainRT(title)}” / ${name}`; this.unplaced.set(where, (this.unplaced.get(where) ?? 0) + 1); }
         if (!s || s.type === "title") continue;
         const pv = this.value(v, s, ds, rid);
@@ -615,6 +618,7 @@ class Mapper {
           if ("uniqueID" in pv) maxUnique = Math.max(maxUnique, (pv as { uniqueID: { _0: number } }).uniqueID._0);
         }
       }
+      if (silent.size > 0) this.builder.unnamed.set(rid, silent);
       const props: BlockProps = {};
       const icon = this.icon(at(page, "icon")); if (icon !== undefined) props.icon = icon;
       const cover = this.cover(at(page, "cover")); if (cover !== undefined) props.cover = cover;
@@ -625,7 +629,12 @@ class Mapper {
     if (maxUnique > 0) db.nextUniqueID = maxUnique + 1;
     this.mapTemplates(ds, db);
     this.builder.addDatabase(db);
-    if (this.snap.rows.has(ds)) this.builder.markComplete("d:" + ds);
+    if (at(src, SOME_COLUMNS) !== true) this.builder.provenColumns.add(ds);
+    const rows = this.snap.rows.get(ds);
+    if (rows === undefined) return;
+    this.builder.markComplete("d:" + ds);
+    // Die Abfrage nennt jede Zeile. Ließ sich eine nicht lesen, sähe sie aus wie gelöscht.
+    if (rows.every((id) => this.snap.pages.has(id))) this.builder.provenLists.set(ds, { database: ds, rows: new Set(rows).size, byID: true });
   }
 
   /** Vorlagen einer Quelle: Zeilen mit `isTemplate`. Welche es in Notion gibt, merkt sich die Datenbank für den nächsten Lauf. */

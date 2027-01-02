@@ -420,6 +420,8 @@ const P = (re: RegExp, f: (m: RegExpExecArray) => number | undefined, time: bool
   return start === undefined ? undefined : { start, time };
 };
 const N = Number;
+/** Jahr aus „1/21/22“ oder „21.1.22“: zwei Ziffern meinen 1970 bis 2069, nicht das Jahr 22. */
+const shortYear = (y: string) => (y.length === 2 ? N(y) + (N(y) < 70 ? 2000 : 1900) : N(y));
 const PARSERS: Parser[] = [
   P(/^(\d{1,4})-(\d{1,2})-(\d{1,2})$/, (m) => localDate(N(m[1]), N(m[2]) - 1, N(m[3])), false),
   P(/^(\d{1,4})-(\d{1,2})-(\d{1,2}) (\d{1,2}):(\d{2})$/, (m) => localDate(N(m[1]), N(m[2]) - 1, N(m[3]), N(m[4]), N(m[5])), true),
@@ -430,8 +432,8 @@ const PARSERS: Parser[] = [
   P(/^([A-Za-z]+) (\d{1,2}), (\d{1,4})$/, (m) => { const mo = MONTH_INDEX.get(m[1]!.toLowerCase()); return mo === undefined ? undefined : localDate(N(m[3]), mo, N(m[2])); }, false),
   P(/^([A-Za-z]{3}) (\d{1,2}), (\d{1,4})$/, (m) => { const mo = MONTH_SHORT.get(m[1]!.toLowerCase()); return mo === undefined ? undefined : localDate(N(m[3]), mo, N(m[2])); }, false),
   P(/^(\d{1,2}) ([A-Za-z]+) (\d{1,4})$/, (m) => { const mo = MONTH_INDEX.get(m[2]!.toLowerCase()); return mo === undefined ? undefined : localDate(N(m[3]), mo, N(m[1])); }, false),
-  P(/^(\d{1,2})\.(\d{1,2})\.(\d{1,4})$/, (m) => localDate(N(m[3]), N(m[2]) - 1, N(m[1])), false),
-  P(/^(\d{1,2})\/(\d{1,2})\/(\d{1,4})$/, (m) => localDate(N(m[3]), N(m[1]) - 1, N(m[2])), false),
+  P(/^(\d{1,2})\.(\d{1,2})\.(\d{1,4})$/, (m) => localDate(shortYear(m[3]!), N(m[2]) - 1, N(m[1])), false),
+  P(/^(\d{1,2})\/(\d{1,2})\/(\d{1,4})$/, (m) => localDate(shortYear(m[3]!), N(m[1]) - 1, N(m[2])), false),
   P(/^(\d{1,4})\/(\d{1,2})\/(\d{1,2})$/, (m) => localDate(N(m[1]), N(m[2]) - 1, N(m[3])), false),
   P(/^(\d{1,4})-(\d{1,2})-(\d{1,2})T(\d{1,2}):(\d{2}):(\d{2})$/, (m) => localDate(N(m[1]), N(m[2]) - 1, N(m[3]), N(m[4]), N(m[5]), N(m[6])), true),
   P(/^(\d{1,4})-(\d{1,2})-(\d{1,2})T(\d{1,2}):(\d{2}):(\d{2})(Z|[+-]\d{2}:?\d{2})$/, (m) => utcOffsetDate(N(m[1]), N(m[2]) - 1, N(m[3]), N(m[4]), N(m[5]), N(m[6]), 0, m[7]!), true),
