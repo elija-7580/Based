@@ -71,3 +71,19 @@ export function readsOnServer(server: () => { url: string; token: string } | und
     }
   };
 }
+
+/** Steht in der Antwort eines Werkzeugs Text von anderen? Ohne Auskunft gilt sie als fremd: Dann fragt der Lauf, statt zu scheitern. */
+export function othersOnServer(server: () => { url: string; token: string } | undefined, get: typeof fetch = (...a) => fetch(...a)) {
+  return async (run: string, input: unknown, output: string): Promise<boolean> => {
+    const s = server();
+    try {
+      const reply = s && await get(`${s.url.replace(/\/+$/, "")}/agents/v1/runs/reads`, {
+        method: "POST", headers: { Authorization: `Bearer ${s.token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ run, tool: { input, output } }), signal: AbortSignal.timeout(10_000),
+      });
+      return !reply?.ok || (await reply.json() as { foreign?: unknown } | null)?.foreign !== false;
+    } catch {
+      return true;
+    }
+  };
+}

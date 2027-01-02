@@ -26,7 +26,7 @@ import { computerTools } from "../drive/computerTools.js";
 import { cloudStorageTools } from "../drive/cloudTools.js";
 import { mcpRuntime } from "../chat/mcp.js";
 import { syncConfig } from "../shell/storage.js";
-import { claimOnServer, readsOnServer, RUN_UNSEEN } from "./runClaims.js";
+import { claimOnServer, othersOnServer, readsOnServer, RUN_UNSEEN } from "./runClaims.js";
 import { serverRuntime, type ServerRuntime } from "../chat/serverRuntime.js";
 import type { ToolCatalog } from "../worker/chat.js";
 
@@ -86,10 +86,12 @@ async function connectedSources(client: StoreClient, id: string, nowMs: number) 
 export interface AppRunRights {
   limited(runID: string): boolean;
   reads(runID: string, brief: Brief, request: boolean): Promise<readonly boolean[]>;
+  /** Hat ein Werkzeug Text von anderen geliefert? */
+  others(runID: string, input: unknown, output: string): Promise<boolean>;
 }
-const UNLIMITED: AppRunRights = { limited: () => false, reads: async () => [] };
+const UNLIMITED: AppRunRights = { limited: () => false, reads: async () => [], others: async () => false };
 
-export function clientRunBackend(client: StoreClient, { limited, reads }: AppRunRights = UNLIMITED): AgentRunBackend {
+export function clientRunBackend(client: StoreClient, { limited, reads, others }: AppRunRights = UNLIMITED): AgentRunBackend {
   const q = client.agents.bind(client), brain = new BrainClient(client);
   return {
     runs: () => q({ op: "runs" }),
@@ -114,6 +116,7 @@ export function clientRunBackend(client: StoreClient, { limited, reads }: AppRun
     },
     noteSources: async (id, brief) => { await reads(id, brief, true); },
     withhold: (id, brief) => reads(id, brief, false),
+    readsOthers: others,
     limits: async (id) => (limited(id) ? CONNECTIONS_OFF : undefined),
     chatCreate: (title) => client.chatCreate(title),
     chatSave: (id, base, events) => client.chatSave(id, base, events),
@@ -161,6 +164,7 @@ export class TasksRuntime {
   /** Läufe, deren Text der Server sehen will, bevor ein Modell ihn bekommt. */
   private readonly asked = new Set<string>();
   private readonly askReads = readsOnServer(syncConfig.get);
+  private readonly askOthers = othersOnServer(syncConfig.get);
   private readonly unseen = new Set<string>();
   /** Was `start()` angemeldet hat; `stop()` meldet es ab. */
   private undo: (() => void)[] = [];
@@ -172,7 +176,7 @@ export class TasksRuntime {
     const owner = tabOwner();
     this.runner = new TaskRunner({ backend: clientTaskBackend(client), engine: () => this.plannerEngine(), online, owner, onError: (e) => console.warn("main agent:", e) });
     this.agents = new AgentRunner({
-      backend: clientRunBackend(client, { limited: id => this.limited.has(id), reads: (id, brief, request) => this.reads(id, brief, request) }), engine: (req) => this.agentEngine(req), owner: owner + "-agents", autoRetry: true, onChange: () => this.refresh(),
+      backend: clientRunBackend(client, { limited: id => this.limited.has(id), reads: (id, brief, request) => this.reads(id, brief, request), others: async (id, input, output) => this.asked.has(id) && this.askOthers(id, input, output) }), engine: (req) => this.agentEngine(req), owner: owner + "-agents", autoRetry: true, onChange: () => this.refresh(),
       onFree: () => { if (this.started) void this.agentsTick(); },
       pathOf: (id) => client.chatPagePaths(id), // BSD-245: Pfad-Regeln
       reserve: (runID, step, owner) => this.reserve(runID, step, owner),

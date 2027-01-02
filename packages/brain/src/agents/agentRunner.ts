@@ -102,6 +102,8 @@ export interface AgentRunBackend {
   noteSources?(runID: string, brief: Brief): Promise<void>;
   /** Welche Stücke, die dem Lauf nur nebenbei begegnen, von anderen sind und deshalb wegbleiben (withheld.ts). Der Rest gilt als gelesen. */
   withhold?(runID: string, brief: Brief): Promise<readonly boolean[]>;
+  /** Steht in der Antwort eines Werkzeugs Text, den andere geschrieben haben? Dann fragt der Lauf vor dem Web. */
+  readsOthers?(runID: string, input: unknown, output: string): Promise<boolean>;
   /** Was diesem Lauf fehlt, weil Text von anderen zu seinem Auftrag gehört; `undefined`, wenn nichts fehlt. */
   limits?(runID: string): Promise<string | undefined>;
   /** Current, authorized data only. This never saves or changes a task. */
@@ -682,7 +684,7 @@ export class AgentRunner {
         },
         onResult: async (call, result) => {
           if (pendingEffect === call.id && !result.isError && await update({ confirmedEffect: pendingEffect })) pendingEffect = undefined;
-          if (returnsForeign(call.name, result.text)) await noteForeign();
+          if (returnsForeign(call.name, result.text) || (!readForeign && await b.readsOthers?.(runID, call.arguments, result.text))) await noteForeign();
         },
         beforeWrite: async (call) => {
           if (uncertain || pendingEffect) throw new Error(APPROVED_UNCONFIRMED);

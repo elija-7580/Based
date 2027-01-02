@@ -4,6 +4,7 @@
 import type { SqlDatabase, SqlitePersistence } from "@based/sync";
 import type { AuditActor } from "./audit.js";
 import { isWork, schemaTexts, WorkOrigins, workflowTexts } from "./work-origin.js";
+import { showsOthersText, type ToolRead } from "./tool-reads.js";
 import { formulaTexts, isRow, pieceTexts } from "./work-text.js";
 import { storedBrief, UNKNOWN, type Brief, type Origin, type TextOrigins, combineToolHosts, dataOf, isConversationTurn, RUN_TYPE, SCHEDULE_TYPE, TASK_TYPE, taskRowFacts, type RunData, type ScheduleData, type ToolHost, COMPANY_POLICY_ID, githubIssueRowID, listRecords, MAIN_AGENT_ID, type AgentData, type TaskData, type AgentRunner, type AgentStore } from "@based/brain";
 import { canonicalEqual, type Block, type Database, type WireRecord, type WorkspaceStore } from "@based/core";
@@ -171,6 +172,17 @@ export class RunAccess {
   /** Is text of an account, a guest or an editing link in these pieces? `except`: who asks. */
   namesOthers(brief: Brief, except: string | undefined): boolean {
     return this.sourcesOf(brief).some(account => !isNobody(account) && account !== except);
+  }
+
+  /**
+   * Is text of others in what a tool returned? Nothing is noted here and no right changes: the run only asks from now on.
+   * Alone in a workspace this is never the case. An answer to a form says so itself (formText.ts).
+   */
+  readsOthers(read: ToolRead): boolean {
+    if (!this.origins.written) return false;
+    return showsOthersText(read, this.origins.noted(this.hadOthers() ? [] : [NOBODY]), {
+      blocks: ids => ids.flatMap(id => this.committed(id) ?? []), database: id => this.tracker(id),
+    });
   }
 
   /** Accounts whose text is in these pieces, by the records they name and by the words that are really in them. */

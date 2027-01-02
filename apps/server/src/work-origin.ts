@@ -7,6 +7,7 @@
 import type { SqlDatabase } from "@based/sync";
 import { dataOf, PLAN_TYPE, repeatSuccessorID, rowAgents, statusProperty, taskClosed, TASK_TYPE, type RunData, type TaskData, type TaskRowFact } from "@based/brain";
 import { canonicalEqual, plainText, valueCase, type Block, type Database } from "@based/core";
+import type { Noted } from "./tool-reads.js";
 import { isRow, marksOf, schemaTexts, shownTexts, stands, textsOf, trackerTexts, workflowTexts, type Mark, type Words } from "./work-text.js";
 
 /** What a person sets to get work on a request going. A device that only works on it changes none of these. */
@@ -146,6 +147,12 @@ export class WorkOrigins {
   standing(ids: readonly string[], texts: readonly Words[]): string[] {
     return this.sql.all("SELECT account, parts FROM server_work_source WHERE id IN (SELECT value FROM json_each(?))", [JSON.stringify(ids)])
       .filter(({ parts }) => stands(JSON.parse(String(parts)) as Mark[], texts)).map(({ account }) => String(account));
+  }
+
+  /** Every record with text of others. `except`: accounts that do not count. */
+  noted(except: readonly string[]): Noted[] {
+    const rows = this.sql.all("SELECT id, parts, active FROM server_work_source WHERE account NOT IN (SELECT value FROM json_each(?))", [JSON.stringify(except)]);
+    return rows.map(({ id, parts, active }) => ({ id: String(id), marks: JSON.parse(String(parts)) as Mark[], active: Number(active) === 1 }));
   }
 
   /** Everybody but the owner whose text is noted anywhere. */

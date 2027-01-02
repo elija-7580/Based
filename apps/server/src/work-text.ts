@@ -44,6 +44,9 @@ export const isRow = (block: Block): boolean => block.parent.startsWith("d:");
 const splitWords = (text: string): string[] => (text.normalize("NFKC").toLowerCase().match(WORDS) ?? [text])
   .flatMap(word => word.length > LONGEST_WORD || UNSPACED.test(word) ? [...word] : [word]);
 
+/** The words of a text without signs, so that formatting around them makes no difference. */
+export const wordsIn = (text: string): string[] => splitWords(text).filter(word => /[\p{L}\p{N}]/u.test(word));
+
 /** Every text in `value` as its words; a number or a switch counts together with its field. */
 function wordsOf(value: unknown, neutral: ReadonlySet<string> = new Set()): Words[] {
   const out: Words[] = [];
@@ -169,6 +172,9 @@ export function marksOf(now: readonly Words[], before: readonly Words[], placed 
   const left = new Set(now.map(({ text }) => text));
   return [...whole].some(text => !left.has(text)) ? now.map(mark) : [];
 }
+
+/** Does one of these texts still stand in `text`? That somebody only put the record where it is says nothing about its words. */
+export const standsIn = (marks: readonly Mark[], text: Words): boolean => stands(marks.filter(({ p }) => !p.includes(PLACED.p[0]!)), [text]);
 
 /** Does any of these texts still stand, also inside a longer sentence or with some of its words exchanged? */
 export function stands(marks: readonly Mark[], texts: readonly Words[]): boolean {

@@ -349,7 +349,7 @@ export function createApp(opts: AppOptions): App {
       (opts.caldav !== false && caldav.accounts().length) || shared.calendars().some(c => !c.paused)),
     effectInput: (name, args) => effectInput(name, args),
     runAllowed: id => runAccess.allowed(id),
-    runSources: { note: (id, brief) => runAccess.noteBrief(id, brief), withhold: (id, brief) => runAccess.withhold(id, brief), personal: id => runAccess.personal(id) },
+    runSources: { note: (id, brief) => runAccess.noteBrief(id, brief), withhold: (id, brief) => runAccess.withhold(id, brief), personal: id => runAccess.personal(id), readsOthers: read => runAccess.readsOthers(read) },
     unasked: work => audit.during(() => SERVER_ACTOR, work),
     onBehalf: (id, work) => audit.during(() => runAccess.actor(id, SERVER_ACTOR, SERVER_ACTOR), work),
     unclearRoutines: ids => runAccess.takeUnclear(ids),
@@ -483,7 +483,7 @@ export function createApp(opts: AppOptions): App {
     if (booking.api?.list().configured) on.push(bookingTools);
     return on.length ? combineToolHosts(...on) : undefined;
   };
-  const runRules = new RunRules(sync.store);
+  const runRules = new RunRules(sync.store, read => runAccess.readsOthers(read));
   // Läufe und Chats über ein Abo holen ihre Werkzeuge hier; sie sollen dasselbe können wie Läufe über einen API-Schlüssel.
   const planTools = async (runID: string | null, scope: () => ConnectionScope | undefined): Promise<ToolHost | undefined> => {
     if (runID && !runAccess.personal(runID)) return github.tools.specs.length ? github.tools : undefined;
@@ -894,9 +894,14 @@ export function createApp(opts: AppOptions): App {
     const unseen = typeof run === "string" && limits !== true && await showsOthers(run, memberOf(members, caller)?.id);
     return handle(() => claimRun(input.claim, caller, unseen));
   });
-  // What an app is about to give the model of this run. The answer says for each piece whether to leave it out.
+  // What an app is about to give the model of this run. `tool`: what one of its tools returned; is text of others in it?
+  // The answer says for each piece whether to leave it out.
   router.add("POST", "/agents/v1/runs/reads", ({ body, caller }) => handle(() => {
-    const input = parseJSON(body) as { run?: unknown; pieces?: unknown; request?: unknown } | null, brief = briefFrom(input?.pieces), run = input?.run;
+    const input = parseJSON(body) as { run?: unknown; pieces?: unknown; request?: unknown; tool?: { input?: unknown; output?: unknown } | null } | null, brief = briefFrom(input?.pieces), run = input?.run;
+    if (typeof run === "string" && typeof input?.tool?.output === "string") {
+      if (!runAccess.allowed(run)) return error("Run access revoked", 403);
+      return json({ foreign: runAccess.readsOthers({ input: input.tool.input, output: input.tool.output }) });
+    }
     if (typeof run !== "string" || !brief) return error("run and pieces are required", 400);
     if (!runAccess.allowed(run)) return error("Run access revoked", 403);
     if (input?.request === true) runAccess.noteBrief(run, brief);
@@ -1189,7 +1194,7 @@ export function createApp(opts: AppOptions): App {
       const access: McpServerOptions = {
         assets, toolList: mcpToolList(url.searchParams.get("tools")), extra,
         refuse: (name, asks, args, writes) => run && !runAccess.allowed(run) ? "Run access revoked" : (run ? runRules.lookOnly(run, asks || writes === true || changesDuringCheckIn(name)) : undefined) ?? (scope && scoped(name) ? scopeRefusal(sync.store, scope(), name, asks, args) : run ? runRules.refusal(run, name, asks, args) : undefined),
-        ...(run ? { runID: run, askRoutine: () => runRules.askRoutine(run), onResult: (name: string, output: string) => runRules.note(run, name, output), within: (name: string, output: string) => runRules.pass(run, name, output) } : {}),
+        ...(run ? { runID: run, askRoutine: () => runRules.askRoutine(run), onResult: (name: string, output: string, input: unknown) => runRules.note(run, name, output, input), within: (name: string, output: string) => runRules.pass(run, name, output) } : {}),
         ...(masked ? { redactor: masked } : session && opts.coding ? { placeholders: () => opts.coding!.placeholders(session) } : {}),
         commands: caller?.kind === "mcp" ? devices.commands(caller.device) : undefined,
         appActor: app ? { kind: "agent", name: app.name + " · " + app.id } : undefined,
