@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { from } from "@based/brain";
 import { expect, it } from "vitest";
-import { claimOnServer, readsOnServer } from "./runClaims.js";
+import { claimOnServer, othersOnServer, readsOnServer } from "./runClaims.js";
 
 const server = () => ({ url: "https://s/", token: "t" });
 const reply = (status: number, body: unknown = {}) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
@@ -61,4 +61,15 @@ it("fragt, was ein Lauf nicht zu lesen bekommt, und beginnt ihn nie ohne Antwort
   expect(waits).toHaveLength(1);
   await expect(readsOnServer(server, answering(ok({ withheld: "x" })), wait)("r", brief, false)).rejects.toThrow("Your server did not answer");
   await expect(readsOnServer(() => undefined, answering(), wait)("r", brief, false)).rejects.toThrow("Your server did not answer");
+});
+
+it("fragt den Server, ob eine Antwort Text von anderen enthält, und hält sie ohne Auskunft dafür", async () => {
+  const sent: unknown[] = [];
+  const ask = (answer: () => Response) => othersOnServer(server, (async (url: string, init: RequestInit) => { sent.push([url, JSON.parse(init.body as string)]); return answer(); }) as unknown as typeof fetch)("r", { id: "a" }, "Text");
+  expect(await ask(() => new Response(JSON.stringify({ foreign: false })))).toBe(false);
+  expect(sent).toEqual([["https://s/agents/v1/runs/reads", { run: "r", tool: { input: { id: "a" }, output: "Text" } }]]);
+  expect(await ask(() => new Response(JSON.stringify({ foreign: true })))).toBe(true);
+  expect(await ask(() => new Response("", { status: 502 }))).toBe(true);
+  expect(await ask(() => { throw new Error("offline"); })).toBe(true);
+  expect(await othersOnServer(() => undefined)("r", {}, "Text")).toBe(true);
 });

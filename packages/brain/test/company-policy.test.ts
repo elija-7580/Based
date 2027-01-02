@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { existsSync, mkdtempSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,7 @@ import {
 } from "../src/index.js";
 import { createPage, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { runResearch } from "../src/research/deep.js";
+import { containedPrompt, containedSessionMeta } from "../src/acp/company.js";
 import { spawnAgent } from "../src/acp/stdio.js";
 import { BOOKING_CREATE_TOOL, BOOKING_LIST_TOOL } from "../src/calendar/index.js";
 
@@ -431,12 +432,19 @@ describe("subscription agents", () => {
       const own = await coding.create({ agentId: "claude", cwd: root, purpose: "chat" });
       const contained = await coding.create({ agentId: "claude", cwd: root, purpose: "chat", contained: true });
       expect(started[0]).toEqual({ servers: ["own", "based"], meta: undefined });
-      expect(started[1]).toMatchObject({ servers: ["based"], meta: { claudeCode: { options: { tools: [], strictMcpConfig: true, settingSources: [], disallowedTools: expect.arrayContaining(["Bash", "Write", "Read", "WebFetch"]) } } } });
+      expect(started[1]).toMatchObject({ servers: ["based"], meta: { claudeCode: { options: { tools: [], strictMcpConfig: true, settingSources: [], skills: [], verbatimPrompts: true,
+        disallowedTools: expect.arrayContaining(["Bash", "Write", "Read", "WebFetch", "Read(//**)"]), settings: { autoMemoryEnabled: false, permissions: { deny: ["Read(//**)"] } },
+        env: { CLAUDE_CODE_DISABLE_ATTACHMENTS: "1", CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" } } } } });
       expect(await answer(own.id, "run ls")).toContain('"ran"');
       expect(await answer(contained.id, "run ls")).toContain("Denied");
       const file = join(root, "a.txt");
       await answer(contained.id, "edit " + file);
       expect(existsSync(file)).toBe(false);
+      writeFileSync(file, "on this computer");
+      expect(await answer(own.id, "read " + file)).toContain("content: on this computer");
+      const read = await answer(contained.id, "read " + file);
+      expect(read).toContain("Read not permitted");
+      expect(read).not.toContain("on this computer");
     } finally { coding.closeAll(); }
   });
 
@@ -463,6 +471,19 @@ describe("subscription agents", () => {
       // Bietet die CLI das erlaubte Modell nicht an, startet sie nicht mit ihrem Standardmodell.
       expect(await coding.create({ agentId: "claude", cwd: root, model: "unknown" })).toMatchObject({ state: "failed", error: expect.stringContaining("don't allow its default") });
     } finally { coding.closeAll(); }
+  });
+
+  it("keeps the rules for all agents in a session with Based's tools only", () => {
+    rule({ groups: { files: "deny" }, rules: "deny Bash(git push *)" });
+    const { options } = containedSessionMeta("claude").claudeCode as { options: { settings: { permissions: { deny: string[]; defaultMode: string } } } };
+    expect(options.settings.permissions.deny).toEqual(expect.arrayContaining(["Write", "Bash(git push *)", "Read(//**)"]));
+    expect(options.settings.permissions.defaultMode).toBe("default");
+  });
+
+  it("text that starts with a slash is only text there", () => {
+    expect(containedPrompt("/plugin list")).toBe("Request:\n/plugin list");
+    expect(containedPrompt("  /context")).toBe("Request:\n  /context");
+    expect(containedPrompt("Plan a/b")).toBe("Plan a/b");
   });
 
   it("sessions stay in a mode that asks; a CLI Based can't limit does not start", async () => {

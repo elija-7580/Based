@@ -23,8 +23,24 @@ let tell: ((message: string) => void) | undefined;
 export function setUpdateNotice(show: ((message: string) => void) | undefined): void {
   tell = show;
 }
+/** Nach einem Server-Update gleich wieder abgleichen, statt auf den nächsten Versuch zu warten (main.tsx: `client.syncNow`). */
+let sync: (() => Promise<boolean>) | undefined;
+export function setSyncAgain(now: (() => Promise<boolean>) | undefined): void {
+  sync = now;
+}
+/** `true`: abgeglichen (oder es gibt nichts abzugleichen). */
+export const syncAgain = async (): Promise<boolean> => (await sync?.()) ?? true;
 export const updateNotice = (message: string) => tell?.(message);
-export const readyToRestart = async (): Promise<string | true> => (await restartCheck?.()) ?? true;
+/** Überträgt der Sidecar gerade einen neuen Stand an den Server (serverUpdate.ts)? Der Merker allein sagt das nicht. */
+let serverSending = false;
+export function setServerSending(sending: boolean): void {
+  serverSending = sending;
+}
+export const readyToRestart = async (): Promise<string | true> => {
+  // Mit der App endete auch die Übertragung an den Server.
+  if (serverSending) return "A new version is being sent to your server. Try again when it’s sent.";
+  return (await restartCheck?.()) ?? true;
+};
 
 /** Dateizugriff im pre-update-Ordner der App (Tauri fs). */
 export async function tauriPreUpdateTarget(): Promise<BackupTarget> {
