@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { ContextBudget, modelDetails, parsePlanModel, type ComputeLevel } from "@based/brain";
-import { providerInfo, type AiConfig, type ModelChoice, type ProviderKind } from "./aiConfig.js";
+import { ownServer, providerInfo, type AiConfig, type ModelChoice, type ProviderKind } from "./aiConfig.js";
 
 export const routes = { auto: "Auto", low: "Fast", high: "Deep" } as const;
 const thinking: Record<string, string> = { low: "Low", auto: "Standard", high: "High" };
 
+/** Ollama behind the Based server. The server runs it as its own local provider, without a price per token. */
+const serverOllama = (choice: ModelChoice) => choice.source === "server" && choice.kind === "ollama";
+/** The user's own model server on this computer. A paid provider behind a local proxy keeps its price. */
+export const ownLocal = (config: AiConfig, choice: ModelChoice): boolean => ownServer(choice.kind) && config.isLocal(choice);
+/** Runs without a price per token, matching the cost basis that the run records. */
+const free = (config: AiConfig, choice: ModelChoice) => serverOllama(choice) || ownLocal(config, choice);
+
 export function modelPreview(config: AiConfig, choice: ModelChoice): string {
-  const access = providerInfo(choice.kind).viaServer ? "subscription" : config.isLocal(choice) ? "local" : "api";
+  const access = providerInfo(choice.kind).viaServer ? "subscription" : free(config, choice) ? "local" : "api";
   const model = access === "subscription" ? config.planModel(choice)?.id ?? parsePlanModel(choice.model).model ?? "auto" : choice.model;
   const details = modelDetails(choice.kind, model, access);
   const supported = (value: boolean | null) => value === null ? "unknown" : value ? "yes" : "no";
@@ -42,10 +49,10 @@ export function modelText(config: AiConfig, choice: ModelChoice) {
     : kind === "chatgpt" ? "ChatGPT · " + (thinking[model] ?? model)
     : kind === "claude" ? "Claude" : model;
   const effort = picked?.effort ? config.planModel(choice)?.efforts?.find(e => e.id === picked.effort)?.name ?? picked.effort : undefined;
-  const local = config.isLocal(choice);
+  const local = free(config, choice);
   const api = !subscription && !local;
   const provider = choice.source === "server" && kind === "compatible" ? ref.split("/")[0] : providerInfo(kind).name;
-  const detail = subscription ? "Subscription" : local ? "Local" :
+  const detail = subscription ? "Subscription" : local ? (serverOllama(choice) ? "Local · Server" : "Local") :
     choice.source !== "server" && (kind === "compatible" || kind === "ollama") ? "Remote · May charge" : provider + " API";
   // „Default“ ist nur in der Liste der Modelle eine Antwort. Allein stehend sagt es niemandem etwas (Elijá 26.12.2026: „Claude · Default · Subscription · Default“).
   return { name, detail, api, title: (planName === "Default" ? brand : name) + " · " + detail, ...(effort ? { effort } : {}) };
@@ -116,7 +123,7 @@ export function modelChoices(config: AiConfig, fixed?: { id: string; label: stri
   // The server's synthesized compute=auto never runs the task router.
   const routable = models.filter(m => !providerInfo(m.kind).viaServer);
   if (!config.serverModel() && routable.length && (routable.length > 1 || settings.compute)) {
-    const api = routable.some(m => !config.isLocal(m));
+    const api = routable.some(m => !ownLocal(config, m));
     for (const level of Object.keys(routes) as ComputeLevel[]) {
       rows.push({ id: "route-" + level, label: routes[level], group: "Choose per task", detail: api ? "May use API" : "Local",
         keywords: "Automatic routing · " + level, api, level });

@@ -44,5 +44,5 @@ export function claudePlanStatus(input: { agentEnabled: boolean; path: string | 
 
 /** Der Claude-Abo-Agent für `CodexChatEngine` (`plan`). */
 export function claudePlanAgent(backend: CodexChatBackend & { claude(): Promise<ClaudePlanStatus> }): PlanAgent {
-  return { name: "Claude Code", label: "Claude plan (Claude Code)", status: () => backend.claude() };
+  return { name: "Claude Code", label: "Claude plan (Claude Code)", subscription: true, status: () => backend.claude() };
 }

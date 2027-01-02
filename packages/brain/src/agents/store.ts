@@ -23,6 +23,7 @@ import { objectLinks } from "../domain/links.js";
 import { Permissions } from "./permissions.js";
 import { githubIssueRowID } from "./taskCreate.js";
 import { canonicalEqual, databaseOfRow, derivedID, isTrashed, insertPage, makeRecordID, MarkdownExporter, MarkdownImporter, plainText, sortKeys, type Tx, type WorkspaceStore } from "@based/core";
+import { sumUsage } from "../pricing.js";
 import { putMarkdownBlocks } from "../tools/base.js";
 import type { NotificationData } from "../inbox/notifications.js";
 import type { InboxPrefs } from "../inbox/store.js";
@@ -36,7 +37,7 @@ import { deleteTrashedProject, moveProjectToTrash, projectContents, restoreTrash
 import { trashedByPlan } from "./plan.js";
 import {
   AGENT_TYPE, DEVICE_TYPE, isAgentDeviceID, onAgentDevice, type AgentDeviceData, defaultMainAgent, isRunFinished, isServerOwner, getRecord, listRecords, MAIN_AGENT_ID, PROJECT_TYPE, putRecord, removeRecord, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, toMs, fromMs, updateRecord,
-  type AgentData, type ProjectData, type ProjectStatus, type Rec, type RunData, type ScheduleData, type SquadData,
+  type AgentData, type ProjectData, type ProjectStatus, type Rec, type RunData, type ScheduleData, type SquadData, type Usage3,
 } from "./records.js";
 import { busyRoutines, cleanTrigger, causeOf, isAutomaticRun, loopGuardNoted, ROUTINE_CONDITION_MAX, ROUTINE_MAX_RUNS_PER_HOUR, routineInstructions, runsLastHour, triggerOf, type RoutineTrigger, type RunCause } from "./routines.js";
 import { deviceTimeZone, isTimeZone, nextFire, parseSchedule, scheduleTooOften } from "./schedule.js";
@@ -264,7 +265,10 @@ export interface RunPatch {
   briefing?: RunData["briefing"];
   squadQuestion?: RunData["squadQuestion"];
   durationMs?: number;
+  /** A selection. It ends an automatic binding, also when it names the same plan. */
   modelRef?: string;
+  /** Binds a run without a selection to the plan its default resolved to. Never replaces a selection. */
+  autoModelRef?: string;
   /** Tatsächliche Auswahl des Planers, nur am Hauptlauf eines Projektauftrags. */
   plannerSelection?: AssignOptions["selection"];
   /** Antwort nur auf genau die unverändert offene Freigabe anwenden. */
@@ -284,7 +288,7 @@ export interface RunPatch {
   chatID?: string;
   model?: string;
   /** Verbrauch hinzufügen (USD; € wird mit dem Kurs des Agenten gerechnet). */
-  addUsage?: { inputTokens: number; outputTokens: number; costUSD: number };
+  addUsage?: Usage3;
   subscriptionShare?: number;
   lease?: { owner: string; until: number } | null;
   /** BSD-168: wartende Freigabe setzen bzw. mit `null` entfernen. */
@@ -574,11 +578,11 @@ export class AgentStore {
   }
 
   /** Verbrauch der Planung am Auftrag und am Run des Hauptagenten. */
-  addTaskUsage(id: string, usage: { inputTokens: number; outputTokens: number; costUSD: number }, model?: string) {
+  addTaskUsage(id: string, usage: Usage3, model?: string) {
     const t = this.task(id);
     const u = t.data.usage ?? { inputTokens: 0, outputTokens: 0, costUSD: 0 };
     this.store.transact("Task", (tx) => updateRecord<TaskData>(tx, TASK_TYPE, id, (d) => {
-      d.usage = { inputTokens: u.inputTokens + usage.inputTokens, outputTokens: u.outputTokens + usage.outputTokens, costUSD: u.costUSD + usage.costUSD };
+      d.usage = sumUsage(u, usage);
     }), { undoable: false });
     if (t.data.runID) this.updateRun(t.data.runID, { addUsage: usage, ...(model ? { model } : {}) });
   }
@@ -1156,7 +1160,13 @@ export class AgentStore {
       if (patch.externalAgent) d.externalAgent = patch.externalAgent;
       if (patch.chatID) d.chatID = patch.chatID;
       if (patch.model) d.model = patch.model;
-      if (patch.modelRef) d.modelRef = patch.modelRef;
+      if (patch.modelRef) {
+        d.modelRef = patch.modelRef;
+        delete d.autoModelRef;
+      } else if (patch.autoModelRef && !d.modelRef && !d.model) {
+        d.modelRef = patch.autoModelRef;
+        d.autoModelRef = patch.autoModelRef;
+      }
       if (patch.plannerSelection && d.kind === "main" && d.taskID && d.projectID && !d.modelRef) {
         d.modelRef = patch.plannerSelection.model;
         if (patch.plannerSelection.account) d.account = patch.plannerSelection.account;
@@ -1199,7 +1209,7 @@ export class AgentStore {
       else if (patch.status) delete d.grantedCall;
       if (patch.addUsage) {
         const u = d.usage ?? { inputTokens: 0, outputTokens: 0, costUSD: 0 };
-        d.usage = { inputTokens: u.inputTokens + patch.addUsage.inputTokens, outputTokens: u.outputTokens + patch.addUsage.outputTokens, costUSD: u.costUSD + patch.addUsage.costUSD };
+        d.usage = sumUsage(u, patch.addUsage);
         const cost = usdToEUR(patch.addUsage.costUSD, rate);
         bookCost(d, cost, this.nowMs());
         if (d.budgetHold) d.budgetHold.eur = Math.max(0, d.budgetHold.eur - cost);

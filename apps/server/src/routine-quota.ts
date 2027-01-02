@@ -82,8 +82,8 @@ export class RoutineQuota {
     const model = data.modelRef ?? data.model;
     if (model && !plan.test(model)) return true;
     const waiting = data.result?.startsWith(WAIT);
-    // Waiting binds a default run to its full plan. That is not a manual choice, so the approved alternative stays open.
-    const automatic = !data.model && (!data.modelRef || waiting) && !data.account && data.kind === "schedule" && !data.projectID && !data.parentID
+    // Only a plan that this check bound itself may be replaced. The result text says nothing about who chose the plan.
+    const automatic = !data.model && (!data.modelRef || data.autoModelRef === data.modelRef) && !data.account && data.kind === "schedule" && !data.projectID && !data.parentID
       && !data.pendingEffect && !data.writeTracking && !data.retryCount;
     const check = this.lookup(model, data.account);
     if (!check) return false;
@@ -91,7 +91,7 @@ export class RoutineQuota {
       // Runner selection can use a snapshot from before a cancellation or reassignment.
       const current = this.agents.run(id)?.data;
       if (this.agents.store.isReadOnly || current?.status !== "queued" || current.deviceID !== data.deviceID
-        || current.account !== data.account || (current.modelRef ?? current.model) !== model
+        || current.account !== data.account || (current.modelRef ?? current.model) !== model || current.autoModelRef !== data.autoModelRef
         || current.result !== data.result || !checksPlan(current) || current.retryCount !== data.retryCount
         || current.autoRetries !== data.autoRetries || current.projectID !== data.projectID) return false;
     }
@@ -118,7 +118,7 @@ export class RoutineQuota {
       const reason = check.value.state === "exhausted" ? check.value.reason : "The latest usage is unavailable.";
       const next = new Date(until).toISOString().slice(0, 19).replace("T", " ");
       const result = `${WAIT} ${reason}${other} Next check at ${next} UTC.`;
-      if (data.result !== result) this.agents.updateRun(id, { result, ...(!model && check.model ? { modelRef: check.model } : {}) });
+      if (data.result !== result) this.agents.updateRun(id, { result, ...(!model && check.model ? { autoModelRef: check.model } : {}) });
       this.recheckAt?.(until);
       return false;
     }

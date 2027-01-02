@@ -4,6 +4,7 @@
 // Zeiten in Swift-Sekunden (seit 2001), wie alle Zeiten im Store.
 import { keyOf, makeBlock, plainText, sortKeys, type Block, type JSONValue, type Tx, type WorkspaceStore } from "@based/core";
 import type { PermissionMode } from "../engine.js";
+import type { CostBasis } from "../pricing.js";
 import type { RunKind, RunStatus } from "./basics.js";
 
 export const DEVICE_TYPE = "agentDevice";
@@ -44,6 +45,8 @@ export interface Usage3 {
   inputTokens: number;
   outputTokens: number;
   costUSD: number;
+  /** What the amount rests on, recorded with the calls. Absent on older runs: never filled in later. */
+  costBasis?: CostBasis;
 }
 
 export const isServerOwner = (owner: string) => owner === "server" || owner.startsWith("server:");
@@ -76,6 +79,8 @@ export interface RunData {
   account?: string;
   /** Stable provider/model selection, independent of the engine's display label. */
   modelRef?: string;
+  /** The plan that the quota check bound to a default run. Equal to `modelRef` only while nobody has chosen a model. */
+  autoModelRef?: string;
   /** Distinguishes an explicit retry from an offline replay of the initial queue entry. */
   retryCount?: number;
   /** Von selbst wiederholt nach einem vorübergehenden Fehler (recovery.ts): Zahl der Versuche und frühester nächster Beginn. */

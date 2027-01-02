@@ -4,7 +4,7 @@
 import { ModelEngine, type ChatEngine } from "../engine.js";
 import { ContextBudget } from "../context.js";
 import { AbortError } from "../messages.js";
-import { estimateCost } from "../pricing.js";
+import { costBasis, estimateCost } from "../pricing.js";
 import type { Rec, RunData, Usage3 } from "./records.js";
 import type { RunPatch } from "./store.js";
 
@@ -41,7 +41,7 @@ export function meteredEngine(
       const inputTokens = new TextEncoder().encode(JSON.stringify([billable, opts.tools])).length + 256 + count * ContextBudget.imageTokens;
       // Cache hits are unknown before dispatch. Reserve for a full write on supported routes.
       const amount = estimateCost(model, { inputTokens, outputTokens: opts.maxTokens,
-        ...(opts.cache && provider.id === "anthropic" && { cacheWriteTokens: inputTokens }) });
+        ...(opts.cache && provider.id === "anthropic" && { cacheWriteTokens: inputTokens }) }, provider.local);
       await reserve(amount, model);
       try {
         if (opts.signal?.aborted) throw new AbortError();
@@ -49,7 +49,7 @@ export function meteredEngine(
         const response = await provider.stream(messages, opts);
         // Vor dem nächsten Tool oder Modellaufruf verbuchen, nicht erst beim späteren Auslesen des Ereignisstroms.
         const usage = response.usage;
-        await book({ ...usage, costUSD: estimateCost(model, usage) }, model, true);
+        await book({ ...usage, costUSD: estimateCost(model, usage, provider.local), costBasis: costBasis(model, provider.local) }, model, true);
         return response;
       } finally {
         if (amount > 0) await release();
@@ -67,7 +67,8 @@ export function meteredEngine(
         state.started = true;
         for await (const e of engine.run(request, signal)) {
           if (e.type === "usage") {
-            await book({ inputTokens: e.inputTokens, outputTokens: e.outputTokens, costUSD: e.costUSD ?? 0 }, e.model ?? engine.label);
+            await book({ inputTokens: e.inputTokens, outputTokens: e.outputTokens, costUSD: e.costUSD ?? 0,
+              ...(e.costBasis && { costBasis: e.costBasis }) }, e.model ?? engine.label);
           }
           yield e;
           if (e.type === "usage" && e.costUSD) await reserve("remaining");

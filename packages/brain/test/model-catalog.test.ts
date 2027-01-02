@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { expect, it } from "vitest";
-import { MODEL_CATALOG, modelDetails, priceFor, priceUnknown, updateModelCatalog } from "../src/pricing.js";
+import { MODEL_CATALOG_RELEASES } from "../src/modelCatalogReleases.js";
+import { costBasis, costNote, estimateCost, loadModelCatalog, MODEL_CATALOG, modelDetails, NO_USAGE, priceFor, sumUsage, updateModelCatalog } from "../src/pricing.js";
 import { addUsage, ZERO_USAGE } from "../src/turn.js";
 
 it("keeps access, provider, client restrictions and unknown capabilities separate", () => {
@@ -30,6 +31,28 @@ it("retains the last good offline snapshot and keeps previous estimates on a pri
     expect(updateModelCatalog(next, invalid)).toBe(next);
 });
 
+it("loads the newest shipped release and stays on the last valid one when a release is faulty", () => {
+  const releases = MODEL_CATALOG_RELEASES as { version: number; asOf: string; entries: { model: string; estimate: object }[] }[];
+  const newest = releases.at(-1)!, before = releases.slice(0, -1);
+  expect(MODEL_CATALOG.version).toBe(newest.version);
+  expect(releases.every((r, i) => i === 0 || loadModelCatalog(releases.slice(0, i + 1)).version === r.version)).toBe(true);
+  const claude = (catalog = MODEL_CATALOG) => modelDetails("anthropic", "claude-opus-5-6", "api", {}, catalog);
+  expect(claude()).toMatchObject({ estimate: { input: 4 }, version: newest.version });
+  const faulty = [
+    { ...newest, entries: newest.entries.map(e => ({ ...e, estimate: { ...e.estimate, input: -1 } })) },
+    { ...newest, entries: newest.entries.filter(e => e.model !== "gpt-4.1") },
+    { ...newest, version: before.at(-1)!.version }, { ...newest, asOf: "2026-01-01" }, { ...newest, extra: true }, undefined,
+  ];
+  for (const release of faulty) {
+    const kept = loadModelCatalog([...before, release]);
+    expect(kept.version).toBe(before.at(-1)!.version);
+    expect(claude(kept)).toEqual(claude(loadModelCatalog(before)));
+    expect(modelDetails("openai", "gpt-4.1", "api", {}, kept).estimate).toMatchObject({ input: 2, output: 8 });
+    // The next valid release still applies.
+    expect(loadModelCatalog([...before, release, newest]).version).toBe(newest.version);
+  }
+});
+
 // Reviewed on 2027-01-02: https://platform.claude.com/docs/en/about-claude/pricing and the model pages.
 it.each([
   ["claude-sonnet-5-5", 2, 10, 0.1], ["claude-sonnet-5-6", 2, 10, 0.1],
@@ -46,27 +69,63 @@ it("dates every entry by its own review", () => {
   expect(modelDetails("openai", "missing", "api")).toMatchObject({ source: null, asOf: null });
 });
 
-it("calls a price unknown only when a paid route has no catalogue entry", () => {
-  for (const ref of ["openai/gpt-5", "compatible/gpt-4.1", "anthropic/claude-haiku-5-5"]) expect(priceUnknown(ref)).toBe(true);
-  for (const ref of ["openai/gpt-4.1", "anthropic/claude-opus-5-6", "claude/claude-opus-5-6", "chatgpt/auto", "ollama/llama3.1"])
-    expect(priceUnknown(ref)).toBe(false);
+it.each([
+  ["openai/gpt-4.1", undefined, "api"], ["anthropic/claude-opus-5-6", false, "api"],
+  // A familiar model name on another route, or one without an entry, is no proof of a price.
+  ["openai/gpt-5", undefined, "unknown"], ["compatible/gpt-4.1", undefined, "unknown"], ["compatible/gpt-4.1", false, "unknown"],
+  ["anthropic/claude-haiku-5-5", undefined, "unknown"],
+  ["claude/claude-opus-5-6", undefined, "subscription"], ["chatgpt/auto", undefined, "subscription"],
+  ["compatible/gpt-4.1", true, "local"], ["ollama/llama3.1", true, "local"], ["ollama/llama3.1", undefined, "local"],
+  // Ollama at a remote address may charge.
+  ["ollama/llama3.1", false, "unknown"],
+] as const)("records the cost basis of %s (own server: %s) as %s", (model, local, basis) => {
+  expect(costBasis(model, local)).toBe(basis);
+});
+
+it("charges nothing for the user's own server, whatever the model is called", () => {
+  const usage = { inputTokens: 1000000, outputTokens: 100000 };
+  for (const ref of ["compatible/gpt-4.1", "compatible/claude-opus-5-6", "ollama/llama3.1"]) expect(estimateCost(ref, usage, true)).toBe(0);
+  expect(estimateCost("compatible/gpt-4.1", usage, false)).toBe(estimateCost("compatible/gpt-4.1", usage));
+  expect(estimateCost("compatible/gpt-4.1", usage)).toBeGreaterThan(0);
+});
+
+it("states a basis for a sum only when every part has one", () => {
+  const call = { inputTokens: 10, outputTokens: 5, costUSD: 0.01 };
+  const sum = (...parts: (ReturnType<typeof costBasis> | undefined)[]) =>
+    parts.reduce((total, basis) => sumUsage(total, { ...call, ...(basis && { costBasis: basis }) }), NO_USAGE);
+  expect(sum("local", "local")).toEqual({ inputTokens: 20, outputTokens: 10, costUSD: 0.02, costBasis: "local" });
+  expect(sum("local", "subscription").costBasis).toBe("subscription");
+  expect(sum("subscription", "api", "local").costBasis).toBe("api");
+  for (const parts of [["api", "unknown"], ["unknown", "local", "api"], [undefined, "unknown"]] as const) expect(sum(...parts).costBasis).toBe("unknown");
+  // Usage counted before the basis was recorded does not get one from later calls.
+  for (const parts of [[undefined, "api"], ["local", undefined], [undefined, undefined, "subscription"]] as const)
+    expect(sum(...parts)).not.toHaveProperty("costBasis");
+  // An empty report, such as a pure context reading, changes nothing.
+  expect(sumUsage(sum("api"), { inputTokens: 0, outputTokens: 0 }).costBasis).toBe("api");
+  expect(sumUsage(sum(undefined), { inputTokens: 0, outputTokens: 0, costBasis: "subscription" })).not.toHaveProperty("costBasis");
+  expect(NO_USAGE).toEqual({ inputTokens: 0, outputTokens: 0, costUSD: 0 });
+});
+
+it("adds a note only where an amount alone would mislead", () => {
+  expect((["api", undefined, "unknown", "subscription", "local"] as const).map(costNote))
+    .toEqual([undefined, undefined, "API price unknown", "Subscription", "Local"]);
 });
 
 it("keeps an unknown price visible in a chat total without adding the field to known ones", () => {
   const call = { inputTokens: 10, outputTokens: 5, costUSD: 0.01, estimated: true };
   const known = addUsage(ZERO_USAGE, call);
   expect(known).toEqual(call);
-  const mixed = addUsage(addUsage(known, { ...call, priceUnknown: true }), call);
-  expect(mixed).toMatchObject({ inputTokens: 30, priceUnknown: true });
+  const mixed = addUsage(addUsage(known, { ...call, costBasis: "unknown" }), call);
+  expect(mixed).toMatchObject({ inputTokens: 30, estimated: true, costBasis: "unknown" });
 });
 
 it("reserves for a full cache write only on the matching API route", async () => {
   const { ModelEngine } = await import("../src/engine.js");
   const { meteredEngine } = await import("../src/agents/meteredEngine.js");
-  const reserve = async (id: string) => {
+  const reserve = async (id: string, local?: boolean) => {
     let amount = 0;
     const engine = new ModelEngine({ model: "same", system: "test", maxTokensPerReply: 1,
-      provider: { id, displayName: "test", models: [], stream: async () => { throw new Error("never reached"); } },
+      provider: { id, displayName: "test", models: [], local, stream: async () => { throw new Error("never reached"); } },
       tools: { specs: [{ name: "test", description: "test", inputSchema: {} }], isWrite: () => false, call: async () => ({ text: "", isError: false }) },
     });
     const guarded = meteredEngine(engine, async patch => {
@@ -84,6 +143,7 @@ it("reserves for a full cache write only on the matching API route", async () =>
   };
   const regular = await reserve("compatible");
   expect(regular).toBeGreaterThan(0);
+  expect(await reserve("compatible", true)).toBe(0);
   const output = 15 / 1000000;
   expect(await reserve("anthropic")).toBeCloseTo((regular - output) * 1.25 + output, 12);
 });

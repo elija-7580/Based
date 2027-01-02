@@ -36,6 +36,7 @@ import type { JSONValue } from "@based/core";
 import { MEMORIES_CALL } from "./approvalText.js";
 import { approvalEffect, approvalScope, externalWrite, sameApprovalRun } from "./approvalScope.js";
 import { MEMORY_BATCH_MAX } from "../tools/brain-tools.js";
+import { NO_USAGE, sumUsage } from "../pricing.js";
 import { fromMs, onAgentDevice, isRunFinished, isServerOwner, MAIN_AGENT_ID, toMs, type AgentData, type ProjectData, type Rec, type RunApproval, type RunData, type ScheduleData } from "./records.js";
 import { scheduleRunID, type NewRun, type RunPatch } from "./store.js";
 import { FINISH_PROMPT, INCOMPLETE_ANSWER, lacksResult, NO_RESULT, runPages } from "./runOutcome.js";
@@ -1147,7 +1148,7 @@ export class AgentRunner {
     for await (const e of runTurn(plain, { prompt, system }, AbortSignal.any([this.ended.signal, AbortSignal.timeout(READING_MS)]))) {
       if (e.type === "text") text = e.text;
       else if (e.type === "failed") return "";
-      else if (e.type === "usage") await b.updateRun(run.id, { addUsage: { inputTokens: e.inputTokens, outputTokens: e.outputTokens, costUSD: e.costUSD ?? 0 } });
+      else if (e.type === "usage") await b.updateRun(run.id, { addUsage: sumUsage(NO_USAGE, e) });
     }
     return text;
   }

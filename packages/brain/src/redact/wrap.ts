@@ -62,6 +62,7 @@ export class RedactingProvider implements AIProvider {
   get id() { return this.inner.id; }
   get displayName() { return this.inner.displayName; }
   get models() { return this.inner.models; }
+  get local() { return this.inner.local; }
 
   /**
    * Werkzeuge für dieses Modell: Steht nach dem Rücktausch noch ein Platzhalter in den Angaben, hat das Modell ihn

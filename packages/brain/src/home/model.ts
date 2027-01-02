@@ -14,6 +14,7 @@ import { isRunFinished, toMs } from "../agents/basics.js";
 import type { AgentData, ProjectData, Rec, RunApproval, RunData, ScheduleData } from "../agents/records.js";
 import type { AgentSnapshot, TaskView } from "../agents/store.js";
 import { resultLine } from "../agents/resultLine.js";
+import { costNote } from "../pricing.js";
 import { isFinished, waitsForUser, requestTitle, type TaskData } from "../agents/task.js";
 import { scheduleInWords } from "../inbox/suggestions.js";
 import { FRAME_SPAN_MS, type Frame } from "./arc.js";
@@ -699,9 +700,11 @@ export function agentDetail(runID: string, snapshot: AgentSnapshot, nowMs: numbe
   const task = d.taskID ? snapshot.tasks.find((t) => t.id === d.taskID) : undefined;
   const project = d.projectID ? snapshot.projects.find((p) => p.id === d.projectID) : task?.data.projectID ? snapshot.projects.find((p) => p.id === task.data.projectID) : undefined;
   const end = d.endedAt !== undefined ? toMs(d.endedAt) : nowMs;
+  const limit = d.budgetEUR !== undefined ? `of ${eur(d.budgetEUR)} for this run` : project?.data.budgetEUR !== undefined ? `project budget ${eur(project.data.budgetEUR)}` : undefined;
+  const costSub = [limit, costNote(d.usage.costBasis)].filter(Boolean).join(" · ");
   const metrics: Metric[] = [
     { label: "Runtime", value: duration(end - toMs(d.startedAt)), sub: STATUS_LABEL[d.status] },
-    { label: "Cost", value: eur(d.costEUR || 0), ...(d.budgetEUR !== undefined ? { sub: `of ${eur(d.budgetEUR)} for this run` } : project?.data.budgetEUR !== undefined ? { sub: `project budget ${eur(project.data.budgetEUR)}` } : {}) },
+    { label: "Cost", value: eur(d.costEUR || 0), ...(costSub && { sub: costSub }) },
     { label: "Tokens", value: `${d.usage.inputTokens.toLocaleString("en")} in`, sub: `${d.usage.outputTokens.toLocaleString("en")} out` },
   ];
   const changes = task?.data.undo?.length;

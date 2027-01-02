@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AgentBrain, AgentStore, CodingSessions, fromMs, listRecords, MAIN_AGENT_ID, putRecord, RUN_TYPE, SCHEDULE_TYPE, type AgentDefinition, type ChatConnections, type RunData } from "@based/brain";
+import { AgentBrain, AgentStore, CodingSessions, fromMs, listRecords, MAIN_AGENT_ID, MODEL_CATALOG, putRecord, RUN_TYPE, SCHEDULE_TYPE, type AgentDefinition, type ChatConnections, type RunData } from "@based/brain";
 import { spawnAgent } from "@based/brain/acp-node";
 import { createPage, addRow, agentPerson, createTaskTracker, pv, setValue, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { ServerAgents, type ServerProviderStatus } from "../src/agent-engine.js";
@@ -338,6 +338,12 @@ describe("Agenten auf dem Server mit Abo", () => {
     expect(status.find((p) => p.isDefault)?.id).toBe("anthropic");
     expect(status.find((p) => p.id === "claude")).toMatchObject({ ready: false });
     expect(JSON.stringify(status)).not.toContain("secret");
+    // Preis und Grenzen stammen aus der neuesten gültigen mitgelieferten Katalogfassung.
+    const priced = new ServerAgents(store, { env: { BASED_ANTHROPIC_API_KEY: "k", BASED_AGENT_MODEL: "claude-opus-5-6" } });
+    expect((await priced.status()).find((p) => p.id === "anthropic")?.details).toEqual([expect.objectContaining({
+      model: "claude-opus-5-6", access: "api", contextTokens: 1000000, version: MODEL_CATALOG.version,
+      estimate: { input: 4, output: 20, cachedInput: 0.2, currency: "USD", unit: "millionTokens" },
+    })]);
     // Standard über einen anderen Anbieter
     const b = new ServerAgents(store, { env: { BASED_OPENAI_API_KEY: "k", BASED_AGENT_MODEL: "openai/gpt-y" } });
     expect(await label(b, {})).toContain("gpt-y");

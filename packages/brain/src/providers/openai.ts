@@ -23,12 +23,15 @@ export interface OpenAIOptions {
   tokenField?: TokenField;
   retry?: RetryPolicy;
   fetch?: FetchLike;
+  /** See `AIProvider.local`. Only the caller knows whose server this is. */
+  local?: boolean | undefined;
 }
 
 export const OLLAMA_BASE_URL = "http://127.0.0.1:11434/v1";
 
 export class OpenAIProvider implements AIProvider {
   readonly imageInput = true;
+  readonly local: boolean | undefined;
   readonly id: string;
   readonly displayName: string;
   readonly models: readonly string[];
@@ -40,6 +43,7 @@ export class OpenAIProvider implements AIProvider {
 
   constructor(o: OpenAIOptions) {
     this.id = o.id ?? "openai";
+    this.local = o.local;
     this.displayName = o.displayName ?? "ChatGPT (OpenAI)";
     this.apiKey = o.apiKey;
     this.baseURL = (o.baseURL ?? "https://api.openai.com/v1").replace(/\/+$/, "");
@@ -50,8 +54,8 @@ export class OpenAIProvider implements AIProvider {
   }
 
   /** Lokale Modelle über Ollamas OpenAI-kompatiblen Endpunkt (kein Schlüssel nötig). */
-  static ollama(o: { baseURL?: string; models?: readonly string[]; fetch?: FetchLike; retry?: RetryPolicy } = {}): OpenAIProvider {
-    return new OpenAIProvider({ id: "ollama", displayName: "Ollama (local)", apiKey: "ollama", baseURL: o.baseURL ?? OLLAMA_BASE_URL, ...(o.models ? { models: o.models } : {}), ...(o.fetch ? { fetch: o.fetch } : {}), ...(o.retry ? { retry: o.retry } : {}) });
+  static ollama(o: { baseURL?: string; models?: readonly string[]; fetch?: FetchLike; retry?: RetryPolicy; local?: boolean | undefined } = {}): OpenAIProvider {
+    return new OpenAIProvider({ id: "ollama", displayName: "Ollama (local)", apiKey: "ollama", baseURL: o.baseURL ?? OLLAMA_BASE_URL, ...(o.models ? { models: o.models } : {}), ...(o.fetch ? { fetch: o.fetch } : {}), ...(o.retry ? { retry: o.retry } : {}), local: o.local });
   }
 
   /** Der Feldname, der wirklich geschickt wird. */

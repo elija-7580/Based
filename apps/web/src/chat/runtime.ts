@@ -3,7 +3,7 @@
 import { workspaceKey } from "../shell/localWorkspace.js";
 import { syncChatPages, withPageReads } from "./pageRead.js";
 import { keepWaiting } from "./waitingDraft.js";
-import { callRules, chatTitleFrom, combineToolHosts, companyPolicies, MAIN_AGENT_ID, Permissions, ScriptedEngine, touchedPages, type AgentData, type ChatEvent, type ProjectData, type Rec, type ScriptStep, type StoredChatEvent } from "@based/brain";
+import { callRules, chatTitleFrom, combineToolHosts, companyPolicies, MAIN_AGENT_ID, NO_USAGE, Permissions, ScriptedEngine, sumUsage, touchedPages, type AgentData, type ChatEvent, type ProjectData, type Rec, type ScriptStep, type StoredChatEvent } from "@based/brain";
 import { makeRecordID } from "@based/core";
 import type { StoreClient } from "../worker/client.js";
 import { aiConfig } from "./aiConfig.js";
@@ -45,14 +45,12 @@ export function turnOutcome(events: readonly StoredChatEvent[]): { status: "done
 
 /** Verbrauch und Modell eines Turns. */
 function usageOf(events: readonly StoredChatEvent[]) {
-  const usage = { inputTokens: 0, outputTokens: 0, costUSD: 0 };
+  let usage = NO_USAGE;
   let model: string | undefined;
   for (const e of events) {
     if (e.type === "usage") {
       const u = e as Extract<ChatEvent, { type: "usage" }>;
-      usage.inputTokens += u.inputTokens;
-      usage.outputTokens += u.outputTokens;
-      usage.costUSD += u.costUSD ?? 0;
+      usage = sumUsage(usage, u);
       model ??= u.model;
     } else if (e.type === "started") model ??= (e as Extract<ChatEvent, { type: "started" }>).model;
   }

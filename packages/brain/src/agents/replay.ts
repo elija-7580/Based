@@ -158,7 +158,7 @@ export class AgentReplays {
         return {
           ...o, today: () => today,
           provider: {
-            id: p.id, displayName: p.displayName, models: p.models,
+            id: p.id, displayName: p.displayName, models: p.models, local: p.local,
             async stream(messages, opts) {
               if (!valid()) return p.stream(messages, opts);
               let key: string;

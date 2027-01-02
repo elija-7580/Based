@@ -16,7 +16,7 @@ import { ChatMessage, ChatMessageBubble, ChatMessageList } from "@astryxdesign/c
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Markdown } from "@astryxdesign/core/Markdown";
-import { formatCost, formatTokens, SERVER_RESTARTED, PAGE_URI, type ChatPart, type ChatTurnBuilder, type TranscriptItem, type TurnUsage } from "@based/brain";
+import { costNote, formatCost, formatTokens, SERVER_RESTARTED, PAGE_URI, type ChatPart, type ChatTurnBuilder, type TranscriptItem, type TurnUsage } from "@based/brain";
 import { createContext, memo, useSyncExternalStore, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { BasedButton, BasedApproval, BasedIconButton, BasedToast } from "@based/ui/astryx";
 import { copyText } from "../shell/copyText.js";
@@ -95,8 +95,7 @@ export const AnswerMarkdown = memo(function AnswerMarkdown({ text, streaming, in
 export function usageLine(u: TurnUsage): string | undefined {
   const tokens = u.inputTokens + u.outputTokens;
   if (tokens === 0 && u.costUSD === 0) return undefined;
-  const cost = u.costUSD > 0 ? ` · ${u.estimated ? "~" : ""}${formatCost(u.costUSD)}` : "";
-  return `${formatTokens(tokens)} tokens${cost}${u.priceUnknown ? " · API price unknown" : ""}`;
+  return [`${formatTokens(tokens)} tokens`, u.costUSD > 0 && (u.estimated ? "~" : "") + formatCost(u.costUSD), costNote(u.costBasis)].filter(Boolean).join(" · ");
 }
 
 /**

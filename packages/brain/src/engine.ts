@@ -6,7 +6,7 @@ import { canonicalStringify, type JSONValue } from "@based/core";
 import { compactionChanged, compactionNotice, ContextBudget } from "./context.js";
 import type { ChatEvent, ChatEventOf } from "./events.js";
 import { validChatImages, AbortError, isAbort, isTruncated, type AIProvider, type AIResponse, type ChatMessage, type ToolCall, type ToolSpec, type Usage } from "./messages.js";
-import { estimateCost, priceUnknown } from "./pricing.js";
+import { costBasis, estimateCost } from "./pricing.js";
 import { alwaysAsks, mustAsk } from "./agents/permissions.js";
 import { companyCall, companyCheck, companyVerdict } from "./agents/companyPolicy.js";
 import { unwrap } from "./tools/gateway.js";
@@ -303,10 +303,9 @@ export const CONTINUE_PROMPT = "Your reply was cut off by the length limit. Cont
 const SUMMARY_PROMPT = "Summarize this earlier part of a conversation between the user and their assistant in at most 250 words. Keep facts, decisions, names, ids of pages and open tasks. Write in the conversation's language. Reply with the summary only.";
 
 /** Verbrauch eines Modellaufrufs. Cache-Anteile stehen nur darin, wenn der Anbieter sie gemeldet hat. */
-const usageEvent = (model: string, usage: Usage): ChatEventOf<"usage"> => ({
+const usageEvent = (model: string, usage: Usage, local: boolean | undefined): ChatEventOf<"usage"> => ({
   type: "usage", inputTokens: usage.inputTokens, outputTokens: usage.outputTokens,
-  costUSD: estimateCost(model, usage), estimated: true, model,
-  ...(priceUnknown(model) && { priceUnknown: true }),
+  costUSD: estimateCost(model, usage, local), estimated: true, model, costBasis: costBasis(model, local),
   ...(usage.cacheReadTokens !== undefined && { cacheReadTokens: usage.cacheReadTokens }),
   ...(usage.cacheWriteTokens !== undefined && { cacheWriteTokens: usage.cacheWriteTokens }),
 });
@@ -356,7 +355,7 @@ export class ModelEngine implements ChatEngine {
   /** Eigene Instanz je Lauf. Die Hülle gilt auch für Fortsetzungen und Verdichtung, ohne das Original zu ändern. */
   withStream(wrap: (provider: AIProvider) => AIProvider["stream"]): ModelEngine {
     const p = this.o.provider;
-    const provider: AIProvider = { id: p.id, displayName: p.displayName, models: p.models, imageInput: p.imageInput === true, stream: wrap(p) };
+    const provider: AIProvider = { id: p.id, displayName: p.displayName, models: p.models, imageInput: p.imageInput === true, local: p.local, stream: wrap(p) };
     return this.withRuntime(o => ({ ...o, provider }));
   }
 
@@ -397,7 +396,7 @@ export class ModelEngine implements ChatEngine {
     });
     if (signal.aborted) throw new AbortError();
     const size = this.o.contextWindow ?? ContextBudget.knownWindow(model);
-    emit({ ...usageEvent(this.label, r.usage),
+    emit({ ...usageEvent(this.label, r.usage, provider.local),
       ...(size !== undefined && size > 0 && r.usage.inputTokens > 0 ? { context: { used: r.usage.inputTokens + r.usage.outputTokens, size, source: "budget" as const } } : {}),
     });
     return r;
@@ -420,7 +419,7 @@ export class ModelEngine implements ChatEngine {
     const summaryModel = ContextBudget.summaryModel(provider.models, model);
     const summarizer = async (text: string) => {
       const r = await provider.stream([{ role: "system", content: SUMMARY_PROMPT }, { role: "user", content: text }], { model: summaryModel, tools: [], maxTokens: 1024, signal });
-      emit(usageEvent(`${provider.id}/${summaryModel}`, r.usage));
+      emit(usageEvent(`${provider.id}/${summaryModel}`, r.usage, provider.local));
       return r.message.content;
     };
     const noticed = new Set<string>();

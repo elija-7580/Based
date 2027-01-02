@@ -26,12 +26,14 @@ it("distinguishes warnings, exhausted windows and stale evidence", () => {
 
 function fixture() {
   let now = start;
-  const store = new WorkspaceStore({ node: "scheduler", persistence: new MemoryPersistence(), now: () => fromMs(now) });
+  const persistence = new MemoryPersistence();
+  const open = () => new WorkspaceStore({ node: "scheduler", persistence, now: () => fromMs(now) });
+  const store = open();
   const agents = new AgentStore(store, () => now);
   const schedule = agents.createSchedule("Report", "every 2h", "Prepare");
   const queue = (patch: Partial<NewRun> = {}) => agents.createRun({ kind: "schedule", status: "queued", agentID: MAIN_AGENT_ID,
     scheduleID: schedule.id, title: "Report", trigger: { kind: "schedule" }, instructions: "Prepare", ...patch });
-  return { agents, store, queue, now: () => now, advance: (ms: number) => { now += ms; } };
+  return { agents, store, open, queue, now: () => now, advance: (ms: number) => { now += ms; } };
 }
 
 it("checks independent account profiles without changing manual choices or resuming prior steps", async () => {
@@ -333,4 +335,91 @@ it("sets the next check by the plan that may be free first and never by missing 
       expect(agents.run(run.id)?.data.result).toContain("Approved alternative: " + words);
     } finally { stop(); }
   }
+});
+
+/** The default plan stays full, the approved alternative is full until `release()`. */
+function bothFull(now: () => number) {
+  const target = "claude/auto";
+  let free = false;
+  const inspect = async (ref: string | undefined) => ref === target
+    ? week(target, free ? 20 : 100, now() + 60_000, now()) : week(ref, 100, now() + 86_400_000, now());
+  const allow = (store: WorkspaceStore) => addCompanyPolicySource(() => ({ v: 1, execution: { subscriptionFallback: target } }), store);
+  return { target, inspect, allow, release: () => { free = true; } };
+}
+
+it.each<[string, { before?: boolean; waiting?: boolean }, boolean]>([
+  ["chosen before the first check", { before: true }, false],
+  ["chosen while it waits, even for the same plan", { waiting: true }, false],
+  ["bound by the check alone", {}, true],
+])("moves a waiting run to the alternative only without a selection: %s", async (_case, chosen, moves) => {
+  for (const restart of [false, true]) {
+    const { agents: first, store, open, queue, now, advance } = fixture();
+    const plans = bothFull(now);
+    const run = queue();
+    let agents = first;
+    let stop = plans.allow(store);
+    let quota = new RoutineQuota(agents, plans.inspect, now, () => {});
+    const poll = async () => { for (let i = 0; i < 4; i++) { quota.ready(agents.run(run.id)!); await settle(); } };
+    try {
+      // The selection arrives only as modelRef. `model` stays empty, as for a run that started before.
+      if (chosen.before) agents.updateRun(run.id, { modelRef: model });
+      await poll();
+      if (chosen.waiting) agents.updateRun(run.id, { modelRef: model });
+      const waiting = agents.run(run.id)!.data;
+      expect(waiting).toMatchObject({ status: "queued", modelRef: model, result: expect.stringContaining("Waiting for subscription capacity.") });
+      expect(waiting.model).toBeUndefined();
+      expect(waiting.autoModelRef).toBe(moves ? model : undefined);
+      plans.release();
+      advance(121_000);
+      if (restart) {
+        stop();
+        const reopened = open();
+        agents = new AgentStore(reopened, now);
+        stop = plans.allow(reopened);
+        quota = new RoutineQuota(agents, plans.inspect, now, () => {});
+      }
+      await poll();
+      const after = agents.run(run.id)!.data;
+      expect(after.modelRef).toBe(moves ? plans.target : model);
+      expect(after.autoModelRef).toBeUndefined();
+      expect(after.result).toContain(moves ? "Using the approved alternative claude/auto." : "Next check at");
+    } finally { stop(); }
+  }
+});
+
+it("never reads permission to switch from the text shown for a waiting run", async () => {
+  const { agents, store, queue, now } = fixture();
+  const plans = bothFull(now);
+  plans.release();
+  const stop = plans.allow(store);
+  const quota = new RoutineQuota(agents, plans.inspect, now, () => {});
+  try {
+    // Also the state an earlier version leaves behind: bound and waiting, but without evidence of who chose the plan.
+    const run = queue({ modelRef: model, result: "Waiting for subscription capacity. ChatGPT reached the weekly limit." });
+    for (let i = 0; i < 4; i++) { expect(quota.ready(agents.run(run.id)!)).toBe(false); await settle(); }
+    expect(agents.run(run.id)?.data).toMatchObject({ status: "queued", modelRef: model, result: expect.stringContaining("Next check at") });
+  } finally { stop(); }
+});
+
+it.each([model, "claude/claude-opus-5-6"])("leaves a run alone when it was assigned to %s after the runner read it", async chosen => {
+  const { agents, store, queue, now, advance } = fixture();
+  const plans = bothFull(now);
+  const stop = plans.allow(store);
+  const quota = new RoutineQuota(agents, plans.inspect, now, () => {});
+  try {
+    const run = queue();
+    for (let i = 0; i < 4; i++) { quota.ready(agents.run(run.id)!); await settle(); }
+    const old = agents.run(run.id)!;
+    expect(old.data.autoModelRef).toBe(model);
+    plans.release();
+    advance(121_000);
+    // Both plans are known again, so the next call with the old selection would switch.
+    for (let i = 0; i < 2; i++) { expect(quota.ready(old)).toBe(false); await settle(); }
+    agents.updateRun(run.id, { modelRef: chosen });
+    const assigned = agents.run(run.id)!.data;
+    expect(quota.ready(old)).toBe(false);
+    expect(agents.run(run.id)?.data).toEqual(assigned);
+    for (let i = 0; i < 3; i++) { quota.ready(agents.run(run.id)!); await settle(); }
+    expect(agents.run(run.id)?.data.modelRef).toBe(chosen);
+  } finally { stop(); }
 });

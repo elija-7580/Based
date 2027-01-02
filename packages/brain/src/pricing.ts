@@ -1,7 +1,7 @@
 // Grobe Kostenschätzung aus dem Modellnamen (Swift `ModelPricing`, BasedBrain/Agent/AgentBudget.swift): Preisklassen
 // in USD je Million Tokens. Nur eine Schätzung – im Chat als solche gekennzeichnet; lokale Modelle kosten nichts.
 import { MODEL_CATALOG } from "./modelCatalog.js";
-export { MODEL_CATALOG, modelDetails, updateModelCatalog } from "./modelCatalog.js";
+export { loadModelCatalog, MODEL_CATALOG, modelDetails, updateModelCatalog } from "./modelCatalog.js";
 import type { Usage } from "./messages.js";
 
 export interface Price {
@@ -17,10 +17,17 @@ export const PRICE_CLASSES = {
   strong: { input: 5, output: 25 },
 } as const satisfies Record<string, Price>;
 
+/** Where a shown amount comes from. Only `api` rests on a checked catalogue price. */
+export const COST_BASES = ["api", "unknown", "subscription", "local"] as const;
+export type CostBasis = (typeof COST_BASES)[number];
+
+const cataloguePrice = (model: string): Price | undefined =>
+  MODEL_CATALOG.entries.find(e => e.access === "api" && e.provider + "/" + e.model === model)?.estimate ?? undefined;
+
 /** Preisklasse aus dem Modellnamen (Anbieter-Präfix erlaubt, z. B. „ollama/llama3“). */
 export function priceFor(model: string): Price {
-  const exact = MODEL_CATALOG.entries.find(e => e.access === "api" && e.provider + "/" + e.model === model);
-  if (exact?.estimate) return { ...exact.estimate };
+  const exact = cataloguePrice(model);
+  if (exact) return { ...exact };
   const ref = model.toLowerCase();
   const slash = ref.indexOf("/");
   const provider = slash < 0 ? undefined : ref.slice(0, slash);
@@ -33,16 +40,76 @@ export function priceFor(model: string): Price {
   return PRICE_CLASSES.balanced;
 }
 
-/** Without a catalogue entry a price above zero is only a guess from the model name. */
-export function priceUnknown(model: string): boolean {
-  return priceFor(model).input > 0 && !MODEL_CATALOG.entries.some(e => e.access === "api" && e.provider + "/" + e.model === model);
+/**
+ * The cost basis of one call. `local` is what the provider knows about its own address: true for the user's own server,
+ * false for a remote one, absent when nobody checked. A model name alone never proves an API price.
+ */
+export function costBasis(model: string, local?: boolean): CostBasis {
+  if (local) return "local";
+  if (cataloguePrice(model)) return "api";
+  const ref = model.toLowerCase(), slash = ref.indexOf("/");
+  const provider = slash < 0 ? undefined : ref.slice(0, slash);
+  if (provider === "claude" || provider === "chatgpt") return "subscription";
+  const onDevice = provider === "ollama" || provider === "apple" || (!provider && ref.includes("on-device"));
+  return onDevice && local === undefined ? "local" : "unknown";
 }
+
+export interface CountedUsage {
+  inputTokens: number;
+  outputTokens: number;
+  costUSD?: number | undefined;
+  costBasis?: CostBasis | undefined;
+}
+
+export interface UsageSum {
+  inputTokens: number;
+  outputTokens: number;
+  costUSD: number;
+  /** What the amount rests on. Absent as soon as one part does not say. */
+  costBasis?: CostBasis;
+}
+
+const isEmpty = (u: CountedUsage): boolean => !u.inputTokens && !u.outputTokens && !u.costUSD;
+
+/**
+ * The basis of a sum. One guessed part makes the whole amount a guess. A part without a recorded basis (older runs,
+ * programs that only report an amount) leaves the sum without one instead of giving it a later label.
+ */
+function sumBasis(total: CountedUsage, added: CountedUsage): CostBasis | undefined {
+  if (isEmpty(added)) return total.costBasis ?? (isEmpty(total) ? added.costBasis : undefined);
+  if (isEmpty(total)) return added.costBasis;
+  const parts = [total.costBasis, added.costBasis];
+  if (parts.includes("unknown")) return "unknown";
+  if (parts.includes(undefined)) return undefined;
+  return parts.includes("api") ? "api" : parts.includes("subscription") ? "subscription" : "local";
+}
+
+export const NO_USAGE: UsageSum = { inputTokens: 0, outputTokens: 0, costUSD: 0 };
+
+export function sumUsage(total: CountedUsage, added: CountedUsage): UsageSum {
+  const basis = sumBasis(total, added);
+  return {
+    inputTokens: total.inputTokens + added.inputTokens,
+    outputTokens: total.outputTokens + added.outputTokens,
+    costUSD: (total.costUSD ?? 0) + (added.costUSD ?? 0),
+    ...(basis && { costBasis: basis }),
+  };
+}
+
+const BASIS_NOTES: Record<CostBasis, string | undefined> = {
+  api: undefined, unknown: "API price unknown", subscription: "Subscription", local: "Local",
+};
+
+/** What stands next to an amount in chat, comparison and run details. A catalogue price needs no note. */
+export const costNote = (basis: CostBasis | undefined): string | undefined => basis && BASIS_NOTES[basis];
 
 /** Prompt-Cache (Anthropic, 5 Minuten): Ablegen kostet 1,25× des Eingabepreises. Lesen nach Katalog, sonst 0,1×. */
 const CACHE_WRITE = 1.25;
 const CACHE_READ = 0.1;
 
-export function estimateCost(model: string, usage: Usage): number {
+/** `local`: the provider's own statement about its address, see `costBasis`. The user's own server has no price per token. */
+export function estimateCost(model: string, usage: Usage, local?: boolean): number {
+  if (local) return 0;
   const p = priceFor(model);
   // The provider must report cache hits as part of the total input count.
   const read = usage.cacheReadTokens ?? 0, write = usage.cacheWriteTokens ?? 0;

@@ -19,7 +19,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { AgentQuestion, AgentText } from "../components/AgentText.js";
 import { MentionText } from "../components/MentionText.js";
 import { dateAndTime } from "../shell/format.js";
-import { toMs, actionLabel, budgetLevel, usdToEUR, resultLine, graphWaves, formatEUR, INBOX_PAGE_ID, isTrashPlan, type Decision, type domain, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
+import { costNote, toMs, actionLabel, budgetLevel, usdToEUR, resultLine, graphWaves, formatEUR, INBOX_PAGE_ID, isTrashPlan, type Decision, type domain, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -371,7 +371,7 @@ function TaskCard({ writable, task, target, problem, runs, mainCost, busy, proje
             <HStack key={r.id} gap={2} vAlign="center" wrap="wrap" data-testid="task-run">
               <StatusDot variant={r.data.status === "done" ? "success" : r.data.status === "failed" ? "error" : r.data.status === "needsYou" ? "warning" : "accent"} label={r.data.status} isPulsing={r.data.status === "running"} />
               <Text type="body">{r.name}</Text>
-              <Text type="code" color="secondary">{[r.data.status, r.data.budgetEUR !== undefined ? `${formatEUR(r.data.costEUR)} of ${formatEUR(r.data.budgetEUR)}` : r.data.costEUR > 0 ? formatEUR(r.data.costEUR) : undefined].filter(Boolean).join(" · ")}</Text>
+              <Text type="code" color="secondary">{[r.data.status, r.data.budgetEUR !== undefined ? `${formatEUR(r.data.costEUR)} of ${formatEUR(r.data.budgetEUR)}` : r.data.costEUR > 0 ? formatEUR(r.data.costEUR) : undefined, costNote(r.data.usage?.costBasis)].filter(Boolean).join(" · ")}</Text>
               {r.data.result && r.data.status !== "running" ? <Text type="supporting" color="secondary" maxLines={1}>{resultLine(r.data.result)}</Text> : null}
             </HStack>
           ))}

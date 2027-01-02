@@ -7,6 +7,7 @@
 // eines Modells, gleiche Schnittstelle, gleicher Weg durch Schema-Prüfung und Ausführer.
 import { runTurn, type ChatEngine, type ChatRequest } from "../engine.js";
 import type { ChatEvent } from "../events.js";
+import { NO_USAGE, sumUsage, type UsageSum } from "../pricing.js";
 import { ACTION_CATALOG, parsePlan, type PlanAction, type PlanParse, type ValidPlan } from "./plan.js";
 import { parseSchedule } from "./schedule.js";
 import { standingContext } from "../memory/decisions.js";
@@ -66,7 +67,7 @@ export interface PlanAttempt {
   /** Rohtext des Modells (für das Protokoll gekürzt). */
   raw: string;
   /** Verbrauch der Planung (aus usage-Ereignissen). */
-  usage: { inputTokens: number; outputTokens: number; costUSD: number };
+  usage: UsageSum;
   model?: string | undefined;
 }
 
@@ -91,13 +92,11 @@ export function plannerPrompt(input: string, ctx: PlannerContext): string {
 export async function planOnce(engine: ChatEngine, input: string, ctx: PlannerContext, signal: AbortSignal): Promise<PlanAttempt> {
   const request: ChatRequest = { prompt: plannerPrompt(input, ctx), system: PLANNER_SYSTEM };
   let text = "", model: string | undefined;
-  const usage = { inputTokens: 0, outputTokens: 0, costUSD: 0 };
+  let usage = NO_USAGE;
   for await (const e of runTurn(engine, request, signal)) {
     if (e.type === "text") text = text ? text + "\n" + e.text : e.text;
     else if (e.type === "usage") {
-      usage.inputTokens += e.inputTokens;
-      usage.outputTokens += e.outputTokens;
-      usage.costUSD += e.costUSD ?? 0;
+      usage = sumUsage(usage, e);
       model ??= e.model;
     } else if (e.type === "started") model ??= e.model;
     else if (e.type === "failed") {

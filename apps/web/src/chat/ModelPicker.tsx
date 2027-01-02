@@ -10,7 +10,7 @@ import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { Icon } from "../icons.js";
 import type { AiConfig, ModelChoice, ProviderKind } from "./aiConfig.js";
 import { refreshProgramHosts } from "./cliPrograms.js";
-import { applyRow, modelPreview, currentChoice, modelChoices, modelText, shortTitle, providerGroup, type ModelRow } from "./modelChoices.js";
+import { applyRow, modelPreview, currentChoice, modelChoices, modelText, ownLocal, shortTitle, providerGroup, type ModelRow } from "./modelChoices.js";
 
 const efforts: Record<string, { description: string; search: string }> = {
   low: { description: "Faster replies", search: "fast" },
@@ -134,7 +134,7 @@ export function ModelPicker({ config, fixed, short, brief, testID, label = "Mode
           keywords: effort ? row.keywords + " · " + effort.search : row.keywords,
           group: row.subscription && row.group !== "Favorites" && config.serverReachable()
             ? row.group + " · " + (config.executionLocation() === "This Mac" ? appShellPort() ? "Ready on your Mac" : "Ready on this Mac" : "Ready on your server")
-            : row.choice && !row.subscription && row.group !== "Favorites" && config.isLocal(row.choice) ? row.group + " · Local" : row.group,
+            : row.choice && !row.subscription && row.group !== "Favorites" && ownLocal(config, row.choice) ? row.group + " · Local" : row.group,
           icon: <ModelLogo model={row.connect ?? row.choice?.ref} fallback={<Icon size={16} name={row.id === "server" ? "sync" : row.level ? row.level === "low" ? "fast" : row.level === "high" ? "deep" : "auto"
             : row.connect ? "plus" : !row.choice ? "agent" : row.api ? "link" : "model"} />} />,
         };

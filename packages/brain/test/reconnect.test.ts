@@ -61,6 +61,20 @@ describe("Antwort bei einem Neustart des Servers", () => {
     expect(waiting).toEqual([true, false]);
   });
 
+  it.each([
+    ["Codex mit ChatGPT-Anmeldung", undefined, "subscription"],
+    ["Programm mit Abo", { name: "P", label: "P", subscription: true }, "subscription"],
+    // Ein anderes Programm kann auch einen Schlüssel nutzen, das bleibt offen.
+    ["Programm mit unbekannter Anmeldung", { name: "P", label: "P" }, undefined],
+  ] as const)("hält die Kostengrundlage am Verbrauch fest: %s", async (_name, plan, basis) => {
+    const spent: StoredChatEvent = { type: "usage", inputTokens: 10, outputTokens: 2, costUSD: 0.01 };
+    const { b } = backend([async () => ({ events: [spent, ...end], next: 3, state: "idle" })]);
+    const events = await run(b, plan && { plan: { ...plan, status: () => b.chatgpt() } });
+    const usage = events.find((e) => e.type === "usage");
+    expect(usage).toMatchObject({ inputTokens: 10, costUSD: 0.01 });
+    expect((usage as { costBasis?: string }).costBasis).toBe(basis);
+  });
+
   it("sagt es, wenn der Server die Sitzung nicht mehr kennt oder sie beim Beenden schloss", async () => {
     const sessions = new Map<string, string>();
     const lost = await run(backend([down, () => http(404)]).b, { sessions });

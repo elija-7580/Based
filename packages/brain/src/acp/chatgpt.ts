@@ -140,6 +140,8 @@ export interface PlanAgent {
   name: string;
   /** Anzeige der Engine. */
   label: string;
+  /** Bills the plan of its login. Absent: the program may also use a key, so its cost basis stays open. */
+  subscription?: boolean;
   status(): Promise<PlanStatus>;
 }
 
@@ -301,6 +303,8 @@ export class CodexChatEngine implements ChatEngine {
     signal.addEventListener("abort", onAbort, { once: true });
     if (signal.aborted) onAbort(); // Stopp, während der Prompt unterwegs war
     const approvals = this.answerPermissions(view, stop.signal);
+    // Without `plan` this is Codex, and only its ChatGPT login counts as ready.
+    const onPlan = this.o.plan?.subscription ?? !this.o.plan;
     try {
       for (;;) {
         if (signal.aborted) throw new AbortError();
@@ -316,7 +320,7 @@ export class CodexChatEngine implements ChatEngine {
         let ended = false;
         for (const e of r.events) {
           if (e.type === "userMessage") continue;
-          emit(e as ChatEvent);
+          emit((e.type === "usage" && onPlan ? { ...e, costBasis: "subscription" } : e) as ChatEvent);
           if (isTerminal(e)) ended = true;
         }
         if (ended) return;

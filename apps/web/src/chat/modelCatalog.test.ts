@@ -132,6 +132,8 @@ it("previews the precise API route without enabling it or transferring its price
   expect(preview).toContain("2 USD input, 8 USD output");
   expect(preview).toContain("OpenAI GPT-4.1 API model page (2027-01-01)");
   expect(modelPreview(config, { ...choice, kind: "compatible", ref: "compatible/gpt-4.1" })).toContain("API price unknown");
+  // The Based server runs Ollama itself, so there is no price per token to be unknown.
+  expect(modelPreview(config, { ...choice, kind: "ollama", model: "llama-synthetic", ref: "ollama/llama-synthetic" })).toMatch(/Max output: unknown · Local$/);
   const claude = { ...choice, kind: "anthropic" as const, model: "claude-opus-5-6", ref: "anthropic/claude-opus-5-6" };
   const limits = modelPreview(config, claude);
   expect(limits).toContain("Context: 1,000,000 · Max output: 128,000 · Based chats use up to 200,000");

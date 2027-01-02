@@ -254,7 +254,7 @@ export class ServerAgents {
     const inner = this.provider(asked.kind);
     if (!inner) return;
     const provider: AIProvider = {
-      id: inner.id, displayName: inner.displayName, models: inner.models, imageInput: inner.imageInput === true,
+      id: inner.id, displayName: inner.displayName, models: inner.models, imageInput: inner.imageInput === true, local: inner.local,
       stream: async (messages, options) => {
         if (options.model !== asked.model) throw new ModelPolicyError();
         checkServerRequest(this.store, ref);

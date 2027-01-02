@@ -57,6 +57,8 @@ const accessOf = (server: { url: string; token: string } | undefined) => JSON.st
 
 const programInfo: ProviderInfo = { kind: "acp", name: "Agent programs", hint: "Installed CLI agents", defaultBaseURL: "", needsKey: false, viaServer: true, modelsPlaceholder: "" };
 export const providerInfo = (kind: ProviderKind): ProviderInfo => kind === "acp" ? programInfo : PROVIDERS.find((p) => p.kind === kind)!;
+/** Kinds that run the user's own model server. Any other kind at a local address is a proxy to a paid service. */
+export const ownServer = (kind: ProviderKind): boolean => kind === "ollama" || kind === "compatible";
 
 export interface ProviderSettings {
   baseURL: string;
@@ -1085,11 +1087,11 @@ export class AiConfig {
     switch (choice.kind) {
       case "anthropic": return new AnthropicProvider({ apiKey: key, baseURL, models: p.models, browser: true, ...f });
       case "openai": return new OpenAIProvider({ apiKey: key, baseURL, models: p.models, ...f });
-      case "ollama": return OpenAIProvider.ollama({ baseURL, models: p.models, ...f });
+      case "ollama": return OpenAIProvider.ollama({ baseURL, models: p.models, local: this.isLocal(choice), ...f });
       case "google": case "mistral": case "deepseek":
         return new OpenAIProvider({ id: choice.kind, displayName: providerInfo(choice.kind).name, apiKey: key, baseURL, models: p.models, ...f });
       case "openrouter": return new OpenAIProvider({ id: "openrouter", displayName: "OpenRouter", apiKey: key, baseURL, models: p.models, ...f });
-      case "compatible": return new OpenAIProvider({ id: "compatible", displayName: "OpenAI-compatible server", apiKey: key || "none", baseURL, models: p.models, ...f });
+      case "compatible": return new OpenAIProvider({ id: "compatible", displayName: "OpenAI-compatible server", apiKey: key || "none", baseURL, models: p.models, local: this.isLocal(choice), ...f });
     }
   }
 }
