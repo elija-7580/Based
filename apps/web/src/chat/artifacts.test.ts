@@ -25,7 +25,8 @@ describe("Agent chat artifacts", () => {
   });
 
   it("a title inside a comment is not the title (#609)", () => {
-    for (const [lang, source] of [["html", "<!-- <title>Old</title> --><title>New</title>"], ["svg", "<svg><!-- <title>Old</title> --><title>New</title></svg>"]] as const) {
+    for (const [lang, source] of [["html", "<!-- <title>Old</title> --><title>New</title>"], ["svg", "<svg><!-- <title>Old</title> --><title>New</title></svg>"],
+      ["html", "<script>s = '<!--'</script><title>New</title><!-- end -->"], ["html", "<!--><title>New</title><!-- end -->"], ["html", "<!-- <script> --><title>New</title><script></script>"]] as const) {
       expect(splitArtifacts("```" + lang + "\n" + source + "\n```")).toEqual([{ source, format: lang, title: "New" }]);
     }
   });

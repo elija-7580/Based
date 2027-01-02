@@ -2,6 +2,7 @@
 export const CORE_VERSION = "0.0.0";
 
 export * from "./json.js";
+export { jsonValue } from "./json-schema.js";
 export * as schema from "./model/schema.js";
 export { ENUMS } from "./model/enums.js";
 export { KNOWN_KEYS } from "./model/schema.js";
@@ -29,11 +30,13 @@ export { Formula, FormulaError, FUNCTION_NAMES, referencedProperties } from "./q
 export type { FormulaEnvironment, FormulaExpr } from "./query/formula.js";
 export * as values from "./query/value.js";
 export type { DateValue, FormulaRun, Value } from "./query/value.js";
-export { QueryEngine, TITLE_PROPERTY_ID, filterOps, cellText, databaseOfRow, durationText, isTrashed, liveRelationTargets, rowsOf, titleOf, titleProperty } from "./query/engine.js";
+export { QueryEngine, TITLE_PROPERTY_ID, filterOps, cellText, databaseOfRow, durationText, liveRelationTargets, rowsOf, titleOf, titleProperty } from "./query/engine.js";
+export { isTrashed } from "./store/trashed.js";
 export type { QueryEngineOptions, QueryResult, RowGroup } from "./query/engine.js";
 export { conversionLoss, formatDateValue, plainString, propertyConversion } from "./store/conversion.js";
 export type { ConversionPlan } from "./store/conversion.js";
 export { APPROX_RECENCY, EXTENDED_SCORES, SearchCorpus, SearchIndex, attachSearchIndex, blockExtraText, contentText, fold, nearWord, typoBudget, typoDistance, rowExtraText, handleSearchMessage, observeSearchDeltas, prepareSearchIndex, rowText, searchDeltaFrom, searchSnapshot, searchTitle, snippet, titleInitials } from "./search/search.js";
+export { countSearchFail, SEARCH_FAIL_GAP_MS, type SearchFails } from "./search/search-fails.js";
 export type { SearchDelta, SearchFilters, SearchHit, SearchIndexPreparation, SearchOptions, SearchRequest, SearchResponse, SearchSort, SearchSource } from "./search/search.js";
 export { importedCalloutIcon, convertCalloutIcon } from "./interop/notion-callout.js";
 export { HTMLNode, decodeEntities, parseHTML, pageIDFromLink, sanitizeURL, urlScheme } from "./interop/html.js";
@@ -138,6 +141,7 @@ export {
 } from "./store/database-ops.js";
 export { PARENT_ITEM, setSubItems, SUB_ITEMS, subItemsOf, type SubItemsPair } from "./store/sub-items.js";
 export type { AddRowOptions, CreatedDatabase, CreatedTaskTracker, InsertPosition as RowInsertPosition } from "./store/database-ops.js";
+export { discardedRow, discardRow, emptyInside, pointedAt, withoutRow } from "./store/discard.js";
 export { lacksRowContents, loadRowContents, setRowContentsLoader, showsRowContents, withRowContents } from "./store/row-contents.js";
 export { addStarterTemplate, STARTER_TEMPLATES, type StarterTemplate, type StarterTemplateID } from "./store/starter-templates.js";
 export { applySnapshot, captureTemplate, deletePageTemplate, describeTemplate, PAGE_TEMPLATE_TYPE, parseSnapshot, previewSnapshot, putTemplate, savedAssets, savedSnapshot, savedTemplates, savePageTemplate, shareableSnapshot, TEMPLATE_DESCRIPTION_MAX, TEMPLATE_NAME_MAX, templateEntryCount, templateFileRecord, templatesInFile, withAssets, type PreviewDatabase, type TemplateLine, type SavedTemplate, type TemplateDestination, type TemplatePreview, type TemplateSnapshot } from "./store/page-templates.js";

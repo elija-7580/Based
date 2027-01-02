@@ -12,7 +12,7 @@ import type { PageEditorProps } from "../ui/props.js";
 import type { DateMentionValue, FormatMark, MentionState } from "./BlockEditor.js";
 import { typedAt, type Caret, type EditorController } from "./controller.js";
 import { caretOnEdgeLine, dateRunAt, followLink, linkIn, menuAnchor, offsetOf, setSelectionIn, textLength, typedLink, type AtomRenderer } from "./dom.js";
-import { findMentions, mentionOf, type MentionItem } from "./mentions.js";
+import { findMentions, mentionAnswer, mentionOf, mentionRows, mentionStep, type MentionItem } from "./mentions.js";
 import { BLOCK_COLORS, keyHint, MenuRow } from "./menuRow.js";
 import { startDrag } from "./pointer.js";
 import { TableIcon } from "./icons.js";
@@ -27,7 +27,7 @@ export interface CellTools {
   formatBar: (p: { x: number; y: number; caret: Caret; text?: RichText | undefined; onMark: (m: FormatMark) => void; onColor: (color: string | undefined) => void; onLink: () => void; onEquation: () => void }) => ReactNode;
   link: (p: { x: number; y: number; value: string; onDone: (v: string | undefined) => void }) => ReactNode;
   equation: (p: { x: number; y: number; initial: string; onDone: (v: string | undefined) => void }) => ReactNode;
-  mentions: (p: { state: MentionState; onChoose: (r: MentionItem) => void; onHover: (i: number) => void }) => ReactNode;
+  mentions: (p: { state: MentionState; onChoose: (r: MentionItem) => void; onRetry: () => void; onHover: (i: number) => void }) => ReactNode;
   date: (p: { state: { id: string; from: number; x: number; y: number }; text?: RichText | undefined; onChange: (v: DateMentionValue) => void; onClose: () => void }) => ReactNode;
 }
 
@@ -189,11 +189,11 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
   useEffect(() => w.attach(table.current!), [w]);
   useEffect(() => () => ctrl.register(field, null), [ctrl, field]);
 
-  const seek = (s: NonNullable<typeof mention>) => {
+  const seek = (s: NonNullable<typeof mention>, retried = false) => {
     setMention(s);
-    void findMentions(store, props.pageID, s.query, { pages: props.pages, objects: props.objects, wiki: s.trigger === "[[", mayCreate: editable }).then((items) => {
+    void findMentions(store, props.pageID, s.query, { pages: props.pages, objects: props.objects, wiki: s.trigger === "[[", mayCreate: editable }).then((answer) => {
       const now = mentionRef.current;
-      if (now?.at === s.at && now.query === s.query) setMention({ ...now, items, found: s.query, index: 0 });
+      if (now?.at === s.at && now.query === s.query) setMention({ ...now, ...mentionAnswer(now, answer, retried), found: s.query });
     });
   };
   const chooseMention = (item: MentionItem) => {
@@ -314,10 +314,14 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
   const cellKey = (e: React.KeyboardEvent, el: HTMLElement, row: number, col: number): boolean => {
     const mod = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), last = rows.length - 1;
     const s = mentionRef.current;
-    if (s?.items.length) {
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") { setMention({ ...s, index: (s.index + (e.key === "ArrowDown" ? 1 : s.items.length - 1)) % s.items.length }); return true; }
-      // Gezeigt wird noch, was zur vorigen Eingabe passte: erst mit den neuen Treffern wählen
-      if (e.key === "Enter" || e.key === "Tab") { if (s.found === s.query) chooseMention(s.items[s.index]!); return true; }
+    if (s && mentionRows(s)) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { setMention({ ...s, index: mentionStep(s, e.key) }); return true; }
+      if (e.key === "Enter" || e.key === "Tab") {
+        // Nur der Hinweis steht da, und nichts ist gewählt: Die Taste gilt der Zelle, der Hinweis geht
+        if (s.index < 0) setMention(undefined);
+        // Gezeigt wird noch, was zur vorigen Eingabe passte: erst mit den neuen Treffern wählen
+        else { const item = s.items[s.index]; if (s.found === s.query) { if (item) chooseMention(item); else seek(s, true); } return true; }
+      }
     }
     if (s && e.key === "Escape") { setMention(undefined); return true; }
     const c = w.caret(el);
@@ -581,7 +585,7 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
         onLink: () => openLink(bar.caret),
         onEquation: () => openEquation(bar.caret, barRuns.map((r) => r.t).join("").slice(bar.caret.from, bar.caret.to)),
       }) : null}
-      {mention?.items.length ? tools.mentions({ state: mention, onChoose: chooseMention, onHover: (index) => setMention({ ...mention, index }) }) : null}
+      {mention && mentionRows(mention) ? tools.mentions({ state: mention, onChoose: chooseMention, onRetry: () => seek(mention, true), onHover: (index) => setMention({ ...mention, index }) }) : null}
       {popup?.kind === "link" ? tools.link({ x: popup.x, y: popup.y, value: popup.value, onDone: (v) => back(popup, (c) => {
         if (v === undefined) return c;
         w.set(cmd.setMark(w.runs(c.row, c.col), c.from, c.to, "link", typedLink(v) || undefined), c);

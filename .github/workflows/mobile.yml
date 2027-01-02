@@ -30,13 +30,17 @@ on:
         description: "Mit simulator: am iPad statt am iPhone (nur die Tests testPad…)"
         type: boolean
         default: false
+      small:
+        description: "Mit simulator: am iPhone SE mit größter Schrift (nur die Tests test…Largest)"
+        type: boolean
+        default: false
       testflight:
         description: "Signieren und als internen iOS- und Watch-Build zu TestFlight hochladen"
         type: boolean
         default: false
 
 concurrency:
-  group: mobile-${{ inputs.inspect_build && 'status' || inputs.testflight && 'testflight' || inputs.simulator && format('simulator-{0}-{1}', inputs.pad && 'pad' || 'phone', github.ref) || github.ref }}
+  group: mobile-${{ inputs.inspect_build && 'status' || inputs.testflight && 'testflight' || inputs.simulator && format('simulator-{0}-{1}', inputs.pad && 'pad' || inputs.small && 'small' || 'phone', github.ref) || github.ref }}
   cancel-in-progress: ${{ !inputs.testflight }}
 
 permissions:
@@ -69,7 +73,7 @@ jobs:
       matrix:
         look: [light, dark]
         # Ein Test braucht mit frischer App rund fünf Minuten, alle einer Farbe zusammen über zwei Stunden (26.12.2026).
-        part: ${{ fromJSON((inputs.tests || inputs.pad) && '[1]' || '[1, 2, 3]') }}
+        part: ${{ fromJSON((inputs.tests || inputs.pad || inputs.small) && '[1]' || '[1, 2, 3]') }}
     permissions:
       contents: write # Bilder und Protokoll nach ci-logs
     steps:
@@ -94,8 +98,8 @@ jobs:
           BASED_PHOTOS: /tmp/out
           BASED_LOOKS: ${{ matrix.look }}
           BASED_TESTS: ${{ inputs.tests }}
-          BASED_PART: ${{ matrix.part }}/${{ (inputs.tests || inputs.pad) && 1 || 3 }}
-          BASED_SIMULATOR: ${{ inputs.pad && 'iPad Air 11-inch (M3)' || '' }}
+          BASED_PART: ${{ matrix.part }}/${{ (inputs.tests || inputs.pad || inputs.small) && 1 || 3 }}
+          BASED_SIMULATOR: ${{ inputs.pad && 'iPad Air 11-inch (M3)' || inputs.small && 'iPhone SE (3rd generation)' || '' }}
         run: |
           set -o pipefail
           mkdir -p /tmp/out
@@ -108,7 +112,7 @@ jobs:
           tail -n 300 /tmp/ui-test.log > /tmp/out/log.txt || true
           # Stürzt die App ab, sagt nur dieser Bericht, wo.
           find ~/Library/Logs/DiagnosticReports -name 'Based*.ips' -size -2M -exec cp {} /tmp/out/ \; 2>/dev/null || true
-          bash scripts/publish-logs.sh "branch-${GITHUB_REF_NAME//\//-}/simulator-${{ inputs.pad && 'pad-' || '' }}${{ matrix.look }}-${{ matrix.part }}"
+          bash scripts/publish-logs.sh "branch-${GITHUB_REF_NAME//\//-}/simulator-${{ inputs.pad && 'pad-' || inputs.small && 'small-' || '' }}${{ matrix.look }}-${{ matrix.part }}"
 
   ios:
     if: ${{ !inputs.inspect_build && !inputs.simulator }}
