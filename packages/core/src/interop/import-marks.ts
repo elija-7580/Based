@@ -5,12 +5,12 @@
 // die jemand gelöscht hat, frühere Formelwerte) oder was außerhalb einer geteilten Seite liegt (Notions Elternseite).
 // Der Server nimmt sie deshalb aus allem heraus, was ein Gast bekommt, und behält sie, wenn ein Gast etwas ändert.
 import type { WireRecord } from "../model/records.js";
-import { IMPORT_FINGERPRINT_KEY } from "./importids.js";
+import { IMPORT_FINGERPRINT_KEY, IMPORT_SOURCE_KEY } from "./importids.js";
 import { HYBRID_EDITED_KEY, HYBRID_PAGE_KEY, HYBRID_PARENT_KEY } from "./notion-hybrid/structure.js";
 import { IMPORT_SCHEMA_KEY, IMPORT_VIEWS_KEY } from "./reimport-merge.js";
 
 /** Nicht dabei: `importPending`. Danach sperrt die Oberfläche eine Seite, deren Inhalt noch kommt – auch beim Gast. */
-export const IMPORT_MARK_KEYS: readonly string[] = [IMPORT_SCHEMA_KEY, IMPORT_VIEWS_KEY, IMPORT_FINGERPRINT_KEY, HYBRID_EDITED_KEY, HYBRID_PARENT_KEY, HYBRID_PAGE_KEY, "notionFormulaValues"];
+export const IMPORT_MARK_KEYS: readonly string[] = [IMPORT_SCHEMA_KEY, IMPORT_VIEWS_KEY, IMPORT_FINGERPRINT_KEY, IMPORT_SOURCE_KEY, HYBRID_EDITED_KEY, HYBRID_PARENT_KEY, HYBRID_PAGE_KEY, "notionFormulaValues"];
 
 type Fields = Record<string, unknown>;
 

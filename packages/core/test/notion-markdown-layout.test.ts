@@ -215,6 +215,13 @@ describe("Bausteine", () => {
     expect(link("[Law](Law%20(AT)%201.md) (related)")).toEqual([["Law", "Law%20(AT)%201.md"], [" (related)", undefined]]);
     expect(link("[Cut](Cut%20(11%201.md) next")).toEqual([["Cut", "Cut%20(11%201.md"], [" next", undefined]]);
   });
+  it("Adressen, die Code ausführen, werden kein Link", () => {
+    const link = (t: string) => decodeInlineMarkdown(t).map((r) => [r.t, r.m.link]);
+    expect(link("[a](javascript:alert(1))")).toEqual([["a", undefined]]);
+    expect(link("[b](Java\tScript:x)")).toEqual([["b", undefined]]);
+    expect(link("[c](data:text/html,x)")).toEqual([["c", undefined]]);
+    expect(link("[d](tel:+49221000)")).toEqual([["d", "tel:+49221000"]]);
+  });
   it("zweistellige Jahre meinen 1970 bis 2069", () => {
     expect([parseDate("1/21/22")?.day, parseDate("21.1.22")?.day, parseDate("6/1/85")?.day, parseDate("1/21/2022")?.day]).toEqual(["2022-01-21", "2022-01-21", "1985-06-01", "2022-01-21"]);
   });

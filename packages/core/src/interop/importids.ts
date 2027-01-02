@@ -124,12 +124,17 @@ export function derivedID(...parts: string[]): string {
     "-" + at(bl, 2) + at(bl, 3) + at(bh, 0) + at(bh, 1) + at(bh, 2) + at(bh, 3);
 }
 
+/** `derivedID` schreibt Version 5; Notion vergibt solche IDs nicht. */
+export const isDerivedID = (id: string): boolean => id[14] === "5";
+
 export const ImportIDs = { notion: notionUUID, notionID: notionIDInName, derived: derivedID };
 
 // MARK: Fingerabdruck (BSD-32)
 
 /** Schlüssel in den Zusatzfeldern eines Blocks mit dem Fingerabdruck des letzten Imports. */
 export const IMPORT_FINGERPRINT_KEY = "importFingerprint";
+/** An einer Zeile mit abgeleiteter Kennung: Notion-ID ihrer Seite, die erst ein späterer Export mitbrachte (#622). */
+export const IMPORT_SOURCE_KEY = "importSource";
 
 const KNOWN_BLOCK_KEYS = new Set(["id", "type", "parent", "sk", "text", "props", "values", "createdAt", "updatedAt", "createdBy", "updatedBy", "trashedAt", "stamp"]);
 const BLOCK_TYPES = new Set<string>(ENUMS.BlockType);
