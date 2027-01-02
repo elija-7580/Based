@@ -446,7 +446,7 @@ export type Request =
   /** Stand schon im Y.Doc. */
   | { type: "apartDone"; keys: number[] }
   /** Über Yjs hinausgegangene Texte; `confirmed`: Der Server hat sie. */
-  | { type: "liveTextSent"; texts: readonly LiveText[]; confirmed: boolean }
+  | { type: "liveTextSent"; texts: readonly LiveText[]; confirmed: boolean; /** Wann es ankam (setzt der Worker) */ at?: number }
   /** BSD-220: Y-Zustand einer Dokument-Wurzel speichern (Antwort: true). */
   | { type: "ydocSave"; rootID: string; state: Uint8Array }
   /** Without allow, this only reads the session setting and local installation status. */
