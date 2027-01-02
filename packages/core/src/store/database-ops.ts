@@ -7,7 +7,7 @@ import { withoutOrigin } from "../interop/import-origin.js";
 import { isTaskTracker, TASK_TRACKER_KIND } from "../model/task-tracker.js";
 export { isTaskTracker, TASK_TRACKER_KIND };
 import { keyBetween, keysBetween } from "../sortkeys.js";
-import { databaseOfRow, enumCase, propertyByName, richPlain, TITLE_PROPERTY_ID, titleProperty } from "../query/engine.js";
+import { databaseOfRow, enumCase, propertyByName, richPlain, TITLE_PROPERTY_ID, titleProperty } from "../query/rows.js";
 import { newID, plainString, propertyConversion } from "./conversion.js";
 import { mirrorOf } from "./relations.js";
 import { afterRemoteMerge, keyOf, type Tx, type WorkspaceStore } from "./store.js";
