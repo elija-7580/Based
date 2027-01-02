@@ -13,7 +13,7 @@
 // - Dubletten: Adresse und Domain sind beim Anlegen eindeutig (customers.ts); was trotzdem doppelt ist, wird
 //   zusammengeführt – der behaltene Record gewinnt, Leeres wird gefüllt, Verweise ziehen um.
 import { historyOf } from "./history.js";
-import { meetingTranscript, meetingBlocks, FIRST_KEY, dbops, isTrashed, keyBetween, plainText, setRelation, trashPages, type Block, type PropertyValue, type WorkspaceStore } from "@based/core";
+import { canonicalStringify, meetingTranscript, meetingBlocks, FIRST_KEY, dbops, isTrashed, keyBetween, plainText, setRelation, trashPages, type Block, type PropertyValue, type WorkspaceStore } from "@based/core";
 import { objectLinks } from "../domain/links.js";
 import { absorbIncoming, absorbLinks, absorbMentions, absorbPrivateNote, absorbRow } from "./absorb.js";
 import { absorbDecisions, DECISION_TYPE, evidenceKeys } from "./decisions.js";
@@ -80,11 +80,14 @@ function kindLabel(store: WorkspaceStore, kind: string | undefined, reversed: bo
   return name ?? t?.name ?? "Knows";
 }
 
-/** Kennung einer Beziehung ohne ihre Zeile: dieselbe Art zwischen denselben, bei beidseitigen Arten in beliebiger Reihenfolge. */
+/**
+ * Kennung einer Beziehung ohne ihre Zeile: dieselbe Art zwischen denselben, bei beidseitigen Arten in beliebiger Reihenfolge. Ist
+ * „Type“ keine Auswahl mehr, zählt der gespeicherte Wert: Zwei verschiedene Notizen darin sind zwei Beziehungen.
+ */
 function edgeKey(e: Block): string {
   const { from = "", to = "", kind } = ends(e);
   const ordered = RELATION_TYPES.find((t) => t.id === kind)?.reverse ? [from, to] : [from, to].sort();
-  return JSON.stringify([kind, ...ordered]);
+  return JSON.stringify([kind ?? e.values?.[P.kind] ?? null, ...ordered]);
 }
 
 /**
@@ -151,19 +154,27 @@ export function link(store: WorkspaceStore, o: { fromID: string; toID: string; t
   return edgeID ? { edgeID, existed: false } : { error: "missing" };
 }
 
-const isEmpty = (x: unknown) => x === undefined || x === null || x === "" || x === false || (Array.isArray(x) && !x.length);
-
-/** Genau eine Person je Seite: Nur dann steht `edgeKey` für die ganze Zeile. */
-const isSingle = (e: Block) => related(e, P.from).length === 1 && related(e, P.to).length === 1;
+/**
+ * Genau so gespeichert, wie `link` es schreibt: je Seite eine Person und eine Art aus der Auswahl, in Spalten, die noch ihren Typ
+ * haben. Nur dann steht `edgeKey` für die ganze Zeile. In einer umgestellten Spalte steht vielleicht eine Notiz.
+ */
+function isPlain(store: WorkspaceStore, e: Block): boolean {
+  const { from, to, kind } = ends(e), columns = store.databases.get(LINKS_DB_ID)?.properties ?? [];
+  const holds = (id: string, type: "relation" | "select", value: string | string[]) =>
+    columns.find((c) => c.id === id)?.type === type && canonicalStringify(e.values?.[id] ?? null) === canonicalStringify(pv(type, value));
+  return !!from && !!to && !!kind && holds(P.from, "relation", [from]) && holds(P.to, "relation", [to]) && holds(P.kind, "select", kind)
+    && !!columns.find((c) => c.id === P.kind)?.options?.some((o) => o.id === kind);
+}
 
 /**
- * Eine Zeile, auf der nichts steht als diese eine Beziehung: keine Notiz, kein Wert in einer weiteren Spalte, und kein anderer
- * Block nennt sie, also kein Seiteninhalt, kein Kommentar und kein Link. Nur ihre Belege zählen nicht.
+ * Eine Zeile, auf der nichts steht als diese eine Beziehung: keine Notiz, kein Wert in einer weiteren Spalte (auch kein „Nein“
+ * und keine 0, nur eine vergebene Nummer), und kein anderer Block nennt sie, also kein Seiteninhalt, kein Kommentar und kein
+ * Link. Nur ihre Belege zählen nicht.
  */
 function isBare(store: WorkspaceStore, e: Block): boolean {
   const own = new Set<string>([P.from, P.to, P.kind]), id = e.id.toUpperCase();
-  const plain = isSingle(e) && !plainText(e.text ?? "").trim() && !Object.keys(e.props ?? {}).length
-    && Object.entries(e.values ?? {}).every(([id, v]) => own.has(id) || Object.entries(v ?? {}).every(([kind, x]) => kind === "uniqueID" || isEmpty((x as { _0?: unknown } | undefined)?._0)));
+  const plain = isPlain(store, e) && !plainText(e.text ?? "").trim() && !Object.keys(e.props ?? {}).length
+    && Object.entries(e.values ?? {}).every(([column, v]) => own.has(column) || !v || Object.keys(v).join() === "uniqueID");
   if (!plain) return false;
   let named = false;
   store.scanBlocks([e.id], (b) => { named ||= b.id !== e.id && b.type !== DECISION_TYPE && JSON.stringify(b).toUpperCase().includes(id); }, { ignoreCase: true });
@@ -172,12 +183,12 @@ function isBare(store: WorkspaceStore, e: Block): boolean {
 
 /**
  * Eine Beziehung lösen. Ein leeres Doppel von einem anderen Gerät stünde sonst gleich wieder da und geht mit. Eines mit
- * weiteren Personen, eigenem Inhalt, einem Kommentar oder einem Beleg aus einer anderen Quelle bleibt.
+ * weiteren Personen, eigenem Inhalt, einer umgestellten Spalte, einem Kommentar oder einem Beleg aus einer anderen Quelle bleibt.
  */
 export function unlink(store: WorkspaceStore, edgeID: string): boolean {
   const e = store.blocks.get(edgeID);
   if (!isRow(e) || e.parent !== "d:" + LINKS_DB_ID) return false;
-  const key = edgeKey(e), twins = isSingle(e) ? edges(store).filter((x) => x.id !== edgeID && edgeKey(x) === key && isBare(store, x)) : [];
+  const key = edgeKey(e), twins = isPlain(store, e) ? edges(store).filter((x) => x.id !== edgeID && edgeKey(x) === key && isBare(store, x)) : [];
   const mine = new Set(twins.length ? evidenceKeys(store, edgeID) : []);
   trashPages(store, [edgeID, ...twins.map((x) => x.id).filter((id) => evidenceKeys(store, id).every((k) => mine.has(k)))]);
   return true;
@@ -475,7 +486,7 @@ export function duplicatesOf(store: WorkspaceStore, id: string): (PersonItem | C
   if (isCompany(b)) {
     const me = companyItem(b), name = me.name.trim().toLowerCase();
     return liveRows(store, COMPANIES_DB_ID).filter((o) => o.id !== id).map(companyItem)
-      .filter((c) => (name !== "" && c.name.trim().toLowerCase() === name) || c.domains.some((d) => me.domains.includes(d)));
+      .filter((c) => (name !== "" && c.name.trim().toLowerCase() === name) || c.domains.some((d) => isCompanyDomain(d) && me.domains.includes(d)));
   }
   if (!isPerson(b)) return [];
   const me = personItem(store, b), name = me.name.trim().toLowerCase(), phone = digits(me.phone), email = normalizeEmail(me.email ?? "");

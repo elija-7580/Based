@@ -5,11 +5,13 @@ import { type PropertySchema, type PropertyValue, type WorkspaceStore, isTrashed
 import { domainOfEmail, isCompanyDomain, normalizeEmail } from "./domains.js";
 import { overview, P, pv, raw, related, type PersonItem, type PipelineInfo } from "./customers.js";
 import { relationOf, type Decisions } from "./decisions.js";
-import { currentEncounters, relationsOf, type Encounter } from "./relations.js";
+import { callEncounters, currentEncounters, relationsOf, type Encounter } from "./relations.js";
 import { deals, type DealItem } from "./sales.js";
 
 export interface ReviewAction {
   event: Encounter;
+  /** Everyone seen in the same source, if there is more than one. Who it counts for depends on all of them (`stillOffered`). */
+  seen?: Encounter[];
   person: { id: string; name: string };
   /** `basis`: what the choice rests on but the text does not show (company, both addresses). Compared again before writing. */
   colleague?: { id: string; name: string; basis?: string };
@@ -19,6 +21,8 @@ export interface ReviewAction {
 /** Evidence that fits more than one record. Shown as a choice, never as a ready suggestion. */
 export interface UnclearMatch {
   event: Encounter;
+  /** As on `ReviewAction`. */
+  seen?: Encounter[];
   /** `person`: several people share the address. `deal`: several open deals could be meant. */
   reason: "person" | "deal" | (string & {});
   candidates: { id: string; name: string; deal?: NonNullable<ReviewAction["deal"]> }[];
@@ -93,7 +97,7 @@ function contacts(store: WorkspaceStore) {
   const match = (address: string | undefined): { p: PersonItem; companyID: string } | undefined => {
     const found = named(address), p = found[0], domain = domainOfEmail(normalizeEmail(address ?? "") ?? "");
     if (found.length !== 1 || !p || p.source || p.archived || !p.companyID || !domain || !isCompanyDomain(domain) ||
-        !firms.get(p.companyID)?.domains.includes(domain) || isTrashed(store, p.id)) return;
+        !firms.get(p.companyID)?.domains.includes(domain) || isTrashed(store, p.id) || isTrashed(store, p.companyID)) return;
     return { p, companyID: p.companyID };
   };
   return { people, pipelines, named, match };
@@ -113,18 +117,36 @@ export function dealNow(store: WorkspaceStore, event: Encounter, personID: strin
 
 const pairBasis = (companyID: string, ...pair: PersonItem[]) => JSON.stringify([companyID, ...pair.map(p => [p.id, normalizeEmail(p.email ?? "")]).sort()]);
 
-/** Whether both people still have the same address at the same company as when the suggestion was shown. */
-export function stillColleagues(store: WorkspaceStore, event: Encounter, personID: string, { id, basis }: NonNullable<ReviewAction["colleague"]>): boolean {
-  const { match, people } = contacts(store), person = match(event.email), peer = match(people.find(p => p.id === id)?.email);
-  return person?.p.id === personID && peer?.p.id === id && person.companyID === peer.companyID && pairBasis(person.companyID, person.p, peer.p) === basis;
+const sourceKey = ({ source, atMs }: Encounter) => JSON.stringify([source?.kind, source?.id, atMs]);
+
+/** What an item says, without names and titles that may change. */
+function gist(item: ReviewAction | UnclearMatch): string {
+  const deal = (d: ReviewAction["deal"]) => d && [d.rowID, d.field, d.current, d.candidate, d.was, d.basis];
+  if ("candidates" in item) return JSON.stringify([item.reason, normalizeEmail(item.event.email), item.candidates.map(c => [c.id, deal(c.deal)])]);
+  return JSON.stringify(item.deal ? [item.person.id, deal(item.deal)] : [item.colleague?.basis]);
+}
+
+/** Whether the same source, looked at again, still leads to exactly this item. A call is read from the workspace, never from the item. */
+export function stillOffered(store: WorkspaceStore, item: ReviewAction | UnclearMatch, decided: Decisions): boolean {
+  const { event, seen = [event] } = item;
+  if (!event.source) return false;
+  const events = event.source.kind === "call" ? callEncounters(store, event.source.id) : seen.filter(e => sourceKey(e) === sourceKey(event));
+  const { actions, unclear } = review(store, events, decided, Infinity);
+  return [...actions, ...unclear].some(now => gist(now) === gist(item));
 }
 
 /** A shared event is evidence to review, never a reason to update a record automatically. */
-export function review(store: WorkspaceStore, seen: readonly Encounter[], decided: Decisions): { actions: ReviewAction[]; unclear: UnclearMatch[] } {
+export function review(store: WorkspaceStore, seen: readonly Encounter[], decided: Decisions, max = REVIEW_MAX): { actions: ReviewAction[]; unclear: UnclearMatch[] } {
   const unclear: UnclearMatch[] = [];
   const events = currentEncounters(seen).filter(e => e.source);
   if (!events.length) return { actions: [], unclear };
   const { named, match, pipelines } = contacts(store);
+  const bySource = new Map<string, Encounter[]>();
+  for (const e of events) bySource.set(sourceKey(e), [...(bySource.get(sourceKey(e)) ?? []), e]);
+  const from = (event: Encounter) => {
+    const group = bySource.get(sourceKey(event))!;
+    return group.length > 1 ? { event, seen: group } : { event };
+  };
   const peers = new Map<string, PersonItem>();
   const result: ReviewAction[] = [];
   const emitted = new Set<string>();
@@ -133,14 +155,13 @@ export function review(store: WorkspaceStore, seen: readonly Encounter[], decide
     const found = named(event.email);
     if (email && found.length > 1 && !emitted.has(email) && !decided.has(["match", email], event)) {
       emitted.add(email);
-      unclear.push({ event, reason: "person", candidates: found.map(({ id, name }) => ({ id, name })) });
+      unclear.push({ ...from(event), reason: "person", candidates: found.map(({ id, name }) => ({ id, name })) });
     }
     const known = match(event.email);
     return known ? [{ event, ...known }] : [];
   });
-  if (!matches.length) return { actions: [], unclear: unclear.slice(0, REVIEW_MAX) };
+  if (!matches.length) return { actions: [], unclear: unclear.slice(0, max) };
   const companyIDs = new Set(matches.map(m => m.companyID));
-  const sourceKey = (event: Encounter) => JSON.stringify([event.source!.kind, event.source!.id, event.atMs]);
   const sourceCompany = new Map<string, string | null>();
   for (const { event, companyID } of matches) {
     const key = sourceKey(event);
@@ -162,7 +183,7 @@ export function review(store: WorkspaceStore, seen: readonly Encounter[], decide
     else if (p.id !== peer.id) {
       const [a, b] = [p.id, peer.id].sort() as [string, string], pair = JSON.stringify([a, b]);
       if (!emitted.has(pair) && !decided.has(relationOf(a, b), event)) {
-        if (!relationsOf(store, p.id).some(r => r.personID === peer.id)) result.push({ event, person, colleague: { id: peer.id, name: peer.name, basis: pairBasis(companyID, p, peer) } });
+        if (!relationsOf(store, p.id).some(r => r.personID === peer.id)) result.push({ ...from(event), person, colleague: { id: peer.id, name: peer.name, basis: pairBasis(companyID, p, peer) } });
         emitted.add(pair);
       }
     }
@@ -179,10 +200,10 @@ export function review(store: WorkspaceStore, seen: readonly Encounter[], decide
         if (change.same || event.atMs < decided.newest(deal.rowID, field) || decided.has(["deal", deal.rowID, field, candidate], event)) return [];
         return [{ rowID: deal.rowID, title: deal.title, pipeline: deal.pipelineName, stage: deal.stage ?? "Unassigned", field, current, candidate, was, basis }];
       });
-      if (clear) result.push(...possible.map(deal => ({ event, person, deal })));
-      else if (possible.length) unclear.push({ event, reason: "deal", candidates: possible.map(deal => ({ id: deal.rowID, name: deal.title, deal })) });
+      if (clear) result.push(...possible.map(deal => ({ ...from(event), person, deal })));
+      else if (possible.length) unclear.push({ ...from(event), reason: "deal", candidates: possible.map(deal => ({ id: deal.rowID, name: deal.title, deal })) });
     }
-    if (result.length >= REVIEW_MAX) break;
+    if (result.length >= max) break;
   }
-  return { actions: result.slice(0, REVIEW_MAX), unclear: unclear.slice(0, REVIEW_MAX) };
+  return { actions: result.slice(0, max), unclear: unclear.slice(0, max) };
 }

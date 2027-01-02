@@ -18,6 +18,8 @@ const DATED = /^(\d{4}-\d{2}-\d{2}) · ([\s\S]+)$/;
 const lineOf = (b: Pick<Block, "text">) => plainText(b.text).trim().replace(/ Source$/, "");
 const dayOf = (b: Pick<Block, "text">) => DATED.exec(lineOf(b))?.[1];
 const linksOf = ({ text }: Pick<Block, "text">): string[] => (Array.isArray(text) ? text.flatMap((run) => run.m?.link ?? []) : []);
+/** Eine Klammer im Link beendet ihn im Markdown zu früh. Kodiert bleibt er ganz; verglichen wird immer in dieser Form. */
+const encoded = (link: string) => link.replace(/[()]/g, (c) => (c === "(" ? "%28" : "%29"));
 /** Datum vorn, Quellenlink hinten: So schreibt nur `addHistory`. */
 const isSourced = (b: Block) => !!dayOf(b) && / Source$/.test(plainText(b.text).trim()) && linksOf(b).length > 0;
 
@@ -59,7 +61,7 @@ export function historyOf(store: WorkspaceStore, id: string, nowMs = Date.now())
   for (const b of entries(store, id, lines).items) {
     const day = dayOf(b), link = linksOf(b).at(-1);
     if (!day || Number.isNaN(Date.parse(day))) continue;
-    const key = link ? JSON.stringify([day, link]) : b.id;
+    const key = link ? JSON.stringify([day, encoded(link)]) : b.id;
     groups.set(key, [...(groups.get(key) ?? []), b]);
   }
   const shown = [...groups.values()].flatMap((group) => {
@@ -81,12 +83,12 @@ export function historyOf(store: WorkspaceStore, id: string, nowMs = Date.now())
  * Markdown-Leser des Aufrufers. `true` heißt gespeichert; in einer umgebenden Transaktion prüft das deren Aufrufer.
  */
 export function addHistory(store: WorkspaceStore, id: string, entry: { day: string; text: string; source?: string }, parse: (md: string) => MarkdownBlock[]): boolean {
-  const blocks = parse(`- ${entry.day} · ${entry.text}${entry.source ? ` [Source](${entry.source})` : ""}`);
+  const link = entry.source && encoded(entry.source);
+  const blocks = parse(`- ${entry.day} · ${entry.text}${link ? ` [Source](${link})` : ""}`);
   if (!blocks[0]) return false;
   const added = { text: toRichText(blocks[0].text) }, line = lineOf(added);
   const { headingID, first, items } = entries(store, id, notedLines(store));
-  const link = entry.source && (linksOf(added).at(-1) ?? entry.source);
-  if (link ? noted(store, id, entry.day, link) || items.some((b) => dayOf(b) === entry.day && linksOf(b).includes(link)) : items.some((b) => lineOf(b) === line)) return false;
+  if (link ? noted(store, id, entry.day, link) || items.some((b) => dayOf(b) === entry.day && linksOf(b).some((l) => encoded(l) === link)) : items.some((b) => lineOf(b) === line)) return false;
   const parent = "b:" + id;
   store.transact("Add to history", (tx) => {
     let after = headingID;

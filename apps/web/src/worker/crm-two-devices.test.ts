@@ -294,3 +294,30 @@ it("eine Änderung von Hand an einem anderen Feld und der Vorschlag bleiben beid
   await settle();
   for (const d of [a, b]) expect(deal(d)).toMatchObject({ stage: "Angebot", amount: 250 });
 });
+
+it.each(setups)("dieselbe Stufe auf beiden übernommen, dann Undo: Wert und Entscheidung widersprechen sich nicht ($order, eigene Records: $propertyRecords)", async ({ propertyRecords, order }) => {
+  await start({ propertyRecords });
+  const { rowID, deal } = await withDeal();
+  const item = a.review([offer]).actions[0]!;
+  for (const d of sequence(order)) { expect(d.request({ op: "applySuggestion", item })).toEqual({ id: rowID, existed: false }); later(); }
+  await exchange(sequence(order));
+  for (const d of [a, b]) expect(d.request({ op: "applySuggestion", item })).toEqual({ id: rowID, existed: true });
+  later();
+  a.store.undo();
+  await exchange(sequence(order));
+  for (const d of [a, b]) {
+    // Der alte Wert steht wieder da, also gilt auch die Entscheidung des anderen Geräts nicht mehr.
+    expect(deal(d).stage).toBe("Anfrage");
+    expect(d.review([offer]).actions).toEqual([item]);
+    expect(evidenceFor(d.store, rowID)).toEqual([]);
+  }
+  later();
+  expect(b.request({ op: "applySuggestion", item })).toEqual({ id: rowID, existed: false });
+  await settle(sequence(order));
+  for (const d of [a, b]) {
+    expect(deal(d).stage).toBe("Angebot");
+    expect(d.review([offer]).actions).toEqual([]);
+    expect(d.request({ op: "applySuggestion", item })).toEqual({ id: rowID, existed: true });
+    expect(evidenceFor(d.store, rowID)).toMatchObject([{ before: "Anfrage", after: "Angebot" }]);
+  }
+});

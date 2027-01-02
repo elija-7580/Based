@@ -143,10 +143,22 @@ describe("Änderungen übernehmen", () => {
     expect(request({ op: "applySuggestion", item: item! })).toEqual({ id: d.rowID, existed: false });
     expect(d.now()).toBe("Angebot");
     expect(evidenceFor(store, d.rowID, [event.source!])).toMatchObject([{ source: event.source, atMs: event.atMs, field: "stage", before: "Anfrage", after: "Angebot" }]);
-    saveDeal(store, { rowID: d.rowID }, { stage: "Anfrage" });
+    saveDeal(store, { rowID: d.rowID }, { stage: "Verhandlung" });
     expect(request({ op: "applySuggestion", item: item! })).toEqual({ id: d.rowID, existed: true });
-    expect(d.now()).toBe("Anfrage");
+    expect(d.now()).toBe("Verhandlung");
     expect(review([event]).actions).toEqual([]);
+  });
+
+  // Ob jemand den alten Wert von Hand gesetzt oder ein anderes Gerät die Übernahme zurückgenommen hat, sieht man ihm nicht an.
+  it("steht wieder genau der alte Wert da, gilt die Übernahme nicht mehr und der Vorschlag ist wieder offen", () => {
+    const d = deal(), event = d.stage("Angebot"), [item] = review([event]).actions;
+    request({ op: "applySuggestion", item: item! });
+    saveDeal(store, { rowID: d.rowID }, { stage: "Anfrage" });
+    expect(d.now()).toBe("Anfrage");
+    expect(evidenceFor(store, d.rowID)).toEqual([]);
+    expect(review([event]).actions).toEqual([item]);
+    expect(request({ op: "applySuggestion", item: item! })).toEqual({ id: d.rowID, existed: false });
+    expect(d.now()).toBe("Angebot");
   });
 
   it("wurde der Wert inzwischen von Hand geändert, bleibt er und die Antwort nennt ihn", () => {
