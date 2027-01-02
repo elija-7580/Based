@@ -391,6 +391,35 @@ test("Marktplatz: Kategorien, Filter, Lesen/Schreiben je App, Google-Client, Anm
   await shoot(page, browserName, "market-connected-light-1280");
 });
 
+test("Die Liste bleibt stehen, wenn ein Formular oder eine Rückfrage auf- und zugeht", async ({ page, browserName }) => {
+  await page.setViewportSize(SIZES[0]!);
+  await open(page);
+  await addCalendar(page, "Google calendar link", "https://calendar.test/work.ics");
+  const row = page.getByTestId("connection").filter({ hasText: "Work" }), dialog = page.getByTestId("connection-dialog");
+  // Abstand der Zeile zum Anfang der Seite, unabhängig davon, wie weit sie gerollt ist. Vorher verschwanden „Connect Google“
+  // und „Add calendar“ bei offenem Formular: Die Leiste wurde 44 px niedriger und beim Schließen wieder höher. WebKit zieht
+  // die Rollposition erst bei der nächsten Eingabe nach; der Klick auf „Edit…“ traf dann den Eintrag darunter.
+  const top = () => row.evaluate((el) => Math.round(el.getBoundingClientRect().top - el.closest("[data-testid=connections]")!.getBoundingClientRect().top));
+  const before = await top();
+  await shoot(page, browserName, "bar-closed");
+  await page.getByRole("button", { name: "Connect iCloud calendar link" }).click();
+  await expect(dialog).toBeVisible();
+  expect(await top(), "Formular offen").toBe(before);
+  await page.getByTestId("connections").evaluate((el) => el.querySelector(".conn-bar")!.scrollIntoView({ block: "center" }));
+  await shoot(page, browserName, "bar-open");
+  // Die Knöpfe wirken weiter wie jedes andere „Connect“: Sie wechseln zum gewählten Dienst.
+  await page.getByRole("button", { name: "Add calendar" }).click();
+  await page.getByRole("menuitem", { name: /^Calendar link/ }).click();
+  await expect(page.getByTestId("connection-offer").filter({ has: dialog })).toHaveAccessibleName("Calendar link");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await top(), "Formular zu").toBe(before);
+  await row.getByRole("button", { name: "Manage" }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  expect(await top(), "Rückfrage offen").toBe(before);
+});
+
 test("Drive: „Connect Google Drive“ führt in den Marktplatz und öffnet gleich die Anmeldung", async ({ page }) => {
   await page.setViewportSize(SIZES[0]!);
   await page.goto("/#drive");

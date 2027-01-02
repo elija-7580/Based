@@ -31,13 +31,13 @@ final class BasedUITests: XCTestCase {
     /// `mail`: with a mail server that only lives in the app. `asks`: with a conversation in which an agent asks for permission.
     /// `models`: with a server whose Claude subscription is signed in, also only inside the app.
     /// `pad`: on an iPad, with nothing but a table.
-    private func launch(mail: Bool = false, asks: Bool = false, models: Bool = false, peers: Bool = false, pad: Bool = false, speech: String? = nil, arguments: [String] = []) throws {
+    private func launch(mail: Bool = false, asks: Bool = false, models: Bool = false, peers: Bool = false, pad: Bool = false, slow: Bool = false, speech: String? = nil, arguments: [String] = []) throws {
         app = XCUIApplication()
         app.launchArguments = arguments
         let seed = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "seed", withExtension: "js"))
         let server = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "mail", withExtension: "js"))
         let accounts = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "models", withExtension: "js"))
-        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (models ? String(contentsOf: accounts, encoding: .utf8) + "\n" : "") + (asks ? "window.basedAsks = true;\n" : "") + (peers ? "window.basedPeers = true;\n" : "") + (pad ? "window.basedPad = true;\n" : "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
+        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (models ? String(contentsOf: accounts, encoding: .utf8) + "\n" : "") + (asks ? "window.basedAsks = true;\n" : "") + (peers ? "window.basedPeers = true;\n" : "") + (pad ? "window.basedPad = true;\n" : "") + (slow ? "window.basedSlowDays = true;\n" : "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
         app.launchEnvironment["BASED_SPEECH"] = speech
         app.launch()
         XCTAssertTrue(app.images["Examples ready"].waitForExistence(timeout: 120), "The examples did not load")
@@ -901,6 +901,35 @@ final class BasedUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, "Layout", "The search lost letters")
         XCTAssertEqual(app.textFields.matching(identifier: "calendar-words").count, 1, "Two search fields")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Layout review")).firstMatch.waitForExistence(timeout: 8), "The search finds nothing")
+    }
+
+    /// A swipe right after a tap on a day goes on from that day, also before the workspace has answered the tap (#609).
+    func testCalendarTapThenSwipe() throws {
+        try launch(slow: true)
+        tab("Search")
+        row("Calendar")
+        let view = app.descendants(matching: .any)["calendar-view"].firstMatch
+        XCTAssertTrue(view.waitForExistence(timeout: 15), "The calendar is not drawn by SwiftUI")
+        press(view, "the view")
+        press(app.buttons["Day"].firstMatch, "Day")
+        pause(1)
+        let names = DateFormatter()
+        names.locale = Locale(identifier: "en_GB")
+        names.dateFormat = "EEEE, d MMMM"
+        let calendar = Calendar.current, gone = (calendar.component(.weekday, from: .now) - calendar.firstWeekday + 7) % 7
+        let cell = { (at: Int) in self.app.buttons[names.string(from: calendar.date(byAdding: .day, value: at - gone, to: .now)!)].firstMatch }
+        var lost: [String] = []
+        // Near and far within the week, to both sides. The places are taken before: asking for them would take time in between.
+        for (turn, step) in [(1, 1), (5, -1), (2, 1), (5, 1), (1, -1)].enumerated() {
+            let (day, by) = step, spot = cell(day).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: by > 0 ? 0.8 : 0.3, dy: 0.7)), to = app.coordinate(withNormalizedOffset: CGVector(dx: by > 0 ? 0.2 : 0.9, dy: 0.7))
+            spot.tap()
+            from.press(forDuration: 0, thenDragTo: to, withVelocity: .fast, thenHoldForDuration: 0)
+            pause(3)
+            if turn == 0 { photo("59c-tap-then-swipe") }
+            if !cell(day + by).isSelected { lost.append("\(turn): \(day) then \(by)") }
+        }
+        XCTAssertEqual(lost, [], "Swipes that did not count from the day just tapped")
     }
 
     /// Every tap on the search counts, also right after the start: once one was lost, and nobody knew where.
@@ -1815,6 +1844,14 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(position.waitForExistence(timeout: 8), "Nothing plays")
         pause(1.5)
         photo("110c-things-playing")
+        // A video that is too large to open says so and stops nothing that plays (#609).
+        let huge = named("Whole flat.mp4")
+        reach(huge, "the large video")
+        press(huge, "the large video")
+        XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "larger than 250 MB")).firstMatch.waitForExistence(timeout: 5), "Nothing says that the video is too large")
+        photo("110e-things-large-video")
+        press(app.alerts.buttons["OK"].firstMatch, "OK")
+        for _ in 0..<4 where !app.buttons["Pause"].firstMatch.isHittable { text.swipeDown(velocity: .slow); pause(0.4) }
         press(app.buttons["Pause"].firstMatch, "Pause")
         XCTAssertTrue(play.waitForExistence(timeout: 5), "It does not stop")
         press(named("Add an image"), "the empty image")
