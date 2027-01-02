@@ -21,11 +21,16 @@
 // 28.12.2026: Angefangene Texte und Zellen kommen vor dem ersten Bild vom Gerät zurück (shell/draftsOnDevice.ts,
 // cellDrafts.ts), und fehlender Speicher wird gleich gemeldet (StorageAlert.tsx, storageLoss.ts), zusammen 8 kB, die nicht
 // später laden können – Start-JS 567 → 575 kB; JS-Grenze 570 → 577 kB. Der Worker trägt beide Teile oben: 252 kB, Grenze 254 kB.
+// 02.01.2027: Der Suchindex (search.ts, words.ts) und zwei seltene Listen laden mit features.ts nach der Antwort auf `init`;
+// der Index entstand schon vorher erst danach – Worker 253,3 → 241,1 kB. Die offenen PRs 925, 927, 928, 929, 931, 932, 933
+// und 960 bringen zusammen 2,0 kB mit (243,1 kB); Worker-Grenze 254 → 246 kB.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
-const BUDGET_KB = { js: 577, css: 97, worker: 254 };
+const BUDGET_KB = { js: 577, css: 97, worker: 246 };
+/** Auf eine Stelle aufgerundet: Was über der Grenze liegt, steht auch so da (nicht „254 kB (budget 254 kB) OVER“). */
+const shown = (kb) => (Math.ceil(kb * 10) / 10).toFixed(1);
 const dir = new URL("../dist/assets/", import.meta.url).pathname;
 const html = readFileSync(new URL("../dist/index.html", import.meta.url), "utf8");
 const entry = (ext) => {
@@ -41,7 +46,7 @@ for (const ext of ["js", "css"]) {
   const shared = ext === "js" ? [...new Set([...code.toString().matchAll(/(?:\bimport|\bfrom)\s*"\.\/([^"]+\.js)"/g)].map((m) => m[1]))] : [];
   const kb = [code, ...shared.map((f) => readFileSync(join(dir, f)))].reduce((sum, part) => sum + gzipSync(part).length, 0) / 1024;
   const ok = kb <= BUDGET_KB[ext];
-  console.log(`${ok ? "ok  " : "OVER"} ${file}: ${kb.toFixed(0)} kB gzip (budget ${BUDGET_KB[ext]} kB)`);
+  console.log(`${ok ? "ok  " : "OVER"} ${file}: ${shown(kb)} kB gzip (budget ${shown(BUDGET_KB[ext])} kB)`);
   if (!ok) failed = true;
 }
 {
@@ -51,7 +56,7 @@ for (const ext of ["js", "css"]) {
   const file = files.join(" + ");
   const kb = files.reduce((sum, f) => sum + gzipSync(readFileSync(join(dir, f))).length, 0) / 1024;
   const ok = kb <= BUDGET_KB.worker;
-  console.log(`${ok ? "ok  " : "OVER"} ${file}: ${kb.toFixed(0)} kB gzip (budget ${BUDGET_KB.worker} kB)`);
+  console.log(`${ok ? "ok  " : "OVER"} ${file}: ${shown(kb)} kB gzip (budget ${shown(BUDGET_KB.worker)} kB)`);
   if (!ok) failed = true;
 }
 const lazy = readdirSync(dir).filter((f) => f.endsWith(".js") && !f.startsWith("index-")).length;
