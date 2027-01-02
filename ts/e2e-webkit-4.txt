@@ -1,61 +1,61 @@
-success 191a140c35b160f23cf80f99915568db4ad23547
-  ✓  195 [webkit] › e2e/phone-native-views.spec.ts:87:1 › Diagramm: die Suche filtert, ohne Treffer steht es da (1.4s)
-  ✓  196 [webkit] › e2e/phone-native-views.spec.ts:97:1 › Karte: Pins aus Koordinaten, ein Tipp zeigt die Zeile, der zweite öffnet sie, ohne Ort steht daneben (2.5s)
-  ✓  197 [webkit] › e2e/phone-native-views.spec.ts:130:1 › Formular: Pflicht, Prüfung aus dem Web, Absenden, noch eine Antwort (2.0s)
-  ✓  194 [webkit] › e2e/phone-native-drafts.spec.ts:35:54 › „New person“: Endet die App, steht der Text beim nächsten Mal wieder da; nach „Cancel“ nicht mehr (7.1s)
-  ✓  198 [webkit] › e2e/phone-native-views.spec.ts:162:1 › Formular: Endet die App vor „Submit“, stehen die Antworten beim nächsten Mal wieder da, danach nicht mehr (F162) (3.8s)
-  ✓  200 [webkit] › e2e/phone-native-views.spec.ts:182:1 › Einrichten bleibt im Web: „Edit form“ öffnet es, „Zurück“ führt zum Schirm der App (2.0s)
-  ✓  199 [webkit] › e2e/phone-native-drafts.spec.ts:35:54 › „New project“: Endet die App, steht der Text beim nächsten Mal wieder da; nach „Cancel“ nicht mehr (7.0s)
-  ✓  201 [webkit] › e2e/phone-native-views.spec.ts:195:1 › Dashboard: Karten mit Diagramm, Zahl und Zeilen, jede öffnet ihre ganze Ansicht und zurück (1.9s)
-  ✓  203 [webkit] › e2e/phone-native-views.spec.ts:226:1 › 5000 Zeilen: Zur Hülle geht nur, was zu sehen ist (1.9s)
-  ✓  204 [webkit] › e2e/phone-native-views.spec.ts:241:1 › Was man nur lesen darf, zeigt den Stand ohne Kästchen, und kein Tipp ändert ihn (3.1s)
-  ✓  202 [webkit] › e2e/phone-native-drafts.spec.ts:35:54 › „New routine“: Endet die App, steht der Text beim nächsten Mal wieder da; nach „Cancel“ nicht mehr (7.2s)
-  ✓  205 [webkit] › e2e/phone-row.spec.ts:31:1 › Eigenschaften einer Aufgabe: lesen, wählen, Datum mit Uhrzeit, nichts doppelt (1.6s)
-  ✓  207 [webkit] › e2e/phone-row.spec.ts:45:1 › Person suchen, hinzufügen und wieder abwählen (2.2s)
-  ✓  208 [webkit] › e2e/phone-row.spec.ts:55:1 › Unteraufgabe anlegen und öffnen, Kommentar schreiben, ändern und löschen (2.6s)
-  ✓  206 [webkit] › e2e/phone-native-drafts.spec.ts:61:1 › „Repeat“ kommt zurück, und mit ihm, was erst danach dasteht (4.9s)
-  ✓  210 [webkit] › e2e/quick-commands.spec.ts:20:1 › „new task“ legt eine Aufgabe an (2.3s)
-  ✓  209 [webkit] › e2e/phone-row.spec.ts:79:1 › Verbinden öffnet die Auswahl über der Seite (3.9s)
-  ✓  211 [webkit] › e2e/quick-commands.spec.ts:32:1 › „routines“ öffnet den Reiter, „dark mode“ die Einstellung an ihrer Stelle (3.1s)
-  ✓  213 [webkit] › e2e/quick-commands.spec.ts:46:1 › eine gefundene Seite bleibt vor den Funktionen, Enter öffnet sie (2.6s)
-  ✓  212 [webkit] › e2e/settings-region.spec.ts:12:1 › Wochenbeginn: Sonntag bzw. Montag als erste Kalenderspalte, bleibt nach dem Neuladen (6.9s)
-  ✓  215 [webkit] › e2e/settings-region.spec.ts:43:1 › Workspace-Name in Einstellungen → General (2.5s)
-  ✓  216 [webkit] › e2e/settings-region.spec.ts:55:1 › Workspace-Icon bleibt in Einstellungen → General gespeichert und lässt sich entfernen (BSD-205) (2.7s)
-  ✓  214 [webkit] › e2e/tasks.spec.ts:41:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (11.2s)
-  ✓  217 [webkit] › e2e/team-skills.spec.ts:11:1 › Skills: importieren, ausschalten, öffnen (4.5s)
-  ✓  218 [webkit] › e2e/tasks.spec.ts:117:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (3.3s)
-  ✓  219 [webkit] › e2e/today.spec.ts:19:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (3.3s)
-  ✓  220 [webkit] › e2e/tasks.spec.ts:150:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (2.5s)
-  ✓  221 [webkit] › e2e/today.spec.ts:38:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (4.3s)
-  ✓  223 [webkit] › e2e/today.spec.ts:88:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (3.6s)
-  ✓  224 [webkit] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (2.8s)
-  ✓  222 [webkit] › e2e/welcome.spec.ts:48:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (10.4s)
-  ✓  225 [webkit] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (4.1s)
-  ✓  226 [webkit] › e2e/welcome.spec.ts:119:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (4.3s)
-  ✓  227 [webkit] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (2.6s)
-  ✓  228 [webkit] › e2e/welcome.spec.ts:144:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (2.7s)
-  ✓  229 [webkit] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (2.7s)
-  -  231 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
-  -  232 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
-  -  233 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
-  -  234 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
-  -  235 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
-  -  236 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
-  -  237 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
-  ✓  230 [webkit] › e2e/welcome.spec.ts:156:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (3.7s)
-  ✓  238 [webkit] › e2e/welcome.spec.ts:195:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (5.3s)
-  ✓  239 [webkit] › e2e/welcome.spec.ts:230:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (6.1s)
-  ✓  240 [webkit] › e2e/welcome.spec.ts:269:1 › Vorlagen auch später über ⌘N: Journal (2.3s)
-  ✓  241 [webkit] › e2e/welcome.spec.ts:284:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (4.0s)
-  ✓  242 [webkit] › e2e/welcome.spec.ts:306:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (7.7s)
-  ✓  243 [webkit] › e2e/welcome.spec.ts:335:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (5.0s)
-  ✓  244 [webkit] › e2e/welcome.spec.ts:385:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (2.7s)
-  ✓  245 [webkit] › e2e/welcome.spec.ts:403:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (2.8s)
-  ✓  246 [webkit] › e2e/welcome.spec.ts:434:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (5.3s)
-  ✓  247 [webkit] › e2e/welcome.spec.ts:473:1 › choosing an existing workspace starts no worker before credentials are checked (2.2s)
-  ✓  248 [webkit] › e2e/welcome.spec.ts:500:1 › First launch: Skip leads to the choice, then home with bottom navigation and project chat (5.6s)
-  ✓  249 [webkit] › e2e/welcome.spec.ts:539:1 › Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen (4.1s)
-  ✓  250 [webkit] › e2e/welcome.spec.ts:602:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (3.2s)
+success 66e852ffa6989b3fca035d5977b67ba8e41b69d6
+  -  225 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  226 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  227 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  228 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  229 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  230 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  231 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  232 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  233 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  234 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  235 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  236 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  237 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  238 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  239 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  240 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  241 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  242 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  243 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
+  -  244 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
+  -  245 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  246 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  247 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  248 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  249 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  250 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  251 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  252 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  253 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  254 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  255 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  256 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  257 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  258 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  259 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  260 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  261 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  262 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  263 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  264 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  221 [webkit] › e2e/welcome.spec.ts:48:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (7.7s)
+  ✓  265 [webkit] › e2e/welcome.spec.ts:119:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (2.9s)
+  ✓  266 [webkit] › e2e/welcome.spec.ts:144:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (1.9s)
+  ✓  267 [webkit] › e2e/welcome.spec.ts:156:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (3.0s)
+  ✓  268 [webkit] › e2e/welcome.spec.ts:195:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (5.4s)
+  ✓  269 [webkit] › e2e/welcome.spec.ts:230:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (6.3s)
+  ✓  270 [webkit] › e2e/welcome.spec.ts:269:1 › Vorlagen auch später über ⌘N: Journal (2.2s)
+  ✓  271 [webkit] › e2e/welcome.spec.ts:284:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (4.5s)
+  ✓  272 [webkit] › e2e/welcome.spec.ts:306:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (7.8s)
+  ✓  273 [webkit] › e2e/welcome.spec.ts:335:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (5.0s)
+  ✓  274 [webkit] › e2e/welcome.spec.ts:385:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (2.6s)
+  ✓  275 [webkit] › e2e/welcome.spec.ts:403:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (2.7s)
+  ✓  276 [webkit] › e2e/welcome.spec.ts:434:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (5.3s)
+  ✓  277 [webkit] › e2e/welcome.spec.ts:473:1 › choosing an existing workspace starts no worker before credentials are checked (2.2s)
+  ✓  278 [webkit] › e2e/welcome.spec.ts:500:1 › First launch: Skip leads to the choice, then home with bottom navigation and project chat (5.7s)
+  ✓  279 [webkit] › e2e/welcome.spec.ts:539:1 › Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen (4.1s)
+  ✓  280 [webkit] › e2e/welcome.spec.ts:602:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (3.4s)
 
-  19 skipped
-  231 passed (10.2m)
+  58 skipped
+  222 passed (10.4m)

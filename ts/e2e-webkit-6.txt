@@ -1,61 +1,61 @@
-success 191a140c35b160f23cf80f99915568db4ad23547
-  ✓  209 [webkit] › e2e/smoke.spec.ts:12:1 › Shell mit Seitenleiste und Home @smoke (2.1s)
-  ✓  210 [webkit] › e2e/store-worker.spec.ts:9:1 › Store worker: files can still be added after the chat tools have loaded (2.0s)
-  ✓  211 [webkit] › e2e/smoke.spec.ts:25:1 › Composer zeigt nur Wahlen, die etwas bewirken @smoke (2.3s)
-  ✓  213 [webkit] › e2e/smoke.spec.ts:30:1 › Theme-, Stil- und Calm-Umschalter ändern die Wurzel-Attribute @smoke (5.6s)
-  ✓  212 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (7.3s)
-  ✓  214 [webkit] › e2e/smoke.spec.ts:60:1 › Show agent details lässt das Eingabefeld auf Home ohne Technik-Zeile @smoke (3.7s)
-(node:22788) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 66e852ffa6989b3fca035d5977b67ba8e41b69d6
+  ✓  213 [webkit] › e2e/review-library.spec.ts:96:1 › Neue Seite: unberührt verlassen räumt sie weg, Zurück holt sie wieder; mit Titel bleibt sie (6.1s)
+  ✓  215 [webkit] › e2e/review-library.spec.ts:122:1 › Papierkorb: „Empty Trash“ sieht aus wie in den Einstellungen (2.9s)
+  ✓  214 [webkit] › e2e/screen-keys.spec.ts:155:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (light) (5.8s)
+  ✓  216 [webkit] › e2e/review-library.spec.ts:133:1 › Neu laden gilt nicht als unerwartetes Ende (3.6s)
+  ✓  217 [webkit] › e2e/screen-keys.spec.ts:256:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (light) (4.3s)
+  ✓  218 [webkit] › e2e/review-library.spec.ts:143:1 › Einstellungen: „Import“ landet auf dem Knopf, „MCP“ und „Language“ führen dorthin, wo sie versprechen (2.9s)
+  ✓  220 [webkit] › e2e/review-library.spec.ts:158:1 › Connections: das Formular bekommt den Fokus und gibt ihn zurück; die Einrichtung übersteht das Neuladen (4.4s)
+  ✓  219 [webkit] › e2e/screen-keys.spec.ts:312:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) (7.2s)
+  ✓  221 [webkit] › e2e/review-library.spec.ts:176:1 › Drive und Projekte: die Suche steht nach Weg und Zurück noch da (3.5s)
+  ✓  223 [webkit] › e2e/sweep-findings.spec.ts:10:1 › Kein „to navigate“ von Astryx: Tastenhinweise zeigt Based nur beim Halten von ⌘ (2.3s)
+  ✓  222 [webkit] › e2e/screen-keys.spec.ts:85:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (dark) (5.0s)
+  ✓  224 [webkit] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen (3.4s)
+  ✓  226 [webkit] › e2e/sweep-findings.spec.ts:47:1 › Voice notes: eigener Leerzustand statt „No meetings yet“ (1.9s)
+  ✓  225 [webkit] › e2e/screen-keys.spec.ts:155:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (dark) (6.7s)
+(node:23302) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  215 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (6.1s)
-  ✓  217 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (3.8s)
-  ✓  218 [webkit] › e2e/templates.spec.ts:36:1 › Vorlage ansehen und anlegen: Vorschau zeigt den Inhalt, „Use template“ öffnet die neue Seite (1.5s)
-{"t":"2027-01-02T07:35:36.823Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
-  ✓  216 [webkit] › e2e/tailnet.spec.ts:39:1 › BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes Token), widerrufen (6.2s)
-  ✓  219 [webkit] › e2e/templates.spec.ts:48:1 › Suche und Gruppen: nichts gefunden nennt den Text, „Clear search“ bringt alles zurück (2.5s)
-  ✓  220 [webkit] › e2e/tailnet.spec.ts:116:1 › Device pairing belongs to Settings and returns to the same place (4.0s)
-  ✓  221 [webkit] › e2e/templates.spec.ts:63:1 › Tastatur: Pfeile gehen über das Raster, Enter öffnet, Esc führt zur Karte zurück (2.2s)
-  ✓  222 [webkit] › e2e/tailnet.spec.ts:144:1 › The pairing code stays in view when rows above it arrive late (4.1s)
-  ✓  223 [webkit] › e2e/templates.spec.ts:82:1 › Eigene Seite als Vorlage: speichern, umbenennen, benutzen, löschen und zurückholen (6.2s)
-  ✓  224 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 390 (8.4s)
-  ✓  225 [webkit] › e2e/templates.spec.ts:114:1 › Weitergeben: Vorlage als Datei sichern und in einem anderen Workspace hinzufügen (7.2s)
-  ✓  226 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 430 (8.8s)
-  ✓  227 [webkit] › e2e/templates.spec.ts:139:3 › Nichts läuft über oder wird abgeschnitten, in drei Größen, light (8.1s)
-  ✓  228 [webkit] › e2e/tailnet.spec.ts:255:1 › Sync opens the local workspace and its matching AI app setup without copying credentials (2.8s)
-  ✓  230 [webkit] › e2e/tailnet.spec.ts:274:1 › Pasting a pairing link accepts only invitations and still requires review (2.3s)
-(node:24337) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  228 [webkit] › e2e/screen-keys.spec.ts:256:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (dark) (3.8s)
+{"t":"2027-01-02T08:19:22.286Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
+  ✓  227 [webkit] › e2e/tailnet.spec.ts:39:1 › BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes Token), widerrufen (7.0s)
+  ✓  229 [webkit] › e2e/screen-keys.spec.ts:312:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) (5.3s)
+  ✓  231 [webkit] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (3.0s)
+  ✓  230 [webkit] › e2e/tailnet.spec.ts:116:1 › Device pairing belongs to Settings and returns to the same place (4.4s)
+  ✓  232 [webkit] › e2e/templates.spec.ts:36:1 › Vorlage ansehen und anlegen: Vorschau zeigt den Inhalt, „Use template“ öffnet die neue Seite (2.9s)
+  ✓  234 [webkit] › e2e/templates.spec.ts:48:1 › Suche und Gruppen: nichts gefunden nennt den Text, „Clear search“ bringt alles zurück (2.7s)
+  ✓  233 [webkit] › e2e/tailnet.spec.ts:144:1 › The pairing code stays in view when rows above it arrive late (5.2s)
+  ✓  235 [webkit] › e2e/templates.spec.ts:63:1 › Tastatur: Pfeile gehen über das Raster, Enter öffnet, Esc führt zur Karte zurück (2.5s)
+  ✓  237 [webkit] › e2e/templates.spec.ts:82:1 › Eigene Seite als Vorlage: speichern, umbenennen, benutzen, löschen und zurückholen (7.4s)
+  ✓  236 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 390 (11.0s)
+  ✓  238 [webkit] › e2e/templates.spec.ts:114:1 › Weitergeben: Vorlage als Datei sichern und in einem anderen Workspace hinzufügen (8.3s)
+  ✓  239 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 430 (12.5s)
+  ✓  240 [webkit] › e2e/templates.spec.ts:139:3 › Nichts läuft über oder wird abgeschnitten, in drei Größen, light (8.0s)
+  ✓  241 [webkit] › e2e/tailnet.spec.ts:255:1 › Sync opens the local workspace and its matching AI app setup without copying credentials (3.5s)
+  ✓  243 [webkit] › e2e/tailnet.spec.ts:274:1 › Pasting a pairing link accepts only invitations and still requires review (2.5s)
+(node:24959) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  229 [webkit] › e2e/templates.spec.ts:139:3 › Nichts läuft über oder wird abgeschnitten, in drei Größen, dark (7.7s)
-  ✓  232 [webkit] › e2e/templates.spec.ts:161:1 › Am Telefon: eine Spalte oder zwei, die Vorschau ersetzt die Karten (2.3s)
-  ✓  233 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (7.0s)
-  ✓  234 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (6.2s)
-(node:24872) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  242 [webkit] › e2e/templates.spec.ts:139:3 › Nichts läuft über oder wird abgeschnitten, in drei Größen, dark (9.0s)
+  ✓  245 [webkit] › e2e/templates.spec.ts:161:1 › Am Telefon: eine Spalte oder zwei, die Vorschau ersetzt die Karten (2.8s)
+(node:25311) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  235 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (6.3s)
-(node:24921) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+{"t":"2027-01-02T08:20:24.540Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mail/v1/wait","attempts":1}
+(node:25584) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:24996) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+{"t":"2027-01-02T08:20:26.117Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  246 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (14.1s)
+(node:25665) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  236 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (6.1s)
-(node:25040) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:25840) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-{"t":"2027-01-02T07:36:49.922Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
-{"t":"2027-01-02T07:36:51.060Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
-  ✓  237 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (11.0s)
-(node:25249) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  247 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (10.2s)
+{"t":"2027-01-02T08:20:39.959Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  248 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (4.0s)
+  ✓  249 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (9.3s)
+(node:26035) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  238 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (7.2s)
-{"t":"2027-01-02T07:37:01.014Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  239 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (3.5s)
-  ✓  240 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (8.7s)
-(node:26045) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:26424) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  241 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (1.7s)
-  ✓  242 [webkit] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.1s)
-  ✓  231 [webkit] › e2e/two-devices.spec.ts:137:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.2m)
-  ✓  243 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (2.1s)
-  ✓  244 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (3.1s)
-  ✓  245 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (2.3s)
+  ✓  244 [webkit] › e2e/two-devices.spec.ts:137:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.2m)
 
-  10 skipped
-  235 passed (10.7m)
+  3 skipped
+  246 passed (12.5m)

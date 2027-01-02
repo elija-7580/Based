@@ -1,61 +1,61 @@
-success 191a140c35b160f23cf80f99915568db4ad23547
-  ✓  422 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor (7.8s)
-  ✓  421 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance (11.4s)
-  ✓  425 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account (3.5s)
-  ✓  426 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps (2.8s)
-  ✓  427 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates (2.8s)
-  ✓  424 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language (10.6s)
-  ✓  429 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about (2.8s)
-  ✓  428 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics (8.2s)
+success 66e852ffa6989b3fca035d5977b67ba8e41b69d6
+  ✓  364 [chromium] › e2e/store-worker.spec.ts:9:1 › Store worker: files can still be added after the chat tools have loaded (2.5s)
+  ✓  366 [chromium] › e2e/start-hang.spec.ts:145:1 › Der Store-Worker lädt beim ersten Mal nicht: ein zweiter startet, die Daten sind da (4.6s)
+  ✓  365 [chromium] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (7.0s)
+  ✓  367 [chromium] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (9.3s)
+  ✓  368 [chromium] › e2e/start-hang.spec.ts:160:1 › Allererster Start, und das Netz ist mehrere Sekunden weg: die Seite nennt die Verbindung, danach öffnet Based von selbst (6.3s)
+  ✓  369 [chromium] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (5.2s)
+  ✓  372 [chromium] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (3.9s)
+  ✓  371 [chromium] › e2e/start-hang.spec.ts:179:1 › Allererster Start auf langsamer Leitung: „Opening…“ statt einer leeren Seite, bis das Startskript da ist (5.1s)
+  ✓  373 [chromium] › e2e/website-pricing.spec.ts:6:1 › Website pricing counts only selected tools and remembers their seats (2.0s)
+  ✓  370 [chromium] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (8.0s)
+  ✓  374 [chromium] › e2e/start-hang.spec.ts:191:1 › Der Store-Worker braucht lange: Am Handy steht „Opening…“ auf der sonst leeren Fläche (4.5s)
+  ✓  377 [chromium] › e2e/start-hang.spec.ts:206:1 › Allererster Start, und schon das Startskript kommt nicht an: ein Satz statt einer leeren Seite, danach öffnet Based von selbst (3.3s)
+  ✓  378 [chromium] › e2e/start-hang.spec.ts:224:1 › Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen (10.4s)
+  ✓  379 [chromium] › e2e/start-hang.spec.ts:253:1 › Astra E18-029: der allererste Schirm lädt nicht: eine Meldung mit „Try again“, kein leerer Workspace (900ms)
+  ✓  376 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox (12.4s)
+  ✓  375 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Home (17.5s)
+  ✓  380 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Page (8.4s)
+  ✓  381 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Library (7.6s)
+  ✓  383 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks (9.4s)
+  ✓  384 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects (7.3s)
+  ✓  386 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents (8.9s)
+  ✓  385 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Project (10.2s)
+  ✓  382 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Database (24.7s)
+  ✓  389 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads (7.4s)
+  ✓  387 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs (9.0s)
+  ✓  388 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines (8.8s)
+  ✓  392 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory (3.3s)
+  ✓  390 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans (4.8s)
+  ✓  391 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics (6.0s)
+  ✓  395 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings (4.2s)
+  ✓  394 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail (5.7s)
+  ✓  393 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar (10.5s)
+  ✓  396 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes (4.7s)
+  ✓  397 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf People (5.7s)
+  ✓  399 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps (4.3s)
+  ✓  398 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive (6.5s)
+  ✓  400 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates (5.4s)
+  ✓  402 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash (2.8s)
+  ✓  401 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph (5.0s)
+  ✓  404 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections (5.4s)
+  ✓  403 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat (9.8s)
+  ✓  405 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup (9.8s)
+  ✓  407 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync (6.8s)
+  ✓  408 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents (5.6s)
+  ✓  406 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome (11.2s)
+  ✓  409 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications (5.8s)
+  ✓  410 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace (5.9s)
+  ✓  411 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import (6.5s)
+  ✓  414 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings (3.6s)
+  ✓  413 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor (8.2s)
+  ✓  412 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance (12.3s)
+  ✓  416 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account (3.6s)
+  ✓  417 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps (2.9s)
+  ✓  418 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates (3.0s)
+  ✓  415 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language (11.1s)
+  ✓  420 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about (3.0s)
+  ✓  419 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics (8.6s)
 
-
-  1) [chromium] › e2e/mail-real.spec.ts:56:1 › Mail mit Tasten gegen echten IMAP/SMTP: Leiste und Kopf fangen keine Tasten, Entwurf übersteht Neuladen, volles Postfach steht da 
-
-    Error: expect(locator).toHaveValue(expected) failed
-
-    Locator: getByTestId('mail-composer').locator('textarea').first()
-    Timeout: 15000ms
-    Expected pattern: /Sounds good, see you there\./
-    Received string:  "Sounds good, see··
-    On Sat, 2 Jan 2027 at 07:04, Lena Hoffmann <lena@northwind.test> wrote:
-    > Hi Ann,
-    >
-    > the Q4 numbers are attached. Revenue is up 12 % on last quarter. Could you look at page 3 before Thursday?
-    >
-    > Thanks,
-    > Lena
-    "
-
-    Call log:
-      - Expect "toHaveValue" getByTestId('mail-composer').locator('textarea').first() with timeout 15000ms
-      - waiting for getByTestId('mail-composer').locator('textarea').first()
-        34 × locator resolved to <textarea rows="11" id="_r_40_" spellcheck="true" data-autofocus="true" placeholder="Write your message" class="astryx-text-area-control x1lliihq xh8yej3 x9f619 xeuugli xc342km xng3xce xu0wf1k x1w6f3ag x9ynric xjm74w1 xf9zqsd xw6l6zx x1tgivj0 xjbqb8w x1a2a7pz xeyghm5 x288g5">Sounds good, see ↵↵On Sat, 2 Jan 2027 at 07:04, L…</textarea>
-           - unexpected value "Sounds good, see 
-    
-    On Sat, 2 Jan 2027 at 07:04, Lena Hoffmann <lena@northwind.test> wrote:
-    > Hi Ann,
-    >
-    > the Q4 numbers are attached. Revenue is up 12 % on last quarter. Could you look at page 3 before Thursday?
-    >
-    > Thanks,
-    > Lena
-    "
-
-
-      105 |   await expect(again).toBeVisible({ timeout: 15_000 });
-      106 |   await again.click();
-    > 107 |   await expect(composer.locator("textarea").first()).toHaveValue(/Sounds good, see you there\./, { timeout: 15_000 });
-          |                                                      ^
-      108 |
-      109 |   // ⌘Enter sendet auch, wenn der Fokus auf einem Knopf des Schreibfelds steht – ohne dessen Menü zu öffnen.
-      110 |   await composer.getByRole("button", { name: /Delivery|Send in|Send now/ }).first().focus();
-        at /home/runner/work/Based/Based/apps/web/e2e/mail-real.spec.ts:107:54
-
-    Error Context: test-results/mail-real-Mail-mit-Tasten--6ab3a-en-volles-Postfach-steht-da-chromium/error-context.md
-
-    Error Context: test-results/mail-real-Mail-mit-Tasten--6ab3a-en-volles-Postfach-steht-da-chromium/error-context.md
-
-  1 flaky
-    [chromium] › e2e/mail-real.spec.ts:56:1 › Mail mit Tasten gegen echten IMAP/SMTP: Leiste und Kopf fangen keine Tasten, Entwurf übersteht Neuladen, volles Postfach steht da 
-  8 skipped
-  417 passed (11.1m)
+  9 skipped
+  411 passed (12.3m)
