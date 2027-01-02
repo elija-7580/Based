@@ -5,8 +5,8 @@ import type { SqlDatabase, SqlitePersistence } from "@based/sync";
 import type { AuditActor } from "./audit.js";
 import { isWork, schemaTexts, WorkOrigins, workflowTexts } from "./work-origin.js";
 import { isRow } from "./work-text.js";
-import { combineToolHosts, dataOf, RUN_TYPE, SCHEDULE_TYPE, TASK_TYPE, type RunData, type ScheduleData, type ToolHost, COMPANY_POLICY_ID, MAIN_AGENT_ID, type AgentData, type AgentRunner, type AgentStore } from "@based/brain";
-import { canonicalEqual, plainText, type Block, type Database, type WireRecord } from "@based/core";
+import { combineToolHosts, dataOf, RUN_TYPE, SCHEDULE_TYPE, TASK_TYPE, taskRowFacts, type RunData, type ScheduleData, type ToolHost, COMPANY_POLICY_ID, MAIN_AGENT_ID, type AgentData, type AgentRunner, type AgentStore } from "@based/brain";
+import { canonicalEqual, type Block, type Database, type WireRecord, type WorkspaceStore } from "@based/core";
 
 /** What another account may change without having a say in what the run does. Everything else counts. */
 const RUN_NEUTRAL = ["status", "paused", "priority", "queueRevision"] as const;
@@ -22,16 +22,20 @@ export function steeringAccount(actor: AuditActor): string | undefined {
   return actor.account ?? (actor.kind === "guest" || actor.kind === "link" ? `${actor.kind}:${actor.id ?? ""}` : undefined);
 }
 
-/** As deep as a task's text goes into its request (taskRows.ts). */
+/** Deeper than a task's text goes into its request (taskRows.ts). */
 const TASK_DEPTH = 8;
+/** A task with more blocks is not searched to the end. */
+const TASK_BLOCKS_MAX = 5_000;
 const text = (x: unknown): x is string => typeof x === "string";
+const restored = (now: Block, before: Block) => before.trashedAt !== undefined && now.trashedAt === undefined;
 
 /** Local to this server. Never infer a member from synced author, provider or lease fields.
  * Keep revocation across restarts, audit expiry and later promotion of the same account. */
 export class RunAccess {
   private readonly origins: WorkOrigins;
-  private tracker: (databaseID: string) => Database | undefined = () => undefined;
+  private store: WorkspaceStore | undefined;
   private committed: (id: string) => Block | undefined = () => undefined;
+  private within: (parents: string[]) => Block[] = () => [];
 
   constructor(private readonly db: SqlDatabase) {
     // Who asked for a run: without an account that may, it never starts.
@@ -47,12 +51,14 @@ export class RunAccess {
     this.origins = new WorkOrigins(db);
   }
 
-  /** `tracker`: the current schema of a database, to tell a choice from text. */
-  watch(persistence: SqlitePersistence, actor: () => AuditActor, tracker: (databaseID: string) => Database | undefined = () => undefined) {
+  /** `store`: the current trackers, to tell a choice from text and to see what a request shows. */
+  watch(persistence: SqlitePersistence, actor: () => AuditActor, store?: WorkspaceStore) {
     if (persistence.db !== this.db) throw new Error("Run access must share the workspace transaction");
-    this.tracker = tracker;
+    this.store = store;
+    this.origins.tidy();
     // Read the committed version directly, even when the workspace cache already has the new state.
     this.committed = id => persistence.lazy.loadBlocks([id])[0];
+    this.within = parents => persistence.lazy.loadChildren(parents);
     return persistence.onBeforeUpserts(records => {
       const blocks = records.flatMap(record => record.kind === "block" ? [record.data] : []);
       const who = actor();
@@ -61,8 +67,12 @@ export class RunAccess {
     });
   }
 
+  private tracker(databaseID: string): Database | undefined {
+    return this.store?.databases.get(databaseID);
+  }
+
   /** Text a guest typed in a shared document. The server saves it in its own name. */
-  noteTyped(who: string, blocks: readonly Block[]) {
+  noteLive(who: string, blocks: readonly Block[]) {
     const guest: AuditActor = { kind: who.startsWith("link:") ? "link" : "guest", id: who.slice(who.indexOf(":") + 1), label: "Guest" };
     this.noteTexts(blocks.map(data => ({ kind: "block", data })), guest);
   }
@@ -81,30 +91,33 @@ export class RunAccess {
     this.noteWork(requests, sources, askers, own);
     const made = known && requests.length ? this.origins.known(blocks.map(block => block.id)) : undefined;
     this.noteWork((made ? blocks.filter(block => isWork(block) && made.has(block.id)) : work).filter(block => !requests.includes(block)), sources, askers, own);
-    this.noteInside(touched.filter(block => !isWork(block) && block.parent !== "w"), blocks, sources, own);
+    this.noteTyped(touched.filter(block => !isWork(block)), blocks, sources, own);
     if (sources.length) this.noteTrackers(records, sources);
   }
 
   private noteWork(blocks: readonly Block[], sources: readonly string[], askers: readonly string[] | undefined, own: boolean) {
     for (const now of blocks) {
-      this.origins.changed({ now, before: this.committed(now.id), db: isRow(now) ? this.tracker(now.parent.slice(2)) : undefined }, sources, askers, own);
+      const before = this.committed(now.id);
+      const placed = isRow(now) && before !== undefined && (before.parent !== now.parent || restored(now, before));
+      this.origins.changed({ now, before, placed, db: isRow(now) ? this.tracker(now.parent.slice(2)) : undefined }, sources, askers, own);
     }
   }
 
-  /** The text of a task is part of the request to its agent. */
-  private noteInside(blocks: readonly Block[], batch: readonly Block[], sources: readonly string[], own: boolean) {
+  /** Text outside a task counts as well: somebody can move it into one later. */
+  private noteTyped(blocks: readonly Block[], batch: readonly Block[], sources: readonly string[], own: boolean) {
     if (!blocks.length || (!sources.length && !own)) return;
     const arriving = new Map(batch.map(block => [block.id, block]));
+    const taskOf = (block: Block, find: (id: string) => Block | undefined) => {
+      let at: Block | undefined = block;
+      for (let depth = 0; at && !isRow(at) && depth < TASK_DEPTH; depth++) at = at.parent.startsWith("b:") ? find(at.parent.slice(2)) : undefined;
+      return at && isRow(at) ? at.id : undefined;
+    };
     for (const block of blocks) {
       const before = this.committed(block.id);
-      if (!plainText(block.text).trim() && !before) continue;
-      let at: Block | undefined = block;
-      for (let depth = 0; at && !isRow(at) && depth < TASK_DEPTH; depth++) {
-        const parent: string = at.parent;
-        at = parent.startsWith("b:") ? arriving.get(parent.slice(2)) ?? this.committed(parent.slice(2)) : undefined;
-      }
-      const task = at && isRow(at) ? at.id : undefined;
-      if (task || this.origins.known([block.id]).size) this.origins.inside(block, before, task, sources, own);
+      const moved = sources.length > 0 && before !== undefined && (before.parent !== block.parent || restored(block, before));
+      const task = moved ? taskOf(block, id => arriving.get(id) ?? this.committed(id)) : undefined;
+      const placed = task !== undefined && (restored(block, before!) || task !== taskOf(before!, this.committed));
+      this.origins.typed(block, before, sources, own, placed);
     }
   }
 
@@ -122,10 +135,30 @@ export class RunAccess {
 
   /** Accounts whose text this run works from. */
   private textsFor(run: RunData, batch: readonly Block[]): string[] {
+    if (!this.origins.written) return [];
     const row = text(run.taskRowID) ? batch.find(block => block.id === run.taskRowID) ?? this.committed(run.taskRowID) : undefined;
     const db = row && isRow(row) ? this.tracker(row.parent.slice(2)) : undefined;
-    return [...[run.taskRowID, run.taskID, run.planID].filter(text).flatMap(id => this.origins.sources(id)),
-      ...(row && db ? this.origins.inTracker(row, db, this.committed(db.blockID), run.assignee) : [])];
+    const facts = row && db && this.store ? taskRowFacts(this.store, row, db) : [];
+    const shown = facts.flatMap(fact => fact.pages);
+    return [...this.origins.sources(...[run.taskRowID, run.taskID, run.planID].filter(text), ...shown), ...(row ? this.inTask(row.id, batch) : []),
+      ...(row && db ? this.origins.inTracker(row, db, facts, this.committed(db.blockID), run.assignee) : [])];
+  }
+
+  /** Accounts whose text is inside this task right now, whoever put it there. */
+  private inTask(row: string, batch: readonly Block[]): string[] {
+    const arriving = new Map(batch.map(block => [block.id, block]));
+    const found = new Set<string>();
+    let parents = ["b:" + row];
+    for (let depth = 0; parents.length && depth < TASK_DEPTH; depth++) {
+      const here = new Set(parents);
+      const blocks = [...this.within(parents).filter(block => !arriving.has(block.id)), ...batch.filter(block => here.has(block.parent))]
+        .filter(block => block.trashedAt === undefined && !found.has(block.id));
+      for (const block of blocks) found.add(block.id);
+      // Too much to look through: then everybody who ever wrote here counts.
+      if (found.size > TASK_BLOCKS_MAX) return this.origins.writers;
+      parents = blocks.map(block => "b:" + block.id);
+    }
+    return this.origins.sources(...found);
   }
 
   private noteRuns(blocks: readonly Block[], all: readonly Block[], who: AuditActor, account: string | undefined, committed: (id: string) => Block | undefined) {

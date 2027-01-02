@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Which accounts besides the owner wrote in a task, a request or a plan, and who asked for work on it. Both stay on this
+// Which accounts besides the owner wrote in a record, and who asked for work on a task or a request. Both stay on this
 // server (docs/architecture/workspace-scope.md). The one rule: who asks is whose change starts the work, and the server
-// passes that on when it goes on by itself; whose text it is stays with the text, also in a copy.
+// passes that on when it goes on by itself; whose text it is stays with the record, wherever it is moved, and with a copy.
 import type { SqlDatabase } from "@based/sync";
-import { dataOf, PLAN_TYPE, repeatSuccessorID, rowAgents, statusProperty, taskClosed, TASK_TYPE, type RunData, type TaskData } from "@based/brain";
+import { dataOf, PLAN_TYPE, repeatSuccessorID, rowAgents, statusProperty, taskClosed, TASK_TYPE, type RunData, type TaskData, type TaskRowFact } from "@based/brain";
 import { canonicalEqual, plainText, valueCase, type Block, type Database } from "@based/core";
 import { isRow, marksOf, schemaTexts, stands, textsOf, trackerTexts, workflowTexts, type Mark, type Words } from "./work-text.js";
 
@@ -19,8 +19,8 @@ const MARKS_MAX = 200;
 /** What a change can start: a request, the agents in a task, the step of its status, the task after a repeating one. */
 type Cause = "task" | "field" | "status" | "any";
 const ROW_CAUSES: readonly Cause[] = ["field", "status", "any"];
-/** `next` repeats a task, `made` comes out of a request, `text` is written inside a task. */
-type LinkKind = "next" | "made" | "text";
+/** `next` repeats a task, `made` comes out of a request. */
+type LinkKind = "next" | "made";
 
 /** Can an agent get its instructions from this record? */
 export const isWork = (block: Block): boolean => isRow(block) || block.type === TASK_TYPE || block.type === PLAN_TYPE;
@@ -54,6 +54,8 @@ export interface WorkChange {
   before: Block | undefined;
   /** The tracker of a task. */
   db?: Database | undefined;
+  /** This change put it into the tracker, or back from the trash. */
+  placed?: boolean;
 }
 
 export class WorkOrigins {
@@ -63,7 +65,19 @@ export class WorkOrigins {
     sql.exec("CREATE TABLE IF NOT EXISTS server_work_trigger (id TEXT NOT NULL, cause TEXT NOT NULL, account TEXT NOT NULL, PRIMARY KEY(id, cause, account))");
     // What comes out of a record another account had a hand in, noted before it exists.
     sql.exec("CREATE TABLE IF NOT EXISTS server_work_link (child TEXT PRIMARY KEY, source TEXT NOT NULL, kind TEXT NOT NULL)");
-    sql.exec("CREATE INDEX IF NOT EXISTS server_work_links ON server_work_link(source, kind)");
+  }
+
+  /** Forget records that are gone for good. Only when the server starts: until then an undo can bring them back. */
+  tidy() {
+    const gone = (id: string) => `NOT EXISTS (SELECT 1 FROM records r WHERE r.kind IN ('block', 'database') AND r.id = ${id})`;
+    this.sql.run(`DELETE FROM server_work_link WHERE ${gone("server_work_link.child")} AND ${gone("server_work_link.source")}`);
+    this.sql.run(`DELETE FROM server_work_source WHERE ${gone("server_work_source.id")}`);
+    this.sql.run(`DELETE FROM server_work_trigger WHERE ${gone("server_work_trigger.id")}`);
+  }
+
+  /** Is anybody else's text noted at all? */
+  get written(): boolean {
+    return this.sql.all("SELECT 1 FROM server_work_source LIMIT 1").length > 0;
   }
 
   /** Has no account but the owner ever had a hand in anything here? */
@@ -84,14 +98,14 @@ export class WorkOrigins {
    * the owner, `undefined` when the server acts on its own and passes on who asked before. `own`: written by a person, so
    * that foreign text can be gone afterwards.
    */
-  changed({ now, before, db }: WorkChange, sources: readonly string[], askers: readonly string[] | undefined, own: boolean) {
+  changed({ now, before, db, placed }: WorkChange, sources: readonly string[], askers: readonly string[] | undefined, own: boolean) {
     const link = before ? undefined : this.link(now.id);
     const from = link?.kind === "next" ? this.copy(link.source, now.id) : link?.kind === "made" ? this.sources(link.source) : [];
     const writers = [...new Set([...sources, ...(link?.kind === "made" ? from : [])])];
     const texts = writers.length || from.length || own ? textsOf(now, db) : [];
-    if (writers.length) this.write(now.id, writers, marksOf(texts, textsOf(before, db)));
+    if (writers.length) this.write(now.id, writers, marksOf(texts, textsOf(before, db), placed));
     if (own || writers.length || from.length) this.refresh(now.id, texts);
-    const asked = askers ?? (link && link.kind !== "text" ? this.askedBy(link.source, link.kind === "next" ? "any" : "task") : undefined);
+    const asked = askers ?? (link ? this.askedBy(link.source, link.kind === "next" ? "any" : "task") : undefined);
     if (asked) for (const cause of causes(now, before, db)) this.ask(now.id, cause, asked);
     this.follow(now);
   }
@@ -101,27 +115,28 @@ export class WorkOrigins {
     if (sources.length) this.write(id, sources, marksOf(now, before));
   }
 
-  /** Text written inside a task. `task`: the task it is in now. */
-  inside(block: Block, before: Block | undefined, task: string | undefined, sources: readonly string[], own: boolean) {
+  /** Text written anywhere else. It counts once the record is in a task. */
+  typed(block: Block, before: Block | undefined, sources: readonly string[], own: boolean, placed: boolean) {
     const texts = textsOf(block);
-    if (sources.length) this.write(block.id, sources, marksOf(texts, textsOf(before)));
+    if (sources.length) this.write(block.id, sources, marksOf(texts, textsOf(before), placed));
     if (own) this.refresh(block.id, texts);
-    if (task) this.sql.run("INSERT INTO server_work_link(child, source, kind) VALUES (?, ?, 'text') ON CONFLICT(child) DO UPDATE SET source = excluded.source WHERE kind = 'text'", [block.id, task]);
-    else this.sql.run("DELETE FROM server_work_link WHERE child = ? AND kind = 'text'", [block.id]);
   }
 
-  /** Accounts whose text stands in this record, for a task also inside it. */
-  sources(id: string): string[] {
-    return this.sql.all(`SELECT account FROM server_work_source WHERE id = ?1 AND active = 1
-      UNION SELECT s.account FROM server_work_link l JOIN server_work_source s ON s.id = l.child AND s.active = 1
-        WHERE l.source = ?1 AND l.kind = 'text' AND EXISTS (SELECT 1 FROM records r WHERE r.kind = 'block' AND r.id = l.child)`, [id]).map(row => String(row.account));
+  /** Accounts whose text stands in one of these records. */
+  sources(...ids: readonly string[]): string[] {
+    return this.sql.all("SELECT DISTINCT account FROM server_work_source WHERE active = 1 AND id IN (SELECT value FROM json_each(?))", [JSON.stringify(ids)]).map(row => String(row.account));
+  }
+
+  /** Everybody but the owner whose text is noted anywhere. */
+  get writers(): string[] {
+    return this.sql.all("SELECT DISTINCT account FROM server_work_source").map(row => String(row.account));
   }
 
   /** Accounts whose names or instructions a run on this task reads from its tracker. */
-  inTracker(row: Block, db: Database, holder: Block | undefined, assignee: string | undefined): string[] {
+  inTracker(row: Block, db: Database, facts: readonly TaskRowFact[], holder: Block | undefined, assignee: string | undefined): string[] {
     const found = this.sql.all("SELECT account, parts FROM server_work_source WHERE id = ? OR id = ?", [db.id, db.blockID]);
     if (!found.length) return [];
-    const texts = trackerTexts(row, db, holder, assignee);
+    const texts = trackerTexts(row, db, facts, holder, assignee);
     return found.filter(({ parts }) => stands(JSON.parse(String(parts)) as Mark[], texts)).map(({ account }) => String(account));
   }
 
