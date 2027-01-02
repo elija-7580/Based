@@ -6,11 +6,11 @@ import { flushSync } from "react-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Command } from "../worker/protocol.js";
 import type { NativeForm } from "./nativeForm.js";
-import { NativeDatabaseName } from "./NativeName.js";
+import { useDatabaseName } from "./NativeName.js";
 
 const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens: { act(part: string, name: string, ...values: unknown[]): unknown } };
 const act = (name: string, ...values: unknown[]) => shell.basedScreens.act("form", name, ...values);
-let root: Root, sent: NativeForm | null | undefined, saved: string, onClose: ReturnType<typeof vi.fn<() => void>>;
+let root: Root, sent: NativeForm | null | undefined, saved: string;
 /** Wie der Host (worker/host.ts, `rename`): Ein fremder Name dazwischen lehnt ab. */
 const command = vi.fn(async (c: Command) => {
   if (c.op !== "rename") throw new Error(c.op);
@@ -18,14 +18,20 @@ const command = vi.fn(async (c: Command) => {
   saved = c.title;
   return true;
 });
-const client = { command } as unknown as Parameters<typeof NativeDatabaseName>[0]["client"];
-const draw = () => flushSync(() => root.render(<NativeDatabaseName client={client} pageID="db" title={saved || "Untitled"} onClose={onClose} />));
-const open = async (title: string) => { saved = title; draw(); await vi.waitFor(() => expect(sent).toBeTruthy()); };
+const client = { command } as unknown as Parameters<typeof useDatabaseName>[0]["client"];
+let may: boolean, pageID: string, rename: (() => void) | undefined;
+function Page() {
+  const name = useDatabaseName({ client, pageID, title: saved || "Untitled", may });
+  rename = name.rename;
+  return name.sheet;
+}
+const draw = () => flushSync(() => root.render(<Page />));
+const open = async (title: string) => { saved = title; draw(); flushSync(() => rename!()); await vi.waitFor(() => expect(sent).toBeTruthy()); };
 const field = () => sent!.sections[0]!.items[0] as { value: string; placeholder?: string };
 
 beforeEach(() => {
   localStorage.clear(); sessionStorage.clear(); localStorage.setItem("based.device", JSON.stringify("one"));
-  command.mockClear(); onClose = vi.fn(); sent = undefined;
+  command.mockClear(); may = true; pageID = "db"; sent = undefined;
   shell.basedShell = { screens: true };
   shell.webkit = { messageHandlers: { basedBars: { postMessage: (m: { part?: string; model?: NativeForm | null }) => { if (m.part === "form") sent = m.model; return Promise.resolve(); } } } };
   root = createRoot(document.createElement("div"));
@@ -38,10 +44,10 @@ it("überschreibt keinen Namen, der inzwischen woanders geändert wurde, und beh
   draw(); // der neue Name ist schon angekommen
   act("set", "name", "Plan 2027");
   act("save");
-  await vi.waitFor(() => expect(sent?.error).toMatch(/changed somewhere else/));
+  await vi.waitFor(() => expect(sent?.error).toMatch(/changed to “From the Mac”/));
   expect([saved, field().value]).toEqual(["From the Mac", "Plan 2027"]);
   expect(sent?.busy).toBeUndefined();
-  expect(onClose).not.toHaveBeenCalled();
+  expect(sent).toBeTruthy();
   // Noch einmal „Save“ ist keine Zustimmung.
   act("save");
   await vi.waitFor(() => expect(command).toHaveBeenCalledTimes(2));
@@ -52,7 +58,7 @@ it("„Save“ ohne Änderung schreibt nichts, auch nicht über einen neuen Name
   await open("Plan");
   saved = "From the Mac";
   act("save");
-  await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(sent).toBeNull());
   expect(command).not.toHaveBeenCalled();
   expect(saved).toBe("From the Mac");
 });
@@ -61,7 +67,7 @@ it("speichert den neuen Namen und schließt", async () => {
   await open("Plan");
   act("set", "name", "  Plan 2027 ");
   act("save");
-  await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(sent).toBeNull());
   expect(saved).toBe("Plan 2027");
 });
 
@@ -81,7 +87,7 @@ it("Abbrechen verwirft", async () => {
   await open("Plan");
   act("set", "name", "Something else");
   act("close");
-  await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(sent).toBeNull());
   expect(command).not.toHaveBeenCalled();
 });
 
@@ -91,4 +97,32 @@ it("ein Zeilenumbruch wird zum Leerzeichen", async () => {
   expect(field().value).toBe("Plan for 2027");
   act("save");
   await vi.waitFor(() => expect(saved).toBe("Plan for 2027"));
+});
+
+it("wird die Datenbank währenddessen nur lesbar, bleibt das Blatt mit dem Getippten und sagt es", async () => {
+  await open("Plan");
+  act("set", "name", "Plan 2027");
+  may = false;
+  draw();
+  expect(rename).toBeUndefined();
+  act("save");
+  await vi.waitFor(() => expect(sent?.error).toMatch(/can’t be edited now/));
+  expect(field().value).toBe("Plan 2027");
+  expect(command).not.toHaveBeenCalled();
+  act("close");
+  await vi.waitFor(() => expect(sent).toBeNull());
+  // Und es geht später nicht von selbst wieder auf.
+  may = true;
+  draw();
+  expect(sent).toBeNull();
+});
+
+it("gehört zu seiner Seite: Auf der nächsten steht es nicht, und zurück geht es nicht wieder auf", async () => {
+  await open("Plan");
+  pageID = "other";
+  draw();
+  await vi.waitFor(() => expect(sent).toBeNull());
+  pageID = "db";
+  draw();
+  expect(sent).toBeNull();
 });

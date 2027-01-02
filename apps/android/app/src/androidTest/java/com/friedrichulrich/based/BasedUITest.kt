@@ -3,6 +3,8 @@
 package com.friedrichulrich.based
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Point
 import android.graphics.Rect
 import android.os.Build
@@ -154,6 +156,15 @@ class BasedUITest {
     private fun keyboard() = device.executeShellCommand("dumpsys input_method").contains("mInputShown=true")
     /** The back gesture closes a menu, a sheet or the keyboard, and leaves the app only on Home. */
     private fun back() { device.pressBack(); pause(1.0) }
+
+    /** How much of a blue dot can be seen at a sign, in dp². */
+    private fun dot(name: String): Int {
+        val box = wait(id(name))?.visibleBounds ?: return 0
+        val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.copy(Bitmap.Config.ARGB_8888, false) ?: return 0
+        val blue = (box.left until minOf(box.right + 24, shot.width)).sumOf { x -> (maxOf(box.top - 24, 0) until box.bottom).count { y -> shot.getPixel(x, y).let { Color.blue(it) > 190 && Color.red(it) < 110 } } }
+        val dp = context.resources.displayMetrics.density
+        return (blue / dp / dp).toInt()
+    }
 
     /** What takes a finger and is smaller than one. What a list or the edge of the screen cuts off is left out. */
     private fun fingers(where: String) {
@@ -908,6 +919,9 @@ class BasedUITest {
         photo("31b-task-comment")
         row("Send")
         check(find("The van comes at nine.", 8) != null, "The comment is missing")
+        val more = wait(By.desc("Comment actions"))?.visibleBounds
+        val finger = (48 * context.resources.displayMetrics.density).toInt() - 1
+        check(more != null && more.width() >= finger && more.height() >= finger, "The menu of a comment is smaller than a finger: $more")
         photo("31c-task-below")
     }
 
@@ -1104,6 +1118,16 @@ class BasedUITest {
         // What cannot be taken back is called so, as on the iPhone.
         check(reach("Delete forever") != null && until(4) { fresh(); device.findObject(By.text("Delete forever").clickable(true)) ?: device.findObject(By.clickable(true).hasDescendant(By.text("Delete forever"))) } != null, "The button does not say that it is forever")
         photo("74f-requests-forever")
+        // With large letters the two stand one above the other, the harmless one first, as on the iPhone.
+        try {
+            device.executeShellCommand("settings put system font_scale 1.6")
+            pause(3.0)
+            reach("Delete forever")
+            val forever = seen(By.text("Delete forever"))?.visibleBounds
+            val deny = device.findObjects(By.text("Deny")).map { it.visibleBounds }.filter { forever != null && it.left < forever.right && it.right > forever.left }.minByOrNull { kotlin.math.abs(it.centerY() - forever!!.centerY()) }
+            photo("74g-requests-forever-large-text")
+            check(forever != null && deny != null && deny.bottom <= forever.top, "Deny does not stand above Delete forever: $deny, $forever")
+        } finally { device.executeShellCommand("settings put system font_scale 1.0"); pause(3.0) }
         // The page left open and the one to delete forever, one card each. Nothing may stay for the other tests.
         // A card doesn't take a finger until the workspace has seen the one before.
         repeat(6) { if (seen(By.text("Deny")) != null) { tap(reach("Deny"), "Deny"); pause(1.5) } }
@@ -1428,6 +1452,24 @@ class BasedUITest {
         photo("33d-properties-after")
     }
 
+    /** A narrow phone: 360 dp, where a month has the least room. */
+    @Test fun narrow() {
+        launch()
+        try {
+            device.executeShellCommand("wm density ${device.displayWidth * 160 / 360}")
+            pause(4.0)
+            search("Schmid Removals")
+            press("field-Date", "Date")
+            val month = wait(id("list-month"))
+            check(month != null, "No month to choose from")
+            photo("99-narrow-date")
+            val days = month?.findObjects(By.clickable(true)).orEmpty().map { it.visibleBounds }
+            val finger = device.displayWidth * 48 / 360 - 1
+            check(days.size > 27, "The days are missing: ${days.size}")
+            check(days.all { it.width() >= finger && it.height() >= finger }, "A day is smaller than a finger: ${days.minOfOrNull { it.width() }} of $finger")
+        } finally { device.executeShellCommand("wm density reset") }
+    }
+
     /** Large text, and lying on its side: the places stay in reach. */
     @Test fun looks() {
         launch()
@@ -1448,6 +1490,8 @@ class BasedUITest {
             tab("tasks")
             photo("90h-tasks-largest-text")
             whole("the tasks")
+            val dot = dot("list-options")
+            check(dot > 40, "The blue dot beside the filter is cut off: $dot dp² of 50")
             home("Launch plan")
             tap(wait(By.desc("Page menu"), 15), "the page menu")
             photo("90b-menu-largest-text")

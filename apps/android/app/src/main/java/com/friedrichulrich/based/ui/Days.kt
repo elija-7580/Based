@@ -67,6 +67,9 @@ object Day {
     fun toMonday(today: Int): Int = (8 - CalendarModel.weekday(today)) % 7 + if (CalendarModel.weekday(today) == 1) 7 else 0
 }
 
+/** Left and right of a month in a sheet. On a phone 360 dp wide each of its days is then as wide as a finger. */
+val MonthEdge = 8.dp
+
 /** A month with a dot for each row of a day, three at most. Choosing a day shows its rows below. `turn`: another month is in sight. `knows`: whether a day without
  *  a mark is a free one. Without it a day is only chosen here, and nobody is told what is on it. */
 @Composable
@@ -75,11 +78,11 @@ fun MonthView(shell: Shell, model: Month, modifier: Modifier = Modifier, turn: (
     val go by rememberUpdatedState { by: Int -> shell.haptics.play(Haptics.Kind.Selection); seen = Day.first(seen, by); turn(seen) }
     val lead = Math.floorMod(CalendarModel.weekday(seen) - model.weekStart, 7)
     val length = Day.first(seen, 1) - seen
-    Column(modifier.padding(horizontal = 8.dp, vertical = 6.dp).semantics { testTag = "list-month" }.pointerInput(Unit) {
+    Column(modifier.padding(horizontal = 4.dp, vertical = 6.dp).semantics { testTag = "list-month" }.pointerInput(Unit) {
         var way = 0f
         detectHorizontalDragGestures({ way = 0f }, { if (abs(way) > 48.dp.toPx()) go(if (way < 0) 1 else -1) }) { change, by -> change.consume(); way += by }
     }) {
-        Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Words(Day.month(seen), Modifier.weight(1f), Type.body.semi())
             SignButton("chevron.backward", "Previous month", size = 20.dp) { go(-1) }
             SignButton("chevron.right", "Next month", size = 20.dp) { go(1) }
@@ -138,13 +141,13 @@ fun DayChoice(shell: Shell, now: String?, none: Boolean = true, from: Int = Int.
     // Moves on at midnight, for the days beside the names. A sheet may stay open past it, so what counts is the day of the tap.
     val today by produceState(Day.now) { while (true) { delay(60_000L - System.currentTimeMillis() % 60_000); value = Day.now } }
     val days = listOf<Triple<String, String, (Int) -> Int>>(Triple("Today", "star") { it }, Triple("Tomorrow", "sunrise") { it + 1 }, Triple("Next week", "calendar.badge.clock") { it + Day.toMonday(it) })
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 16.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = MonthEdge).padding(bottom = 16.dp)) {
         days.filter { it.third(today) >= from }.forEach { (label, symbol, on) ->
-            Row(Modifier.fillMaxWidth().height(48.dp).press { choose(Day.iso(on(Day.now))) }.padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(48.dp).press { choose(Day.iso(on(Day.now))) }.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 SignView(symbol, color = palette.quiet); Words(label, Modifier.weight(1f)); Words(Day.short(on(today)), style = Type.sub, color = palette.quiet)
             }
         }
-        if (none && !now.isNullOrEmpty()) Row(Modifier.fillMaxWidth().height(48.dp).press { choose("") }.padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { SignView("xmark.circle", color = palette.quiet); Words("No date") }
+        if (none && !now.isNullOrEmpty()) Row(Modifier.fillMaxWidth().height(48.dp).press { choose("") }.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { SignView("xmark.circle", color = palette.quiet); Words("No date") }
         MonthView(shell, chooser(shell, Day.of(now) ?: today, today), Modifier.padding(top = 8.dp).background(palette.well, CardShape), from = from, knows = null) { choose(Day.iso(it)) }
     }
 }

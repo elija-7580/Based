@@ -114,7 +114,7 @@ fun ApprovalCard(store: Store, part: Part, model: ApprovalModel) {
             // Blue would be the easy answer. What cannot be taken back is named and stays quiet.
             val yes = @Composable { at: Modifier -> if (last) SoftButton(allow, at, may, danger = true, busy = model.busy) { answer(true) } else MainButton(allow, at, may, model.busy) { answer(true) } }
             if (allow.length * LocalDensity.current.fontScale <= BESIDE) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { no(Modifier.weight(1f)); yes(Modifier.weight(1f)) }
-            else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { yes(Modifier.fillMaxWidth()); no(Modifier.fillMaxWidth()) }
+            else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { no(Modifier.fillMaxWidth()); yes(Modifier.fillMaxWidth()) }
         } else model.open?.let { MainButton(it, Modifier.fillMaxWidth()) { store.haptics.play(Haptics.Kind.Soft); store.act(part, "open", model.key) } }
     }
 }
