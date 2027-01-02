@@ -4,12 +4,13 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  MemoryPersistence, QueryEngine, WorkspaceStore, pv, setFilter, type Block, type Database, type DatabaseView, type FilterGroup, type PropertySchema, type WireRecord,
+  formatNumber, MemoryPersistence, QueryEngine, WorkspaceStore, pv, setFilter, type Block, type Database, type DatabaseView, type FilterGroup, type PropertySchema, type WireRecord,
 } from "@based/core";
 import {
   addItem, conditionItem, countConditions, describeCondition, groupItem, isComplete, itemAt, newCondition, removeItem, replaceItem,
   scoped, setCombinator, topConditions, valueKind, EMPTY_FILTER,
 } from "./logic/filters.js";
+import { chartData, DEFAULT_CHART, describeChart } from "./logic/chart.js";
 import { columnWidth, fillWidths, fitColumns, flatten, galleryColumns, hasStoredWidths, lazyIndex, nextRowIndex, sameKeys, subKey, taskWidths } from "./logic/layout.js";
 import { defaultIsAgentEdit, editedTitle, editText, fromInputValue, optionTone, parseNumberInput, rowStatus, parseTextInput, toInputValue, webHref, withDate } from "./logic/values.js";
 import { groupProperty, newRowValues } from "./layouts/shared.js";
@@ -373,5 +374,124 @@ describe("Filter von außen (scope)", () => {
   it("„oder“ in der Ansicht bleibt als eigene Gruppe erhalten", () => {
     const or = { combinator: "or", items: [cond("a"), cond("c")] };
     expect(scoped({ ...view, filter: or }, { combinator: "and", items: [cond("b")] }).filter).toEqual({ combinator: "and", items: [{ group: { _0: or } }, { group: { _0: { combinator: "and", items: [cond("b")] } } }] });
+  });
+});
+
+describe("Zahlen in Diagrammen", () => {
+  const values = [-12345, 2027, 34567].map((n, i) => row(String(i), { n: pv("number", n) }));
+  const chart = { ...DEFAULT_CHART, xPropertyID: "n", yPropertyID: "n", aggregate: "sum" };
+  const make = (config = chart, source = db, rows = values) => chartData(new QueryEngine(store()), rows, source, view({ type: "chart", chart: config }));
+  const numbers = (...ns: number[]) => ns.map((n, i) => row(String(i), { n: pv("number", n) }));
+
+  it("gruppiert Achse, Marken und Number gleich, Tabellenzellen bleiben, wie sie sind", () => {
+    const data = make();
+    expect(data.points.map(p => p.label)).toEqual(["-12,345", "2,027", "34,567"]);
+    expect(describeChart(data).marks.map(m => m.text)).toEqual(["-12,345", "2,027", "34,567"]);
+    expect(describeChart(make({ ...chart, kind: "number" })).number?.text).toBe("24,249");
+    expect(chartData(new QueryEngine(store()), [], db, view()).fmt(12345)).toBe("12,345");
+    expect(formatNumber(-12345)).toBe("-12345");
+  });
+
+  it("schreibt eine Achse nur aus Jahreszahlen ohne Komma, auch als kleinstes oder größtes Jahr", () => {
+    const years = numbers(1998, 2026, 2027);
+    expect(make(chart, db, years).points.map(p => p.label)).toEqual(["1998", "2026", "2027"]);
+    for (const [aggregate, text] of [["min", "1998"], ["max", "2027"], ["median", "2026"]] as const) {
+      expect(describeChart(make({ ...chart, aggregate, kind: "number" }, db, years)).number?.text, aggregate).toBe(text);
+      expect(describeChart(make({ ...chart, aggregate }, db, years)).marks.map(m => m.text), aggregate).toEqual(["1998", "2026", "2027"]);
+    }
+    // Eine Summe aus Jahren ist keins mehr, eine Anzahl von 2027 Zeilen auch nicht.
+    expect(describeChart(make({ ...chart, aggregate: "sum", kind: "number" }, db, numbers(2000))).number?.text).toBe("2,000");
+    expect(make({ ...chart, aggregate: "count" }, db, years).fmt(2027)).toBe("2,027");
+  });
+
+  it("gruppiert auch eine Achse aus berechneten Zahlen, aber keine Zahl in einem Namen", () => {
+    const computed = { ...chart, xPropertyID: "f" };
+    const points = (...ns: number[]) => make(computed, db, ns.map((n, i) => row(String(i), { n: pv("number", n) }))).points.map(p => p.label);
+    expect(points(6172.5, 12345)).toEqual(["12,345", "24,690"]);
+    expect(points(999, 1013)).toEqual(["1998", "2026"]);
+    const named = { ...db, properties: db.properties.map(p => p.id === "st" ? { ...p, options: p.options!.map(o => ({ ...o, name: "2400 plan" })) } : p) };
+    const rows = [row("0", { st: pv("status", "a"), n: pv("number", 1) })];
+    expect(make({ ...chart, xPropertyID: "st" }, named, rows).points.map(p => p.label)).toEqual(["2400 plan"]);
+  });
+
+  it("zählt ohne Einheit, auch wenn die Zahl eine hat", () => {
+    for (const numberFormat of ["euro", "percent", "number"]) {
+      const source = { ...db, properties: db.properties.map(p => p.id === "n" ? { ...p, numberFormat } : p) };
+      for (const aggregate of ["count", "unknown"]) expect(make({ ...chart, aggregate }, source).fmt(1234), `${numberFormat} ${aggregate}`).toBe("1,234");
+      expect(describeChart(make({ ...chart, aggregate: "count", kind: "number" }, source)).number?.text, numberFormat).toBe("3");
+    }
+  });
+
+  it("zeigt gerundet keine negative Null", () => {
+    expect(make().fmt(-0.001)).toBe("0");
+    for (const [numberFormat, text] of [["percent", "0%"], ["euro", "€0.00"], ["yen", "¥0"]] as const) {
+      const source = { ...db, properties: db.properties.map(p => p.id === "n" ? { ...p, numberFormat } : p) };
+      expect(make(chart, source).fmt(-0.00001), numberFormat).toBe(text);
+      expect(make(chart, source, numbers(-0.00001, 5)).points[0]?.label, numberFormat).toBe(text);
+    }
+    expect(make(chart, { ...db, properties: db.properties.map(p => p.id === "n" ? { ...p, numberFormat: "yen" } : p) }).fmt(-0.4)).toBe("¥0");
+    expect(make(chart, { ...db, properties: db.properties.map(p => p.id === "n" ? { ...p, numberFormat: "euro" } : p) }).fmt(-0.5)).toBe("-€0.50");
+    expect(make().fmt(Number.NaN)).toBe(formatNumber(Number.NaN, "numberWithCommas"));
+  });
+
+  it("hält Gruppen auseinander, die gerundet gleich hießen", () => {
+    const labels = (numberFormat: string | undefined, ...ns: number[]) =>
+      make(chart, { ...db, properties: db.properties.map(p => p.id === "n" && numberFormat ? { ...p, numberFormat } : p) }, numbers(...ns)).points.map(p => p.label);
+    expect(labels("yen", -0.4, 0, 5)).toEqual(expect.arrayContaining(["-¥0.4", "¥0", "¥5"]));
+    expect(labels("yen", 1234.1, 1234.4)).toEqual(["¥1,234.1", "¥1,234.4"]);
+    expect(labels("euro", -0.001, 0, 2.5)).toEqual(expect.arrayContaining(["-€0.001", "€0.00", "€2.50"]));
+    expect(labels("percent", 0.00001, 0.00002)).toEqual(["0.001%", "0.002%"]);
+    expect(labels("numberWithCommas", 1.231, 1.234, 7)).toEqual(["1.231", "1.234", "7"]);
+    // Auch was erst nach der zwölften Stelle abweicht, zu klein für 20 Nachkommastellen oder mal hundert unendlich ist.
+    expect(labels("percent", 0.1234567890123, 0.1234567890124)).toEqual(["12.34567890123%", "12.34567890124%"]);
+    expect(labels("percent", 0.07, 0.0700001)).toEqual(["7%", "7.00001%"]);
+    expect(labels("euro", -1e-21, 0, 1e-21).sort()).toEqual(["-€1E-21", "€0.00", "€1E-21"]);
+    expect(labels("euro", -1e-21, 0.001).sort()).toEqual(["-€1E-21", "€0.001"]);
+    expect(labels("percent", 1e307, 1e308).sort()).toEqual(["1E309%", "1E310%"]);
+  });
+
+  it("nennt den genauen Wert ohne Komma, wo das Format keins hat", () => {
+    const labels = (numberFormat: string | undefined, ...ns: number[]) =>
+      make(chart, { ...db, properties: db.properties.map(p => p.id === "n" && numberFormat ? { ...p, numberFormat } : p) }, numbers(...ns)).points.map(p => p.label);
+    expect(labels("number", 1234, 1234.00000000001, 1235).sort()).toEqual(["1234", "1234.00000000001", "1235"]);
+    expect(labels(undefined, 2026, 2026.00000000001, 2027).sort()).toEqual(["2026", "2026.00000000001", "2027"]);
+    expect(labels(undefined, 1234, 1234.00000000001, 1235).sort()).toEqual(["1,234", "1,234.00000000001", "1,235"]);
+  });
+
+  it("setzt einen Text in Anführungszeichen, der wie eine Zahl daneben aussieht", () => {
+    const labels = (numberFormat: string, text: string, ...ns: number[]) => {
+      const formula = `if(prop("Points") == 5, "${text}", prop("Points"))`;
+      const source = { ...db, properties: db.properties.map(p => p.id === "f" ? { ...p, numberFormat, formula } : p) };
+      return make({ ...chart, xPropertyID: "f" }, source, numbers(...ns, 5)).points.map(p => p.label).sort();
+    };
+    expect(labels("yen", "¥1.1", 1.1, 1.2)).toEqual(["¥1.1", "¥1.2", "“¥1.1”"]);
+    expect(labels("yen", "¥1", 1.1)).toEqual(["¥1", "“¥1”"]);
+    expect(labels("euro", "€1E-21", 0, 1e-21)).toEqual(["“€1E-21”", "€0.00", "€1E-21"]);
+    expect(labels("yen", "later", 1.1)).toEqual(["later", "¥1"]);
+  });
+
+  it("findet für einen Text auch dann einen eigenen Namen, wenn er mit Anführungszeichen schon dasteht", () => {
+    const formula = 'if(prop("Points") == 5, "¥1.1", if(prop("Points") == 6, "“¥1.1”", prop("Points")))';
+    const source = { ...db, properties: db.properties.map(p => p.id === "f" ? { ...p, numberFormat: "yen", formula } : p) };
+    const points = make({ ...chart, xPropertyID: "f" }, source, numbers(1.1, 1.2, 5, 6)).points;
+    expect(points.map(p => p.label).sort()).toEqual(["¥1.1", "¥1.2", "““¥1.1””", "“¥1.1”"].sort());
+  });
+
+  it("hält Datum und Text auseinander, die beide wie die Zahl daneben heißen", () => {
+    const formula = 'if(prop("Points") == 1, prop("Due"), if(prop("Points") == 2, "2026", if(prop("Points") == 3, "“2026”", 2026)))';
+    const source = { ...db, properties: db.properties.map(p => p.id === "f" ? { ...p, formula } : p) };
+    const rows = [1, 2, 3, 4].map(n => row(String(n), { n: pv("number", n), d: pv("date", { start: fromInputValue("2026-06-01")!, includeTime: false }) }));
+    const labels = make({ ...chart, xPropertyID: "f", aggregate: "count", dateBucket: "year" }, source, rows).points.map(p => p.label);
+    expect(labels).toHaveLength(4);
+    expect(new Set(labels).size).toBe(4);
+    expect(labels).toEqual(expect.arrayContaining(["2026", "“2026”"]));
+  });
+
+  it("bewahrt das ausdrücklich gewählte Format auf beiden Achsen", () => {
+    for (const numberFormat of ["number", "numberWithCommas", "euro", "percent"]) {
+      const data = make(chart, { ...db, properties: db.properties.map(p => p.id === "n" ? { ...p, numberFormat } : p) });
+      expect(data.points.map(p => p.label)).toEqual(data.points.map(p => formatNumber(p.value, numberFormat)));
+      expect(data.fmt(-12345.125)).toBe(formatNumber(numberFormat === "percent" ? -12345.125 : -12345.12, numberFormat));
+    }
   });
 });

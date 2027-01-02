@@ -240,6 +240,7 @@ export class StoreHost {
   private signatures = new Map<string, string>();
   private titles = new Map<string, string>();
   private structureDirty = false;
+  private lockedDatabases = new Set<string>();
   /** Favoriten außerhalb des Seitenbaums (Datenbankzeilen), wie die Oberfläche sie zuletzt bekam. */
   private starred: Outline["starred"];
   /** Gliederung und Agenten-Stand: Was ein Pull ändert, darf kurz warten (`PULL_VIEW_MS`), der Rest geht sofort raus. */
@@ -919,10 +920,11 @@ export class StoreHost {
         return t ? { blockID: t.blockID, trashed: store.blocks.get(t.blockID)?.trashedAt !== undefined } : undefined;
       }
       case "rename": {
+        const block = store.blocks.get(c.id);
+        const database = block?.type === "databasePage" || block?.type === "databaseInline";
+        if (database && block.props?.databaseID && store.databases.get(block.props.databaseID)?.locked) return false;
         if (c.expectedTitle !== undefined) {
-          const block = store.blocks.get(c.id);
-          const expected = block?.type === "databasePage" || block?.type === "databaseInline"
-            ? c.expectedTitle : c.expectedTitle.replace(/^[ \t]+|[ \t]+$/g, "");
+          const expected = database ? c.expectedTitle : c.expectedTitle.replace(/^[ \t]+|[ \t]+$/g, "");
           if (!block || titleOf(store, c.id) !== (expected || "Untitled")) return false;
         }
         renamePage(store, c.id, c.title);
@@ -1234,6 +1236,8 @@ export class StoreHost {
 
   private rebuildTracking() {
     this.signatures.clear();
+    this.lockedDatabases.clear();
+    for (const db of this.store.databases.values()) if (db.locked) this.lockedDatabases.add(db.id);
     this.titles.clear();
     // Nur das Gerüst (ADR 0017 Stufe B): Signaturen und Titel gibt es nur für Seiten; ob ein anderer Block umgezogen
     // ist, sagt die Änderung selbst (`StoreChange.moved`).
@@ -1264,7 +1268,13 @@ export class StoreHost {
       if (kind === "workspace") this.structureDirty = true;
       else if (kind === "block") this.trackBlock(id, moved?.has(key) === true);
       else if (kind === "database") {
-        const owner = store.databases.get(id)?.blockID;
+        const db = store.databases.get(id), owner = db?.blockID;
+        // Nur den Wechsel der Sperre melden, nicht bei jedem Buchstaben im Titel die Gliederung senden.
+        if (!!db?.locked !== this.lockedDatabases.has(id)) {
+          if (db?.locked) this.lockedDatabases.add(id);
+          else this.lockedDatabases.delete(id);
+          this.structureDirty = true;
+        }
         if (owner) this.trackTitle(owner);
         else for (const [pid] of this.titles) if (store.blocks.get(pid)?.props?.databaseID === id) this.trackTitle(pid);
       }

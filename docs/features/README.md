@@ -58,9 +58,11 @@ Eine einfache Tabelle wird über das Blockmenü mit „Turn into database“ an 
 
 Antwortet die Seitensuche hinter „@“ oder „[[“ nicht, sagt es das Menü und bietet „Retry“ an, mit Maus, Pfeiltasten und Enter, auch in Tabellenzellen. Datum, Personen und andere Dinge bleiben wählbar, „New page“ fehlt so lange, damit keine Seite doppelt entsteht. Scheitert auch der neue Versuch, rät der Hinweis, Offenes zu sichern und Based neu zu laden. Im Browser geprüft, am Telefon nur die Zeile „Tap to try again“ im Unit-Test. [Code](../../packages/editor/src/blocks/mentions.ts) · [Prüfung](../../apps/web/e2e/object-mention.spec.ts) · [Telefon](../../apps/web/src/mobile/pageText.test.ts)
 
+Wandert eine Seite in den Papierkorb, schließt „Assign to agent…“ im Web. Nach dem Wiederherstellen lässt sich ein neuer Auftrag öffnen und abbrechen. [Browserprüfung](../../apps/web/e2e/chat-project.spec.ts)
+
 Einstieg und Belege · [blocks](../../packages/editor/src/blocks) · [block-editor.spec.ts](../../apps/web/e2e/block-editor.spec.ts) · [block-drag.spec.ts](../../apps/web/e2e/block-drag.spec.ts) · [simple-table.spec.ts](../../apps/web/e2e/simple-table.spec.ts) · [history-katex.spec.ts](../../apps/web/e2e/history-katex.spec.ts) · [page-cover.spec.ts](../../apps/web/e2e/page-cover.spec.ts) · [editor-mermaid.spec.ts](../../apps/web/e2e/editor-mermaid.spec.ts)
 
-Tickets · [#642](https://github.com/elija-7580/Based/issues/642) · [#657](https://github.com/elija-7580/Based/issues/657) · [#677](https://github.com/elija-7580/Based/issues/677)
+Tickets · [#642](https://github.com/elija-7580/Based/issues/642) · [#657](https://github.com/elija-7580/Based/issues/657) · [#677](https://github.com/elija-7580/Based/issues/677) · [#1021](https://github.com/elija-7580/Based/issues/1021)
 
 ## Zusammenarbeit
 
@@ -82,6 +84,8 @@ Unterzeilen und Untergruppen gelten für Tabellen am Rechner und im Web, im Brow
 ebenso die iPhone-App, auch mit „Show as table“. Die Schalter fehlen dort.
 Schalten zwei Geräte gleichzeitig ein, entsteht ein Spaltenpaar. Nimmt eines es danach zurück, fehlt es auch dem anderen; kannte nur eines ein früher gelöschtes Paar, können zwei entstehen (#959).
 
+„Lock database“ schützt auch den Namen. Vollseite, eingebettete Ansicht, Seitenleiste und das Seitenmenü am Telefon folgen derselben Sperre. Der Worker prüft sie vor dem Umbenennen erneut. Kommt die Sperre, während jemand in der Seitenleiste umbenennt, bleibt das Feld offen, und ein Hinweis nennt den nicht gespeicherten Namen. [Worker](../../apps/web/src/worker/database-lock.test.ts) · [Browser und nachgebildete Telefonbrücke](../../apps/web/e2e/database-lock.spec.ts), kein Gerätetest. Die Sperre der Oberfläche ändert die Rechte der Agentenwerkzeuge nicht.
+
 Einstieg und Belege · [database-ui](../../packages/database-ui) · [database-views.spec.ts](../../apps/web/e2e/database-views.spec.ts) · [database-relations.spec.ts](../../apps/web/e2e/database-relations.spec.ts) · [sub-items.spec.ts](../../apps/web/e2e/sub-items.spec.ts) · [sub-groups.spec.ts](../../apps/web/e2e/sub-groups.spec.ts) · [database-inline.spec.ts](../../apps/web/e2e/database-inline.spec.ts) · [database-columns.spec.ts](../../apps/web/e2e/database-columns.spec.ts) · [database-order.spec.ts](../../apps/web/e2e/database-order.spec.ts) · [property-records.spec.ts](../../apps/web/e2e/property-records.spec.ts)
 
 Tickets · [#644](https://github.com/elija-7580/Based/issues/644) · [#645](https://github.com/elija-7580/Based/issues/645) · [#666](https://github.com/elija-7580/Based/issues/666) · [#980](https://github.com/elija-7580/Based/issues/980) · [#959](https://github.com/elija-7580/Based/issues/959) · [#902](https://github.com/elija-7580/Based/issues/902)
@@ -97,6 +101,8 @@ Tickets · [#614](https://github.com/elija-7580/Based/issues/614) · [#615](http
 ## Eigene Apps
 
 Aus vorhandenen Daten eigene Ansichten und Diagramme bauen. Apps öffnen, anheften und auf dem Gerät ausblenden.
+
+Datenbankdiagramme gruppieren Tausender auch bei negativen Werten, im Tooltip und bei „Number“. Ein gewähltes Format und Tabellenzellen bleiben unverändert. Jahresgruppen stehen ohne Komma, ebenso eine Achse nur aus Jahreszahlen von 1900 bis 2099 und deren kleinstes, größtes oder mittleres Jahr. [Web](../../apps/web/e2e/mac-round-3.spec.ts) · [Daten für die Telefonansicht](../../packages/database-ui/src/logic.test.ts)
 
 Einstieg und Belege · [app-builder](../../packages/brain/src/app-builder) · [ai-apps.spec.ts](../../apps/web/e2e/ai-apps.spec.ts) · [apps.spec.ts](../../apps/web/e2e/apps.spec.ts) · [app-heads.spec.ts](../../apps/web/e2e/app-heads.spec.ts)
 
@@ -254,9 +260,11 @@ Entwicklungsbranch · Ein fehlgeschlagener Dateiersatz erhält das Original. Tes
 
 Entwicklungsbranch · Vom Desktop-Chat über Home und Zurück zur Leseposition wechseln. Strukturierte Vergleiche lassen sich sortieren. In Haupt- und Projektchat lassen sich Formularantworten vor dem Versand prüfen. [Formulartest](../../apps/web/src/chat/formReply.test.tsx) [Code](../../apps/web/src/chat/AnswerBlock.tsx) · [Prüfung](../../apps/web/e2e/chat-continuity.spec.ts)
 
-Mit ⌘J oder Strg+J und mit „AI chat“ in der Kopfzeile öffnet sich im Web das Chat-Panel. Das gilt auch direkt nach dem Start, solange der Chat-Code noch lädt. ⌘⇧J wirkt erst danach. [Code](../../apps/web/src/chat/ChatDockLoading.tsx) · [Prüfung](../../apps/web/e2e/chat-early.spec.ts) in Chromium und WebKit, native Apps nicht geprüft.
+Mit ⌘J oder Strg+J und mit „AI chat“ in der Kopfzeile öffnet sich im Web das Chat-Panel. Das gilt auch direkt nach Esc in den Einstellungen, selbst wenn der Chat-Code noch lädt. ⌘⇧J wirkt erst danach. [Code](../../apps/web/src/chat/ChatDockLoading.tsx) · [Prüfung](../../apps/web/e2e/chat-early.spec.ts) in Chromium und WebKit, native Apps nicht geprüft.
 
 Vor einem ChatGPT- oder Claude-Abo-Chat prüft der Webclient die offenen Änderungen der referenzierten Seite. Das gilt auch für markierten Text und eingefügte Seitenlinks. Bereits abgeglichene Seiten benötigen keinen zusätzlichen Push. Bei offenen Änderungen stößt der Client den Abgleich an und prüft erneut. Nach spätestens 3,5 Sekunden bricht er bei Unklarheit mit einem Hinweis ab. Die Kennung bleibt maßgeblich. Der lokale Worker wartet auf open_link und die Chatregeln prüfen auch den Lesezugriff auf das Ziel. [Test](../../apps/web/src/chat/pageRead.test.ts)
+
+Die HTML-Karte der Telefonansicht liest Titel und ersatzweise die erste Überschrift auch hinter einem langen Kopfbereich. Der Name eines Symbols gilt nur, wenn die Seite selbst keinen hat. [Unit-Test mit eingebettetem Bild](../../apps/web/src/mobile/pageThings.test.ts), kein Gerätetest.
 
 Gespräche fortsetzen, Seiten erwähnen, Bilder einfügen, Dokumenttext anhängen, Antworten und Artefakte öffnen. Entwürfe bleiben beim Empfänger.
 

@@ -370,8 +370,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const board = isBoardPage(page);
   const marked = useAskChat(pageID, client, board && ai), handwriting = useHandwriting(client);
   const mayAssign = !!page && !parentID && !guest && ai && state.ready, canAssign = mayAssign && !readOnly;
-  // Schon offen bleibt das Formular auch im Schreibschutz stehen, sonst wäre der Text weg.
-  const assigning = mayAssign && assignment === pageID;
+  // Schreibschutz erhält einen Entwurf. Beim Verschieben in den Papierkorb endet die Zuweisung.
+  if (trashed && assignment === pageID) setAssignment(undefined);
+  const assigning = mayAssign && !trashed && assignment === pageID;
   const closeAssignment = () => {
     setAssignment(undefined);
     requestAnimationFrame(() => assignTrigger.current?.querySelector("button")?.focus({ preventScroll: true }));
@@ -422,7 +423,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const nativeBoard = !arriving && nativeScreens() && phone && !!store && !!page && page.type === "page" && isBoardPage(page) && !trashed && !guest && !pendingImport && !restored && plain !== pageID;
   const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
   talks.current = discussed;
-  const { rename, sheet: naming } = useDatabaseName({ client, pageID, title, may: !!dbID && phone && nativeScreens() && !!page && !readOnly });
+  // „Lock database“ schützt den Namen. Die Ansicht bleibt bedienbar, auch zum Entsperren.
+  const titleReadOnly = readOnly || !page || (!!dbID && store?.databases.get(dbID)?.locked === true);
+  const { rename, sheet: naming } = useDatabaseName({ client, pageID, title, may: !!dbID && phone && nativeScreens() && !titleReadOnly });
   const loading = !store && !failed;
   useEffect(() => { titleWanted.current = undefined; }, [pageID]);
   useEffect(() => {
@@ -587,14 +590,14 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         ) : null}
         </span>
       </BasedPageHeader>
-      {assigning ? <PageAssignment key={pageID} client={client} pageID={pageID} snap={state.agents}
+      {assigning ? <PageAssignment key={"assignment-" + pageID} client={client} pageID={pageID} snap={state.agents}
         kind={board ? "whiteboard" : dbID ? "database" : "page"} close={closeAssignment} onNavigate={onNavigate} /> : null}
       {crumbMenu && outline ? <CrumbMenu menu={crumbMenu} outline={outline} titles={state.titles} current={pageID} onClose={() => setCrumbMenu(undefined)} onOpen={(id) => { setCrumbMenu(undefined); if (id === pageID && !board) focusTitle(); else onOpenPage(id); }} /> : null}
       {menu ? (
         <PageMenu pos={menu} onClose={() => setMenu(undefined)} {...pageMenu()} />
       ) : null}
       {sharing ? <SharePanel pageID={pageID} title={title} onNavigate={onNavigate} onClose={() => setSharing(false)} /> : null}
-      {job && page && !guest && !readOnly ? <WorkspaceAction key={pageID} job={job} id={pageID} client={client} close={() => setJob(undefined)} onNavigate={onNavigate} /> : null}
+      {job && page && !guest && !readOnly ? <WorkspaceAction key={"job-" + pageID} job={job} id={pageID} client={client} close={() => setJob(undefined)} onNavigate={onNavigate} /> : null}
       {moving && outline && !fixed ? (
         <MoveDialog client={client} state={state} ids={[pageID]} onClose={() => setMoving(false)} />
       ) : null}
@@ -612,7 +615,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         </div>
       ) : null}
       {trashed ? (
-        <TrashedBanner key={pageID} client={client} pageID={pageID} trash={outline?.trash ?? []} onDeleted={() => onNavigate({ name: "trash" })} />
+        <TrashedBanner key={"trash-" + pageID} client={client} pageID={pageID} trash={outline?.trash ?? []} onDeleted={() => onNavigate({ name: "trash" })} />
       ) : null}
       {find && !native ? <FindBar root={findRoot} focusSignal={find.focus} step={find.step} board={board ? boardFind : undefined} onClose={() => setFind(undefined)} /> : null}
       {/* Kommentare stehen neben dem Text, bei wenig Platz darüber (components/pageDiscussion.css). */}
@@ -682,7 +685,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
               </div>
             ) : null}
             <BasedDetailPanel title={<PhoneTitle ring={phone && store && !dbID ? <TodoRing store={store} pageID={pageID} /> : null} on={phone}>
-              <TitleField key={pageID} loading={loading} id={pageID} title={title} readOnly={readOnly || !page} {...(store && !dbID && !board ? { onBody: (text: string) => { blockCommands.insertBlock(store, { inside: pageID, at: "start" }, "text", { text }); } } : {})} onRename={(t, expectedTitle) => client.command<boolean>({ op: "rename", id: pageID, title: t, expectedTitle })} />
+              <TitleField key={pageID} loading={loading} id={pageID} title={title} readOnly={titleReadOnly} {...(store && !dbID && !board ? { onBody: (text: string) => { blockCommands.insertBlock(store, { inside: pageID, at: "start" }, "text", { text }); } } : {})} onRename={(t, expectedTitle) => client.command<boolean>({ op: "rename", id: pageID, title: t, expectedTitle })} />
             </PhoneTitle>} fields={parentID && Properties && store && (
               parentDB ? <Properties key={"properties-" + pageID} rowID={pageID} databaseID={parentDB.id} blockID={parentDB.blockID}
                 store={store} readOnly={readOnly} onOpenPage={onOpenPage} />

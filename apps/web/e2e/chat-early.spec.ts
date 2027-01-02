@@ -65,3 +65,40 @@ test("eine vor dem Laden gehaltene ⌘J-Taste zählt einmal", async ({ page }) =
   await arrive();
   await expect(dock(page)).toBeVisible();
 });
+
+for (const loading of [false, true]) {
+  test(`⌘J sofort nach Esc in Settings öffnet den Chat (${loading ? "lädt noch" : "geladen"})`, async ({ page }) => {
+    const arrive = await openBeforeChat(page, 1280);
+    if (!loading) await arrive();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const settings = page.getByRole("navigation", { name: "Settings pages" });
+    await expect(settings).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press(`${mod}+j`);
+    if (loading) await arrive();
+    await expect(settings).toBeHidden();
+    await expect(dock(page)).toBeVisible();
+    await expect(dock(page).getByLabel("Ask Based")).toBeFocused();
+  });
+}
+
+test("Escape wirkt, sobald die Einstellungen im Dokument stehen", async ({ page }) => {
+  const arrive = await openBeforeChat(page, 1280);
+  await arrive();
+  // Den ersten Tastendruck unmittelbar beim Einfügen auslösen. Zwischen dem Zeichnen
+  // und einem späteren Effekt liegt selbst auf einem schnellen Rechner ein Zeitfenster.
+  const handled = page.evaluate(() => new Promise<boolean>((resolve) => {
+    const observer = new MutationObserver(() => {
+      const nav = document.querySelector('[role="navigation"][aria-label="Settings pages"]');
+      if (!nav) return;
+      observer.disconnect();
+      const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      nav.dispatchEvent(escape);
+      resolve(escape.defaultPrevented);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  }));
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  expect(await handled).toBe(true);
+  await expect(page.getByLabel("Page title")).toBeVisible();
+});

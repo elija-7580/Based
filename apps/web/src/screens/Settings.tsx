@@ -7,7 +7,7 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { BasedButton, BasedField } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { sidePart } from "../shell/part.js";
 import type { Appearance } from "../appearance.js";
 import { Icon, type IconName } from "../icons.js";
@@ -138,7 +138,8 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   // Menü oder Dialog offen ist (die schließt Escape zuerst).
   const close = useRef(onClose);
   close.current = onClose;
-  useEffect(() => {
+  // Schon im ersten sichtbaren Bild muss Escape wirken, auch unmittelbar vor ⌘J.
+  useLayoutEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       if ((e.target as Element | null)?.closest?.("input, textarea, select, [contenteditable=''], [contenteditable='true']")) return;

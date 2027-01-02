@@ -135,13 +135,63 @@ describe("Blöcke ohne Text", () => {
     expect(htmlTitle("<title>A &lt; B &#39;x&#39; &uuml;ber&nbsp;&amp;lt;</title>")).toBe("A < B 'x' über &lt;");
   });
 
+  it("liest den Kartentitel hinter einem langen eingebetteten Favicon", () => {
+    const html = '<link rel="icon" href="data:image/png;base64,' + "A".repeat(220_000) + '"><title>Winter garden</title>';
+    expect(open([block("h", "code", "a0", { language: "html" }, html)]).thing("h")?.title).toBe("Winter garden");
+  });
+
+  it("nimmt ohne Titel auch eine späte erste Überschrift", () => {
+    expect(htmlTitle("<meta charset=utf-8>".repeat(12_000) + "<h2>Winter <b>garden</b></h2><h3>Later</h3>")).toBe("Winter garden");
+  });
+
+  it("nimmt den Namen eines Symbols nur, wenn die Seite selbst keinen hat", () => {
+    const icon = '<svg viewBox="0 0 9 9"><title>Menu icon</title><path d="M0 0"/></svg>';
+    expect(htmlTitle(`${icon}<h1>Winter garden</h1>`)).toBe("Winter garden");
+    expect(htmlTitle(`${icon}<title>Plants</title><h1>Winter garden</h1>`)).toBe("Plants");
+    expect(htmlTitle(`<svg><svg><title>Inner</title></svg><title>Outer</title></svg><h2>Winter garden</h2>`)).toBe("Winter garden");
+    expect(htmlTitle(`${icon}<p>Text</p>`)).toBe("Menu icon");
+    expect(htmlTitle(`<h1> ${icon} </h1>`)).toBe("Menu icon");
+    expect(htmlTitle(`<svg><title>Open</title><h1>Winter garden</h1>`)).toBe("Open");
+  });
+
+  it("hält nur ein echtes <svg> für eine Zeichnung", () => {
+    expect(htmlTitle("<svg-icon><h1>Garden</h1></svg-icon>")).toBe("Garden");
+    expect(htmlTitle('<div title="<svg>"><h1>Garden</h1></div><svg></svg>')).toBe("Garden");
+    expect(htmlTitle("<svg/><h1>Garden</h1><svg></svg>")).toBe("Garden");
+    expect(htmlTitle('<svg viewBox="0 0 9 9" /><h1>Garden</h1><svg><title>Icon</title></svg>')).toBe("Garden");
+    expect(htmlTitle("<title-bar>Menu</title><h1-big>Large</h1><h1>Garden</h1>")).toBe("Garden");
+  });
+
+  it("liest an spitzen Klammern in Attributen vorbei", () => {
+    expect(htmlTitle('<h1 title="a<b">Text</h1>')).toBe("Text");
+    expect(htmlTitle("<h1 title='a>b'>One <a title=\"c<d\">two</a></h1>")).toBe("One two");
+    expect(htmlTitle('<title data-x="a<b">Plants</title>')).toBe("Plants");
+  });
+
   it("sucht den Titel auch in kaputten großen Dateien schnell", () => {
     // Je Form quadratisch gesucht dauerte 1 MB mehrere Sekunden.
-    for (const piece of ["<script>", "<script ", "<!-- ", "<title", "<title>", "<h1>"]) {
+    for (const piece of ["<script>", "<script ", "<!-- ", "<title", "<title>", "<h1>", "<svg>", "<svg></svg>", '<h1 "', `<h1 "'`, "<h1 '\"' ", '<h1 a="b" ', "</svg>", "<svg/>", '<svg "', `<svg "'`, "<svg-", '<a b="<svg>">']) {
       const since = performance.now();
       htmlTitle("<p>" + piece.repeat(1_000_000 / piece.length));
       expect(performance.now() - since, piece).toBeLessThan(2000);
     }
+  });
+
+  it("liest den Titel einer HTML-Seite nur neu, wenn sie sich ändert", async () => {
+    const read = vi.spyOn(DOMParser.prototype, "parseFromString");
+    try {
+      const html = (title: string) => `<title>${title} &amp; co</title>`;
+      const a = open([block("c", "code", "a0", { language: "html" }, html("Plants")), block("t", "text", "a1", undefined, "One")]);
+      expect(a.thing("c")!.title).toBe("Plants & co");
+      const before = read.mock.calls.length;
+      cmd.setBlockText(a.store, "t", "Two");
+      await Promise.resolve();
+      expect(a.thing("c")!.title).toBe("Plants & co");
+      expect(read.mock.calls.length, "andere Zeile geändert").toBe(before);
+      cmd.setBlockText(a.store, "c", html("Trees"));
+      await Promise.resolve();
+      expect(a.sent.at(-1)!.lines[0]!.thing!.title).toBe("Trees & co");
+    } finally { read.mockRestore(); }
   });
 
   it("führt im Inhaltsverzeichnis zu jeder Überschrift und folgt ihren Namen", async () => {

@@ -26,8 +26,8 @@ const databaseFirst = (client: StoreClient, at: number, kind: "undo" | "redo") =
   return own !== undefined && (kind === "undo" ? own > at : own < at);
 };
 
-/** Sagt ein Bereich schon selbst, was aus dem Rückweg wurde (Mail: „Moved back“)? */
-const areaSaysIt = () => document.querySelector('.based-toast:not([data-testid="trash-toast"], [hidden])') !== null;
+/** Sagt ein Bereich schon selbst, was aus dem Rückweg wurde (Mail: „Moved back“)? Ein stehender Name (CopyNote) tut das nicht. */
+const areaSaysIt = () => document.querySelector('.based-toast:not([data-testid="trash-toast"], [data-testid="kept-name"], [hidden])') !== null;
 
 export function PageUndo({ client, onOpenPage }: { client: StoreClient; onOpenPage: (id: string) => void }) {
   const step = useSyncExternalStore(subscribeSteps, lastStep);

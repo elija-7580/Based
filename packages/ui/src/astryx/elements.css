@@ -51,6 +51,8 @@
 .based-toast { width: max-content; max-width: min(32rem, calc(100vw - 2 * var(--space-4))); }
 .based-toast-body { min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .based-toast > :not(.based-toast-body) { flex: none; }
+/* Ein abgelehnter Name bleibt stehen; solange ein anderer Hinweis da ist, wartet er. */
+:root:has(.based-toast:not([data-testid="kept-name"]), .app-notice) [data-testid="kept-name"] { display: none; }
 @starting-style { .based-toast { opacity: 0; translate: -50% var(--space-2); } }
 @media (prefers-reduced-motion: reduce) { .based-toast { transition: none; } }
 

@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { expect, test } from "@playwright/test";
+import { expect, test as base } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { withWorkspaceOrigin } from "./persistent-workspace.js";
+
+// WebKit auf dem Mac kann trotz neuem Profil den lokalen Speicher des vorigen Testservers öffnen.
+const test = base.extend({
+  baseURL: async ({ baseURL, browserName }, use) => {
+    if (browserName === "webkit") await withWorkspaceOrigin(baseURL!, use);
+    else await use(baseURL);
+  },
+});
 
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "e2e-chatgpt-token-0123456789";
@@ -18,7 +27,7 @@ for (const provider of ["chatgpt", "claude"] as const) {
     let dataDir: string;
     let serverURL: string;
 
-    test.beforeAll(async ({ browserName }) => {
+    test.beforeEach(async ({ browserName, baseURL }) => {
       const serverPort = 20_000 + webPort + (provider === "claude" ? 4100 : 3800) + (browserName === "webkit" ? 100 : 0);
       serverURL = `http://127.0.0.1:${serverPort}`;
       dataDir = mkdtempSync(join(tmpdir(), "based-e2e-chatgpt-"));
@@ -38,7 +47,7 @@ for (const provider of ["chatgpt", "claude"] as const) {
       writeFileSync(agents, JSON.stringify(["codex", "claude", "gemini", "opencode"].map(id =>
         id === cli ? { id, command: process.execPath, args: [FAKE] } : { id, enabled: false })));
       server = spawn(process.execPath, ["--import", "tsx", "src/main.ts", "--db", join(dataDir, "based.sqlite"), "--port", String(serverPort), "--host", "127.0.0.1",
-        "--public-url", `http://localhost:${webPort}`, "--coding-root", root, "--coding-agents", agents], {
+        "--public-url", baseURL!, "--coding-root", root, "--coding-agents", agents], {
         cwd: serverDir,
         env: { HOME: dataDir, PATH: `${bin}:${process.env.PATH}`, BASED_TOKEN: TOKEN, BASED_LOG_LEVEL: "warning" },
         stdio: ["ignore", "ignore", "inherit"],
@@ -54,7 +63,7 @@ for (const provider of ["chatgpt", "claude"] as const) {
       throw new Error("based-server did not start");
     });
 
-    test.afterAll(() => {
+    test.afterEach(() => {
       server?.kill();
       if (dataDir) rmSync(dataDir, { recursive: true, force: true });
     });

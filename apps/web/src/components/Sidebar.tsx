@@ -53,7 +53,7 @@ import { noteDragStart, releasedAsClick } from "../shell/clickSlop.js";
 import { openOverlay } from "@based/ui/native";
 import { linkOf } from "../shell/objects.js";
 import { composing } from "../shell/composing.js";
-import { copyNote, copyWithNote } from "./CopyNote.js";
+import { copyNote, copyWithNote, keepName } from "./CopyNote.js";
 
 /** Nur geschlossene Formen werden im aktiven Zustand gefüllt (Lupe und Zahnrad nicht). */
 const FILLABLE = new Set<IconName>(["home", "graph", "trash", "chat", "settings", "library", "search", "bulb", "bell", "inbox", "template"]);
@@ -334,7 +334,10 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
 
   const commitRename = useCallback((id: string, title: string) => {
     setRenaming(undefined);
-    if (title !== (client.getState().titles.get(id) ?? "")) void runUndoable(client, { op: "rename", id, title });
+    if (title === (client.getState().titles.get(id) ?? "")) return;
+    // Seit das Feld offen ist, kann die Datenbank gesperrt worden sein: Dann steht das Getippte noch im Hinweis.
+    const saved = runUndoable(client, { op: "rename", id, title }).catch(() => false);
+    void saved.then((ok) => { if (!ok) keepName(title); });
   }, [client]);
 
   const dropAllowed = (id: string, row: SidebarRow, zone: "before" | "inside" | "after") => mayDrop(outline, id, row, zone, (x) => guestAccess(x) !== "read");
@@ -912,7 +915,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
           canNest={outline?.nodes[menu.id]?.kind === "page"}
           onClose={() => setMenu(undefined)}
           onFavorite={(on) => void client.command({ op: "favorite", ids: [menu.id], on })}
-          onRename={() => setRenaming(menu.key)}
+          onRename={outlineNode(outline, menu.id)?.nameLocked ? undefined : () => setRenaming(menu.key)}
           onAdd={() => void addInside(menu.id)}
           onMove={() => setMoving([menu.id])}
           onDuplicate={() => void client.command({ op: "duplicate", ids: [menu.id] })}
@@ -1398,7 +1401,7 @@ function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRenam
   canNest: boolean;
   onClose: () => void;
   onFavorite: (on: boolean) => void;
-  onRename: () => void;
+  onRename: (() => void) | undefined;
   onAdd: () => void;
   onTrash: () => void;
   onMove: () => void;
@@ -1442,7 +1445,7 @@ function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRenam
     <div ref={ref} role="menu" aria-label="Page actions" className="menu" style={pos}>
       {guest ? null : item(favorite ? "Remove from Favorites" : "Add to Favorites", "star", () => onFavorite(!favorite))}
       {guest || (!mayBeHome && !isHome) ? null : item(isHome ? (dashboard ? `Use ${TODAY_NAME} as Home` : "Remove as Home") : "Set as Home", "home", () => onHome(!isHome))}
-      {guest === "read" ? null : item("Rename", "page", onRename)}
+      {guest === "read" || !onRename ? null : item("Rename", "page", onRename)}
       {canNest && guest !== "read" ? item("Add a page inside", "plus", onAdd) : null}
       {guest === "read" ? null : item("Duplicate", "duplicate", onDuplicate)}
       {guest || !onTemplate ? null : item("Save as template…", "template", onTemplate)}
