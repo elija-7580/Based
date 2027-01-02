@@ -11,7 +11,7 @@ import { canonicalStringify, plainText, restorePages, trashPages, type Block, ty
 import { openWorkspace, SyncClient } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { beforeEach, expect, it } from "vitest";
-import { CONTACTS, LAST_MAIL, MEETING, NEWCOMER, seedCompany, START_MS } from "../../../../packages/brain/test/crm-company.js";
+import { COMPANY, CONTACTS, LAST_MAIL, MEETING, NEWCOMER, seedCompany, START_MS } from "../../../../packages/brain/test/crm-company.js";
 import { FakeServer } from "../../../../packages/sync/test/fake-server.js";
 
 let clock = 0;
@@ -23,7 +23,7 @@ function device(server: FakeServer, node: string, database = openNodeDatabase())
   return {
     store, sync, request, database,
     review: (seen: readonly Encounter[]) => request<{ list: ContactSuggestion[]; actions: ReviewAction[]; unclear: UnclearMatch[] }>({ op: "reviewSuggestions", seen: [...seen] }),
-    note: (text: string, source: string, date = "2026-12-07") => new WorkspaceTools(store).callSync("crm_note", { id: ada(store), text, date, source } as never).text,
+    note: (text: string, source: string, date = "2026-12-07", id = ada(store)) => new WorkspaceTools(store).callSync("crm_note", { id, text, date, source } as never).text,
   };
 }
 const byEmail = (store: WorkspaceStore, email: string) => overview(store).people.filter((p) => p.email === email);
@@ -43,24 +43,27 @@ async function settle(order?: (typeof a)[]) {
 }
 const later = () => { clock += 60_000; };
 
-beforeEach(async () => {
+/** Zwei Geräte mit demselben Stand: der Beispielfirma oder einem Workspace ohne CRM. */
+async function start({ seed = true, propertyRecords }: { seed?: boolean; propertyRecords?: boolean } = {}) {
   clock = Date.UTC(2026, 11, 20);
-  server = new FakeServer();
+  server = new FakeServer(propertyRecords === undefined ? {} : { propertyRecords });
   server.store.clock.wallClock = () => (clock += 1);
   a = device(server, "AAAAAAAA");
   b = device(server, "BBBBBBBB");
-  seedCompany((q) => a.request(q));
+  if (seed) seedCompany((q) => a.request(q));
   await exchange([a, b]);
   later();
-});
+}
+beforeEach(() => start());
 
 const MAIL = "based://mail/thread-angebot";
 
+const NEWCOMER_MAIL: Encounter = { ...NEWCOMER, title: "Angebot", atMs: START_MS, source: { kind: "mail", id: "thread-angebot" } };
 const OTHER = "based://mail/thread-termin";
 const texts = (d: typeof a) => historyOf(d.store, ada(d.store)).map((e) => e.text);
 /** Jemand schreibt den Eintrag auf der Seite um; der Link auf die Quelle bleibt dabei stehen oder fällt weg. */
-function rewrite(d: typeof a, text: string, keepLink = true) {
-  const line = d.store.children("b:" + ada(d.store)).at(-1)!;
+function rewrite(d: typeof a, text: string, keepLink = true, was = "") {
+  const line = d.store.children("b:" + ada(d.store)).findLast((k) => plainText(d.store.blocks.get(k)!.text).includes(was))!;
   d.store.transact("Edit", (tx) => tx.update(line, (x: Block) => {
     const link = Array.isArray(x.text) ? x.text.filter((run) => run.m) : [];
     x.text = keepLink ? [{ t: `2026-12-07 · ${text} ` }, ...link] : `2026-12-07 · ${text}`;
@@ -138,6 +141,29 @@ it("macht ein Gerät einen Eintrag rückgängig, den das andere inzwischen umges
   }
 });
 
+it("beide haben denselben Eintrag umgeschrieben: beides bleibt, auch wenn derselbe Text anderswo von selbst entstand", async () => {
+  b.note("Fragt nach einem Angebot.", MAIL);
+  a.note("Bittet um ein Angebot.", MAIL);
+  rewrite(a, "Hand A");
+  rewrite(b, "Hand B");
+  a.note("Hand B", OTHER, "2026-12-07", byEmail(a.store, CONTACTS.technology.email)[0]!.id);
+  await settle();
+  for (const d of [a, b]) expect(texts(d).sort()).toEqual(["Hand A", "Hand B"]);
+});
+
+it("nimmt ein Gerät den ersten Eintrag samt Überschrift zurück, bleibt ein umgeschriebener ohne Link im Verlauf", async () => {
+  a.note("Fragt nach einem Angebot.", MAIL);
+  await exchange([a, b]);
+  later();
+  b.note("Schlägt einen Termin vor.", OTHER);
+  rewrite(b, "Von Hand: Termin am Montag.", false, "Schlägt einen Termin vor.");
+  await exchange();
+  later();
+  a.store.undo();
+  await settle();
+  for (const d of [a, b]) expect(texts(d)).toEqual(["Von Hand: Termin am Montag."]);
+});
+
 it("eine frisch geöffnete Datei, noch nicht ganz geladen, kennt Entscheidungen und Verlauf", async () => {
   b.note("Fragt nach einem Angebot.", MAIL);
   b.request({ op: "dismissSuggestion", item: b.review(LAST_MAIL).list[0]! });
@@ -162,7 +188,7 @@ it("ein Gerät lehnt ab, das andere übernimmt: erledigt, und die Quelle der Üb
   a.request({ op: "dismissSuggestion", item: a.review(LAST_MAIL).list[0]! });
   await settle();
   expect(a.review(LAST_MAIL).list).toEqual([]);
-  expect(evidenceFor(a.store, id)).toMatchObject([{ source: { kind: "mail", id: "thread-angebot" }, atMs: LAST_MAIL[0]!.atMs }]);
+  expect(evidenceFor(a.store, id, LAST_MAIL.map((e) => e.source!))).toMatchObject([{ source: { kind: "mail", id: "thread-angebot" }, atMs: LAST_MAIL[0]!.atMs }]);
 });
 
 it("beide übernehmen dieselbe Person: nichts von Hand Gepflegtes geht verloren, die Dublette ist zu sehen", async () => {
@@ -198,6 +224,34 @@ it("dieselben Kollegen auf beiden Geräten verbunden: eine Beziehung", async () 
   a.request({ op: "unlink", edgeID: relationsOf(a.store, ada(a.store))[0]!.edgeID });
   await settle();
   for (const d of [a, b]) expect(relationsOf(d.store, ada(d.store))).toEqual([]);
+});
+
+const setups = [true, false].flatMap((propertyRecords) => [["A", "B"], ["B", "A"]].map((order) => ({ propertyRecords, order: order.join(" vor ") })));
+const sequence = (order: string) => (order === "A vor B" ? [a, b] : [b, a]);
+const START = MEETING.filter((e) => e.atMs === START_MS && e.email !== NEWCOMER.email);
+
+it.each(setups.flatMap((s) => [true, false].map((samePair) => ({ ...s, samePair }))))("Undo der ersten Beziehung nimmt die des anderen Geräts nicht mit ($order, eigene Records: $propertyRecords, dieselben Personen: $samePair)", async ({ propertyRecords, order, samePair }) => {
+  await start({ propertyRecords });
+  const other = START.map((e) => (e.email === CONTACTS.purchasing.email ? { ...e, ...CONTACTS.management } : e));
+  const pair = b.review(samePair ? START : other).actions[0]!;
+  const { id } = b.request<{ id: string }>({ op: "applySuggestion", item: pair });
+  b.store.transact("Edit", (tx) => tx.update(id, (x: Block) => { x.text = "Von Hand: kennen sich lange"; }));
+  a.request({ op: "applySuggestion", item: a.review(START).actions[0]! });
+  later();
+  a.store.undo();
+  await settle(sequence(order));
+  for (const d of [a, b]) expect(relationsOf(d.store, pair.person.id)).toMatchObject([{ edgeID: id, note: "Von Hand: kennen sich lange" }]);
+});
+
+it.each(setups)("Undo der allerersten Übernahme im leeren CRM nimmt den Kontakt des anderen Geräts nicht mit ($order, eigene Records: $propertyRecords)", async ({ propertyRecords, order }) => {
+  await start({ seed: false, propertyRecords });
+  const accept = (d: typeof a, e: Encounter) => d.request<{ id: string }>({ op: "acceptSuggestion", name: e.name!, email: e.email, linkCompany: true, rhythm: "crmEveryWeek", sources: [e] }).id;
+  const kept = accept(b, NEWCOMER_MAIL);
+  accept(a, { ...NEWCOMER_MAIL, ...CONTACTS.management });
+  later();
+  a.store.undo();
+  await settle(sequence(order));
+  for (const d of [a, b]) expect(overview(d.store)).toMatchObject({ people: [{ id: kept, email: NEWCOMER.email, rhythm: "crmEveryWeek" }], companies: [{ domains: [COMPANY.domain] }] });
 });
 
 const offer: Encounter = { email: CONTACTS.purchasing.email, title: "Angebot", atMs: START_MS, source: { kind: "calendar", id: "termin-angebot" } };

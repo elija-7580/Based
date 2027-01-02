@@ -42,7 +42,7 @@ describe("Entscheidungen", () => {
   it("abgelehnt kommt aus derselben Quelle nicht wieder, auch nicht durch eine neue Antwort oder den nächsten Tag der Serie", () => {
     const { list } = review([...LAST_MAIL, ...MEETING]);
     expect(request({ op: "dismissSuggestion", item: list[0]! })).toEqual({ dismissed: 2 });
-    const later = (seen: readonly Encounter[]) => seen.map((e) => ({ ...e, atMs: e.atMs + 14 * DAY }));
+    const later = (seen: readonly Encounter[]) => seen.map((e) => ({ ...e, atMs: e.atMs + 14 * DAY, source: { ...e.source!, id: e.source!.id.replace(`@${e.atMs}`, `@${e.atMs + 14 * DAY}`) } }));
     expect(review([...LAST_MAIL, ...MEETING]).list).toEqual([]);
     expect(review([...later(LAST_MAIL), ...MEETING, ...later(MEETING)]).list).toEqual([]);
     expect(request({ op: "suggest", seen: [...LAST_MAIL] })).toEqual([]);
@@ -75,13 +75,14 @@ describe("Entscheidungen", () => {
     const [found] = review([...LAST_MAIL, ...MEETING]).list;
     const { id } = request<{ id: string }>({ op: "acceptSuggestion", name: found!.name, email: found!.email, linkCompany: true, rhythm: "", sources: found!.sources! });
     const proof = [{ source: { kind: "calendar", id: `termin-auftakt@${START_MS + 7 * DAY}` }, atMs: START_MS + 7 * DAY }, { source: { kind: "mail", id: "thread-angebot" }, atMs: START_MS + 2 * DAY }];
-    expect(evidenceFor(store, id)).toMatchObject(proof);
+    const visible = [...LAST_MAIL, ...MEETING].map((e) => e.source!);
+    expect(evidenceFor(store, id, visible)).toMatchObject(proof);
     request({ op: "dismissSuggestion", item: review([PRIVATE.mail]).list[0]! });
     const written = JSON.stringify(records());
     for (const secret of [NEWCOMER.email, NEWCOMER.name, "Messgeräte", PRIVATE.person.email, PRIVATE.person.name, PRIVATE.mail.title, PRIVATE.mail.source.id]) expect(written).not.toContain(secret);
     const keep = createContact(store, { name: "Dana N.", email: "dana@nordhafen-optik.org" }).id;
     merge(store, keep, id);
-    expect(evidenceFor(store, keep)).toMatchObject(proof);
+    expect(evidenceFor(store, keep, visible)).toMatchObject(proof);
   });
 });
 
@@ -141,7 +142,7 @@ describe("Änderungen übernehmen", () => {
     const [item] = review([event]).actions;
     expect(request({ op: "applySuggestion", item: item! })).toEqual({ id: d.rowID, existed: false });
     expect(d.now()).toBe("Angebot");
-    expect(evidenceFor(store, d.rowID)).toMatchObject([{ source: event.source, atMs: event.atMs, field: "stage", before: "Anfrage", after: "Angebot" }]);
+    expect(evidenceFor(store, d.rowID, [event.source!])).toMatchObject([{ source: event.source, atMs: event.atMs, field: "stage", before: "Anfrage", after: "Angebot" }]);
     saveDeal(store, { rowID: d.rowID }, { stage: "Anfrage" });
     expect(request({ op: "applySuggestion", item: item! })).toEqual({ id: d.rowID, existed: true });
     expect(d.now()).toBe("Anfrage");
@@ -177,7 +178,7 @@ describe("Änderungen übernehmen", () => {
     const [item] = review(day).actions;
     expect(item!.colleague).toBeDefined();
     const made = request<{ id: string }>({ op: "applySuggestion", item: item! });
-    expect(evidenceFor(store, made.id)).toMatchObject([{ source: { kind: "calendar", id: `termin-auftakt@${START_MS}` }, atMs: START_MS }]);
+    expect(evidenceFor(store, made.id, day.map((e) => e.source!))).toMatchObject([{ source: { kind: "calendar", id: `termin-auftakt@${START_MS}` }, atMs: START_MS }]);
     unlink(store, made.id);
     expect(review(day).actions).toEqual([]);
     const other = day.map((e) => ({ ...e, source: { kind: "calendar" as const, id: "termin-zwei" } }));

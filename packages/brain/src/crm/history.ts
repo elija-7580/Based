@@ -5,7 +5,7 @@
 // Kein neues Feld: die Einträge sind eine gewöhnliche Liste unter der Überschrift „History“ auf der Seite des Records
 // (Reiter „Notes“), neueste oben. Jeder ist damit lesbar, änderbar und löschbar wie anderer Text.
 import { plainText, putMarkdownBlocks, sortKeys, toRichText, type Block, type MarkdownBlock, type WorkspaceStore } from "@based/core";
-import { noted, noteEntry, untouchedLines } from "./decisions.js";
+import { lineHash, noted, notedLines, noteEntry } from "./decisions.js";
 
 export const HISTORY_TITLE = "History";
 /** Steht dabei, wenn ein Agent Einträge liest: sie fassen oft Mails anderer zusammen. */
@@ -24,9 +24,10 @@ const isSourced = (b: Block) => !!dayOf(b) && / Source$/.test(plainText(b.text).
 /**
  * Die Einträge unter der Überschrift bis zum ersten Block, der keine Liste ist. Haben zwei Geräte den ersten Eintrag zugleich
  * angelegt, stehen zwei Überschriften da: Gelesen werden alle, neue Einträge kommen unter die erste. Nimmt ein Gerät seine
- * Überschrift zurück, zählen die Einträge anderer darunter weiter, erkannt an Datum und Quellenlink der Zeile.
+ * Überschrift zurück, zählen die Einträge anderer darunter weiter: an ihrem Block (`lines`) oder, wenn mit der Überschrift auch
+ * der Vermerk zum Block weg ist, an Datum und Quellenlink der Zeile.
  */
-function entries(store: WorkspaceStore, id: string): { headingID?: string; first: Block[]; items: Block[] } {
+function entries(store: WorkspaceStore, id: string, lines: ReadonlyMap<string, string>): { headingID?: string; first: Block[]; items: Block[] } {
   let headingID: string | undefined, sections = 0, open = false;
   const first: Block[] = [], items: Block[] = [];
   for (const k of store.children("b:" + id)) {
@@ -41,7 +42,7 @@ function entries(store: WorkspaceStore, id: string): { headingID?: string; first
     const list = /list/i.test(b.type);
     open &&= list;
     if (open && sections === 1) first.push(b);
-    if (open || (list && isSourced(b))) items.push(b);
+    if (open || (list && (lines.has(b.id) || isSourced(b)))) items.push(b);
   }
   return { ...(headingID ? { headingID } : {}), first, items };
 }
@@ -54,18 +55,16 @@ export interface HistoryEntry { atMs: number; day: string; text: string }
  * eine der Zeilen umgeschrieben, steht die umgeschriebene da, auch wenn die andere jünger ist.
  */
 export function historyOf(store: WorkspaceStore, id: string, nowMs = Date.now()): HistoryEntry[] {
-  const groups = new Map<string, Block[]>();
-  for (const b of entries(store, id).items) {
+  const groups = new Map<string, Block[]>(), lines = notedLines(store);
+  for (const b of entries(store, id, lines).items) {
     const day = dayOf(b), link = linksOf(b).at(-1);
     if (!day || Number.isNaN(Date.parse(day))) continue;
     const key = link ? JSON.stringify([day, link]) : b.id;
     groups.set(key, [...(groups.get(key) ?? []), b]);
   }
-  let untouched: ReturnType<typeof untouchedLines> | undefined;
   const shown = [...groups.values()].flatMap((group) => {
     if (group.length === 1) return group;
-    const isUntouched = (untouched ??= untouchedLines(store));
-    const byHand = group.filter((b) => !isUntouched(lineOf(b)));
+    const byHand = group.filter((b) => lines.get(b.id) !== lineHash(lineOf(b)));
     if (!byHand.length) return [group.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a))];
     return [...new Map(byHand.map((b) => [lineOf(b), b])).values()];
   });
@@ -85,7 +84,7 @@ export function addHistory(store: WorkspaceStore, id: string, entry: { day: stri
   const blocks = parse(`- ${entry.day} · ${entry.text}${entry.source ? ` [Source](${entry.source})` : ""}`);
   if (!blocks[0]) return false;
   const added = { text: toRichText(blocks[0].text) }, line = lineOf(added);
-  const { headingID, first, items } = entries(store, id);
+  const { headingID, first, items } = entries(store, id, notedLines(store));
   const link = entry.source && (linksOf(added).at(-1) ?? entry.source);
   if (link ? noted(store, id, entry.day, link) || items.some((b) => dayOf(b) === entry.day && linksOf(b).includes(link)) : items.some((b) => lineOf(b) === line)) return false;
   const parent = "b:" + id;
@@ -96,8 +95,8 @@ export function addHistory(store: WorkspaceStore, id: string, entry: { day: stri
       after = store.children(parent).at(-1)!;
     }
     const newer = first.filter((b) => (dayOf(b) ?? "") > entry.day).at(-1);
-    putMarkdownBlocks(store, tx, blocks, parent, sortKeys(store, parent, { kind: "after", id: newer?.id ?? after }, blocks.length));
-    if (link) noteEntry(store, tx, id, entry.day, link, line);
+    const [lineID] = putMarkdownBlocks(store, tx, blocks, parent, sortKeys(store, parent, { kind: "after", id: newer?.id ?? after }, blocks.length));
+    if (link && lineID) noteEntry(store, tx, id, entry.day, link, line, lineID);
   });
   return !store.isReadOnly;
 }

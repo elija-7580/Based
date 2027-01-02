@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Vorschläge und Verlauf im CRM von zwei Geräten zugleich, am echten Server (#727): Nichts von Hand Geschriebenes geht
-// verloren, je Feld gilt die spätere Änderung. Alle Fälle mit dem Testserver: apps/web/src/worker/crm-two-devices.test.ts.
+// Vorschläge und Verlauf im CRM von zwei Geräten zugleich, am echten Server (#727): Von Hand
+// Umgeschriebenes bleibt, ebenso eine Änderung an einem anderen Feld. Alle Fälle: apps/web/src/worker/crm-two-devices.test.ts.
 import { WorkspaceTools } from "@based/brain";
 import { customersRequest, deals, historyOf, createPipeline, saveDeal, type CustomersQuery, type Encounter, type ReviewAction } from "@based/brain/crm";
-import { canonicalStringify, type WorkspaceStore } from "@based/core";
+import { canonicalStringify, WorkspaceStore as PinnedStore, type WorkspaceStore } from "@based/core";
 import { openWorkspace, SyncClient } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CONTACTS, seedCompany, START_MS } from "../../../packages/brain/test/crm-company.js";
 import { startApp, TOKEN } from "./helpers.js";
 
@@ -30,40 +30,49 @@ async function settle() {
   expect(of(app.sync.store)).toEqual(of(a.store));
 }
 
-beforeEach(async () => {
-  app = await startApp();
-  a = await device("AAAAAAAA");
-  b = await device("BBBBBBBB");
-  seedCompany((q) => a.request(q));
-  const { people, companies } = a.request<{ people: { id: string; email?: string }[]; companies: { id: string }[] }>({ op: "overview" });
-  person = people.find((p) => p.email === CONTACTS.purchasing.email)!.id;
-  company = companies[0]!.id;
-  await a.sync.syncOnce();
-  await settle();
-});
-afterEach(() => app.close());
+const pinned = [PinnedStore.propertyRecordsByDefault, PinnedStore.propertyRecordsForNewFiles] as const;
+// Ohne Angabe nimmt der Server immer die neue Form: Beide Datenformate werden hier ausdrücklich eingestellt (BSD-569).
+describe.each([["Spalten als eigene Records", true], ["bisheriges Format", false]] as const)("%s", (_format, propertyRecords) => {
+  beforeEach(async () => {
+    [PinnedStore.propertyRecordsByDefault, PinnedStore.propertyRecordsForNewFiles] = [propertyRecords, propertyRecords];
+    app = await startApp();
+    expect(app.sync.store.propertyRecords).toBe(propertyRecords);
+    a = await device("AAAAAAAA");
+    b = await device("BBBBBBBB");
+    seedCompany((q) => a.request(q));
+    const { people, companies } = a.request<{ people: { id: string; email?: string }[]; companies: { id: string }[] }>({ op: "overview" });
+    person = people.find((p) => p.email === CONTACTS.purchasing.email)!.id;
+    company = companies[0]!.id;
+    await a.sync.syncOnce();
+    await settle();
+  });
+  afterEach(async () => {
+    [PinnedStore.propertyRecordsByDefault, PinnedStore.propertyRecordsForNewFiles] = pinned;
+    await app.close();
+  });
 
-it("dieselbe Mail auf beiden Geräten: von Hand umgeschrieben bleibt stehen und ist zu sehen", async () => {
-  note(b, "Fragt nach einem Angebot.");
-  await b.sync.syncOnce();
-  const line = b.store.children("b:" + person).at(-1)!;
-  b.store.transact("Edit", (tx) => tx.update(line, (x) => { x.text = "2026-12-07 · Von Hand: will zwei Geräte."; }));
-  note(a, "Bittet um ein Angebot.");
-  a.store.undo();
-  await settle();
-  for (const d of [a, b]) expect(historyOf(d.store, person).map((e) => e.text)).toEqual(["Von Hand: will zwei Geräte."]);
-});
+  it("dieselbe Mail auf beiden Geräten: von Hand umgeschrieben bleibt stehen und ist zu sehen", async () => {
+    note(b, "Fragt nach einem Angebot.");
+    await b.sync.syncOnce();
+    const line = b.store.children("b:" + person).at(-1)!;
+    b.store.transact("Edit", (tx) => tx.update(line, (x) => { x.text = "2026-12-07 · Von Hand: will zwei Geräte."; }));
+    note(a, "Bittet um ein Angebot.");
+    a.store.undo();
+    await settle();
+    for (const d of [a, b]) expect(historyOf(d.store, person).map((e) => e.text)).toEqual(["Von Hand: will zwei Geräte."]);
+  });
 
-it("ein übernommener Vorschlag lässt ein anderes Feld stehen, das zugleich von Hand geändert wurde", async () => {
-  const pipeline = createPipeline(a.store, "Deals", "company", ["Anfrage", "Angebot", "Verhandlung"]);
-  const made = saveDeal(a.store, { pipelineID: pipeline.id, recordID: company }, { title: "Messgeräte", stage: "Anfrage", amount: 100 });
-  if ("error" in made) throw new Error(made.error);
-  await settle();
-  const offer: Encounter = { email: CONTACTS.purchasing.email, title: "Angebot", atMs: START_MS, source: { kind: "calendar", id: "termin-angebot" } };
-  saveDeal(b.store, { rowID: made.rowID }, { amount: 250 });
-  await b.sync.syncOnce();
-  const [item] = a.request<{ actions: ReviewAction[] }>({ op: "reviewSuggestions", seen: [offer] }).actions;
-  expect(a.request({ op: "applySuggestion", item: item! })).toEqual({ id: made.rowID, existed: false });
-  await settle();
-  for (const d of [a, b]) expect(deals(d.store, START_MS)[0]!).toMatchObject({ stage: "Angebot", amount: 250 });
+  it("ein übernommener Vorschlag lässt ein anderes Feld stehen, das zugleich von Hand geändert wurde", async () => {
+    const pipeline = createPipeline(a.store, "Deals", "company", ["Anfrage", "Angebot", "Verhandlung"]);
+    const made = saveDeal(a.store, { pipelineID: pipeline.id, recordID: company }, { title: "Messgeräte", stage: "Anfrage", amount: 100 });
+    if ("error" in made) throw new Error(made.error);
+    await settle();
+    const offer: Encounter = { email: CONTACTS.purchasing.email, title: "Angebot", atMs: START_MS, source: { kind: "calendar", id: "termin-angebot" } };
+    saveDeal(b.store, { rowID: made.rowID }, { amount: 250 });
+    await b.sync.syncOnce();
+    const [item] = a.request<{ actions: ReviewAction[] }>({ op: "reviewSuggestions", seen: [offer] }).actions;
+    expect(a.request({ op: "applySuggestion", item: item! })).toEqual({ id: made.rowID, existed: false });
+    await settle();
+    for (const d of [a, b]) expect(deals(d.store, START_MS)[0]!).toMatchObject({ stage: "Angebot", amount: 250 });
+  });
 });

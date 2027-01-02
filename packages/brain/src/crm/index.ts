@@ -60,7 +60,7 @@ export type CustomersQuery =
   /** Dazu Kollegen, Änderungen an Deals und unklare Zuordnungen (Antwort: Suggestions). */
   | { op: "reviewSuggestions"; seen: Encounter[]; callID?: string }
   | { op: "suggest"; seen: Encounter[]; callID?: string }
-  /** Person aus einem Vorschlag anlegen; mit `sources` bleibt der Beleg, und die Quellen sind erledigt (Antwort: Created oder `error`). */
+  /** Person aus einem Vorschlag anlegen; mit `sources` bleibt der Beleg, und die Quellen sind erledigt (Antwort: Created oder `error`, etwa `outdated` nach einer Ablehnung oder wenn die gewählte Firma nicht mehr passt). */
   | ({ op: "acceptSuggestion" } & AcceptContact)
   /** Kollegen verbinden oder einen Wert am Deal setzen, solange Kontakt, Firma und angezeigter Wert noch passen (Antwort: ApplyResult). */
   | { op: "applySuggestion"; item: ReviewAction }

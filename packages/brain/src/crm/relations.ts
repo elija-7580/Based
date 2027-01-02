@@ -16,7 +16,7 @@ import { historyOf } from "./history.js";
 import { meetingTranscript, meetingBlocks, FIRST_KEY, dbops, isTrashed, keyBetween, plainText, setRelation, trashPages, type Block, type PropertyValue, type WorkspaceStore } from "@based/core";
 import { objectLinks } from "../domain/links.js";
 import { absorbIncoming, absorbLinks, absorbMentions, absorbPrivateNote, absorbRow } from "./absorb.js";
-import { absorbDecisions, evidenceKeys, type Source } from "./decisions.js";
+import { absorbDecisions, DECISION_TYPE, evidenceKeys } from "./decisions.js";
 import { allPeople,
   COMPANIES_DB_ID, P, PEOPLE_BLOCK_ID, PEOPLE_DB_ID, RHYTHMS, bump, companyItem, dateMs, dateValue, hasSpace, isRow, listPipelines, liveRows,
   personItem, pipelineBlocks, prop, putDatabase, pv, related, selected, textOf, toMs, view, type CompanyItem, type PersonItem,
@@ -46,8 +46,11 @@ export interface RelationItem {
 
 export type LinkResult = { edgeID: string; existed: boolean } | { error: "missing" | "same" | "type" };
 
-/** Die Datenbank „Relationships“ anlegen, wenn sie fehlt (feste IDs, eine Transaktion, kein Undo-Schritt). */
-function ensureLinks(store: WorkspaceStore) {
+/**
+ * Die Datenbank „Relationships“ anlegen, wenn sie fehlt (feste IDs, eine Transaktion, kein Undo-Schritt). Vor einem
+ * rückgängig machbaren Schritt aufrufen, nicht darin: Sonst nähme ein Undo die Datenbank auch anderen Geräten weg.
+ */
+export function ensureLinks(store: WorkspaceStore) {
   if (store.databases.has(LINKS_DB_ID)) return;
   store.transact("Set up Customers", (tx) => {
     const last = pipelineBlocks(store).at(-1)?.sk ?? store.blocks.get(PEOPLE_BLOCK_ID)?.sk;
@@ -150,21 +153,31 @@ export function link(store: WorkspaceStore, o: { fromID: string; toID: string; t
 
 const isEmpty = (x: unknown) => x === undefined || x === null || x === "" || x === false || (Array.isArray(x) && !x.length);
 
-/** Eine Zeile, auf der nichts steht als die Beziehung selbst: keine Notiz, kein Wert in einer weiteren Spalte, kein Seiteninhalt. */
+/** Genau eine Person je Seite: Nur dann steht `edgeKey` für die ganze Zeile. */
+const isSingle = (e: Block) => related(e, P.from).length === 1 && related(e, P.to).length === 1;
+
+/**
+ * Eine Zeile, auf der nichts steht als diese eine Beziehung: keine Notiz, kein Wert in einer weiteren Spalte, und kein anderer
+ * Block nennt sie, also kein Seiteninhalt, kein Kommentar und kein Link. Nur ihre Belege zählen nicht.
+ */
 function isBare(store: WorkspaceStore, e: Block): boolean {
-  const own = new Set<string>([P.from, P.to, P.kind]);
-  return !plainText(e.text ?? "").trim() && !store.children("b:" + e.id).length
+  const own = new Set<string>([P.from, P.to, P.kind]), id = e.id.toUpperCase();
+  const plain = isSingle(e) && !plainText(e.text ?? "").trim() && !Object.keys(e.props ?? {}).length
     && Object.entries(e.values ?? {}).every(([id, v]) => own.has(id) || Object.entries(v ?? {}).every(([kind, x]) => kind === "uniqueID" || isEmpty((x as { _0?: unknown } | undefined)?._0)));
+  if (!plain) return false;
+  let named = false;
+  store.scanBlocks([e.id], (b) => { named ||= b.id !== e.id && b.type !== DECISION_TYPE && JSON.stringify(b).toUpperCase().includes(id); }, { ignoreCase: true });
+  return !named;
 }
 
 /**
  * Eine Beziehung lösen. Ein leeres Doppel von einem anderen Gerät stünde sonst gleich wieder da und geht mit. Eines mit
- * eigenem Inhalt oder einem Beleg aus einer anderen Quelle bleibt.
+ * weiteren Personen, eigenem Inhalt, einem Kommentar oder einem Beleg aus einer anderen Quelle bleibt.
  */
 export function unlink(store: WorkspaceStore, edgeID: string): boolean {
   const e = store.blocks.get(edgeID);
   if (!isRow(e) || e.parent !== "d:" + LINKS_DB_ID) return false;
-  const key = edgeKey(e), twins = edges(store).filter((x) => x.id !== edgeID && edgeKey(x) === key && isBare(store, x));
+  const key = edgeKey(e), twins = isSingle(e) ? edges(store).filter((x) => x.id !== edgeID && edgeKey(x) === key && isBare(store, x)) : [];
   const mine = new Set(twins.length ? evidenceKeys(store, edgeID) : []);
   trashPages(store, [edgeID, ...twins.map((x) => x.id).filter((id) => evidenceKeys(store, id).every((k) => mine.has(k)))]);
   return true;
@@ -325,7 +338,7 @@ export function currentEncounters(seen: readonly Encounter[]): Encounter[] {
  * die Oberfläche zeigt die Liste, der Mensch übernimmt mit einem Klick. Nicht vorgeschlagen werden automatische
  * Absender, Räume und Kalender-Adressen und die eigene Adresse (wer in den meisten Anlässen steht, ist man selbst).
  */
-export function suggestContacts(store: WorkspaceStore, seen: readonly Encounter[], limit = SUGGESTIONS_MAX, /** Aus dieser Quelle schon entschieden. */ decided?: (email: string, source: Source | undefined) => boolean): ContactSuggestion[] {
+export function suggestContacts(store: WorkspaceStore, seen: readonly Encounter[], limit = SUGGESTIONS_MAX, /** Aus dieser Quelle schon entschieden. */ decided?: (email: string, event: Encounter) => boolean): ContactSuggestion[] {
   const known = new Set<string>();
   const companies = new Map<string, string[]>();
   // Etappe 4b: auch wer in deiner eigenen Personen-Datenbank steht, ist bekannt
@@ -346,7 +359,7 @@ export function suggestContacts(store: WorkspaceStore, seen: readonly Encounter[
     if (unique.has(key)) continue;
     unique.add(key);
     if ((!s.source || s.source.kind === "calendar")) attendance.set(email, (attendance.get(email) ?? 0) + 1);
-    if (decided?.(email, s.source)) continue;
+    if (decided?.(email, s)) continue;
     const cur = byEmail.get(email);
     if (cur) {
       cur.count += 1;

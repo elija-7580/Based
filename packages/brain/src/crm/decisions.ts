@@ -6,9 +6,10 @@
 // Vorschlag und Quelle. Seine Kennung ist zufällig, erkannt wird er an `key`. Entscheiden zwei Geräte zugleich, stehen zwei
 // Records da, und ein Undo auf dem einen Gerät nimmt dem anderen nichts weg.
 //
-// Nicht darin: Adresse und Name des Kontakts, Betreff oder Text. Abgelehntes und Verlaufseinträge nennen auch die Quelle nur
-// als Prüfwert. Eine Übernahme nennt Quelle und Zeitpunkt, damit sie überprüfbar bleibt, am Deal dazu den alten und den neuen
-// Wert, bei der Zuständigkeit also die Namen aus der Auswahl der Spalte.
+// Nicht darin: Adresse und Name des Kontakts, Betreff oder Text. Kennungen von außen (Mail, Kalender) können so etwas enthalten
+// und stehen deshalb immer nur als Prüfwert da; im Klartext steht allein die Kennung eines Gesprächs, die Based selbst vergibt.
+// Eine Übernahme nennt Quelle und Zeitpunkt, damit sie sich unter den sichtbaren Quellen wiederfinden lässt, am Deal dazu den
+// alten und den neuen Wert, bei der Zuständigkeit also die Namen aus der Auswahl der Spalte.
 import { derivedID, type Tx, type WorkspaceStore } from "@based/core";
 import { listRecords, putRecord, toMs, updateRecord } from "../agents/records.js";
 import { newID } from "./customers.js";
@@ -45,7 +46,8 @@ interface DecisionData {
   source?: Source;
   before?: string;
   after?: string;
-  /** Verlauf: Prüfwert der Zeile, wie sie angelegt wurde. Passt er nicht mehr, hat jemand sie umgeschrieben. */
+  /** Verlauf: der Block der Zeile und ihr Prüfwert, wie sie angelegt wurde. Passt er nicht mehr, hat jemand sie umgeschrieben. */
+  lineID?: string;
   wrote?: string;
   [key: string]: unknown;
 }
@@ -58,28 +60,31 @@ export interface Evidence {
   after?: string;
 }
 
-// Ein Termin einer Serie heißt `<Serie>@<Beginn in ms>` (Kalender-Abo) oder `<Serie>@<Tag>` (Based Calendar).
-const OCCURRENCE = /@(-?\d{9,}|\d{4}-\d{2}-\d{2})$/;
-// Ohne UID nimmt der Kalender-Leser Beginn und Titel als Kennung (ics.ts).
-const TITLED = /(^|:)\d{8}(T\d{6}Z?)?:/;
-const OPAQUE = /^[!-~]{1,300}$/;
+type Sourced = Pick<Encounter, "source" | "atMs">;
+
+// Ein Serientermin heißt `<Serie>@<sein eigener Beginn in ms>` (Kalender-Abo, ics.ts) oder `workspace:<Serie>@<Tag>` (Based
+// Calendar). Jede andere Kennung steht für sich, auch wenn sie ähnlich endet.
+const BASED_DAY = /^(workspace:.+)@\d{4}-\d{2}-\d{2}$/;
+const seriesOf = (id: string, atMs: number) => (id.endsWith(`@${atMs}`) ? id.slice(0, -`@${atMs}`.length) : id.replace(BASED_DAY, "$1"));
 
 const fingerprint = (kind: string, id: string) => derivedID("crm-source-v1", kind, id);
 // Ohne den Zeitpunkt: Eine neue Antwort im selben Mailverlauf und der nächste Termin einer Serie sind dieselbe Quelle.
-const fromOf = ({ kind, id }: Source) => fingerprint(kind, kind === "calendar" ? id.replace(OCCURRENCE, "") : id);
+const fromOf = ({ kind, id }: Source, atMs: number) => fingerprint(kind, kind === "calendar" ? seriesOf(id, atMs) : id);
 const keyOf = (subject: Subject, from: string) => derivedID("crm-decision-v1", JSON.stringify(subject), from);
 
-/** So steht eine Quelle in der Entscheidung: eine Kennung, die Text enthalten kann, nur als Prüfwert. */
-export const storedSource = ({ kind, id }: Source): Source => ({ kind, id: OPAQUE.test(id) && !TITLED.test(id) ? id : "hash:" + fingerprint(kind, id) });
+/** So steht eine Quelle in der Entscheidung. */
+export const storedSource = ({ kind, id }: Source): Source => ({ kind, id: kind === "call" ? id : "hash:" + fingerprint(kind, id) });
 
 export const relationOf = (a: string, b: string): Subject => (a < b ? ["relation", a, b] : ["relation", b, a]);
 
 const all = (store: WorkspaceStore) => listRecords<DecisionData>(store, DECISION_TYPE);
 
 export interface Decisions {
-  has(subject: Subject, source: Source | undefined): boolean;
+  has(subject: Subject, event: Sourced): boolean;
+  /** Aus dieser Quelle abgelehnt. */
+  dismissed(subject: Subject, event: Sourced): boolean;
   /** Was eine Übernahme aus dieser Quelle angelegt oder geändert hat. Leer: nie übernommen. */
-  targets(subject: Subject, source: Source): string[];
+  targets(subject: Subject, event: Sourced): string[];
   /** Wann der jüngste entschiedene Anlass für dieses Feld war. Ein künftiger Termin zählt ab der Entscheidung. */
   newest(rowID: string, field: string): number;
 }
@@ -93,10 +98,11 @@ export function decisionsIn(store: WorkspaceStore): Decisions {
     const cell = JSON.stringify([data.target, data.field]);
     newest.set(cell, Math.max(newest.get(cell) ?? -Infinity, Math.min(data.sourceMs, toMs(createdAt))));
   }
-  const find = (subject: Subject, source: Source) => (byKey.size ? byKey.get(keyOf(subject, fromOf(source))) ?? [] : []);
+  const find = (subject: Subject, { source, atMs }: Sourced) => (source && byKey.size ? byKey.get(keyOf(subject, fromOf(source, atMs))) ?? [] : []);
   return {
-    has: (subject, source) => !!source && find(subject, source).length > 0,
-    targets: (subject, source) => find(subject, source).flatMap((d) => (d.state === "accepted" && d.target ? [d.target] : [])),
+    has: (subject, event) => find(subject, event).length > 0,
+    dismissed: (subject, event) => find(subject, event).some((d) => d.state === "dismissed"),
+    targets: (subject, event) => find(subject, event).flatMap((d) => (d.state === "accepted" && d.target ? [d.target] : [])),
     newest: (rowID, field) => newest.get(JSON.stringify([rowID, field])) ?? -Infinity,
   };
 }
@@ -106,7 +112,7 @@ function latestPerSource(events: readonly Encounter[]): { source: Source; from: 
   const latest = new Map<string, { source: Source; from: string; atMs: number }>();
   for (const { source, atMs } of events) {
     if (!source) continue;
-    const from = fromOf(source);
+    const from = fromOf(source, atMs);
     if ((latest.get(from)?.atMs ?? -Infinity) < atMs) latest.set(from, { source, from, atMs });
   }
   return [...latest.values()];
@@ -134,7 +140,7 @@ export function decide(store: WorkspaceStore, subjects: readonly Subject[], even
   return sources.length;
 }
 
-const lineHash = (line: string) => derivedID("crm-note-v1", line);
+export const lineHash = (line: string) => derivedID("crm-note-v1", line);
 
 /** Aus dieser Quelle (Link am Eintrag) gab es an dem Tag schon einen Verlaufseintrag, auch wenn er umgeschrieben oder gelöscht ist. */
 export function noted(store: WorkspaceStore, id: string, day: string, link: string): boolean {
@@ -143,20 +149,17 @@ export function noted(store: WorkspaceStore, id: string, day: string, link: stri
 }
 
 /** Einen Verlaufseintrag festhalten, in derselben Transaktion wie die Zeile. */
-export function noteEntry(store: WorkspaceStore, tx: Tx, id: string, day: string, link: string, line: string) {
+export function noteEntry(store: WorkspaceStore, tx: Tx, id: string, day: string, link: string, line: string, lineID: string) {
   const about: Subject = ["history", id, day], from = fingerprint("link", link);
-  putRecord(store, tx, DECISION_TYPE, newID(), "", { v: 1, state: "noted", key: keyOf(about, from), from, about, wrote: lineHash(line) } satisfies DecisionData);
+  putRecord(store, tx, DECISION_TYPE, newID(), "", { v: 1, state: "noted", key: keyOf(about, from), from, about, lineID, wrote: lineHash(line) } satisfies DecisionData);
 }
 
-/** Ob eine Zeile noch so dasteht, wie ein Gerät sie angelegt hat. */
-export function untouchedLines(store: WorkspaceStore): (line: string) => boolean {
-  const wrote = new Set(all(store).flatMap((r) => r.data.wrote ?? []));
-  return (line) => wrote.has(lineHash(line));
-}
+/** Die angelegten Verlaufszeilen: Block und Prüfwert des Texts, mit dem er angelegt wurde. */
+export const notedLines = (store: WorkspaceStore): ReadonlyMap<string, string> => new Map(all(store).flatMap(({ data: { lineID, wrote } }) => (lineID && wrote ? [[lineID, wrote] as const] : [])));
 
 /**
- * Woher die übernommenen Angaben an diesem Record kommen, jüngster Anlass zuerst. Steht eine Quelle nur als Prüfwert da,
- * wird sie unter den `visible` Quellen wiedergefunden.
+ * Woher die übernommenen Angaben an diesem Record kommen, jüngster Anlass zuerst. Die Quellen stehen als Prüfwert da und werden
+ * unter den `visible` Quellen wiedergefunden; was dort fehlt, bleibt ein Prüfwert.
  */
 export function evidenceFor(store: WorkspaceStore, id: string, visible: readonly Source[] = []): Evidence[] {
   const byStored = new Map(visible.map((s) => [JSON.stringify(storedSource(s)), s]));

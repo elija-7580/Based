@@ -5,9 +5,9 @@
 // review.ts Kollegen und Änderungen an Deals, decisions.ts merkt sich, was entschieden ist. Hier läuft nichts von selbst:
 // Übernommen wird, was ein Mensch bestätigt, und nur, solange der angezeigte Wert noch gilt.
 import { dbops, domainOfEmail, isTrashed, normalizeEmail, type WorkspaceStore } from "@based/core";
-import { allPeople, companyItem, COMPANIES_DB_ID, createContact, hasSpace, isRow, liveRows, personByEmail, updateRecord, type CompanyItem, type Created } from "./customers.js";
-import { decide, decisionsIn, relationOf, type Subject } from "./decisions.js";
-import { link, suggestContacts, SUGGESTIONS_MAX, type ContactSuggestion, type Encounter } from "./relations.js";
+import { allPeople, companyItem, COMPANIES_DB_ID, createContact, ensurePeopleColumns, ensureSpace, hasSpace, isRow, liveRows, updateRecord, type CompanyItem, type Created } from "./customers.js";
+import { decide, decisionsIn, relationOf, type Decisions, type Subject } from "./decisions.js";
+import { ensureLinks, link, suggestContacts, SUGGESTIONS_MAX, type ContactSuggestion, type Encounter } from "./relations.js";
 import { dealNow, review, stillColleagues, type ReviewAction, type UnclearMatch } from "./review.js";
 
 export interface Suggestions {
@@ -39,7 +39,7 @@ function withDoubts(store: WorkspaceStore, list: readonly ContactSuggestion[]): 
 /** Wer neu ist, ohne was schon entschieden wurde. */
 export function openContacts(store: WorkspaceStore, seen: readonly Encounter[]): ContactSuggestion[] {
   const decided = decisionsIn(store);
-  return withDoubts(store, suggestContacts(store, seen, SUGGESTIONS_MAX, (email, source) => decided.has(["person", email], source)));
+  return withDoubts(store, suggestContacts(store, seen, SUGGESTIONS_MAX, (email, event) => decided.has(["person", email], event)));
 }
 
 export const openSuggestions = (store: WorkspaceStore, seen: readonly Encounter[]): Suggestions => ({ list: openContacts(store, seen), ...review(store, seen, decisionsIn(store)) });
@@ -67,10 +67,13 @@ export function dismissSuggestion(store: WorkspaceStore, item: ContactSuggestion
   });
 }
 
-/** Was eine frühere Übernahme aus denselben Quellen ergab: das vorhandene Ergebnis, oder dass es inzwischen entfernt ist. */
-function earlier(store: WorkspaceStore, subject: Subject, events: readonly Encounter[], decided = decisionsIn(store)): Created | { error: "removed" } | undefined {
-  const targets = events.flatMap(({ source }) => (source ? decided.targets(subject, source) : []));
-  if (!targets.length) return undefined;
+/**
+ * Was zu einem Vorschlag schon entschieden ist. Übernommen: das vorhandene Ergebnis, oder dass es inzwischen entfernt ist.
+ * Abgelehnt: Der Vorschlag gilt nicht mehr, auch wenn ihn noch jemand vor sich hat.
+ */
+function settled(store: WorkspaceStore, decided: Decisions, subject: Subject, events: readonly Encounter[]): Created | { error: "removed" | "outdated" } | undefined {
+  const targets = events.flatMap((event) => decided.targets(subject, event));
+  if (!targets.length) return events.some((event) => decided.dismissed(subject, event)) ? { error: "outdated" } : undefined;
   const id = targets.find((t) => isRow(store.blocks.get(t)) && !isTrashed(store, t));
   return id ? { id, existed: true } : { error: "removed" };
 }
@@ -91,15 +94,20 @@ export interface AcceptContact {
  * zwei Geräte zugleich, stehen zwei Personen da, die `duplicatesOf` nennt. Mit einer gemeinsamen Kennung gälte nur der spätere
  * Stand, und was am anderen Gerät von Hand dazukam, wäre still weg.
  */
-export function acceptContact(store: WorkspaceStore, q: AcceptContact): Created | NotWritten | { error: "removed" } {
+export function acceptContact(store: WorkspaceStore, q: AcceptContact): Created | NotWritten | { error: "removed" | "outdated" } {
   const email = normalizeEmail(q.email), sources = q.sources ?? [];
+  const before = email ? settled(store, decisionsIn(store), ["person", email], sources) : undefined;
+  if (before) return before;
+  const firms = email ? companiesOf(store).filter((c) => c.domains.includes(domainOfEmail(email) ?? "")) : [];
+  if (q.companyID !== undefined && !firms.some((c) => c.id === q.companyID)) return { error: "outdated" };
+  const chosen = q.linkCompany ? q.companyID : undefined;
+  // Die Einrichtung gehört nicht in den Schritt, den Undo zurücknimmt: Andere Geräte arbeiten vielleicht schon darin.
+  if (!store.isReadOnly) {
+    ensureSpace(store);
+    if (q.rhythm) ensurePeopleColumns(store);
+  }
   const result = written(store, "Add suggested person", () => {
-    const known = email && hasSpace(store) && personByEmail(store, email);
-    const before = email && !known ? earlier(store, ["person", email], sources) : undefined;
-    if (before) return before;
-    const firms = email ? companiesOf(store).filter((c) => c.domains.includes(domainOfEmail(email) ?? "")) : [];
-    const chosen = q.linkCompany && firms.length > 1 ? firms.find((c) => c.id === q.companyID) : undefined;
-    const made = createContact(store, { name: q.name, email: q.email, linkCompany: q.linkCompany && firms.length < 2, ...(chosen ? { companyID: chosen.id } : {}) });
+    const made = createContact(store, { name: q.name, email: q.email, linkCompany: q.linkCompany && !chosen && firms.length < 2, ...(chosen ? { companyID: chosen } : {}) });
     if (!made.existed && q.rhythm) updateRecord(store, made.id, { rhythm: q.rhythm });
     if (email && sources.length) decide(store, [["person", email]], sources, { target: made.id });
     return made;
@@ -110,17 +118,19 @@ export function acceptContact(store: WorkspaceStore, q: AcceptContact): Created 
 }
 
 export type ApplyResult = Created | NotWritten
-  /** `removed`: schon übernommen und seitdem entfernt. `outdated`: Kontakt, Firma oder Deal passen nicht mehr zum Vorschlag. */
+  /** `removed`: schon übernommen und seitdem entfernt. `outdated`: abgelehnt, oder Kontakt, Firma oder Deal passen nicht mehr zum Vorschlag. */
   | { error: "missing" | "source" | "removed" | "outdated" }
   | { error: "changed"; /** Was jetzt dasteht. */ current: string };
 
 /** Einen Vorschlag aus `actions` übernehmen: Kollegen verbinden oder einen Wert am Deal setzen. */
 export function applySuggestion(store: WorkspaceStore, { event, person, colleague, deal }: ReviewAction): ApplyResult {
   if (!event.source) return { error: "source" };
+  const decided = decisionsIn(store);
   if (colleague) {
-    const pair = relationOf(person.id, colleague.id), before = earlier(store, pair, [event]);
+    const pair = relationOf(person.id, colleague.id), before = settled(store, decided, pair, [event]);
     if (before) return before;
-    if (!stillColleagues(store, event, person.id, colleague.id)) return { error: "outdated" };
+    if (!stillColleagues(store, event, person.id, colleague)) return { error: "outdated" };
+    if (!store.isReadOnly) ensureLinks(store);
     return written(store, "Apply suggestion", (): ApplyResult => {
       const made = link(store, { fromID: person.id, toID: colleague.id, type: "crmRelColleague" });
       if ("error" in made) return { error: "missing" };
@@ -129,14 +139,14 @@ export function applySuggestion(store: WorkspaceStore, { event, person, colleagu
     });
   }
   if (!deal) return { error: "missing" };
-  const subject: Subject = ["deal", deal.rowID, deal.field, deal.candidate], decided = decisionsIn(store);
+  const subject: Subject = ["deal", deal.rowID, deal.field, deal.candidate];
   // Schon übernommen: Was seitdem von Hand geändert wurde, bleibt.
-  const before = earlier(store, subject, [event], decided);
+  const before = settled(store, decided, subject, [event]);
   if (before) return before;
   const change = dealNow(store, event, person.id, deal.rowID);
   if (typeof change === "string") return { error: change };
-  if (change.field !== deal.field || change.candidate !== deal.candidate || change.current !== deal.current || change.basis !== deal.basis) return { error: "changed", current: change.current };
-  if (event.atMs < decided.newest(deal.rowID, change.field)) return { error: "outdated" };
+  if (change.field !== deal.field || change.candidate !== deal.candidate || change.current !== deal.current || change.was !== deal.was) return { error: "changed", current: change.current };
+  if (change.basis !== deal.basis || event.atMs < decided.newest(deal.rowID, change.field)) return { error: "outdated" };
   return written(store, "Apply suggestion", (): ApplyResult => {
     dbops.setValue(store, deal.rowID, change.write.propertyID, change.write.value);
     decide(store, [subject], [event], { target: deal.rowID, field: change.field, before: change.current, after: change.candidate });
