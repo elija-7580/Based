@@ -665,6 +665,14 @@ describe.each([false, true])("Block-Editor E1 (propertyRecords=%s)", (pr) => {
       expect(s.blocks.get("a")!.text).toEqual([{ t: "see " }, { t: "Page", mention: { page: { _0: "P" } } }, { t: " " }]);
     });
 
+    it("@-Erwähnung mitten im Satz: steht dahinter schon ein Leerraum, kommt kein zweiter dazu", () => {
+      for (const [text, want] of [["see @pa later", "see Page later"], ["see @pa\nlater", "see Page\nlater"], ["see @pa, later", "see Page , later"]] as const) {
+        const s = make(pr, [blk("a", "text", "b:P", "a0", { text })]);
+        step(s, () => cmd.insertMention(s, { blockId: "a", from: 4, to: 7 }, { page: { _0: "P" } }, "Page"));
+        expect(plainText(s.blocks.get("a")!.text)).toBe(want);
+      }
+    });
+
     it("neuer Block hinter/am Ende; Slash in leerem Block: Bild ausgewählt, Trenner mit Textblock darunter", () => {
       const s = make(pr, [blk("a", "text", "b:P", "a0", { text: "A" }), blk("e", "text", "b:P", "a1"), blk("f", "heading2", "b:P", "a2")]);
       const n = step(s, () => cmd.insertBlock(s, { after: "a" }, "todo"));

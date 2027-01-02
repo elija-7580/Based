@@ -9,6 +9,7 @@
 //  - Nur bestehende Records, RichText und Sortierschlüssel; kein neues Datenformat.
 import { newBlockID } from "../block-id.js";
 import type { Block, BlockProps, RichText } from "../../model/records.js";
+import { plainText } from "../../richtext.js";
 import { keyBetween } from "../../sortkeys.js";
 import { graphemes } from "../../graphemes.js";
 import { isAtomic, PLAIN, slice } from "../../interop/runs.js";
@@ -794,12 +795,13 @@ function crossesAtom(runs: readonly Run[], from: number, to: number): boolean {
 // MARK: Erwähnung, neue Blöcke, Props, Spaltenbreite
 
 /**
- * `@…` (oder eine Auswahl) durch eine Erwähnung ersetzen, dahinter ein Leerzeichen (wie Notion). `label` ist der
- * angezeigte Text (Seitentitel, Name, Datum); er bestimmt die Länge der Erwähnung im Text.
+ * `@…` (oder eine Auswahl) durch eine Erwähnung ersetzen, dahinter ein Leerzeichen (wie Notion), wenn dort noch kein
+ * Leerraum steht. `label` ist der angezeigte Text (Seitentitel, Name, Datum); er bestimmt die Länge der Erwähnung im Text.
  */
 export function insertMention(store: WorkspaceStore, range: TextRange, mention: NonNullable<Run["mention"]>, label: string): Focus | undefined {
   const t = label || "Untitled";
-  return replaceText(store, range, [{ t, m: PLAIN, mention }, { t: " ", m: PLAIN }], { coalesce: null });
+  const spaced = /^\s/.test(plainText(store.blocks.get(range.blockId)?.text).slice(range.to));
+  return replaceText(store, range, [{ t, m: PLAIN, mention }, ...(spaced ? [] : [{ t: " ", m: PLAIN }])], { coalesce: null });
 }
 
 /** Wo ein neuer Block hinkommt: hinter/vor einen Block oder als erstes/letztes Kind eines Blocks bzw. der Seite. */

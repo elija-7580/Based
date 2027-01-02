@@ -360,23 +360,42 @@ for (const where of ["Text", "Zelle"] as const) {
   });
 }
 
-for (const early of [false, true]) {
-  test(`@ in Zelle verschiebt das zweite Menü mit der ersten Erwähnung (Enter ${early ? "vor" : "nach"} der zweiten Antwort)`, async ({ page }) => {
-    const { field, list, release } = await startMention(page, "Zelle", "slow");
+for (const where of ["Text", "Zelle"] as const) {
+  for (const early of [false, true]) {
+    test(`@ in ${where} verschiebt das zweite Menü mit der ersten Erwähnung (Enter ${early ? "vor" : "nach"} der zweiten Antwort)`, async ({ page }) => {
+      const { field, list, release } = await startMention(page, where, "slow");
+      await page.keyboard.type(" @tom");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type(" and @fri");
+      if (!early) {
+        await release("fri");
+        await expect(list.getByRole("option").first()).toBeVisible();
+      }
+      await release();
+      const dates = field.locator(".bx2-mention[data-date]");
+      await expect(dates).toHaveCount(1);
+      await page.keyboard.press("Enter");
+      if (early) await release("fri");
+      await expect(dates).toHaveCount(2);
+      await page.keyboard.type("ok");
+      await expect(field).toContainText(/ and @[^@]*ok/);
+    });
+  }
+
+  test(`@ in ${where} sucht weiter, wenn die erste Erwähnung beim Tippen der zweiten eintrifft`, async ({ page }) => {
+    const { field, list, release } = await startMention(page, where, "slow");
     await page.keyboard.type(" @tom");
     await page.keyboard.press("Enter");
-    await page.keyboard.type(" and @fri");
-    if (!early) {
-      await release("fri");
-      await expect(list.getByRole("option").first()).toBeVisible();
-    }
+    await page.keyboard.type(" and @f");
     await release();
     const dates = field.locator(".bx2-mention[data-date]");
     await expect(dates).toHaveCount(1);
+    await page.keyboard.type("ri");
+    await release("fri");
+    await expect(list.getByRole("option").first()).toBeVisible();
     await page.keyboard.press("Enter");
-    if (early) await release("fri");
     await expect(dates).toHaveCount(2);
-    await expect(field).toContainText(" and ");
+    await expect(field).not.toContainText("@fri");
   });
 }
 

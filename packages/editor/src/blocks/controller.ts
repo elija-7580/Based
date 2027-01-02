@@ -59,6 +59,12 @@ export function typedAt(text: string, at: number, typed: string, caret: number |
   return text.slice(at, at + typed.length) === typed ? at : undefined;
 }
 
+/**
+ * Gehört die Taste der Eingabehilfe (Japanisch, Chinesisch, Koreanisch)? WebKit beendet die Eingabe schon vor dem Enter,
+ * das die Zeichen bestätigt: Dann verrät es nur noch `keyCode` 229 (wie apps/web/src/shell/composing.ts).
+ */
+export const inComposition = (e: { keyCode: number; nativeEvent: { isComposing: boolean } }): boolean => e.nativeEvent.isComposing || e.keyCode === 229;
+
 /** Leere Textzeile ohne Eingerücktes: nur die darf ein eingefügter Block ersetzen. */
 export function isEmptyLine(store: WorkspaceStore, id: string): boolean {
   const b = store.blocks.get(id);
