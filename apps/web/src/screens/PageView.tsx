@@ -41,7 +41,7 @@ import { pageTone } from "../home/pageTone.js";
 import { TodoRing } from "../components/TodoRing.js";
 import { NativeFieldsWaiting } from "../mobile/NativeFields.js";
 import { NativeGone } from "../mobile/NativeGone.js";
-import { NativeDatabaseName } from "../mobile/NativeName.js";
+import { useDatabaseName } from "../mobile/NativeName.js";
 import { NativePage, pageDrawnNatively } from "../mobile/NativePage.js";
 import { NativeBoard } from "../mobile/NativeBoard.js";
 import { useNativePicks } from "../mobile/nativeForm.js";
@@ -150,7 +150,6 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const assignTrigger = useRef<HTMLSpanElement>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [moving, setMoving] = useState(false);
-  const [naming, setNaming] = useState(false);
   const [restored, setRestored] = useState<HistoryRestoreResult | undefined>();
   useSyncExternalStore(history.subscribe, () => `${history.canBack}${history.canForward}`);
 
@@ -418,7 +417,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const nativeBoard = !arriving && nativeScreens() && phone && !!store && !!page && page.type === "page" && isBoardPage(page) && !trashed && !guest && !pendingImport && !restored && plain !== pageID;
   const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
   talks.current = discussed;
-  const rename = dbID && phone && nativeScreens() && page && !readOnly ? () => setNaming(true) : undefined;
+  const { rename, sheet: naming } = useDatabaseName({ client, pageID, title, may: !!dbID && phone && nativeScreens() && !!page && !readOnly });
   const loading = !store && !failed;
   useEffect(() => { titleWanted.current = undefined; }, [pageID]);
   useEffect(() => {
@@ -694,7 +693,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         </div>
       </article>
       )}
-      {naming && rename ? <NativeDatabaseName key={pageID} client={client} pageID={pageID} title={title} onClose={() => setNaming(false)} /> : null}
+      {naming}
       {exporting ? <ExportDialog client={client} pageID={pageID} onClose={() => setExporting(false)} /> : null}
     </>
   );

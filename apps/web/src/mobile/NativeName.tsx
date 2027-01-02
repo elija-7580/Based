@@ -3,7 +3,7 @@
 //
 // Etwas umbenennen, das am Telefon kein Feld für seinen Namen hat (ein Gespräch, eine Datenbank): ein halbes Blatt
 // der Hülle mit einem Feld.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { StoreClient } from "../worker/client.js";
 import { useNativeForm } from "./nativeForm.js";
 
@@ -28,9 +28,30 @@ export function NativeName({ id, heading, title, placeholder, onSave, onClose }:
   return null;
 }
 
+/** „Rename database“ für die offene Seite. `may`: Jetzt lässt sie sich umbenennen. Das offene Blatt hängt nicht daran: Wird die
+ *  Seite inzwischen gesperrt oder der Speicher voll, bleibt das Getippte stehen, und „Save“ sagt, warum es nicht geht. */
+export function useDatabaseName({ may, ...sheet }: Omit<DatabaseNameProps, "onClose">) {
+  const [open, setOpen] = useState<string>();
+  // Eine andere Seite: Es geht auch nicht wieder auf, wenn man zurückkommt.
+  if (open !== undefined && open !== sheet.pageID) setOpen(undefined);
+  return {
+    rename: may ? () => setOpen(sheet.pageID) : undefined,
+    sheet: open !== undefined && open === sheet.pageID ? <NativeDatabaseName key={open} {...sheet} may={may} onClose={() => setOpen(undefined)} /> : null,
+  };
+}
+
+interface DatabaseNameProps { client: Pick<StoreClient, "command">; pageID: string; title: string; may: boolean; onClose: () => void }
+
+const AGAIN = "Copy your text, then open Rename again.";
+
 /** Eine Datenbank umbenennen. Hat sie inzwischen jemand anders umbenannt, gilt dieser Name, und das Getippte bleibt stehen. */
-export function NativeDatabaseName({ client, pageID, title, onClose }: { client: Pick<StoreClient, "command">; pageID: string; title: string; onClose: () => void }) {
-  return <NativeName id="database-name" heading="Rename database" title={title === "Untitled" ? "" : title} placeholder="Untitled" onClose={onClose} onSave={async (name, expectedTitle) => {
-    if (!await client.command<boolean>({ op: "rename", id: pageID, title: name, expectedTitle })) throw new Error("Name not saved. It was changed somewhere else or can’t be edited now. Copy your text, then open Rename again.");
+function NativeDatabaseName({ client, pageID, title, may, onClose }: DatabaseNameProps) {
+  // Der Name, wie er nach der Antwort dasteht, nicht wie er beim „Save“ war.
+  const latest = useRef(title);
+  latest.current = title;
+  return <NativeName id="database-name" heading="Rename database" title={title === "Untitled" ? "" : title} placeholder="Untitled" onClose={onClose} onSave={async (name, was) => {
+    if (may && await client.command<boolean>({ op: "rename", id: pageID, title: name, expectedTitle: was })) return;
+    const now = latest.current || "Untitled";
+    throw new Error(now !== (was || "Untitled") ? `Name not saved. It was changed to “${now}” in the meantime. ${AGAIN}` : `Name not saved. This database can’t be edited now. ${AGAIN}`);
   }} />;
 }
