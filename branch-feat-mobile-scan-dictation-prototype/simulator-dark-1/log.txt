@@ -1,0 +1,300 @@
+Copy /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.swiftmodule/x86_64-apple-watchos-simulator.abi.json /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/BasedWatch.abi.json (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/BasedWatch.abi.json /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.swiftmodule/x86_64-apple-watchos-simulator.abi.json
+
+Copy /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.swiftmodule/Project/x86_64-apple-watchos-simulator.swiftsourceinfo /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/BasedWatch.swiftsourceinfo (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/BasedWatch.swiftsourceinfo /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.swiftmodule/Project/x86_64-apple-watchos-simulator.swiftsourceinfo
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/MapKit-7YO2SSLRXPKHWH7NK8D53J5BE.pcm
+
+SwiftCompile normal x86_64 Compiling\ WatchIntents.swift,\ GeneratedAssetSymbols.swift /Users/runner/work/Based/Based/apps/watch/App/WatchIntents.swift /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'BasedWatch' from project 'Based')
+
+SwiftCompile normal x86_64 /Users/runner/work/Based/Based/apps/watch/App/WatchIntents.swift (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+
+SwiftCompile normal x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/WatchKit-CBWV54E2QZLBWPBLZF8TDPJC3.pcm
+
+SwiftDriverJobDiscovery normal x86_64 Compiling WatchIntents.swift, GeneratedAssetSymbols.swift (in target 'BasedWatch' from project 'Based')
+
+SwiftCompile normal x86_64 Compiling\ WatchInbox.swift,\ WatchInboxView.swift /Users/runner/work/Based/Based/apps/watch/Shared/WatchInbox.swift /Users/runner/work/Based/Based/apps/watch/App/WatchInboxView.swift (in target 'BasedWatch' from project 'Based')
+
+SwiftCompile normal x86_64 /Users/runner/work/Based/Based/apps/watch/Shared/WatchInbox.swift (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+
+SwiftCompile normal x86_64 /Users/runner/work/Based/Based/apps/watch/App/WatchInboxView.swift (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/SwiftUI-F3HHB6QKDJ467X0W60FSLMKCM.pcm
+
+SwiftDriverJobDiscovery normal x86_64 Compiling BasedWatchApp.swift, WatchCaptureTransfer.swift (in target 'BasedWatch' from project 'Based')
+
+AppIntentsSSUTraining (in target 'BasedActivity' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsnltrainingprocessor --infoplist-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedActivity.appex/Info.plist --temp-dir-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedActivity.build/ssu --bundle-id com.friedrich-ulrich.based.next.activity --product-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedActivity.appex --extracted-metadata-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedActivity.appex/Metadata.appintents --metadata-file-list /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedActivity.build/BasedActivity.DependencyMetadataFileList --source-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedActivity.appex/Info.plist --archive-ssu-assets
+2027-01-02 15:15:03.882 appintentsnltrainingprocessor[11830:38404] Parsing options for appintentsnltrainingprocessor
+2027-01-02 15:15:03.888 appintentsnltrainingprocessor[11830:38404] Starting AppIntents SSU YAML Generation
+2027-01-02 15:15:03.933 appintentsnltrainingprocessor[11830:38404] No AppShortcuts found - Skipping.
+
+SwiftEmitModule normal arm64 Emitting\ module\ for\ BasedWatch (in target 'BasedWatch' from project 'Based')
+
+EmitSwiftModule normal arm64 (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+
+SwiftCompile normal arm64 Compiling\ WatchIntents.swift,\ GeneratedAssetSymbols.swift /Users/runner/work/Based/Based/apps/watch/App/WatchIntents.swift /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'BasedWatch' from project 'Based')
+
+SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/watch/App/WatchIntents.swift (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+
+SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+
+SwiftDriverJobDiscovery normal arm64 Emitting module for BasedWatch (in target 'BasedWatch' from project 'Based')
+
+SwiftDriver\ Compilation\ Requirements BasedWatch normal arm64 com.apple.xcode.tools.swift.compiler (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name BasedWatch -Onone @/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/WatchSimulator.platform/Developer/SDKs/WatchSimulator26.5.sdk -target arm64-apple-watchos10.0-simulator -g -module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator -F /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/SDKStatCaches.noindex/watchsimulator26.5-23T570-688ef53f1462e2c8f657fdc38a81448f4ff5b3021fd2b02f145790f94936b2db.sdkstatcache -output-file-map /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-generated-files.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-own-target-headers.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-project-headers.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/include -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch-Swift.h -working-directory /Users/runner/work/Based/Based/apps/mobile/ios -experimental-emit-module-separately -disable-cmo
+
+SwiftDriverJobDiscovery normal x86_64 Compiling WatchInbox.swift, WatchInboxView.swift (in target 'BasedWatch' from project 'Based')
+
+SwiftCompile normal arm64 Compiling\ BasedWatchApp.swift,\ WatchCaptureTransfer.swift /Users/runner/work/Based/Based/apps/watch/App/BasedWatchApp.swift /Users/runner/work/Based/Based/apps/watch/Shared/WatchCaptureTransfer.swift (in target 'BasedWatch' from project 'Based')
+
+SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/watch/App/BasedWatchApp.swift (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+
+SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/watch/Shared/WatchCaptureTransfer.swift (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+
+SwiftMergeGeneratedHeaders /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/DerivedSources/BasedWatch-Swift.h /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch-Swift.h /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/BasedWatch-Swift.h (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    builtin-swiftHeaderTool -arch arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch-Swift.h -arch x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/BasedWatch-Swift.h -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/DerivedSources/BasedWatch-Swift.h
+
+SwiftDriverJobDiscovery normal arm64 Compiling WatchIntents.swift, GeneratedAssetSymbols.swift (in target 'BasedWatch' from project 'Based')
+
+Copy /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.swiftmodule/arm64-apple-watchos-simulator.swiftmodule /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch.swiftmodule (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch.swiftmodule /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.swiftmodule/arm64-apple-watchos-simulator.swiftmodule
+
+Copy /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.swiftmodule/arm64-apple-watchos-simulator.swiftdoc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch.swiftdoc (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch.swiftdoc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.swiftmodule/arm64-apple-watchos-simulator.swiftdoc
+
+Copy /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.swiftmodule/arm64-apple-watchos-simulator.abi.json /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch.abi.json (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch.abi.json /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.swiftmodule/arm64-apple-watchos-simulator.abi.json
+
+Copy /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.swiftmodule/Project/arm64-apple-watchos-simulator.swiftsourceinfo /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch.swiftsourceinfo (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch.swiftsourceinfo /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.swiftmodule/Project/arm64-apple-watchos-simulator.swiftsourceinfo
+
+SwiftDriver\ Compilation BasedWatch normal x86_64 com.apple.xcode.tools.swift.compiler (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    builtin-Swift-Compilation -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name BasedWatch -Onone @/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/BasedWatch.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/WatchSimulator.platform/Developer/SDKs/WatchSimulator26.5.sdk -target x86_64-apple-watchos10.0-simulator -g -module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator -F /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/SDKStatCaches.noindex/watchsimulator26.5-23T570-688ef53f1462e2c8f657fdc38a81448f4ff5b3021fd2b02f145790f94936b2db.sdkstatcache -output-file-map /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/BasedWatch-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/BasedWatch.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/BasedWatch_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-generated-files.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-own-target-headers.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-project-headers.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/include -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/DerivedSources-normal/x86_64 -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/DerivedSources/x86_64 -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/BasedWatch-Swift.h -working-directory /Users/runner/work/Based/Based/apps/mobile/ios -experimental-emit-module-separately -disable-cmo
+
+SwiftCompile normal arm64 Compiling\ WatchInbox.swift,\ WatchInboxView.swift /Users/runner/work/Based/Based/apps/watch/Shared/WatchInbox.swift /Users/runner/work/Based/Based/apps/watch/App/WatchInboxView.swift (in target 'BasedWatch' from project 'Based')
+
+SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/watch/Shared/WatchInbox.swift (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+
+SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/watch/App/WatchInboxView.swift (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+
+SwiftDriverJobDiscovery normal arm64 Compiling WatchInbox.swift, WatchInboxView.swift (in target 'BasedWatch' from project 'Based')
+
+ProcessProductPackaging /Users/runner/work/Based/Based/apps/mobile/ios/App/Based.entitlements /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based.app.xcent (in target 'Based' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+    Entitlements:
+    
+    {
+}
+    
+    builtin-productPackagingUtility /Users/runner/work/Based/Based/apps/mobile/ios/App/Based.entitlements -entitlements -format xml -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based.app.xcent
+
+ProcessProductPackagingDER /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based.app.xcent /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based.app.xcent.der (in target 'Based' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    /usr/bin/derq query -f xml -i /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based.app.xcent -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based.app.xcent.der --raw
+
+ProcessProductPackaging /Users/runner/work/Based/Based/apps/mobile/ios/App/Based.entitlements /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based.app-Simulated.xcent (in target 'Based' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+    Entitlements:
+    
+    {
+    "application-identifier" = "FAKETEAMID.com.friedrich-ulrich.based.next";
+    "com.apple.security.application-groups" =     (
+        "group.com.friedrich-ulrich.based.next"
+    );
+}
+    
+    builtin-productPackagingUtility /Users/runner/work/Based/Based/apps/mobile/ios/App/Based.entitlements -entitlements -format xml -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based.app-Simulated.xcent
+
+ProcessProductPackagingDER /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based.app-Simulated.xcent /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based.app-Simulated.xcent.der (in target 'Based' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    /usr/bin/derq query -f xml -i /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based.app-Simulated.xcent -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based.app-Simulated.xcent.der --raw
+
+CodeSign /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedShare.appex/BasedShare.debug.dylib (in target 'BasedShare' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedShare.appex/BasedShare.debug.dylib
+
+CodeSign /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatchComplication.appex/BasedWatchComplication.debug.dylib (in target 'BasedWatchComplication' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatchComplication.appex/BasedWatchComplication.debug.dylib
+
+CodeSign /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedShare.appex/__preview.dylib (in target 'BasedShare' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedShare.appex/__preview.dylib
+
+CodeSign /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatchComplication.appex/__preview.dylib (in target 'BasedWatchComplication' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatchComplication.appex/__preview.dylib
+
+CodeSign /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedShare.appex (in target 'BasedShare' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --entitlements /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedShare.build/BasedShare.appex.xcent --timestamp\=none --generate-entitlement-der /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedShare.appex
+
+CodeSign /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatchComplication.appex (in target 'BasedWatchComplication' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatchComplication.appex
+
+RegisterExecutionPolicyException /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedShare.appex (in target 'BasedShare' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    builtin-RegisterExecutionPolicyException /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedShare.appex
+
+RegisterExecutionPolicyException /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatchComplication.appex (in target 'BasedWatchComplication' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    builtin-RegisterExecutionPolicyException /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatchComplication.appex
+
+Touch /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedShare.appex (in target 'BasedShare' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    /usr/bin/touch -c /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedShare.appex
+
+Touch /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatchComplication.appex (in target 'BasedWatchComplication' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    /usr/bin/touch -c /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatchComplication.appex
+
+CpResource /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.app/PrivacyInfo.xcprivacy /Users/runner/work/Based/Based/apps/watch/App/PrivacyInfo.xcprivacy (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/Based/Based/apps/watch/App/PrivacyInfo.xcprivacy /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.app
+
+Ld /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/Binary/__preview.dylib normal x86_64 (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target x86_64-apple-watchos10.0-simulator -dynamiclib -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/WatchSimulator.platform/Developer/SDKs/WatchSimulator26.5.sdk -O0 -L/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator -F/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator -install_name @rpath/BasedWatch.debug.dylib -Xlinker -dead_strip -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/BasedWatch_dependency_info.dat -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch.app-Simulated.xcent -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch.app-Simulated.xcent.der -Xlinker -no_adhoc_codesign -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/Binary/__preview.dylib
+
+SwiftDriverJobDiscovery normal arm64 Compiling BasedWatchApp.swift, WatchCaptureTransfer.swift (in target 'BasedWatch' from project 'Based')
+
+Ld /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/Binary/BasedWatch.debug.dylib normal x86_64 (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target x86_64-apple-watchos10.0-simulator -dynamiclib -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/WatchSimulator.platform/Developer/SDKs/WatchSimulator26.5.sdk -O0 -L/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-watchsimulator -L/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator -F/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-watchsimulator -F/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator -filelist /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/BasedWatch.LinkFileList -install_name @rpath/BasedWatch.debug.dylib -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -dead_strip -Xlinker -object_path_lto -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/BasedWatch_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/BasedWatch_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/watchsimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/BasedWatch.swiftmodule @/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/BasedWatch-linker-args.resp -Xlinker -alias -Xlinker _main -Xlinker ___debug_main_executable_dylib_entry_point -Xlinker -no_adhoc_codesign -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/Binary/BasedWatch.debug.dylib
+
+Ld /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/Binary/__preview.dylib normal arm64 (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-watchos10.0-simulator -dynamiclib -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/WatchSimulator.platform/Developer/SDKs/WatchSimulator26.5.sdk -O0 -L/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator -F/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator -install_name @rpath/BasedWatch.debug.dylib -Xlinker -dead_strip -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch_dependency_info.dat -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch.app-Simulated.xcent -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch.app-Simulated.xcent.der -Xlinker -no_adhoc_codesign -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/Binary/__preview.dylib
+
+SwiftDriver\ Compilation BasedWatch normal arm64 com.apple.xcode.tools.swift.compiler (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    builtin-Swift-Compilation -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name BasedWatch -Onone @/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/WatchSimulator.platform/Developer/SDKs/WatchSimulator26.5.sdk -target arm64-apple-watchos10.0-simulator -g -module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator -F /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/SDKStatCaches.noindex/watchsimulator26.5-23T570-688ef53f1462e2c8f657fdc38a81448f4ff5b3021fd2b02f145790f94936b2db.sdkstatcache -output-file-map /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-generated-files.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-own-target-headers.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-project-headers.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/include -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch-Swift.h -working-directory /Users/runner/work/Based/Based/apps/mobile/ios -experimental-emit-module-separately -disable-cmo
+
+CreateUniversalBinary /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.app/__preview.dylib normal arm64\ x86_64 (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/lipo -create /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/Binary/__preview.dylib /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/Binary/__preview.dylib -output /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.app/__preview.dylib
+
+Ld /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/Binary/BasedWatch.debug.dylib normal arm64 (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-watchos10.0-simulator -dynamiclib -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/WatchSimulator.platform/Developer/SDKs/WatchSimulator26.5.sdk -O0 -L/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-watchsimulator -L/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator -F/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-watchsimulator -F/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator -filelist /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch.LinkFileList -install_name @rpath/BasedWatch.debug.dylib -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -dead_strip -Xlinker -object_path_lto -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/watchsimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch.swiftmodule @/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/BasedWatch-linker-args.resp -Xlinker -alias -Xlinker _main -Xlinker ___debug_main_executable_dylib_entry_point -Xlinker -no_adhoc_codesign -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/Binary/BasedWatch.debug.dylib
+
+ConstructStubExecutorLinkFileList /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-ExecutorLinkFileList-normal-x86_64.txt (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    construct-stub-executor-link-file-list /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/Binary/BasedWatch.debug.dylib /Applications/Xcode_26.6.app/Contents/Developer/Platforms/WatchSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor_no_swift_entry_point.a /Applications/Xcode_26.6.app/Contents/Developer/Platforms/WatchSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor.a --output /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-ExecutorLinkFileList-normal-x86_64.txt
+note: Using stub executor library with Swift entry point. (in target 'BasedWatch' from project 'Based')
+
+Ld /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/Binary/BasedWatch normal x86_64 (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target x86_64-apple-watchos10.0-simulator -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/WatchSimulator.platform/Developer/SDKs/WatchSimulator26.5.sdk -O0 -L/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator -F/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator -Xlinker -rpath -Xlinker @executable_path -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -e ___debug_blank_executor_main -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_dylib -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-DebugDylibPath-normal-x86_64.txt -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_instlnm -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-DebugDylibInstallName-normal-x86_64.txt -Xlinker -filelist -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-ExecutorLinkFileList-normal-x86_64.txt -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch.app-Simulated.xcent -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch.app-Simulated.xcent.der /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/Binary/BasedWatch.debug.dylib -Xlinker -no_adhoc_codesign -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/Binary/BasedWatch
+
+CodeSign /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedActivity.appex/BasedActivity.debug.dylib (in target 'BasedActivity' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedActivity.appex/BasedActivity.debug.dylib
+
+CodeSign /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedActivity.appex/__preview.dylib (in target 'BasedActivity' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedActivity.appex/__preview.dylib
+
+CodeSign /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedActivity.appex (in target 'BasedActivity' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedActivity.appex
+
+RegisterExecutionPolicyException /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedActivity.appex (in target 'BasedActivity' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    builtin-RegisterExecutionPolicyException /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedActivity.appex
+
+MkDir /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/assetcatalog_output/unthinned (in target 'Based' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    /bin/mkdir -p /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/assetcatalog_output/unthinned
+
+MkDir /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/assetcatalog_output/thinned (in target 'Based' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    /bin/mkdir -p /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/assetcatalog_output/thinned
+
+GenerateAssetSymbols /Users/runner/work/Based/Based/apps/mobile/ios/App/Assets.xcassets (in target 'Based' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool /Users/runner/work/Based/Based/apps/mobile/ios/App/Assets.xcassets --compile /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app --output-format human-readable-text --notices --warnings --export-dependency-info /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/assetcatalog_dependencies --output-partial-info-plist /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/assetcatalog_generated_info.plist --app-icon AppIcon --compress-pngs --enable-on-demand-resources YES --development-region en --target-device iphone --target-device ipad --minimum-deployment-target 17.0 --platform iphonesimulator --bundle-identifier com.friedrich-ulrich.based.next --generate-swift-asset-symbol-extensions NO --generate-swift-asset-symbols /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/DerivedSources/GeneratedAssetSymbols.swift --generate-objc-asset-symbols /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/DerivedSources/GeneratedAssetSymbols.h --generate-asset-symbol-index /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/DerivedSources/GeneratedAssetSymbols-Index.plist
+/* com.apple.actool.compilation-results */
+/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/DerivedSources/GeneratedAssetSymbols-Index.plist
+/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/DerivedSources/GeneratedAssetSymbols.h
+/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/DerivedSources/GeneratedAssetSymbols.swift
+
+
+CreateUniversalBinary /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.app/BasedWatch.debug.dylib normal arm64\ x86_64 (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/lipo -create /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/Binary/BasedWatch.debug.dylib /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/Binary/BasedWatch.debug.dylib -output /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.app/BasedWatch.debug.dylib
+
+ConstructStubExecutorLinkFileList /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-ExecutorLinkFileList-normal-arm64.txt (in target 'BasedWatch' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    construct-stub-executor-link-file-list /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/Binary/BasedWatch.debug.dylib /Applications/Xcode_26.6.app/Contents/Developer/Platforms/WatchSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor_no_swift_entry_point.a /Applications/Xcode_26.6.app/Contents/Developer/Platforms/WatchSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor.a --output /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-ExecutorLinkFileList-normal-arm64.txt
+note: Using stub executor library with Swift entry point. (in target 'BasedWatch' from project 'Based')
+
+CompileAssetCatalogVariant thinned /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app /Users/runner/work/Based/Based/apps/mobile/ios/App/Assets.xcassets (in target 'Based' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool /Users/runner/work/Based/Based/apps/mobile/ios/App/Assets.xcassets --compile /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/assetcatalog_output/thinned --output-format human-readable-text --notices --warnings --export-dependency-info /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/assetcatalog_dependencies_thinned --output-partial-info-plist /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/assetcatalog_generated_info.plist_thinned --app-icon AppIcon --compress-pngs --enable-on-demand-resources YES --filter-for-thinning-device-configuration iPhone18,1 --filter-for-device-os-version 26.5 --development-region en --target-device iphone --target-device ipad --minimum-deployment-target 17.0 --platform iphonesimulator
