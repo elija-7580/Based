@@ -130,9 +130,9 @@ class Case {
   importPart({ tables, absent, shown, csv, tree }: Part): string[] {
     const { s, own, format } = this, out: string[] = [], before = this.facts();
     // Weg ist eine Zeile erst, wenn eine ihrer Datenbanken vollständig im Export steht und er sie nirgends mehr nennt: in keiner
-    // CSV, auf keiner Seite, und in HTML auch in keiner sichtbaren Tabelle.
+    // CSV, auf keiner Seite, und in HTML auch in keiner sichtbaren Tabelle (die nennt nur Zeilen mit Seite).
     const files = Object.keys(tree), isWhole = csv === "both" || csv === "all";
-    const named = (k: number) => tables.some((t) => t.rows.some((r) => r.k === k)) || files.some((f) => f.includes(rowHex(this.rows.get(k)!))) || ((format[0] as string) === "HTML" && absent.some((t) => t.rows.some((r) => r.k === k && shown(r))));
+    const named = (k: number) => tables.some((t) => t.rows.some((r) => r.k === k)) || files.some((f) => f.includes(rowHex(this.rows.get(k)!))) || ((format[0] as string) === "HTML" && absent.some((t) => t.rows.some((r) => r.k === k && r.page && shown(r))));
     if (isWhole) for (const t of tables) for (const [k, homes] of this.homes) if (homes.has(t.n) && !named(k)) this.gone.add(k);
     // Gleichnamige Datenbanken teilen sich im Markdown-Export den Ordner, und dort steht nicht, zu welcher eine Seite gehört, die
     // keine CSV nennt. Der Import sagt das im Bericht; hier zählt dann jede von ihnen.
