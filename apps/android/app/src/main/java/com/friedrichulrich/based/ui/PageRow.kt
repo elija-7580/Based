@@ -64,6 +64,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.friedrichulrich.based.Draft
 import com.friedrichulrich.based.Haptics
 import com.friedrichulrich.based.PageDoc
@@ -259,7 +260,8 @@ private fun Activity(shell: Shell, doc: PageDoc, model: TalkModel, ask: (Asked) 
             } else Row(led.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp)) {
                 LetterMark(firstLetter(post.who))
                 Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-                    Row(Modifier.heightIn(min = 28.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                    // Above the text below it, which would take the lower edge of the button.
+                    Row(Modifier.zIndex(1f).heightIn(min = 28.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                         Words(post.who, style = Type.sub.semi(), lines = 1)
                         Words(post.`when`, Modifier.weight(1f), Type.sub, palette.quiet, 1)
                         if (post.source != null) MenuBox({ listOf(Entry("Edit", "pencil") { soft { ask(Asked.Edit(post)) } }, Entry("Delete", "trash", danger = true) { ask(Asked.Remove(post)) }) }) { SignButton("ellipsis", "Comment actions", Modifier.height(28.dp).requiredHeight(Finger), color = palette.quiet, act = it) }
