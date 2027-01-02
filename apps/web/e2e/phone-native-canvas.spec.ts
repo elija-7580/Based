@@ -22,6 +22,7 @@ const model = async (page: Page) => (await part(page, "board")) as unknown as Mo
 const objects = async (page: Page) => (await part(page, "objects")) as unknown as Objects;
 const labels = async (page: Page) => (await objects(page))?.all.map((o) => o.label);
 const command = (page: Page, c: Record<string, unknown>) => page.evaluate((x) => (window as unknown as Shell).__based.client.command(x), c);
+const trashed = (page: Page) => page.evaluate(() => (window as unknown as { __based: { client: { getState(): { outline?: { trash: unknown[] } } } } }).__based.client.getState().outline?.trash.length ?? 0);
 const stroke = (id: string, on: string, points: number[], more: Record<string, unknown> = {}) => ({ id, page: on, tool: "pen", color: "ink", width: 1, zoom: 1, points, ...more });
 const WAVE = Array.from({ length: 30 }, (_, i) => [60 + i * 6, 300 + (i % 4) * 8, 0.5]).flat();
 
@@ -94,7 +95,10 @@ test("Meldungen des Boards stehen auch hier: ⇧⌘Z nach „Turn into page“, 
   await expect.poll(async () => (await objects(page)).all[0]!.id).toMatch(/^wbp-/);
   await act(page, "board", "undo");
   await expect.poll(async () => labels(page)).toEqual(["Sticky note: Buy paint"]);
+  // Der Zettel ist sofort zurück, die Seite geht erst danach in den Papierkorb.
+  await expect.poll(() => trashed(page)).toBe(1);
   await command(page, { op: "emptyTrash" });
+  await expect.poll(() => trashed(page)).toBe(0);
   await act(page, "board", "redo");
   // Dialoge zeichnet die Hülle selbst.
   await expect.poll(async () => JSON.stringify(await part(page, "form"))).toContain("The new page was deleted for good, so the board stays as it was.");
