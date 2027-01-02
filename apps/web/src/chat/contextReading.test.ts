@@ -73,6 +73,10 @@ it("reports explicit cache readings and counts documents without exposing their 
   const history = contextHistory(events);
   expect(history).toMatchObject({ documents: 1, cacheRead: 10, cacheWrite: 0 });
   expect(JSON.stringify(history)).not.toContain("private");
+  // A damaged cache value drops only itself. The measurement and its usage stay.
+  const damaged = parseChatEvents([{ ...sample, cacheReadTokens: "many", cacheWriteTokens: 1.5 }]);
+  expect(damaged).toHaveLength(1);
+  expect(contextHistory(damaged)).toMatchObject({ size: 100, cacheRead: undefined, cacheWrite: undefined });
   expect(contextHistory([...events, { ...sample, cacheReadTokens: -1 }])).toMatchObject({ cacheRead: undefined, cacheWrite: undefined });
   expect(contextHistory([...events, { type: "compacted", turns: 1, summary: "Example" }, sample]).documents).toBe(0);
 });

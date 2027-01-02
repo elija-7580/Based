@@ -33,7 +33,12 @@ export function priceFor(model: string): Price {
   return PRICE_CLASSES.balanced;
 }
 
-/** Prompt-Cache (Anthropic, 5 Minuten): Ablegen kostet 1,25×, Lesen höchstens 0,1× des Eingabepreises. */
+/** Without a catalogue entry a price above zero is only a guess from the model name. */
+export function priceUnknown(model: string): boolean {
+  return priceFor(model).input > 0 && !MODEL_CATALOG.entries.some(e => e.access === "api" && e.provider + "/" + e.model === model);
+}
+
+/** Prompt-Cache (Anthropic, 5 Minuten): Ablegen kostet 1,25× des Eingabepreises. Lesen nach Katalog, sonst 0,1×. */
 const CACHE_WRITE = 1.25;
 const CACHE_READ = 0.1;
 
@@ -43,11 +48,12 @@ export function estimateCost(model: string, usage: Usage): number {
   const read = usage.cacheReadTokens ?? 0, write = usage.cacheWriteTokens ?? 0;
   const matched = Number.isSafeInteger(read) && Number.isSafeInteger(write)
     && read >= 0 && write >= 0 && read + write <= usage.inputTokens;
-  if (matched && p.cachedInput !== undefined && write === 0) {
-    return ((usage.inputTokens - read) * p.input + read * p.cachedInput + usage.outputTokens * p.output) / 1_000_000;
-  }
-  const input = matched && model.startsWith("anthropic/") ? usage.inputTokens + write * (CACHE_WRITE - 1) - read * (1 - CACHE_READ) : usage.inputTokens;
-  return (input * p.input + usage.outputTokens * p.output) / 1_000_000;
+  // Only Anthropic has a known price for cache writes. Any other reported write keeps the full input price.
+  const cached = matched && (model.startsWith("anthropic/") || (p.cachedInput !== undefined && write === 0));
+  const input = cached
+    ? (usage.inputTokens - read - write) * p.input + read * (p.cachedInput ?? p.input * CACHE_READ) + write * p.input * CACHE_WRITE
+    : usage.inputTokens * p.input;
+  return (input + usage.outputTokens * p.output) / 1_000_000;
 }
 
 /** „1.2k“, „34k“, „1.1M“. */

@@ -96,7 +96,7 @@ export function usageLine(u: TurnUsage): string | undefined {
   const tokens = u.inputTokens + u.outputTokens;
   if (tokens === 0 && u.costUSD === 0) return undefined;
   const cost = u.costUSD > 0 ? ` · ${u.estimated ? "~" : ""}${formatCost(u.costUSD)}` : "";
-  return `${formatTokens(tokens)} tokens${cost}`;
+  return `${formatTokens(tokens)} tokens${cost}${u.priceUnknown ? " · API price unknown" : ""}`;
 }
 
 /**

@@ -73,6 +73,7 @@ export function ContextDetails({ events, label, detail }: { events: readonly Sto
           <dt>{label}<span aria-hidden="true" className="answer-block-bar" style={{ width: part * 100 + "%" }} /></dt>
           <dd>{number(length)} {length === 1 ? "character" : "characters"}</dd>
         </div>)}</dl>
+        <p className="t-meta">Not measured: instructions, project knowledge and tool definitions.</p>
       </>}
     </>}
   </section>;

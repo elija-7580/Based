@@ -10,11 +10,14 @@ it("opens measured detail without revealing the content of tools", async () => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
   const ui = mount(<ContextRing events={[
     { type: "toolResult", id: "one", output: "private example", isError: false },
-    { type: "usage", inputTokens: 10, outputTokens: 5, context: { source: "acp", used: 65, size: 100 } },
+    { type: "usage", inputTokens: 10, outputTokens: 5, cacheReadTokens: 8, context: { source: "acp", used: 65, size: 100 } },
   ]} />);
   try {
     ui.press("Context · 65% used");
     await vi.waitFor(() => expect(document.body.textContent).toContain("35 tokens left"));
+    expect(document.body.textContent).toContain("Cache read · 8 tokens");
+    expect(document.body.textContent).not.toContain("Cache write");
+    expect(document.body.textContent).toContain("Not measured: instructions, project knowledge and tool definitions.");
     expect(document.body.textContent).toContain("Tool results");
     expect(document.body.textContent).toContain("15 characters");
     expect(document.querySelector<HTMLElement>(".context-source-sizes [aria-hidden]")?.style.width).toBe("100%");
@@ -44,6 +47,7 @@ it("shows only the recorded measurement time in a compact single reading", async
     await vi.waitFor(() => expect(document.querySelector(".chat-usage time")?.getAttribute("datetime")).toBe("2023-11-14T22:13:20.000Z"));
     expect(ui.text()).not.toContain("Transcript activity");
     expect(ui.text()).not.toContain("Token change");
+    expect(document.querySelector(".chat-usage time")?.parentElement?.textContent).not.toContain("Not measured");
   } finally { ui.unmount(); vi.unstubAllGlobals(); }
 });
 

@@ -5,13 +5,21 @@ import { foldTranscript, type StoredChatEvent } from "@based/brain";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { ChatMessages, PREVIEW_UNCHECKED } from "./ChatMessages.js";
+import { ChatMessages, PREVIEW_UNCHECKED, usageLine } from "./ChatMessages.js";
 import type { PendingApproval } from "./controller.js";
 
 const turn = (text: string, done: boolean): StoredChatEvent[] => [
   { type: "userMessage", text }, { type: "toolUse", id: "call_0", name: "create_page", input: { title: text } },
   ...(done ? [{ type: "toolResult", id: "call_0", output: "ok", isError: false }, { type: "result", text: "", isError: false }] : [{ type: "permissionRequest", id: "call_0", name: "create_page" }]),
 ];
+
+it("names a guessed price next to its estimate and leaves known ones unchanged", () => {
+  const usage = { inputTokens: 10_000, outputTokens: 2_000, costUSD: 0.05, estimated: true };
+  const known = usageLine(usage);
+  expect(known).toMatch(/ tokens · ~/);
+  expect(known).not.toContain("API price unknown");
+  expect(usageLine({ ...usage, priceUnknown: true })).toBe(known + " · API price unknown");
+});
 
 it("asks once, in the running answer, and answers exactly that request after its preview arrived", () => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });

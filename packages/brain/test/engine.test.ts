@@ -65,7 +65,8 @@ describe("ModelEngine", () => {
     expect(calls).toEqual(['search{"query":"trip"}']);
     const b = fold(events);
     expect(b.parts.map((x) => x.kind)).toEqual(["thinking", "text", "tool", "text"]);
-    expect(b.usage).toMatchObject({ inputTokens: 250, outputTokens: 25, estimated: true });
+    // „fake/m“ steht in keinem Katalog, der Betrag ist also nur aus dem Namen geraten.
+    expect(b.usage).toMatchObject({ inputTokens: 250, outputTokens: 25, estimated: true, priceUnknown: true });
     expect(events[events.length - 1]).toEqual({ type: "result", text: "Let me search.\n\nDone.", isError: false });
     // erster Aufruf: System (+ Datum, Agent-Anweisungen), Verlauf, Frage; zweiter: dazu Antwort und Tool-Ergebnis
     expect(p.seen[0]!.map((m) => m.role)).toEqual(["system", "user", "assistant", "user"]);

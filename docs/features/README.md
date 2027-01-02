@@ -258,6 +258,8 @@ Mit ⌘J oder Strg+J und mit „AI chat“ in der Kopfzeile öffnet sich im Web 
 
 Vor einem ChatGPT- oder Claude-Abo-Chat prüft der Webclient die offenen Änderungen der referenzierten Seite. Das gilt auch für markierten Text und eingefügte Seitenlinks. Bereits abgeglichene Seiten benötigen keinen zusätzlichen Push. Bei offenen Änderungen stößt der Client den Abgleich an und prüft erneut. Nach spätestens 3,5 Sekunden bricht er bei Unklarheit mit einem Hinweis ab. Die Kennung bleibt maßgeblich. Der lokale Worker wartet auf open_link und die Chatregeln prüfen auch den Lesezugriff auf das Ziel. [Test](../../apps/web/src/chat/pageRead.test.ts)
 
+Entwicklungsbranch · Die Kontextdetails im Web nennen vom Anbieter gemeldete Cache-Werte je Aufruf und die nicht gemessenen Anteile, also Anweisungen, Projektwissen und Werkzeugbeschreibungen. Ohne Meldung des Anbieters fehlen die Cache-Werte. [Code](../../apps/web/src/chat/ContextRing.tsx) · [Prüfung](../../apps/web/src/chat/ContextRing.test.tsx)
+
 Gespräche fortsetzen, Seiten erwähnen, Bilder einfügen, Dokumenttext anhängen, Antworten und Artefakte öffnen. Entwürfe bleiben beim Empfänger.
 
 Einstieg und Belege · [chat](../../apps/web/src/chat) · [chat-continuity.spec.ts](../../apps/web/e2e/chat-continuity.spec.ts) · [chat-context.spec.ts](../../apps/web/e2e/chat-context.spec.ts) · [composer-draft.spec.ts](../../apps/web/e2e/composer-draft.spec.ts) · [compose-mention.spec.ts](../../apps/web/e2e/compose-mention.spec.ts) · [chat-artifacts.spec.ts](../../apps/web/e2e/chat-artifacts.spec.ts)
@@ -275,6 +277,10 @@ Tickets · [#579](https://github.com/elija-7580/Based/issues/579) · [#583](http
 ## Modelle und Gedächtnis
 
 Entwicklungsbranch · Anbieter, Modelle und Monatsbudgets lassen sich verwalten. Überholte Antworten und Änderungen werden verworfen. [Code](../../apps/server/src/agent-policy.ts) · [Prüfung](../../apps/web/e2e/company-rules.spec.ts)
+
+Entwicklungsbranch · Die Modellauswahl im Web nennt Preise und Limits mit Quelle und Prüfdatum je Eintrag. Ohne Katalogeintrag steht neben der Schätzung im Chat und im Modellvergleich „API price unknown“. Haiku 5.5 hat wegen gestaffelter Preise keinen Eintrag. [Code](../../packages/brain/src/modelCatalog.ts) · [Prüfung](../../packages/brain/test/model-catalog.test.ts)
+
+Entwicklungsbranch · Wartet eine Routine auf ihr volles Abo, startet sie mit dem ausdrücklich erlaubten Ersatz, sobald dieser frei ist. Der Wartegrund nennt beide Abos und die nächste Prüfung. Feste Modelle und Konten bleiben gebunden. Nur mit simulierten Konten geprüft. [Code](../../apps/server/src/routine-quota.ts) · [Prüfung](../../apps/server/test/routine-quota.test.ts)
 
 Modelle und Konten wählen, lokale Modelle nutzen, Erinnerungen aus Gesprächen prüfen und beim nächsten Auftrag abrufen.
 

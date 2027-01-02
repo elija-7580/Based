@@ -10,6 +10,8 @@ it("returns finished output, accounts for estimated usage and honours cancellati
   const answer = await compareAnswer(engine, "test", "@", control.signal);
   expect(answer.text).toBe("Übung");
   expect(metrics({ ...answer, cost: 0.02, usage: [{ type: "usage", inputTokens: 10, outputTokens: 3, estimated: true }] })).toContain("13 tokens · ≈ $0.02000");
+  expect(metrics({ ...answer, cost: 0.02, usage: [{ type: "usage", inputTokens: 10, outputTokens: 3, estimated: true, priceUnknown: true }] }))
+    .toContain("≈ $0.02000 · API price unknown");
   control.abort();
   await expect(compareAnswer(engine, "test", "again", control.signal)).rejects.toThrow();
 });

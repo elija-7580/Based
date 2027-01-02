@@ -35,5 +35,6 @@ export async function compareAnswer(engine: ChatEngine, model: string, prompt: s
 export function metrics(answer: Comparison) {
   const tokens = answer.usage.reduce((n, u) => n + u.inputTokens + u.outputTokens, 0);
   return [(answer.ms / 1000).toFixed(1) + " s", tokens && tokens + " tokens",
-    answer.cost !== undefined && (answer.usage.some(u => u.estimated) ? "≈ $" : "$") + answer.cost.toFixed(5)].filter(Boolean).join(" · ");
+    answer.cost !== undefined && (answer.usage.some(u => u.estimated) ? "≈ $" : "$") + answer.cost.toFixed(5),
+    answer.usage.some(u => u.priceUnknown) && "API price unknown"].filter(Boolean).join(" · ");
 }

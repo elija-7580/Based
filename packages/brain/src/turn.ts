@@ -33,6 +33,8 @@ export interface TurnUsage {
   costUSD: number;
   /** Mindestens ein Kostenwert war geschätzt. */
   estimated: boolean;
+  /** Mindestens ein Aufruf lief ohne Katalogpreis, sein Kostenwert ist nur aus dem Modellnamen geraten. */
+  priceUnknown?: boolean;
 }
 
 /** Eine frühere Fassung einer Antwort (Ereignis `answerVariants`). */
@@ -44,12 +46,13 @@ export interface AnswerVariant {
 
 export const ZERO_USAGE: TurnUsage = { inputTokens: 0, outputTokens: 0, costUSD: 0, estimated: false };
 
-export function addUsage(a: TurnUsage, e: { inputTokens: number; outputTokens: number; costUSD?: number | undefined; estimated?: boolean | undefined }): TurnUsage {
+export function addUsage(a: TurnUsage, e: { inputTokens: number; outputTokens: number; costUSD?: number | undefined; estimated?: boolean | undefined; priceUnknown?: boolean | undefined }): TurnUsage {
   return {
     inputTokens: a.inputTokens + e.inputTokens,
     outputTokens: a.outputTokens + e.outputTokens,
     costUSD: a.costUSD + (e.costUSD ?? 0),
     estimated: a.estimated || e.estimated === true,
+    ...((a.priceUnknown || e.priceUnknown) && { priceUnknown: true }),
   };
 }
 

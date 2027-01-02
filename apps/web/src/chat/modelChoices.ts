@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { modelDetails, parsePlanModel, type ComputeLevel } from "@based/brain";
+import { ContextBudget, modelDetails, parsePlanModel, type ComputeLevel } from "@based/brain";
 import { providerInfo, type AiConfig, type ModelChoice, type ProviderKind } from "./aiConfig.js";
 
 export const routes = { auto: "Auto", low: "Fast", high: "Deep" } as const;
@@ -12,6 +12,8 @@ export function modelPreview(config: AiConfig, choice: ModelChoice): string {
   const details = modelDetails(choice.kind, model, access);
   const supported = (value: boolean | null) => value === null ? "unknown" : value ? "yes" : "no";
   const price = details.estimate;
+  // Based summarizes earlier. Without this the chat's own context display would contradict the model's limit.
+  const used = access === "api" ? ContextBudget.knownWindow(model) : undefined;
   const cost = price ? `API estimate per million tokens: ${price.input} USD input, ${price.output} USD output`
     + (price.cachedInput !== undefined ? `, ${price.cachedInput} USD cached input` : "")
     : access === "api" ? "API price unknown" : access === "subscription" ? "Subscription" : "Local";
@@ -19,6 +21,7 @@ export function modelPreview(config: AiConfig, choice: ModelChoice): string {
     `Images: ${supported(details.images)}`, `Tools: ${supported(details.tools)}`,
     `Context: ${details.contextTokens?.toLocaleString("en-US") ?? "unknown"}`,
     `Max output: ${details.outputTokens?.toLocaleString("en-US") ?? "unknown"}`,
+    used !== undefined && details.contextTokens !== null && used < details.contextTokens && `Based chats use up to ${used.toLocaleString("en-US")}`,
     cost, details.source && `${details.source} (${details.asOf})`,
   ].filter(Boolean).join(" · ");
 }

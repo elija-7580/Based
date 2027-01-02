@@ -81,11 +81,12 @@ export class RoutineQuota {
     if (data.status !== "queued" || !checksPlan(data)) return true;
     const model = data.modelRef ?? data.model;
     if (model && !plan.test(model)) return true;
-    const automatic = !model && !data.account && data.kind === "schedule" && !data.projectID && !data.parentID
+    const waiting = data.result?.startsWith(WAIT);
+    // Waiting binds a default run to its full plan. That is not a manual choice, so the approved alternative stays open.
+    const automatic = !data.model && (!data.modelRef || waiting) && !data.account && data.kind === "schedule" && !data.projectID && !data.parentID
       && !data.pendingEffect && !data.writeTracking && !data.retryCount;
     const check = this.lookup(model, data.account);
     if (!check) return false;
-    const waiting = data.result?.startsWith(WAIT);
     if (waiting || check.value.state === "exhausted") {
       // Runner selection can use a snapshot from before a cancellation or reassignment.
       const current = this.agents.run(id)?.data;
@@ -94,6 +95,7 @@ export class RoutineQuota {
         || current.result !== data.result || !checksPlan(current) || current.retryCount !== data.retryCount
         || current.autoRetries !== data.autoRetries || current.projectID !== data.projectID) return false;
     }
+    let until = check.value.until, other = "";
     if (automatic && check.value.state === "exhausted" && check.model) {
       const target = subscriptionFallback(this.agents.store, check.model);
       if (target) {
@@ -105,14 +107,19 @@ export class RoutineQuota {
           // Bind before the runner claims the job. The next selection rechecks this exact plan.
           return !!this.agents.updateRun(id, { modelRef: target, result: check.value.reason + " Using the approved alternative " + target + "." });
         }
+        // Whichever plan may be free first sets the next check. Missing usage is no reason to check more often.
+        if (alternative.value.state === "exhausted") {
+          until = Math.min(until, alternative.value.until);
+          other = ` Approved alternative: ${alternative.value.reason}`;
+        } else other = " Approved alternative: latest usage unavailable.";
       }
     }
     if (check.value.state === "exhausted" || (waiting && check.value.state === "unknown")) {
       const reason = check.value.state === "exhausted" ? check.value.reason : "The latest usage is unavailable.";
-      const next = new Date(check.value.until).toISOString().slice(0, 19).replace("T", " ");
-      const result = `${WAIT} ${reason} Next check at ${next} UTC.`;
+      const next = new Date(until).toISOString().slice(0, 19).replace("T", " ");
+      const result = `${WAIT} ${reason}${other} Next check at ${next} UTC.`;
       if (data.result !== result) this.agents.updateRun(id, { result, ...(!model && check.model ? { modelRef: check.model } : {}) });
-      this.recheckAt?.(check.value.until);
+      this.recheckAt?.(until);
       return false;
     }
     // A provider that never reports limits keeps its previous selection and normal eligibility checks.

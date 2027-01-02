@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { expect, it } from "vitest";
-import { MODEL_CATALOG, modelDetails, priceFor, updateModelCatalog } from "../src/pricing.js";
+import { MODEL_CATALOG, modelDetails, priceFor, priceUnknown, updateModelCatalog } from "../src/pricing.js";
+import { addUsage, ZERO_USAGE } from "../src/turn.js";
 
 it("keeps access, provider, client restrictions and unknown capabilities separate", () => {
   const model = "gpt-4.1";
@@ -22,10 +23,41 @@ it("retains the last good offline snapshot and keeps previous estimates on a pri
   ] });
   expect(modelDetails(entry.provider, entry.model, entry.access, {}, next).estimate?.input).toBe(7);
   expect(modelDetails("other", entry.model, entry.access, {}, next).images).toBe(false);
-  expect(prior.estimate?.input).toBe(3);
+  expect(prior.estimate?.input).toBe(entry.estimate?.input);
   for (const invalid of [undefined, old, { ...next, version: next.version + 1, entries: [entry] },
-    { ...next, version: next.version + 1, entries: [...next.entries, entry] }, { ...next, version: next.version + 1, asOf: "invalid" }])
+    { ...next, version: next.version + 1, entries: [...next.entries, entry] }, { ...next, version: next.version + 1, asOf: "invalid" },
+    { ...next, version: next.version + 1, entries: [{ ...entry, asOf: "2999-01-01" }, ...next.entries.slice(1)] }])
     expect(updateModelCatalog(next, invalid)).toBe(next);
+});
+
+// Reviewed on 2027-01-02: https://platform.claude.com/docs/en/about-claude/pricing and the model pages.
+it.each([
+  ["claude-sonnet-5-5", 2, 10, 0.1], ["claude-sonnet-5-6", 2, 10, 0.1],
+  ["claude-opus-5-5", 4, 20, 0.2], ["claude-opus-5-6", 4, 20, 0.2], ["claude-opus-5", 5, 25, 0.5],
+  ["claude-fable-5-1", 10, 50, 0.25], ["claude-fable-5-2", 8, 40, 0.2],
+])("matches the published API rates and limits of %s", (model, input, output, cachedInput) => {
+  expect(modelDetails("anthropic", model, "api")).toMatchObject({ contextTokens: 1000000, outputTokens: 128000,
+    images: true, tools: true, estimate: { input, output, cachedInput }, asOf: "2027-01-02" });
+  expect(modelDetails("anthropic", model, "subscription").estimate).toBeNull();
+});
+
+it("dates every entry by its own review", () => {
+  expect(modelDetails("openai", "gpt-4.1", "api")).toMatchObject({ source: "OpenAI GPT-4.1 API model page", asOf: "2027-01-01" });
+  expect(modelDetails("openai", "missing", "api")).toMatchObject({ source: null, asOf: null });
+});
+
+it("calls a price unknown only when a paid route has no catalogue entry", () => {
+  for (const ref of ["openai/gpt-5", "compatible/gpt-4.1", "anthropic/claude-haiku-5-5"]) expect(priceUnknown(ref)).toBe(true);
+  for (const ref of ["openai/gpt-4.1", "anthropic/claude-opus-5-6", "claude/claude-opus-5-6", "chatgpt/auto", "ollama/llama3.1"])
+    expect(priceUnknown(ref)).toBe(false);
+});
+
+it("keeps an unknown price visible in a chat total without adding the field to known ones", () => {
+  const call = { inputTokens: 10, outputTokens: 5, costUSD: 0.01, estimated: true };
+  const known = addUsage(ZERO_USAGE, call);
+  expect(known).toEqual(call);
+  const mixed = addUsage(addUsage(known, { ...call, priceUnknown: true }), call);
+  expect(mixed).toMatchObject({ inputTokens: 30, priceUnknown: true });
 });
 
 it("reserves for a full cache write only on the matching API route", async () => {

@@ -1322,7 +1322,7 @@ weil Skripte erst in der geöffneten Vorschau laufen; danach zeigt der Chat das 
 
 Seit 1. 1. 2027: Die zugeklappte Zeile nennt das Ziel und, falls etwas nicht ging, „N didn’t work“. Änderungen mit „Undo“, gescheiterte
 Werkzeuge und Entscheidungen bleiben immer sichtbar. Rückfragen stehen nur unter der Antwort. Der Ring für den Kontext (`ContextRing`)
-erscheint erst über 50 %. In einem leeren neuen Chat fehlt „New chat“, und eine wartende Nachricht trägt kein Zustandswort.
+erscheint erst über 50 %. Seine Details nennen in einer Meta-Zeile, was nicht gemessen ist. In einem leeren neuen Chat fehlt „New chat“, und eine wartende Nachricht trägt kein Zustandswort.
 
 ### Gespräch mit dem Hauptagenten (28.12.2026)
 

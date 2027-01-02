@@ -251,3 +251,86 @@ it("dispatches the approved plan exactly once over concurrent scheduler cycles",
     expect(agents.run(run.id)?.data.modelRef).toBe(target);
   } finally { await server.stop(); stop(); }
 });
+
+const week = (ref: string | undefined, usedPercent: number, resetsAt: number, now: number): PlanReport =>
+  ({ ...sample(now, usedPercent, "Week", resetsAt), model: ref ?? model });
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+it("uses the approved alternative as soon as it is free, also after a restart while both plans were full", async () => {
+  const { agents, store, queue, now, advance } = fixture();
+  const run = queue();
+  const target = "claude/auto";
+  const stop = addCompanyPolicySource(() => ({ v: 1, execution: { subscriptionFallback: target } }), store);
+  const calls: (string | undefined)[] = [];
+  let free = false;
+  const server = () => new Scheduler(store, { now,
+    routineUsage: async ref => ref === target ? week(ref, free ? 20 : 100, free ? now() + 60_000 : start + 60_000, now()) : week(ref, 100, start + 86_400_000, now()),
+    engine: ({ policy, model: ref }) => {
+      calls.push(ref);
+      return new ScriptedEngine({ policy, tools: new WorkspaceTools(store), script: [{ text: "Done" }] });
+    } });
+  const before = server();
+  try {
+    for (let i = 0; i < 4; i++) { await before.cycle(); await settle(); }
+    expect(agents.run(run.id)?.data).toMatchObject({ status: "queued", modelRef: model,
+      result: "Waiting for subscription capacity. ChatGPT reached the weekly limit. Approved alternative: Claude reached the weekly limit. Next check at 2026-12-29 12:01:00 UTC." });
+  } finally { await before.stop(); }
+  expect(calls).toEqual([]);
+  const after = server();
+  try {
+    free = true;
+    advance(61_000);
+    for (let i = 0; i < 4; i++) { await Promise.all([after.cycle(), after.cycle()]); await settle(); }
+    await vi.waitFor(() => expect(agents.run(run.id)?.data.status).toBe("done"));
+    expect(calls).toEqual([target]);
+    expect(agents.run(run.id)?.data).toMatchObject({ modelRef: target, result: "Done" });
+  } finally { await after.stop(); stop(); }
+});
+
+it.each<[string, Partial<NewRun>, boolean, number | undefined]>([
+  ["a fixed model", { model }, true, 100], ["a named account", { account: "personal" }, true, 100],
+  ["a withdrawn rule", {}, false, 100], ["missing usage of its own plan", {}, true, undefined],
+])("keeps a waiting run on its plan with %s", async (_case, patch, allowed, later) => {
+  const { agents, store, queue, now, advance } = fixture();
+  const target = "claude/auto";
+  let policy = true, free = false, used: number | undefined = 100;
+  const stop = addCompanyPolicySource(() => policy ? { v: 1, execution: { subscriptionFallback: target } } : undefined, store);
+  const quota = new RoutineQuota(agents, async (ref, account) => {
+    if (ref === target) return { ...week(ref, free ? 20 : 100, now() + 60_000, now()), ...(account !== undefined && { account }) };
+    return used === undefined ? undefined : { ...week(ref, used, now() + 86_400_000, now()), ...(account !== undefined && { account }) };
+  }, now, () => {});
+  try {
+    const run = queue(patch);
+    const poll = async () => { for (let i = 0; i < 4; i++) { expect(quota.ready(agents.run(run.id)!)).toBe(false); await settle(); } };
+    await poll();
+    expect(agents.run(run.id)?.data.result).toContain("Waiting for subscription capacity.");
+    policy = allowed;
+    used = later;
+    free = true;
+    advance(121_000);
+    await poll();
+    const data = agents.run(run.id)?.data;
+    expect(data?.modelRef ?? data?.model).toBe(model);
+    expect(data).toMatchObject({ status: "queued", result: expect.stringContaining("Next check") });
+  } finally { stop(); }
+});
+
+it("sets the next check by the plan that may be free first and never by missing usage", async () => {
+  const target = "claude/auto";
+  for (const [report, next, words] of [
+    [week(target, 100, start + 20_000, start), start + 20_000, "Claude reached the weekly limit."],
+    [week(target, 100, start + 90_000, start), start + 60_000, "Claude reached the weekly limit."],
+    [undefined, start + 60_000, "latest usage unavailable."],
+  ] as const) {
+    const { agents, store, queue, now } = fixture();
+    const stop = addCompanyPolicySource(() => ({ v: 1, execution: { subscriptionFallback: target } }), store);
+    const recheck = vi.fn();
+    const quota = new RoutineQuota(agents, async ref => ref === target ? report : week(ref, 100, start + 60_000, start), now, () => {}, recheck);
+    try {
+      const run = queue();
+      for (let i = 0; i < 3; i++) { expect(quota.ready(agents.run(run.id)!)).toBe(false); await settle(); }
+      expect(recheck).toHaveBeenLastCalledWith(next);
+      expect(agents.run(run.id)?.data.result).toContain("Approved alternative: " + words);
+    } finally { stop(); }
+  }
+});
