@@ -92,8 +92,11 @@ class Case {
     }
   }
 
-  /** Was nicht stimmt, in Worten. `reported`: so viele Zeilen nennt der Bericht als doppelt; `undefined`: nicht geprüft. */
-  problems(reported?: number): string[] {
+  /**
+   * Was nicht stimmt, in Worten. `reported`: so viele Zeilen nennt der Bericht als doppelt; `undefined`: nicht geprüft. `kept`:
+   * seine Meldung über Behaltenes. Erkennt der Import eine geänderte Zeile ohne Seite nicht wieder, steht sie doppelt und die alte dort.
+   */
+  problems(reported?: number, kept = ""): string[] {
     const { s, own } = this, out: string[] = [], holders = new Map<string, { b: Block; title: string; text: string }[]>(), marks = (t: string, kind: string) => [...new Set(t.match(new RegExp(`${kind}\\d+x`, "g")) ?? [])];
     for (const b of liveRows(s)) {
       const text = textInside(s, b.id), keys = marks(valuesText(b), "tok"), bodies = marks(text, "body");
@@ -106,7 +109,8 @@ class Case {
     for (const t of this.world.tables) for (const r of t.rows) {
       const key = keyOf(r), at = holders.get(key) ?? [], ownChange = (b: Block) => own.touched.has(b.id);
       if (at.length === 0) { if (!own.deleted.has(key)) out.push(`fehlt: ${key}`); continue; }
-      twice += at.length - 1;
+      const named = Math.min(at.length - 1, at.filter((x) => kept.includes(`“${x.title}”`)).length);
+      twice += at.length - 1 - named;
       // Links und Erwähnungen stehen nicht wörtlich im Titel.
       if (!/^(x \[|@)/.test(r.title) && !at.some((x) => ownChange(x.b) || plain(x.title) === plain(r.title))) out.push(`anderer Titel: ${key}`);
       if (r.info !== "" && !at.some((x) => ownChange(x.b) || valuesText(x.b).includes(r.info))) out.push(`anderer Wert: ${key}`);
@@ -136,7 +140,7 @@ function run(seed: number, format: Export, plainCase: boolean): string | undefin
     for (const again of [false, true]) {
       const before = liveRows(c.s).length;
       const { r } = load(tree, c.s), same = r.warnings.map((w) => /^(\d+) rows? in Based ha(?:s|ve) the same title/.exec(w)?.[1]).find((n) => n !== undefined);
-      const found = c.problems(plainCase ? Number(same ?? 0) : undefined), after = liveRows(c.s).length;
+      const found = c.problems(plainCase ? Number(same ?? 0) : undefined, r.warnings.find((w) => w.startsWith("Not in this export, kept: "))), after = liveRows(c.s).length;
       if (again && before !== after) found.push(`zweiter Import: ${before} → ${after} Zeilen`);
       if (found.length > 0) return `Fall ${seed}, Schritt ${step}${again ? ", zweiter Import" : ""}: ${found.slice(0, 4).join("; ")}`;
     }

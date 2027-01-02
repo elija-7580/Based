@@ -12,7 +12,7 @@ import { keyBetween, keysBetween } from "../sortkeys.js";
 import { ZERO_STAMP } from "../hlc.js";
 import { recordKey, type WorkspaceStore } from "../store/store.js";
 import { adoptExisting } from "./reimport-adopt.js";
-import { AssetRejected, commitImport, importAssetFrom, emptyReport, ImportBuilder, looksLikeLocalFile, makeBlock, makeRecordID, mimeFor, type AssetRef, type AssetSink, type ImportBuilderWire, type ImportReport, type RowHead } from "./builder.js";
+import { AssetRejected, commitImport, importAssetFrom, emptyReport, ImportBuilder, looksLikeLocalFile, makeBlock, makeRecordID, mimeFor, type AssetRef, type AssetSink, type ImportBuilderWire, type ImportReport, type ProvenList, type RowHead } from "./builder.js";
 import { basename, comparePaths, dirname, extname, ImportFiles, joinPath, normalizePath, stripExtension } from "./files.js";
 import { graphemes, trimSpaces } from "./html.js";
 import { derivedID, notionIDInName, notionUUID, removingPercentEncoding } from "./importids.js";
@@ -32,7 +32,8 @@ import { FILE_COLUMN, HINT } from "./foreign/table.js";
 import { extractTar } from "./tar.js";
 import { listsEveryRow, matchRowFiles } from "./row-files.js";
 import { exactTitle, groupBy, MAX_NAMESAKES, plainTitle } from "./row-titles.js";
-import { written, type Place } from "./same-value.js";
+import { ownerOf } from "./row-owner.js";
+import { comparedKind, differs, written, type Place } from "./same-value.js";
 import { databaseDescription, fileTokens, isAttachmentPath, isNotionMarkdownExport, isNotionName, linkPropertyFiles, plainMentions, sourceCSV, teamspaceID, type SortLine } from "./notion-markdown-layout.js";
 
 /** Prüfung Pass 37: Dateiendung → Blockart für alleinstehende Datei-Links im Markdown. */
@@ -78,13 +79,14 @@ export interface MarkdownReimport {
   /** Container, deren ganzer Inhalt aus diesem Import stammt (`b:<id>`, `d:<id>`). */
   complete: string[];
   /** Datenbanken, von denen der Export beweisbar jede Zeile und Spalte nennt (`ImportBuilder.provenLists`). */
-  provenLists?: string[];
+  provenLists?: ProvenList[];
   /** Verknüpfte Ansichten, deren Quelle nur über gleiche Zeilen gefunden wurde. */
   guessedViews?: string[];
   /** Zeile → Spalten, zu denen der Export nichts sagt. */
   unnamed?: [string, string[]][];
   /** Zeilenseiten mit Eigenschaften, die der Export nur auf der Seite nennt. */
   rowHeads?: RowHead[];
+  loosePages?: string[];
 }
 
 /** Archive: ZIP, Joplin (.jex/.tar), Bear-Sicherung (.bear2bk) und gepackte TextBundles (.textpack) – die letzten beiden sind ZIPs. */
@@ -354,6 +356,7 @@ export function commitPreparedImport(store: WorkspaceStore, prepared: PreparedIm
       for (const id of m.reimport.guessedViews ?? []) part.guessedViews.add(id);
       for (const [id, columns] of m.reimport.unnamed ?? []) part.unnamed.set(id, new Set(columns));
       part.rowHeads.push(...(m.reimport.rowHeads ?? []));
+      for (const id of m.reimport.loosePages ?? []) part.loosePages.add(id);
       // Eine Datenbank, die schon unter anderer Kennung in Based steht, behält sie.
       const adopted = adoptExisting(store, part);
       part.roots.forEach((id, i) => { const to = adopted.roots[i]; if (to !== undefined && to !== id) renamedRoots.set(id, to); });
@@ -421,7 +424,7 @@ class MarkdownNotionImporter {
   private stableKeys: string[] = [];
   private complete: string[] = [];
   /** Wie am `ImportBuilder`: bewiesene Zeilenlisten, geratene Ansichten und Werte, zu denen der Export nichts sagt. */
-  private provenLists: string[] = [];
+  private provenLists: ProvenList[] = [];
   private guessedViews: string[] = [];
   private unnamed: [string, string[]][] = [];
   private rowHeads: RowHead[] = [];
@@ -438,6 +441,8 @@ class MarkdownNotionImporter {
   private folderOwners = new Map<string, string[]>();
   /** Zeilenseite → CSV, wenn mehrere Tabellen ihre Zeilen in denselben Ordner schreiben. */
   private rowOwner = new Map<string, string>();
+  /** Tabellen, zu denen eine Seite aus dem gemeinsamen Ordner gehören könnte: ihre Liste beweist nichts. */
+  private openTables = new Set<string>();
   private usedFiles = new Set<string>();
   private filteredViews = 0;
 
@@ -499,6 +504,7 @@ class MarkdownNotionImporter {
       this.databaseByNotionID = new Map();
       this.folderOwners = new Map();
       this.rowOwner = new Map();
+      this.openTables = new Set();
       this.usedFiles = new Set();
       this.consumed = new Set(this.boards.filter((b) => b.files === src.files).flatMap((b) => b.paths));
       const root = normalizePath(src.path);
@@ -524,7 +530,7 @@ class MarkdownNotionImporter {
     if (this.linkedViews > 0) this.warn(`${this.linkedViews} linked database view${this.linkedViews === 1 ? " shows" : "s show"} all rows of the source database — filters and sorting of a view aren't part of the export`);
     if (this.filteredViews > 0) this.warn(`${this.filteredViews} database${this.filteredViews === 1 ? " had a filter" : "s had filters"} in Notion — the export names only the columns, so the table shows all rows`);
     const out: { records: WireRecord[]; rootKeys: string[]; report: ImportReport; reimport?: MarkdownReimport } = { records: this.records, rootKeys, report: this.report };
-    if (this.stableKeys.length > 0) out.reimport = { keys: this.stableKeys, complete: this.complete, provenLists: this.provenLists, guessedViews: this.guessedViews, unnamed: this.unnamed, rowHeads: this.rowHeads };
+    if (this.stableKeys.length > 0) out.reimport = { keys: this.stableKeys, complete: this.complete, provenLists: this.provenLists, guessedViews: this.guessedViews, unnamed: this.unnamed, rowHeads: this.rowHeads, loosePages: [...this.rowOwner].flatMap(([f, csv]) => (csv === NO_TABLE ? this.ids.get(f) ?? [] : [])) };
     return out;
   }
 
@@ -556,27 +562,31 @@ class MarkdownNotionImporter {
     }
   }
 
-  /** Mehrere Tabellen, ein Ordner: eine Zeilenseite gehört zur Tabelle mit ihrem Titel, den meisten ihrer Spalten und ihren Werten. */
+  /** Mehrere Tabellen, ein Ordner: jede Zeilenseite gehört zu der einen, die in Frage kommt, oder zu keiner (`row-owner.ts`). */
   private assignRowPages(folder: string, csvs: string[]) {
     const tables = csvs.map((csv) => {
       const [header = [], ...rows] = decodeCSV(this.files.readStrictText(csv) ?? this.legacyText(csv) ?? "");
+      const kinds = header.map((name, i) => { const column = rows.map((r) => r[i] ?? ""); return comparedKind(inferCSVType(name, column), column); });
       const titled = rows.map((cells) => ({ cells, title: this.titleText(cells[0] ?? "", dirname(csv)) }));
-      return { csv, header, exact: groupBy(titled, (r) => exactTitle(r.title)), plain: groupBy(titled, (r) => plainTitle(r.title)) };
+      return { csv, header, kinds, place: this.place(csv), exact: groupBy(titled, (r) => exactTitle(r.title)), plain: groupBy(titled, (r) => plainTitle(r.title)) };
     });
-    let unsure = 0;
+    let loose = 0;
     for (const f of this.files.list(folder)) {
       if (extname(f).toLowerCase() !== "md" || isDir(this.files, f) || this.descriptions.has(f)) continue;
-      const title = this.rowHeading(f) ?? cleanTitle(basename(f));
-      const scores = tables.map((t) => {
-        const lines = this.propertyLines(f, t.header), exact = t.exact.get(exactTitle(title));
-        return [exact ? 2 : t.plain.has(plainTitle(title)) ? 1 : 0, lines.size, sharedValues(lines, t.header, exact ?? t.plain.get(plainTitle(title)) ?? [])];
+      const title = this.rowHeading(f) ?? cleanTitle(basename(f)), place = this.place(f), text = written(this.files.readStrictText(f) ?? "");
+      const claims = tables.map((t) => {
+        const lines = this.propertyLines(f, t.header);
+        // Wie in `matchRowFiles`: von einem mehrzeiligen Wert nennt die Eigenschaftszeile nur den Anfang.
+        const agrees = ({ cells }: { cells: readonly string[] }) => t.header.every((n, i) => { const v = i === 0 ? "" : written(cells[i] ?? "", t.place); return !differs(v, written(lines.get(n) ?? "", place), t.kinds[i]) || (v.includes("\n") && text.includes(`${n}: ${v}`)); });
+        const exact = (t.exact.get(exactTitle(title)) ?? []).filter(agrees), rows = exact.length > 0 ? exact : (t.plain.get(plainTitle(title)) ?? []).filter(agrees);
+        return { title: exact.length > 0 ? 2 : rows.length > 0 ? 1 : 0, columns: lines.size, shared: sharedValues(lines, t.header, rows), complete: listsEveryRow(t.csv) } as const;
       });
-      const order = (x: number, y: number) => scores[y]!.map((n, i) => n - scores[x]![i]!).find((d) => d !== 0) ?? 0;
-      const ranked = tables.map((_, i) => i).sort(order);
-      if (order(ranked[0]!, ranked[1]!) === 0) unsure += 1;
-      this.rowOwner.set(f, tables[ranked[0]!]!.csv);
+      const { owner, open } = ownerOf(claims);
+      for (const i of open) this.openTables.add(tables[i]!.csv);
+      if (owner === undefined) loose += 1;
+      this.rowOwner.set(f, owner === undefined ? NO_TABLE : tables[owner]!.csv);
     }
-    if (unsure > 0) this.warn(`${cleanTitle(basename(folder)) || "A database"}: ${unsure} row page${unsure === 1 ? "" : "s"} could belong to more than one of its data sources and ${unsure === 1 ? "was" : "were"} added to the first`);
+    if (loose > 0) this.warn(`${cleanTitle(basename(folder)) || "A database"}: ${loose} row page${loose === 1 ? "" : "s"} could belong to more than one of the tables that share its folder; ${loose === 1 ? "it was" : "they were"} kept as ${loose === 1 ? "a page" : "pages"} of ${loose === 1 ? "its" : "their"} own, and no row was replaced`);
   }
 
   /** Titel ohne die Exportpfade erwähnter Seiten. */
@@ -1272,7 +1282,7 @@ class MarkdownNotionImporter {
       extra += 1;
     }
     // Nur „X_all.csv“ nennt jede Zeile, und nur, wenn jede Seite daneben zu einer davon gehört (`reimport-clear.ts`).
-    if (stableDB !== undefined && isWhole && extra === 0 && unsure === 0) this.provenLists.push(db.id);
+    if (stableDB !== undefined && isWhole && extra === 0 && unsure === 0 && !this.openTables.has(p)) this.provenLists.push({ database: db.id, rows: decodeCSV(raw, true).length - 1, byID: false });
     if (extra > 0) this.warn(`${db.title === "" ? "A database" : db.title}: ${extra} row page${extra === 1 ? " isn't" : "s aren't"} listed in the CSV of the exported view; ${extra === 1 ? "it is a row" : "they are rows"} all the same`);
     return blockID;
   }
@@ -1464,6 +1474,9 @@ function headLines(body: string): [string, string][] {
 const looseTitle = (t: string) => t.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 /** Wie viele Werte einer Zeilenseite die ähnlichste der Zeilen `rows` auch hat. */
+/** Keine Datei heißt so: die Seite gehört zu keiner Tabelle. */
+const NO_TABLE = "";
+
 const sharedValues = (lines: ReadonlyMap<string, string>, header: readonly string[], rows: readonly { cells: readonly string[] }[]) =>
   Math.max(0, ...rows.slice(0, MAX_NAMESAKES).map(({ cells }) => header.filter((n, i) => i > 0 && (cells[i] ?? "") !== "" && lines.get(n) === trimSpaces(cells[i]!)).length));
 

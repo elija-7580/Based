@@ -283,6 +283,30 @@ export function adoptShownPages(store: WorkspaceStore, w: ImportBuilderWire): Im
 
 const rowsText = (n: number) => `${n} row${n === 1 ? "" : "s"}`;
 
+/**
+ * Eine Seite, die der Export keiner Tabelle sicher zuordnet, steht in Based schon als Zeile. Nennt deren Tabelle im Export
+ * genau eine Zeile dieses Titels ohne Seite und widerspricht kein Wert, ist es diese: sonst stünde sie doppelt da.
+ */
+export function returnLoosePages(store: WorkspaceStore, w: ImportBuilderWire): ImportBuilderWire {
+  const loose = new Set(w.loosePages ?? []);
+  if (loose.size === 0) return w;
+  const rows = rowsByDatabase(w), complete = new Set(w.complete), pages = new Map(w.blocks.filter((b) => loose.has(b.id) && !b.parent.startsWith("d:")).map((b) => [b.id, b]));
+  const back = new Map<string, Block>(), ids = new Map<string, string>();
+  for (const d of w.databases) {
+    const old = store.databases.get(d.id), stored = old ? importedRows(store, d.id) : [];
+    if (!old || !stored.some((b) => pages.has(b.id))) continue;
+    const listed = groupBy(inStoredTypes(store, d, old, rows.get(d.id) ?? [], stored), titleOf), read = new Map((rows.get(d.id) ?? []).map((r) => [r.id, r]));
+    for (const [title, [was, more]] of groupBy(stored, titleOf)) {
+      const page = pages.get(was!.id), [row, another] = listed.get(title) ?? [];
+      if (!page || more || !row || another || !isDerivedID(row.id) || complete.has("b:" + row.id) || contradicts(row, was!.values ?? {})) continue;
+      back.set(page.id, { ...page, parent: row.parent, sk: row.sk, values: overExisting(read.get(row.id)!, was!).values! });
+      ids.set(row.id, page.id);
+    }
+  }
+  if (back.size === 0) return w;
+  return renameImport({ ...w, blocks: w.blocks.filter((b) => !ids.has(b.id)).map((b) => back.get(b.id) ?? b), roots: w.roots.filter((id) => !back.has(id)) }, ids);
+}
+
 /** Zeilen je Datenbank eines Imports. */
 export const rowsByDatabase = (w: ImportBuilderWire): Map<string, Block[]> => groupBy(w.blocks.filter((b) => b.parent.startsWith("d:") && b.props?.isTemplate !== true), (b) => b.parent.slice(2));
 
