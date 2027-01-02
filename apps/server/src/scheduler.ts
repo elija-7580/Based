@@ -17,6 +17,7 @@ import { configuredReplays } from "./replay.js";
 import { BackgroundProjects } from "./background.js";
 import { adoptHomeTasks, HomeWatch } from "./home-tasks.js";
 import type { EffectLedger } from "./effect-ledger.js";
+import type { ToolRead } from "./tool-reads.js";
 import type { Logger } from "./log.js";
 
 export interface SchedulerOptions {
@@ -80,7 +81,7 @@ function approvalGate(ledger: EffectLedger, { effectInput, approverValid }: Sche
 }
 
 /** Whose text a run reads, kept by the server (run-access.ts). */
-export interface RunSources { note(runID: string, brief: Brief): void; withhold(runID: string, brief: Brief): boolean[]; personal(runID: string): boolean; computes(runID: string): boolean }
+export interface RunSources { note(runID: string, brief: Brief): void; withhold(runID: string, brief: Brief): boolean[]; personal(runID: string): boolean; computes(runID: string): boolean; readsOthers(read: ToolRead): boolean }
 
 /** Run-Backend direkt über den Server-Store (gleiche Records wie über Sync v2). */
 export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?: RankAgentFacts, sources?: RunSources): AgentRunBackend {
@@ -96,6 +97,7 @@ export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?
     projectUpdate: (id, md, runID) => a(() => agents.projectUpdate(id, md, runID)),
     ...(sources ? {
       noteSources: (id, brief) => a(() => sources.note(id, brief)), withhold: (id, brief) => a(() => sources.withhold(id, brief)),
+      readsOthers: (_id, input, output) => a(() => sources.readsOthers({ input, output })),
       limits: id => a(() => sources.personal(id) ? undefined : sources.computes(id) ? CONNECTIONS_OFF : PROJECT_OFF),
     } : {}),
     briefing: (id, now) => readBriefing(agents.store, id, now),

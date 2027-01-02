@@ -1,0 +1,149 @@
+# Server-Paket für „Update server“ in der Mac-App (docs/server-update.md): Quelle und Web-App eines Stands von main, dessen
+# voller Testlauf grün ist, signiert mit dem Schlüssel des App-Updaters. Die App prüft Signatur und Prüfsummen.
+#
+# Läuft nur, wenn die Repository-Variable BASED_SERVER_PACKAGES auf „true“ steht: Die gebaute Web-App ist dann für alle
+# ladbar (Vorabversion „server-latest“ und für drei Tage als Artefakt). Ohne sie entsteht nichts, auch nicht von Hand.
+name: Server package
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      commit: { description: "Commit auf main mit grünem vollem Lauf, leer = neuester", default: "", type: string }
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  check:
+    name: Voller Testlauf grün?
+    # „event“ schließt Pull Requests aus: ein Fork kann seinen Branch auch „main“ nennen.
+    if: >-
+      vars.BASED_SERVER_PACKAGES == 'true' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' &&
+       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+      commit: ${{ steps.check.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Reihenfolge der Commits
+          filter: blob:none
+          sparse-checkout: |
+            ci
+            apps/desktop/sidecar/server-update
+      - name: Stand prüfen
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.event.workflow_run.head_sha || inputs.commit || github.sha }}
+        run: |
+          # Bricht ab, wenn der veröffentlichte Stand nicht lesbar ist.
+          LAST="$(node ci/server-package.mjs last)"
+          case "$LAST" in none|empty) LAST="" ;; esac
+          MANUAL=(); [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || MANUAL=(--manual)
+          node ci/next-check.mjs --commit "$COMMIT" "${MANUAL[@]}" --line server --last "$LAST"
+
+  # Führt Code des Repos und seiner Pakete aus, deshalb ohne Schreibrecht und ohne Schlüssel.
+  build:
+    name: Web-App packen
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMMIT: ${{ needs.check.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Web-App bauen und packen
+        run: |
+          # apps/web/vite.config.ts schreibt diesen Commit in die App.
+          GITHUB_SHA="$COMMIT" pnpm --filter @based/web build
+          node ci/server-package.mjs web --commit "$COMMIT" --web apps/web/dist --out "$RUNNER_TEMP/package"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-package
+          path: ${{ runner.temp }}/package
+          retention-days: 3
+          if-no-files-found: error
+
+  # Die Quelle läuft auf dem Server als root. Sie entsteht hier neu aus dem Commit; aus build kommt nur die Web-App. Kein
+  # Paket wird installiert oder ausgeführt, nur Node und git.
+  publish:
+    name: Signieren und veröffentlichen
+    needs: [check, build]
+    # Nacheinander: sonst könnte ein älterer Stand den neueren ersetzen.
+    concurrency:
+      group: server-package
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      COMMIT: ${{ needs.check.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+          fetch-depth: 0 # alle Vorfahren stehen in der Beschreibung
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-package
+          path: built
+      - name: Quelle und Beschreibung aus dem Commit
+        run: node ci/server-package.mjs describe --commit "$COMMIT" --in built --out package
+      - name: Signieren und prüfen
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: node ci/server-package.mjs sign --out package
+      - name: Veröffentlichen
+        run: |
+          LAST="$(node ci/server-package.mjs last)"
+          case "$LAST" in
+            none)
+              gh release create server-latest --prerelease --latest=false --target "$COMMIT" --title "Server updates" \
+                --notes "Signed packages for updating your own Based server from the Mac app. See docs/server-update.md." ;;
+            empty) ;;
+            *)
+              if ! git merge-base --is-ancestor "$LAST" "$COMMIT"; then
+                echo "::notice::$LAST ist neuer als dieser Stand, nichts veröffentlicht."
+                exit 0
+              fi ;;
+          esac
+          # Erst die Archive, dann die Beschreibung: Sie nennt nie etwas, das noch fehlt.
+          gh release upload server-latest --clobber "package/source-$COMMIT.tar.gz" "package/web-$COMMIT.tar.gz"
+          gh release upload server-latest --clobber package/server-update.json
+          # Die letzten drei Stände bleiben, falls gerade jemand lädt.
+          gh release view server-latest --json assets --jq '.assets | map(select(.name | test("^(source|web)-[a-f0-9]{40}[.]tar[.]gz$"))) | sort_by(.createdAt) | reverse | .[6:] | .[].name' \
+            | while read -r old; do gh release delete-asset server-latest "$old" --yes; done

@@ -64,7 +64,12 @@ wenn hier je ein anderes Konto, ein Gast oder ein Bearbeitungslink Zugang hatte 
 **Nebenbei Gelesenes.** Tagesübersicht, Gesprächsverlauf, Seiten und Erinnerungen des Projekts gehören nicht zum Auftrag.
 Stücke daraus mit Text anderer gibt der Runner nicht weiter, wenn sie dem Lauf ein Recht nähmen. Stattdessen steht dort,
 wie viele fehlen und mit welcher Kennung ein Werkzeug sie liest ([withheld.ts](../../packages/brain/src/agents/withheld.ts)).
-Ein Gespräch verliert seine Verbindungen so nie. Für das Lesen per Werkzeug gelten die Rückfragen bei fremdem Text.
+Ein Gespräch verliert seine Verbindungen so nie.
+
+**Lesen per Werkzeug.** Erkennt der Server im Ergebnis eines Based-Werkzeugs vermerkten Text anderer, behält der Lauf seine
+Rechte. Ab dann gelten für ihn dieselben Rückfragen wie nach dem Lesen einer Webseite oder Mail
+([tool-reads.ts](../../apps/server/src/tool-reads.ts)). Eigener Text löst keine Rückfrage aus. Die Erkennung vergleicht
+Wortfolgen und ist eine zusätzliche Vorsicht, kein Nachweis, dass ein Ergebnis nur eigenen Text enthält.
 Ergebnisse vorheriger Schritte gehören zum Auftrag und zählen.
 
 **Gerade Offenes.** Seite, Ansicht oder Markierung, die die App von selbst an eine Nachricht hängt, sind kein Auftrag und
@@ -85,7 +90,7 @@ bleibt er fremd. Zieht ein anderes Konto etwas hinein, gilt es ganz als dessen B
 verknüpften Titel zählen, sagt dieselbe Funktion, die den Auftrag schreibt (`taskRowFacts`). Ob ein Text neu ist,
 entscheidet jedes Zeichen. Vermerke gelöschter Records behält der Server 90 Tage, falls sie jemand zurückholt.
 
-Was ein Lauf selbst anlegt, erbt beides, ebenso die nächste Aufgabe einer Wiederholung. Eine Erinnerung nennt ihren Lauf
+Was ein Lauf am Server anlegt, erbt beides, ebenso die nächste Aufgabe einer Wiederholung. Eine Erinnerung nennt ihren Lauf
 und erbt deshalb auch, wenn eine App sie gespeichert hat. Die Herkunft eines Textes endet, wenn der Besitzer ihn ganz ersetzt hat. Nach
 einer Teiländerung bleibt sie. Dafür speichert der Server Prüfsummen von Wörtern und kurzen Wortfolgen, keinen Text
 (`server_work_source`). Gleiche Wortfolgen im neuen Text zählen vorsichtshalber weiter als fremd.
@@ -95,8 +100,8 @@ Ein wartender Lauf, den niemand mit dem nötigen Recht ausgelöst hat, endet als
 Mail, Kalenderkonten, verbundene Dienste, kDrive, Zugänge, Browser, freigegebene Ordner und Geräte sind Anmeldungen
 des Besitzers. Ein Lauf bekommt sie nur, wenn für ihn weder ein anderer Auslöser noch eine andere Herkunft festgehalten
 ist. Anweisungen und Skills eines Agenten zählen wie jeder andere Text im Auftrag. Das ist eine Zuordnung zu Konten, kein
-Nachweis, dass allein der Besitzer das Verhalten bestimmt: Was ein Agent unterwegs liest, zählt nicht dazu. Dafür gelten
-die Regeln und Rückfragen des Agenten.
+Nachweis, dass allein der Besitzer das Verhalten bestimmt: Was ein Agent unterwegs liest, ändert diese
+Zuordnung nicht. Dafür gelten die Regeln und Rückfragen des Agenten.
 
 Das gilt für API-Schlüssel und Abo gleich, und der Server prüft es vor jedem Werkzeugaufruf neu. Nur der Besitzer kann
 eine Aktion mit diesen Verbindungen erlauben. Seine App führt Läufe anderer Auslöser nicht aus. Läufe mit fremder
@@ -110,7 +115,7 @@ GitHub und Based Calendar gehören dem Workspace und bleiben. Ohne weitere Konte
 [Herkunft](../../apps/server/test/run-provenance.test.ts) · [Schutzstellen](../../apps/server/test/run-guards.test.ts) ·
 [Text](../../apps/server/test/run-text.test.ts) · [Quellen](../../apps/server/test/run-sources.test.ts) ·
 [Aufbau der Aufträge](../../packages/brain/test/brief-sources.test.ts) · [Rechte je Modellzugang](../../apps/server/test/run-rights.test.ts) ·
-[Nebenbei Gelesenes](../../apps/server/test/run-reads.test.ts) · [App bis Werkzeug](../../apps/web/src/tasks/runSession.test.ts) · [alle Startwege](../../apps/server/test/run-matrix.test.ts)
+[Nebenbei Gelesenes](../../apps/server/test/run-reads.test.ts) · [Lesen per Werkzeug](../../apps/server/test/tool-reads.test.ts) · [App bis Werkzeug](../../apps/web/src/tasks/runSession.test.ts) · [alle Startwege](../../apps/server/test/run-matrix.test.ts)
 
 Fehlt einem Lauf das Recht zu rechnen, startet Claude Code ohne eigene Befehle, Dateiwerkzeuge, Verbindungen und
 Projektordner. Es bleiben die Werkzeuge von Based. Für Codex und andere Programme lässt sich das nicht sicher

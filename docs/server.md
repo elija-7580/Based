@@ -177,11 +177,12 @@ niemand darin geschrieben hat; `page:<id>` bleibt.
   `based.origin = "server"` (Y.Map `based`). Ein Gerät übernimmt Records nie selbst in ein Dokument, das es mit
   `/collab` abgleicht (sonst doppelter Inhalt); ein lokal gefüllter Zustand ohne diese Markierung wird beim ersten
   Verbinden verworfen und durch den des Servers ersetzt (Client-Teil, BSD-220 Teil 2).
-- **Text gewinnt über Yjs.** Y-Änderungen der Geräte schreibt der Server nach 120 ms Ruhe als eine
-  Store-Transaktion (frische HLC-Stempel) – so erreichen sie Sync v2 und den Swift-Client. Zwei Geräte, die offline
+- **Text gewinnt über Yjs.** Y-Änderungen der Geräte schreibt der Server 120 ms nach der ersten als eine
+  Store-Transaktion (frische HLC-Stempel), beim durchgehenden Tippen höchstens einmal je Sekunde und Seite – so
+  erreichen sie Sync v2 und den Swift-Client. Zwei Geräte, die offline
   denselben Absatz ändern, behalten beide Änderungen (Yjs-Merge statt LWW).
 - **Was bestätigt ist, steht in der nächsten Antwort** (27.12.2026): Yjs bestätigt sofort, der Record folgt erst nach
-  den 120 ms. Vor jeder Antwort mit Records (Pull, zurückgegebene Blöcke eines Pushs) schreibt der Server deshalb, was
+  120 ms bis 1 s. Vor jeder Antwort mit Records (Pull, zurückgegebene Blöcke eines Pushs) schreibt der Server deshalb, was
   aussteht (`Collab.flush`). Sonst hielte ein Gerät, das nach einem Funkloch gerade wieder da ist, seinen eigenen Text
   für dort gelöscht, und beim nächsten Zusammenführen stünde er doppelt da. War die Antwort schon unterwegs, als die
   Bestätigung kam, gilt der Text auf dem Gerät noch als offen (`SqlitePersistence.basesForReply`).
