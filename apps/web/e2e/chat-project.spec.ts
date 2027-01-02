@@ -151,3 +151,24 @@ test("pages, databases and boards never offer assignments with AI disabled", asy
     await expect(page.getByTestId("source-assignment")).toHaveCount(0);
   }
 });
+
+test("Assign to agent schließt, wenn die offene Seite im Papierkorb landet, auch nach Restore", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const command = (c: unknown) => page.evaluate(q => (globalThis as unknown as { __based: { client: { command(q: unknown): Promise<string> } } }).__based.client.command(q), c);
+  const id = await command({ op: "createPage", title: "Garden plan" });
+  await page.goto("/#page-" + id);
+  const trigger = page.getByRole("button", { name: "Assign to agent…", exact: true });
+  const form = page.getByTestId("source-assignment");
+  await trigger.click();
+  await form.getByRole("textbox", { name: "Instructions" }).fill("Check the draft");
+  await command({ op: "trash", ids: [id] });
+  await expect(page.getByText("This page is in the Trash.")).toBeVisible();
+  await expect(form).toHaveCount(0);
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await expect(trigger).toBeVisible();
+  await expect(form).toHaveCount(0);
+  await trigger.click();
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(form).toHaveCount(0);
+});

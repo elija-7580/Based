@@ -370,8 +370,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const board = isBoardPage(page);
   const marked = useAskChat(pageID, client, board && ai), handwriting = useHandwriting(client);
   const mayAssign = !!page && !parentID && !guest && ai && state.ready, canAssign = mayAssign && !readOnly;
-  // Schon offen bleibt das Formular auch im Schreibschutz stehen, sonst wäre der Text weg.
-  const assigning = mayAssign && assignment === pageID;
+  // Schreibschutz erhält einen Entwurf. Beim Verschieben in den Papierkorb endet die Zuweisung.
+  if (trashed && assignment === pageID) setAssignment(undefined);
+  const assigning = mayAssign && !trashed && assignment === pageID;
   const closeAssignment = () => {
     setAssignment(undefined);
     requestAnimationFrame(() => assignTrigger.current?.querySelector("button")?.focus({ preventScroll: true }));
@@ -587,14 +588,14 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         ) : null}
         </span>
       </BasedPageHeader>
-      {assigning ? <PageAssignment key={pageID} client={client} pageID={pageID} snap={state.agents}
+      {assigning ? <PageAssignment key={"assignment-" + pageID} client={client} pageID={pageID} snap={state.agents}
         kind={board ? "whiteboard" : dbID ? "database" : "page"} close={closeAssignment} onNavigate={onNavigate} /> : null}
       {crumbMenu && outline ? <CrumbMenu menu={crumbMenu} outline={outline} titles={state.titles} current={pageID} onClose={() => setCrumbMenu(undefined)} onOpen={(id) => { setCrumbMenu(undefined); if (id === pageID && !board) focusTitle(); else onOpenPage(id); }} /> : null}
       {menu ? (
         <PageMenu pos={menu} onClose={() => setMenu(undefined)} {...pageMenu()} />
       ) : null}
       {sharing ? <SharePanel pageID={pageID} title={title} onNavigate={onNavigate} onClose={() => setSharing(false)} /> : null}
-      {job && page && !guest && !readOnly ? <WorkspaceAction key={pageID} job={job} id={pageID} client={client} close={() => setJob(undefined)} onNavigate={onNavigate} /> : null}
+      {job && page && !guest && !readOnly ? <WorkspaceAction key={"job-" + pageID} job={job} id={pageID} client={client} close={() => setJob(undefined)} onNavigate={onNavigate} /> : null}
       {moving && outline && !fixed ? (
         <MoveDialog client={client} state={state} ids={[pageID]} onClose={() => setMoving(false)} />
       ) : null}
@@ -612,7 +613,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         </div>
       ) : null}
       {trashed ? (
-        <TrashedBanner key={pageID} client={client} pageID={pageID} trash={outline?.trash ?? []} onDeleted={() => onNavigate({ name: "trash" })} />
+        <TrashedBanner key={"trash-" + pageID} client={client} pageID={pageID} trash={outline?.trash ?? []} onDeleted={() => onNavigate({ name: "trash" })} />
       ) : null}
       {find && !native ? <FindBar root={findRoot} focusSignal={find.focus} step={find.step} board={board ? boardFind : undefined} onClose={() => setFind(undefined)} /> : null}
       {/* Kommentare stehen neben dem Text, bei wenig Platz darüber (components/pageDiscussion.css). */}
