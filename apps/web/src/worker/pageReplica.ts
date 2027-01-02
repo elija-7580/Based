@@ -52,7 +52,7 @@ export class PageReplica {
    */
   private readonly kept = new Map<RecordKeyString, boolean>();
   private readonly torn = new Set<RecordKeyString>();
-  private readonly send: (c: Pick<StoreChange, "origin" | "keys" | "notified">, again?: boolean) => void;
+  private readonly send: (c: Pick<StoreChange, "origin" | "keys" | "notified" | "created">, again?: boolean) => void;
   private unobserve: () => void;
   /**
    * Der Text der Seite ist noch unterwegs. Der Worker sagt es mit der Nachricht, die die Seite bringt: Niemand muss auf
