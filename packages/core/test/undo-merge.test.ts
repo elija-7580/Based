@@ -72,4 +72,34 @@ describe("Rückgängig, während ein anderes Fenster denselben Block ändert", (
     store.undo();
     expect(block()).toMatchObject({ values: { a: num(1), b: num(1) }, color: "red" });
   });
+
+  it.each([["und ändert den Text", true], ["sonst nichts", false]])("anderswo steckt der alte Ort inzwischen im Block, %s: kein Kreis", (_, edited) => {
+    const { store, elsewhere, block } = setup();
+    const page = block()!.parent, at = store.now();
+    store.transact("Toggle", (tx) => {
+      tx.put({ kind: "block", data: { id: "t", type: "toggle", parent: page, sk: "a1", text: "T", createdAt: at, updatedAt: at } as Block });
+      tx.update("x", (b) => { b.parent = "b:t"; });
+    }, { undoable: false });
+    store.transact("Move", (tx) => tx.update("x", (b) => { b.parent = page; }));
+    const step = store.lastUndoStep!;
+    if (edited) elsewhere((b) => { b.text = "milk!"; });
+    store.transact("Move", (tx) => tx.update("t", (b) => { b.parent = "b:x"; }), { undoable: false });
+    expect(store.undoStep(step)).toMatchObject({ applied: 0, skipped: 1 });
+    expect([block()?.parent, store.blocks.get("t")?.parent]).toEqual([page, "b:x"]);
+  });
+
+  it("zwei Blöcke in einem Schritt verschoben: nur der Teil ohne Kreis geht zurück", () => {
+    const { store, block } = setup();
+    const page = block()!.parent, at = store.now();
+    store.transact("Toggle", (tx) => {
+      for (const [id, sk] of [["t", "a1"], ["y", "a2"]] as const) tx.put({ kind: "block", data: { id, type: "toggle", parent: page, sk, text: id, createdAt: at, updatedAt: at } as Block });
+      tx.update("x", (b) => { b.parent = "b:t"; });
+      tx.update("y", (b) => { b.parent = "b:t"; });
+    }, { undoable: false });
+    store.transact("Move", (tx) => { for (const id of ["x", "y"]) tx.update(id, (b) => { b.parent = page; }); });
+    const step = store.lastUndoStep!;
+    store.transact("Move", (tx) => tx.update("t", (b) => { b.parent = "b:x"; }), { undoable: false });
+    expect(store.undoStep(step)).toMatchObject({ applied: 1, skipped: 1 });
+    expect(["x", "t", "y"].map((id) => store.blocks.get(id)?.parent)).toEqual([page, "b:x", "b:t"]);
+  });
 });

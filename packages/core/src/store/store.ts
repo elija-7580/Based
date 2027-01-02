@@ -1510,7 +1510,7 @@ export class WorkspaceStore {
     {
       const restore = undo ? entry.before : entry.after;
       const expect = undo ? entry.after : entry.before;
-      const keys: RecordKeyString[] = [];
+      let keys: RecordKeyString[] = [];
       const merged = new Map<RecordKeyString, WireRecord>();
       let skipped = 0;
       // BSD-604: ID je Schlüssel einmal bestimmen, nicht in jedem Vergleich (100 000 Records: ~1,7 Mio. Vergleiche)
@@ -1525,6 +1525,11 @@ export class WorkspaceStore {
           merged.set(key, both);
         }
         keys.push(key);
+      }
+      const cyclic = this.cyclicMoves(keys, (key) => merged.get(key) ?? restore.get(key));
+      if (cyclic.size > 0) {
+        skipped += cyclic.size;
+        keys = keys.filter((key) => !cyclic.has(key));
       }
       // Mit einer Datenbank gingen alle ihre Spalten, auch solche, die ein anderes Gerät seither angelegt oder geändert
       // hat. Dann bleibt der ganze Schritt stehen: eine Datenbank ohne ihren Block wäre nirgends mehr zu sehen.
@@ -1577,6 +1582,38 @@ export class WorkspaceStore {
   private restored(expect: Snapshot, restore: Snapshot, current: Snapshot): WireRecord | undefined {
     if (!expect || !restore || !current || current.kind !== "block") return undefined;
     return mergeBlockEdit(expect, restore, current, singleRelations(this, current.data.id));
+  }
+
+  /**
+   * Blöcke, die an ihren alten Ort zurück sollen, obwohl der inzwischen in ihnen selbst liegt: Beide hingen danach nur noch
+   * aneinander und wären von oben nicht mehr erreichbar. Sie bleiben, wo sie sind.
+   */
+  private cyclicMoves(keys: readonly RecordKeyString[], target: (key: RecordKeyString) => Snapshot): Set<RecordKeyString> {
+    const moves = new Map<string, string>(), cyclic = new Set<RecordKeyString>(), reachesTop = new Set<string>();
+    for (const key of keys) {
+      const now = this.record(key), next = target(key);
+      if (now?.kind === "block" && next?.kind === "block" && now.data.parent !== next.data.parent) moves.set(next.data.id, next.data.parent);
+    }
+    for (const start of [...moves.keys()]) {
+      const path = new Set<string>();
+      for (let id: string | undefined = start; id !== undefined && !reachesTop.has(id);) {
+        if (path.has(id)) {
+          // Den ersten zurückgesetzten Block im Kreis stehen lassen und von vorn prüfen
+          const all: string[] = [...path], moved = all.slice(all.indexOf(id)).find((x) => moves.has(x));
+          if (moved === undefined) break;
+          moves.delete(moved);
+          cyclic.add(keyOf("block", moved));
+          path.clear();
+          id = start;
+          continue;
+        }
+        path.add(id);
+        const parent: string | undefined = moves.get(id) ?? this.blocks.get(id)?.parent;
+        id = parent?.startsWith("d:") ? this.databases.get(parent.slice(2))?.blockID : parent?.startsWith("b:") ? parent.slice(2) : undefined;
+      }
+      for (const id of path) reachesTop.add(id);
+    }
+    return cyclic;
   }
 
   /** Hat ein anderes Gerät eine Spalte dieser Datenbank angelegt oder geändert, seit der Schritt sie hinterließ? */
