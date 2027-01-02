@@ -17,13 +17,13 @@ import type { Route } from "../shell/router.js";
 import { firstDays } from "../home/firstDays.js";
 import { firstRun, type WelcomePending } from "../shell/firstRun.js";
 import type { StoreClient } from "../worker/client.js";
-import type { FirstGoalID } from "../worker/firstGoalList.js";
+import type { FirstGoalID, GoalAnswer, TrashedGoal } from "../worker/firstGoalList.js";
 import { WELCOME_GUIDES } from "../worker/welcomeGuides.js";
 import { nativeTour, nativeTourHandlers, TourProgress, TourStep, useStepSwipe, lastInputWasPointer, tourEnv } from "./WelcomeTour.js";
 import { useNativeStart, type NativeStartStep } from "../mobile/nativeStart.js";
 import { Desk, type FigureName, type Tone } from "./Desk.js";
 import { Choice } from "./WelcomeChoice.js";
-import { goalOf, GOALS_STEP, GOALS_WAY, goalsOffered, nativeGoals, WelcomeGoals } from "./WelcomeGoals.js";
+import { goalOf, GOALS_WAY, goalsOffered, goalsStep, goalWay, trashedOf, trashedStep, WelcomeGoals } from "./WelcomeGoals.js";
 import { isSetupStep, stepAfter, tourSteps } from "./welcomeTourSteps.js";
 import "./welcome.css";
 
@@ -73,6 +73,8 @@ export function Welcome(props: Props) {
   const [busy, setBusy] = useState(false);
   /** Die Ziele stehen offen; `back`: gerade von dort zurück, dann liegt der Fokus wieder auf ihrem Weg. */
   const [goals, setGoals] = useState<"open" | "back" | undefined>();
+  /** Die Seite dieses Ziels liegt im Papierkorb; `open`: Die Frage dazu steht auf dem Schirm. */
+  const [asked, setAsked] = useState<{ goal: FirstGoalID; title: string; open: boolean } | undefined>();
   // Das erste verbundene Modell schaltet AI ein; dann kommt der Schritt „team“ dazu.
   useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const env = tourEnv();
@@ -110,19 +112,23 @@ export function Welcome(props: Props) {
     if (firstDays.start() && how === "empty" && aiSetting.get()) return;
     onOpenPage(made ?? pending.page);
   };
-  /** #1048: Ziel wählen. Scheitert es, bleiben die Ziele stehen und der Satz sagt, woran es liegt. */
-  const begin = async (goal: FirstGoalID) => {
+  /**
+   * #1048: Ziel wählen. Scheitert es, bleibt der Schirm stehen und der Satz sagt, woran es liegt. Liegt die Seite im
+   * Papierkorb, kommt erst die Frage; `trashed` ist die Antwort darauf.
+   */
+  const begin = async (goal: FirstGoalID, trashed?: TrashedGoal) => {
     if (busy) return;
     setBusy(true);
-    const made = await client.command<string>({ op: "startGoal", goal }).catch((e: unknown) => {
+    const made = await client.command<GoalAnswer>({ op: "startGoal", goal, ...(trashed ? { trashed } : {}) }).catch((e: unknown) => {
       client.showNotice(e instanceof Error && e.message ? e.message : "Couldn’t create the example. Try again.");
       return undefined;
     });
     if (!made) { setBusy(false); return; }
+    if ("trashed" in made) { setAsked({ goal, title: made.trashed, open: true }); setBusy(false); return; }
     await guides();
     firstRun.done();
     firstDays.start();
-    onOpenPage(made);
+    onOpenPage(made.page);
   };
   const setup = (id: string) => onNavigate(id === "connections" ? { name: "connections", setup: "welcome" } : { name: "settings", page: "agents" });
 
@@ -131,17 +137,25 @@ export function Welcome(props: Props) {
   const last = nativeChoice(tour.length ? [steps.length, steps.length] : undefined, tour.length ? stepAfter(steps, "start", -1) : undefined, busy);
   const on = nativeTourHandlers(at, env, (s) => { if (!busy) firstRun.setStep(s); });
   const goalsOpen = at === "start" && goals === "open" && goalsOffered();
-  const leaveGoals = () => { if (!busy) setGoals("back"); };
-  useNativeStart({ at: goalsOpen ? GOALS_STEP : at, steps: [...tour, last, ...(goalsOffered() ? [nativeGoals(busy)] : [])] }, { ...on, go: (to: string) => {
-    if (goalsOpen && to === "start") leaveGoals();
-    else on.go(to);
+  const question = goalsOpen && asked?.open ? trashedStep(asked.title, busy) : undefined;
+  const goalStep = question ?? goalsStep(busy);
+  const leaveGoals = () => {
+    if (busy) return;
+    if (question) setAsked((a) => a && { ...a, open: false });
+    else { setAsked(undefined); setGoals("back"); }
+  };
+  const pressGoal = (id: string) => {
+    const goal = goalOf(id), trashed = trashedOf(id);
+    if (id === "back") leaveGoals();
+    else if (question && asked && trashed) void begin(asked.goal, trashed);
+    else if (!question && goal) void begin(goal);
+  };
+  const goalSteps = goalsOffered() ? [goalsStep(busy), ...(question ? [question] : [])] : [];
+  useNativeStart({ at: goalsOpen ? goalStep.id : at, steps: [...tour, last, ...goalSteps] }, { ...on, go: (to: string) => {
+    if (!goalsOpen) on.go(to);
+    else if (to === goalStep.back) leaveGoals();
   }, press: (id: string) => {
-    if (goalsOpen) {
-      const goal = goalOf(id);
-      if (goal) void begin(goal);
-      else if (id === "back") leaveGoals();
-      return;
-    }
+    if (goalsOpen) { pressGoal(id); return; }
     if (at === "start" && id === GOALS_WAY.id) { if (!busy) setGoals("open"); return; }
     const way = at !== "start" ? undefined : ([...WAYS, ...STARTER_TEMPLATES.map((t) => t.id)] as const).find((x) => x === id);
     if (way) void choose(way);
@@ -160,7 +174,7 @@ export function Welcome(props: Props) {
       </div>
     );
   }
-  if (goalsOpen) return <WelcomeGoals busy={busy} onChoose={(goal) => void begin(goal)} onBack={leaveGoals} />;
+  if (goalsOpen) return <WelcomeGoals key={goalStep.id} step={goalStep} {...(!question && asked ? { focus: goalWay(asked.goal) } : {})} onPress={pressGoal} />;
   return <WelcomeStart busy={busy} choose={choose} goals={goalsOffered() ? () => setGoals("open") : undefined} fromGoals={goals === "back"} setup={setup} back={pending.step ? () => { setGoals(undefined); firstRun.setStep(stepAfter(steps, "start", -1)); } : undefined} />;
 }
 

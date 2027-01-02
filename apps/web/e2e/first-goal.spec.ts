@@ -87,7 +87,7 @@ test("Einstieg → Do a first task → Plan my day: gekennzeichnete Seite, echte
       await expect(welcome(page)).toHaveCount(0);
       const content = page.getByTestId("page-content");
       await expect(content.getByText(/^Example page\. The entries are made up\./)).toBeVisible();
-      await expect(content.getByText(/No AI was used and nothing was sent/)).toBeVisible();
+      await expect(content.getByText(/It was made on this device, without AI\./)).toBeVisible();
       await expect(content.getByText(/Not used: your calendar and mail/)).toBeVisible();
       if (browserName === "chromium") {
         await page.mouse.move(0, 0);

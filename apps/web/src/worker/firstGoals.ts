@@ -6,14 +6,19 @@
 // Netz. Nichts ist abgehakt, und die Seite sagt, was benutzt wurde, was fehlt und was als Nächstes kommt.
 //
 // Keine doppelte Aktion: Die Seite trägt `props.starterGoal` (additiv, docs/data-format.md). Gibt es sie schon, kommt sie
-// unverändert zurück, auch mit Änderungen und erledigter Aufgabe; aus dem Papierkorb wird sie zurückgeholt. Seite und
-// Aufgabe entstehen in einem Schritt: scheitert einer, bleibt nichts Halbes liegen.
-import { createTask, writableTracker } from "@based/brain";
+// unverändert zurück, auch mit Änderungen und erledigter Aufgabe. Liegt sie im Papierkorb, entscheidet der Mensch:
+// zurückholen oder neu anfangen. Seite und Aufgabe entstehen in einem Schritt: scheitert einer, bleibt nichts Halbes
+// liegen.
+//
+// Die Aufgabe trägt `props.starterPage` (ID der Seite). Daran erkennt die Aufgabe, dass ein Agent sie mit den Beispielen
+// der Seite erledigen kann (tasks/GoalAgent.tsx). `goalOrder` liest dafür nur vor, was er bekäme; zugewiesen wird über
+// den gewöhnlichen Weg (agents/delegate.ts).
+import { createTask, taskRowBrief, taskRowDatabase, writableTracker } from "@based/brain";
 import {
-  insertPage, isTrashed, keysBetween, localDay, makeBlock, makeRecordID, restorePages,
+  insertPage, isTrashed, keysBetween, localDay, makeBlock, makeRecordID, plainText, restorePages,
   type Block, type RichText, type WorkspaceStore,
 } from "@based/core";
-import { FIRST_GOALS, type FirstGoalID } from "./firstGoalList.js";
+import { FIRST_GOALS, type FirstGoalID, type GoalAnswer, type GoalOrder, type TrashedGoal } from "./firstGoalList.js";
 
 type Line = readonly [type: string, text: RichText];
 
@@ -27,9 +32,12 @@ interface GoalContent {
   readonly missing: string;
   /** Was mit der Seite zu tun ist; steht hinter dem Link auf die Aufgabe. */
   readonly next: string;
+  /** Was ein Agent mit der Seite tun soll, wenn man ihm die Aufgabe gibt. */
+  readonly order: string;
 }
 
 const READ_ONLY = "This workspace is read-only.";
+const NOT_IN_TRASH = "That page is no longer in the Trash. Start a new one instead.";
 const EXAMPLE = "Example page. The entries are made up. Change them, or delete the page when you’re done.";
 
 const CONTENT: Readonly<Record<FirstGoalID, GoalContent>> = {
@@ -45,6 +53,7 @@ const CONTENT: Readonly<Record<FirstGoalID, GoalContent>> = {
     ],
     missing: "Not used: your calendar and mail. Connect them in Connections to plan around real appointments.",
     next: " is in Tasks, due today. Replace the examples with your own day, then mark it done.",
+    order: "Put the entries on the list in a sensible order for today and give each one a start time. Say which entry you would move to tomorrow, and why.",
   },
   notes: {
     page: "Tasks from a note",
@@ -59,6 +68,7 @@ const CONTENT: Readonly<Record<FirstGoalID, GoalContent>> = {
     ],
     missing: "Not used: your own notes and mail. Paste a note of yours over the example to work with it.",
     next: " is in Tasks, due today. Compare the to-dos with the note, correct them, then mark it done.",
+    order: "Compare the to-dos with the note. List what is missing, wrong or unclear, each with the words from the note it is based on.",
   },
   decision: {
     page: "Prepare a decision",
@@ -77,6 +87,7 @@ const CONTENT: Readonly<Record<FirstGoalID, GoalContent>> = {
     ],
     missing: "Not used: the web, your files and mail. Nothing was looked up, so add where each number comes from.",
     next: " is in Tasks, due today. Replace the offers with your own, then mark it done.",
+    order: "Compare the offers in a short table with price, time and what is missing. Say what to ask before choosing. Leave the choice to me.",
   },
 };
 
@@ -103,21 +114,29 @@ function putLines(store: WorkspaceStore, parent: string, lines: readonly Line[])
 }
 
 /**
- * Arbeitsseite und Aufgabe zu einem Ziel; Antwort: ID der Seite. Wirft mit einem Satz für die Oberfläche, wenn nichts
- * angelegt werden kann (nur lesen, Tasks gesperrt oder im Papierkorb); dann ist auch nichts entstanden.
+ * Arbeitsseite und Aufgabe zu einem Ziel. Eine Seite außerhalb des Papierkorbs hat immer Vorrang, auch wenn `trashed`
+ * gesetzt ist: hat ein zweites Fenster inzwischen entschieden, entsteht nichts doppelt. Liegt die Seite im Papierkorb
+ * und fehlt `trashed`, geschieht nichts, und die Antwort nennt ihren Titel. Wirft mit einem Satz für die Oberfläche,
+ * wenn nichts angelegt werden kann (nur lesen, Tasks gesperrt oder im Papierkorb); dann ist auch nichts entstanden.
  */
-export function startGoal(store: WorkspaceStore, goal: FirstGoalID): string {
+export function startGoal(store: WorkspaceStore, goal: FirstGoalID, trashed?: TrashedGoal): GoalAnswer {
   if (!FIRST_GOALS.some((g) => g.id === goal)) throw new Error("This example no longer exists.");
   const pages = goalPages(store, goal);
   const live = pages.find((p) => !isTrashed(store, p.id));
-  if (live) return live.id;
+  if (live) return { page: live.id };
   if (store.isReadOnly) throw new Error(READ_ONLY);
-  const trashed = pages.find((p) => p.trashedAt !== undefined);
-  if (trashed) {
-    restorePages(store, [trashed.id]);
-    return trashed.id;
+  const old = pages.find((p) => p.trashedAt !== undefined);
+  if (old && !trashed) return { trashed: plainText(old.text).trim() || "Untitled" };
+  if (trashed === "restore") {
+    if (!old) throw new Error(NOT_IN_TRASH);
+    restorePages(store, [old.id]);
+    return { page: old.id };
   }
+  return { page: createGoal(store, goal) };
+}
 
+/** Seite und Aufgabe anlegen, beide verlinkt; Antwort: ID der Seite. */
+function createGoal(store: WorkspaceStore, goal: FirstGoalID): string {
   // Den Tracker vorher anlegen: nur außerhalb des Schritts bekommt er seinen alten Stempel (database-tasks.ts) und kann
   // auf anderen Geräten nichts überschreiben.
   const tracker = writableTracker(store);
@@ -135,14 +154,39 @@ export function startGoal(store: WorkspaceStore, goal: FirstGoalID): string {
       ["text", EXAMPLE],
       ...content.lines,
       ["heading2", "What this is based on"],
-      ["bulletedList", "Used: only the examples on this page. No AI was used and nothing was sent."],
+      ["bulletedList", "Used: only the examples on this page. It was made on this device, without AI."],
       ["bulletedList", content.missing],
       ["heading2", "Next step"],
       ["text", withLink("", taskID, content.task, content.next)],
     ]);
     const made = createTask(store, { id: taskID, title: content.task, due: localDay(store.now()) });
     if (!made.ok) throw new Error(made.message);
+    store.transact("First task", (tx) => tx.update(taskID, (b) => { b.props = { ...b.props, starterPage: pageID }; }));
     putLines(store, taskID, [["text", withLink("The list is on ", pageID, content.page, ".")]]);
     return pageID;
   }, { undoable: false });
+}
+
+/** Gilt für jedes Ziel: nur diese Seite, nichts nach außen, und am Ende Quelle, fehlender Zugang und nächster Schritt. */
+const orderText = (order: string, title: string, pageID: string): string => [
+  `${order} Work only with the page "${title}" (page id ${pageID}).`,
+  "Do not contact anyone, do not change or create pages, and do not mark the task as done.",
+  'End with three short lines. "Source:" names the page you read. "No access:" names what you could not see, for example calendar, mail or the web. "Next step:" says what I should check or do.',
+].join("\n");
+
+/**
+ * Was ein Agent zu dieser Aufgabe bekäme. `undefined`, wenn sie zu keinem Ziel gehört oder ihre Seite fehlt oder im
+ * Papierkorb liegt. Liest nur; derselbe Text entsteht beim Zuweisen aus Aufgabe und `note` (agents/delegate.ts).
+ */
+export function goalOrder(store: WorkspaceStore, rowID: string): GoalOrder | undefined {
+  const row = store.blocks.get(rowID);
+  const pageID: unknown = row?.props?.starterPage;
+  if (!row || typeof pageID !== "string" || isTrashed(store, pageID)) return undefined;
+  const page = store.blocks.get(pageID);
+  const goal = FIRST_GOALS.find((g) => g.id === page?.props?.starterGoal);
+  const db = taskRowDatabase(store, row);
+  if (!page || !goal || !db) return undefined;
+  const pageTitle = plainText(page.text).trim() || "Untitled";
+  const note = orderText(CONTENT[goal.id].order, pageTitle, pageID);
+  return { pageID, pageTitle, note, brief: `${taskRowBrief(store, row, db)}\n\nAlso:\n${note}` };
 }

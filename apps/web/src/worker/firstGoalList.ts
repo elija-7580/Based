@@ -14,6 +14,22 @@ export interface FirstGoal {
   readonly icon: string;
 }
 
+/** Was mit der Seite geschehen soll, die zu diesem Ziel im Papierkorb liegt: zurückholen oder liegen lassen und neu anfangen. */
+export type TrashedGoal = "restore" | "fresh";
+
+/** Antwort auf ein Ziel: die Seite zum Öffnen, oder der Titel der Seite im Papierkorb. Dann ist noch nichts geschehen. */
+export type GoalAnswer = { readonly page: string } | { readonly trashed: string };
+
+/** Was ein Agent zur Aufgabe eines Ziels bekäme (#1048). Nur gelesen, zugewiesen ist damit nichts. */
+export interface GoalOrder {
+  readonly pageID: string;
+  readonly pageTitle: string;
+  /** Die Anweisung, die beim Zuweisen mitgeht. */
+  readonly note: string;
+  /** Der ganze Text an den Agenten: Aufgabe samt Feldern und Notizen, danach die Anweisung. */
+  readonly brief: string;
+}
+
 export const FIRST_GOALS: readonly FirstGoal[] = [
   { id: "day", title: "Plan my day", description: "A short list for today, with one task due today.", icon: "calendar" },
   { id: "notes", title: "Turn a note into tasks", description: "A call note and the to-dos it contains.", icon: "edit" },

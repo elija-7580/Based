@@ -40,7 +40,7 @@
   .desk h1 { font-size: 1.5rem; }
   .desk .welcome-lead { font-size: var(--type-ui-size); }
 }
-.welcome-lead { margin: 0; font-size: var(--type-body-size); }
+.welcome-lead { margin: 0; font-size: var(--type-body-size); overflow-wrap: anywhere; }
 
 /* Zwei Wege als Zeilen mit Linie, wie die Punkte der Schritte davor. Elija, 26. 12. 2026, zu den Karten mit grauen
    Symbolen: „diese kacheln schauen da nicht so cool aus“. */
@@ -59,7 +59,7 @@
 .welcome-choice-text strong { font-weight: var(--weight-heading); overflow-wrap: anywhere; }
 .welcome-choice-text .t-desc { overflow-wrap: anywhere; }
 
-/* Mit „Do a first task“ sind es drei Wege (#1048). Im niedrigen, breiten Fenster stehen sie nebeneinander, damit auch die
+/* Mit „Do a first task“ sind es drei Wege (Issue 1048). Im niedrigen, breiten Fenster stehen sie nebeneinander, damit auch die
    Vorlagen und die Konten darunter ohne Scrollen zu sehen bleiben. */
 @media (max-height: 44em) and (min-width: 48rem) {
   [data-step="start"] .welcome-ways:has(> :nth-child(3)) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }

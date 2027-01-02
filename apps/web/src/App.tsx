@@ -94,7 +94,8 @@ import { fallbackHomePage, homeChoiceFor, homeStaysEmpty, homeTarget, devViewPre
 import { LiveState, useShell } from "./shell/shellState.js";
 import { ShellSync } from "./shell/ShellSync.js";
 import type { ShellState, StoreClient } from "./worker/client.js";
-import { FIRST_GOALS, type FirstGoalID } from "./worker/firstGoalList.js";
+import { FIRST_GOALS, type FirstGoalID, type GoalAnswer, type TrashedGoal as TrashedChoice } from "./worker/firstGoalList.js";
+import { TrashedGoal } from "./shell/TrashedGoal.js";
 import { initialSnapshot } from "./worker/initialSnapshot.js";
 
 // BSD-280: selten gebrauchte Ansichten erst beim Öffnen laden (kleineres Start-Bundle, schnellerer Start).
@@ -441,12 +442,15 @@ export function App({ client, history }: { client: StoreClient; history: History
     openMade(id, here);
   }, [client, spot, openMade, notMade]);
 
-  /** #1048: dieselben Ziele wie im Einstieg, jederzeit. Gibt es die Seite schon, geht sie wieder auf. */
-  const startGoal = useCallback(async (goal: FirstGoalID) => {
+  /** #1048: dieselben Ziele wie im Einstieg, jederzeit. Gibt es die Seite schon, geht sie wieder auf; im Papierkorb fragt Based. */
+  const [trashedGoal, setTrashedGoal] = useState<{ goal: FirstGoalID; title: string }>();
+  const openGoal = useCallback(async (goal: FirstGoalID, trashed?: TrashedChoice) => {
     const here = spot.mark();
-    const id = await client.command<string | undefined>({ op: "startGoal", goal }).catch(notMade);
-    openMade(id, here);
-  }, [client, spot, openMade, notMade]);
+    const answer = await client.command<GoalAnswer>({ op: "startGoal", goal, ...(trashed ? { trashed } : {}) });
+    if ("page" in answer) openMade(answer.page, here);
+    else setTrashedGoal({ goal, title: answer.trashed });
+  }, [client, spot, openMade]);
+  const startGoal = useCallback((goal: FirstGoalID) => openGoal(goal).catch(notMade), [openGoal, notMade]);
 
   const newBoard = useCallback(async () => {
     const here = spot.mark();
@@ -861,6 +865,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       {ready && !isGuest() ? <EventReminders client={client} enabled onOpen={(event) => navigate({ name: "calendar", event: event.id })} /> : null}
       {live("serverChange", ({ status }) => <ServerChangeDialog client={client} status={status} />)}
       {live("goneOnServer", ({ status }) => <GoneOnServerDialog client={client} status={status} onOpen={(id) => navigate({ name: "page", id })} />)}
+      {trashedGoal ? <TrashedGoal title={trashedGoal.title} onChoose={(choice) => openGoal(trashedGoal.goal, choice)} onClose={() => setTrashedGoal(undefined)} /> : null}
       {captureOpen ? <CaptureDialog client={client} onClose={(id) => { setCaptureOpen(false); if (id) navigate({ name: "notifications" }); }} /> : null}
       <Shown when={palette}>{() => <NewPalette commands={commands} onClose={() => setPalette(false)} />}</Shown>
       {devView ? <DevOverlay onClose={() => devViewPref.set(false)} /> : null}
