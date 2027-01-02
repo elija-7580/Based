@@ -22,3 +22,13 @@ it("schickt Lauf, Versuch und Kennung", async () => {
   await claimOnServer(server, (async (url: string, init: RequestInit) => { seen.push(url, JSON.parse(init.body as string)); return new Response("{}"); }) as unknown as typeof fetch)("r", "0.1", "a");
   expect(seen).toEqual(["https://s/agents/v1/runs/claim", { run: "r", attempt: "0.1", owner: "a" }]);
 });
+
+it("meldet, dass es persönliche Verbindungen weglassen kann, und erfährt, wann es das soll", async () => {
+  const bodies: unknown[] = [], limits: unknown[] = [];
+  const answers = [{ granted: true, personal: false }, { granted: true }];
+  const get = (async (_: string, init: RequestInit) => { bodies.push(JSON.parse(init.body as string)); return new Response(JSON.stringify(answers[bodies.length - 1])); }) as unknown as typeof fetch;
+  const claim = claimOnServer(server, get, (run, limited) => { limits.push([run, limited]); });
+  expect([await claim("r", "0.0", "a"), await claim("r", "1.0", "a")]).toEqual([true, true]);
+  expect(bodies[0]).toEqual({ run: "r", attempt: "0.0", owner: "a", limits: true });
+  expect(limits).toEqual([["r", true], ["r", false]]);
+});

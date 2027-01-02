@@ -323,7 +323,10 @@ export function createApp(opts: AppOptions): App {
     .filter((h): h is ToolHost => h !== undefined);
   const isPersonalTool = (name: string) => name.startsWith("mcp__") || personalHosts.some(h => h.specs.some(s => s.name === name));
   const mayUse = (id: string, tool: string) => !isPersonalTool(tool) || runAccess.personal(id);
-  const rights = runRights(runAccess, isPersonalTool, (account, work) => audit.within(() => ({ ...SERVER_ACTOR, account }), work));
+  const rights = runRights(runAccess, isPersonalTool, (id, work) => {
+    const actor = runAccess.actor(id, SERVER_ACTOR);
+    return actor ? audit.within(() => actor, work) : work();
+  });
   const rawEngine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, calendar: combineToolHosts(...(opts.caldav === false ? [] : [caldav.tools]), bookingTools, sharedCalendars), ...(web ? { web: webToolHost(web) } : {}), github: github.tools, connections, redaction, browser: agentBrowser, access: rights });
   const engine = rawEngine && audit.guardAgentEngine(rawEngine);
   const triage = engine && opts.mail !== false ? mailTriage(mail, sync.store, engine, id => runAccess.personal(id)) : undefined;
@@ -340,6 +343,7 @@ export function createApp(opts: AppOptions): App {
       (opts.caldav !== false && caldav.accounts().length) || shared.calendars().some(c => !c.paused)),
     effectInput: (name, args) => effectInput(name, args),
     runAllowed: id => runAccess.allowed(id),
+    unasked: work => audit.during(() => SERVER_ACTOR, work),
     personalRun: id => runAccess.personal(id),
     approverValid: (id, tool) => runAccess.allowed(id) && mayUse(id, tool) && !approverGone(audit.approver(id)),
     modelReady: async () => resolveServerModel(await providerStatus()).ready,
@@ -526,10 +530,10 @@ export function createApp(opts: AppOptions): App {
           continue;
         }
         shareRun = { creator: members.byDevice(ledger.device(id))?.id ?? actor?.account, actor };
-        // What an allowed request creates keeps the account that had a say in it (run-access.ts).
-        const steering = runAccess.accounts(id)[0];
+        // What an allowed request creates keeps the accounts that had a say in it (run-access.ts).
+        const steering = runAccess.actor(id, SERVER_ACTOR);
         const run = () => pages.tools({ assets }).runApprovedRequests(effectGate, [id]);
-        const ran = steering ? audit.during(() => ({ ...SERVER_ACTOR, account: steering }), run) : run();
+        const ran = steering ? audit.during(() => steering, run) : run();
         if (ran) continue;
         const pending = requests.run(id)?.data;
         if (pending?.status !== "queued" || !pending.resume?.ok) continue;
@@ -864,13 +868,16 @@ export function createApp(opts: AppOptions): App {
   // Zwei offene Geräte, ein Lauf: Wer zuerst fragt, führt ihn aus (docs/architecture/automation-reliability.md).
   const claims = new RunClaims((id) => getRecord<RunData>(sync.store, RUN_TYPE, id)?.data, opts.nowMillis, () => scheduler.executes || !!opts.agentPinnedOnly, db);
   router.add("POST", "/agents/v1/runs/claim", ({ body, caller }) => handle(() => {
-    const input = parseJSON(body) as { run?: unknown } | null;
+    const input = parseJSON(body) as { run?: unknown; limits?: unknown } | null;
     if (typeof input?.run === "string" && !runAccess.allowed(input.run)) return json({ granted: false });
-    // An app runs work with its own sign-in. It never lends that to a run another account had a say in.
-    const mine = memberOf(members, caller)?.id;
-    if (typeof input?.run === "string" && runAccess.accounts(input.run).some(account => account !== mine)) return json({ granted: false });
+    // An app runs work with its own sign-in. It never lends that to a run another account asked for. Where another
+    // account only wrote in the task or plan, the app leaves its personal connections out; an older app cannot.
+    const mine = memberOf(members, caller)?.id, run = typeof input?.run === "string" ? input.run : undefined;
+    const others = (accounts: readonly string[]) => accounts.some(account => account !== mine);
+    const limited = run !== undefined && others(runAccess.accounts(run));
+    if (run !== undefined && (others(runAccess.askers(run)) || (limited && input?.limits !== true))) return json({ granted: false });
     const answer = claims.claim(input);
-    return json({ granted: answer === true, ...(answer === "uncertain" ? { uncertain: true } : {}) });
+    return json({ granted: answer === true, ...(answer === "uncertain" ? { uncertain: true } : {}), ...(limited ? { personal: false } : {}) });
   }));
   pictures.register(router, () => scheduler.executes && !opts.agentPinnedOnly && !sync.store.isReadOnly, async () => {
     const choice = resolveServerModel(await providerStatus());
@@ -1092,11 +1099,11 @@ export function createApp(opts: AppOptions): App {
   router.add("POST", "/sync/push", tooOld);
 
   // MARK: MCP (Streamable HTTP, zustandslos: pro Anfrage ein Server + Transport, JSON-Antworten)
-  // What a run creates over MCP belongs to the account that started it, as with `RunRights.limit` in the engine.
+  // What a run creates over MCP belongs to the accounts behind it, as with `RunRights.limit` in the engine.
   const ownRun = ({ url, caller }: Pick<RouteContext, "url" | "caller">) => caller?.kind === "owner" && !caller.device ? url.searchParams.get("run") : null;
   const forRunAccount = (handler: Route["handler"]): Route["handler"] => (ctx) => {
-    const run = ownRun(ctx), account = run ? runAccess.accounts(run)[0] : undefined;
-    return account ? audit.within(() => ({ ...SERVER_ACTOR, account }), () => handler(ctx)) : handler(ctx);
+    const run = ownRun(ctx), actor = run ? runAccess.actor(run, SERVER_ACTOR) : undefined;
+    return actor ? audit.within(() => actor, () => handler(ctx)) : handler(ctx);
   };
   router.add(
     "POST",

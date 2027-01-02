@@ -36,8 +36,11 @@ export const AUDIT_ACTIONS = {
 export type AuditCategory = keyof typeof AUDIT_ACTIONS;
 export type AuditAction = (typeof AUDIT_ACTIONS)[AuditCategory][number];
 
-/** Wer gehandelt hat. `account` = Kennung des Mitglieds-Kontos, wenn es eines ist (auch bei dessen Geräten). */
-export interface AuditActor { kind: "owner" | "admin" | "member" | "guest" | "link" | "device" | "app" | "token" | "server" | "unknown"; id?: string | undefined; label: string; account?: string | undefined }
+/**
+ * Wer gehandelt hat. `account` = Kennung des Mitglieds-Kontos, wenn es eines ist (auch bei dessen Geräten). `sources`:
+ * wessen Text ein Lauf verarbeitet, der gerade etwas anlegt (run-access.ts). Steht nie im Protokoll.
+ */
+export interface AuditActor { kind: "owner" | "admin" | "member" | "guest" | "link" | "device" | "app" | "token" | "server" | "unknown"; id?: string | undefined; label: string; account?: string | undefined; sources?: readonly string[] }
 export interface AuditTarget { kind: "account" | "device" | "app" | "page" | "link" | "person" | "run" | "connection" | "backup"; id?: string | undefined; label?: string | undefined }
 export type AuditDetail = Record<string, string | number | boolean | undefined>;
 export interface AuditEntry { seq: number; at: number; action: string; actor: { kind: string; id?: string; label: string }; target?: { kind: string; id?: string; label?: string }; detail?: Record<string, string | number | boolean> }
