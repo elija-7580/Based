@@ -39,6 +39,8 @@ import com.friedrichulrich.based.model.boardHandles
 import com.friedrichulrich.based.model.boardNear
 import com.friedrichulrich.based.model.boardSeek
 import com.friedrichulrich.based.model.boardShort
+import com.friedrichulrich.based.model.heard
+import com.friedrichulrich.based.model.reach
 import com.friedrichulrich.based.reals
 import com.friedrichulrich.based.text
 import java.util.UUID
@@ -1106,11 +1108,9 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         val (here, there) = doc.list.partition { it.frame.grown(0.01).meets(seen) }
         // While frames are presented only the one on the screen is there to be read.
         val shown = model?.present?.frame
-        if (shown != null) return here.filter { it.frame.meets(shown) }.sortedWith(order).take(SPOKEN).mapIndexed { at, item -> BoardSpot(item, spotOf(item, at)) }
-        // Whatever is on the screen can be reached, the others only as far as they fill the list. Without TalkBack nobody asks for so many.
+        val near = if (shown == null) here else here.filter { it.frame.meets(shown) }
         val listens = context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
-        val all = here.sortedWith(order).let { if (listens) it else it.take(SPOKEN) }
-        return (if (all.size < SPOKEN) all + there.sortedWith(order).take(SPOKEN - all.size) else all).mapIndexed { at, item -> BoardSpot(item, spotOf(item, at)) }
+        return heard(near.sortedWith(order), if (shown == null) there.sortedWith(order) else emptyList(), SPOKEN, listens).mapIndexed { at, item -> BoardSpot(item, spotOf(item, at)) }
     }
 
     /** Where an object is on the screen. One outside stands at the edge, so that it can be reached. No two are of the same size
@@ -1130,10 +1130,16 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         return stands.cut(whole) ?: stands
     }
 
-    /** Chosen by TalkBack. One that lies outside comes to the middle first. */
+    /** Chosen by TalkBack. One that lies outside comes to the middle first, but a frame that is presented stays where it is. */
     fun press(item: BoardItem) {
         if (width == 0 || looked == 0 || doc.renews) return
         val free = BoardRect(0.0, 0.0, wide, max(1.0, high - covered))
+        val shown = model?.present
+        if (shown != null) {
+            val seen = shown.frame?.let { sight.place(it).cut(free) } ?: free
+            choose(reach(sight.place(item.frame), seen) ?: return)
+            return
+        }
         if (!free.holds(sight.place(item.frame.middle))) {
             halt()
             jump(BoardSight.at(sight.k, item.frame.middle, free.middle))
@@ -1141,7 +1147,7 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         }
         val now = model
         // The object itself: at its middle another one may lie above it.
-        if (now != null && now.present == null && (now.readOnly == true || now.tool == "select"))
+        if (now != null && (now.readOnly == true || now.tool == "select"))
             tell("pick", item.id) { if (it.text == "chosen") store.haptics.play(Haptics.Kind.Selection) }
         else choose(sight.place(item.frame.middle))
     }

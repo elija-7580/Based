@@ -1069,6 +1069,16 @@ class BasedUITest {
         // What cannot be taken back is called so, as on the iPhone.
         check(reach("Delete forever") != null && until(4) { fresh(); device.findObject(By.text("Delete forever").clickable(true)) ?: device.findObject(By.clickable(true).hasDescendant(By.text("Delete forever"))) } != null, "The button does not say that it is forever")
         photo("74f-requests-forever")
+        // With large letters the two stand one above the other, the harmless one first, as on the iPhone.
+        try {
+            device.executeShellCommand("settings put system font_scale 1.6")
+            pause(3.0)
+            reach("Delete forever")
+            val forever = seen(By.text("Delete forever"))?.visibleBounds
+            val deny = device.findObjects(By.text("Deny")).map { it.visibleBounds }.filter { forever != null && it.left < forever.right && it.right > forever.left }.minByOrNull { kotlin.math.abs(it.centerY() - forever!!.centerY()) }
+            photo("74g-requests-forever-large-text")
+            check(forever != null && deny != null && deny.bottom <= forever.top, "Deny does not stand above Delete forever: $deny, $forever")
+        } finally { device.executeShellCommand("settings put system font_scale 1.0"); pause(3.0) }
         // The page left open and the one to delete forever, one card each. Nothing may stay for the other tests.
         // A card doesn't take a finger until the workspace has seen the one before.
         repeat(6) { if (seen(By.text("Deny")) != null) { tap(reach("Deny"), "Deny"); pause(1.5) } }

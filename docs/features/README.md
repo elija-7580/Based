@@ -352,6 +352,8 @@ Einstieg und Belege · [src](../../apps/android/app/src) · [androidTest](../../
 
 Mit 200 % Schrift und Vorleser bedienen. Ziele ab 48 dp, ein Wochenbeginn in Kalender und Datumsauswahl. Gemessen sind Home mit 200 % Schrift, eine Datenbank, das Blatt für ein Datum (auch 360 dp breit) und das Menü eines Kommentars; die übrigen Ansichten nicht. Belege · `looks`, `narrow`, `row` und `views` in BasedUITest.kt, [DaysTest.kt](../../apps/android/app/src/test/java/com/friedrichulrich/based/DaysTest.kt), [nativeBars.test.ts](../../apps/web/src/mobile/nativeBars.test.ts). TalkBack am Gerät offen.
 
+Rückfragen ohne Rückweg heißen „Delete forever“ und sind kein blauer Knopf, bei großer Schrift steht „Deny“ darüber. Beim Präsentieren zeigt das Whiteboard nur den Rahmen, auch für den Vorleser. Vorlagen haben dasselbe Zeichen wie am iPhone. Belege · `requests`, `board` und `looks` in BasedUITest.kt, [ApprovalTest.kt](../../apps/android/app/src/test/java/com/friedrichulrich/based/ApprovalTest.kt), [BoardGraphTest.kt](../../apps/android/app/src/test/java/com/friedrichulrich/based/BoardGraphTest.kt).
+
 Tickets · [#613](https://github.com/elija-7580/Based/issues/613) · [#619](https://github.com/elija-7580/Based/issues/619) · [#626](https://github.com/elija-7580/Based/issues/626) · [#682](https://github.com/elija-7580/Based/issues/682)
 
 ## Watch und Widgets
