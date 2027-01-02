@@ -188,3 +188,46 @@ test("the button and the automatic reload judge by the same things", async () =>
   guard({ flush: async () => { writing = false; }, unsaved: () => writing });
   expect(await wouldLose()).toBe(false);
 });
+
+/** So verdrahtet main.tsx die beiden: Die Freigabe gilt der Rückfrage des Browsers, nicht der Frage, ob etwas offen ist. */
+function wired() {
+  let open = true;
+  guard({ unsaved: () => open });
+  const off = installUnloadGuard(window, () => (open ? 1 : 0));
+  return { asks: () => !dispatchEvent(new Event("beforeunload", { cancelable: true })), done: () => { open = false; off(); } };
+}
+
+test("a release that leads nowhere frees no other reload", async () => {
+  const w = wired();
+  try {
+    leaveNow(() => undefined);
+    expect(await wouldLose()).toBe(true);
+    leaveNow(() => undefined);
+    const next = safeReload({ reload });
+    expect((await question()).text).toContain("aren’t saved yet");
+    dispatchEvent(new Event("pointerdown")); // der Klick auf „Cancel“
+    prompts.settle(prompts.current()!.id, false);
+    await next;
+    expect(order).not.toContain("reload");
+    expect(w.asks()).toBe(true);
+  } finally { w.done(); }
+});
+
+test.each(["pointerdown", "keydown"])("a window that is used again (%s) has stayed: the browser asks again at once", (type) => {
+  const w = wired();
+  try {
+    leaveNow(() => undefined);
+    dispatchEvent(new Event(type));
+    expect(isLeaving()).toBe(false);
+    expect(w.asks()).toBe(true);
+  } finally { w.done(); }
+});
+
+test("the release silences only the browser's question, and only for this attempt", () => {
+  const w = wired();
+  try {
+    leaveNow(() => undefined);
+    expect(w.asks()).toBe(false);
+    expect(w.asks()).toBe(true);
+  } finally { w.done(); }
+});

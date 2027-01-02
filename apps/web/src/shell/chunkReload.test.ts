@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { installChunkReload, reloadWhenBack, type ChunkReloadHost } from "./chunkReload.js";
 
@@ -96,4 +98,12 @@ test("der Workspace ging ohne Verbindung nicht auf: neu laden, sobald der Server
   expect(reload).toHaveBeenCalledTimes(1);
   await step(61_000);
   expect(reload).toHaveBeenCalledTimes(2);
+});
+
+test("main.tsx gibt dem Neuladen von selbst dieselbe Prüfung wie dem Knopf, ohne die Freigabe für den Browser", () => {
+  // main.tsx startet beim Laden ganz Based, deshalb gilt hier der Quelltext.
+  const main = readFileSync(join(import.meta.dirname, "..", "main.tsx"), "utf8");
+  expect(main).toMatch(/^ *installSafeReload\(\{/m);
+  expect(main).toMatch(/^ *installChunkReload\(wouldLose\);/m);
+  expect(main).not.toContain("isLeaving");
 });

@@ -11,6 +11,8 @@ import { askThree, askUser } from "./prompts.js";
 
 /** So lange gilt die Freigabe, wenn das Fenster nach dem Versuch einfach offen bleibt. */
 const LEAVE_MS = 5_000;
+/** Eine Eingabe heißt: Die Seite steht noch. */
+const USED = ["pointerdown", "keydown"] as const;
 
 export interface ReloadGuard {
   /** Offene Entwürfe in allen Tabs klären; `false`: bleiben. */
@@ -33,19 +35,25 @@ let guard: ReloadGuard | undefined;
 let busy = false, leaving = false;
 export function installSafeReload(next: ReloadGuard): void { guard = next; }
 
-/** Entschieden: In diesem einen Versuch fragt `beforeunload` nicht noch einmal. */
+/** Entschieden: In diesem einen Versuch fragt `beforeunload` nicht noch einmal. Nur dafür, nie für das Urteil, ob etwas offen ist. */
 export const isLeaving = (): boolean => leaving;
 
 /**
  * Das Fenster verlassen, ohne noch einmal zu fragen. Das gilt für genau einen Versuch: Hält ihn ein anderer auf (eine
- * laufende Sprachnotiz), scheitert `go` oder geschieht nichts, warnt das Fenster danach wieder wie vorher.
+ * laufende Sprachnotiz), scheitert `go`, geschieht nichts oder arbeitet hier jemand weiter, warnt das Fenster wieder wie vorher.
  */
 export function leaveNow(go: () => void): void {
-  const end = () => { leaving = false; clearTimeout(timer); globalThis.removeEventListener?.("beforeunload", end); };
+  const end = () => {
+    leaving = false;
+    clearTimeout(timer);
+    globalThis.removeEventListener?.("beforeunload", end);
+    for (const type of USED) globalThis.removeEventListener?.(type, end, true);
+  };
   const timer = setTimeout(end, LEAVE_MS);
   leaving = true;
   // Zuletzt angemeldet, also erst nach allen anderen dran.
   globalThis.addEventListener?.("beforeunload", end);
+  for (const type of USED) globalThis.addEventListener?.(type, end, true);
   try { go(); } catch (error) { end(); throw error; }
 }
 

@@ -44,6 +44,7 @@ it("offers to export what was written, and to reload where room was missing", ()
   expect(labels(memory)).toEqual(["Export…"]);
   expect(labels({ ...memory, detail: "database or disk is full" })).toEqual(["Reload"]);
   expect(labels({ ...memory, detail: "database or disk is full", canUndo: true })).toEqual(["Export…", "Reload"]);
+  expect(labels({ ...memory, detail: "database or disk is full", changedHere: true })).toEqual(["Export…", "Reload"]);
 });
 
 it("Reload settles what is open first, and reloads without asking when nothing is (#978)", async () => {

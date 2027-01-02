@@ -19,7 +19,8 @@ vi.mock("./settings/AstryxKit.js", () => ({ AstryxKit: () => null }));
 vi.mock("./settings/sections.js", () => ({ registerBuiltinSettings() {} }));
 vi.mock("../brain/BrainSettings.js", () => ({}));
 vi.mock("../connections/settingsSection.js", () => ({}));
-vi.mock("../connections/late.js", () => ({ loadConnections: async () => undefined }));
+const late = vi.hoisted(() => ({ loads: 0 }));
+vi.mock("../connections/late.js", () => ({ loadConnections: async () => { late.loads += 1; } }));
 vi.mock("../secrets/settingsSection.js", () => ({}));
 vi.mock("../desktop/LocalServerSection.js", () => ({}));
 vi.mock("../desktop/AIAppsSection.js", () => ({}));
@@ -121,6 +122,32 @@ it("a connection that is restored later shows up in an open search without anoth
     root.unmount();
     host.remove();
     remove.forEach((off) => off());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("#1013: when the network is back, Settings tries the connections that did not load again", () => {
+  const host = document.body.appendChild(document.createElement("main")), root = createRoot(host);
+  vi.stubGlobal("matchMedia", (media: string) => ({ matches: false, media, addEventListener() {}, removeEventListener() {} }));
+  const remove = registerSettingsSection({ id: "connections", page: "connections", title: "Connections", component: () => null });
+  try {
+    late.loads = 0;
+    flushSync(() => root.render(
+      <Theme theme={astryxThemes.comfortable} mode="light">
+        <Settings page="connections" value={DEFAULT_APPEARANCE} onChange={vi.fn()} onClose={vi.fn()}
+          client={{} as StoreClient} state={{ status: { state: "offline" } } as unknown as ShellState} onNavigate={vi.fn()} />
+      </Theme>,
+    ));
+    expect(late.loads).toBe(1);
+    dispatchEvent(new Event("online"));
+    expect(late.loads).toBe(2);
+    flushSync(() => root.unmount());
+    dispatchEvent(new Event("online"));
+    expect(late.loads).toBe(2);
+  } finally {
+    root.unmount();
+    host.remove();
+    remove();
     vi.unstubAllGlobals();
   }
 });

@@ -153,7 +153,14 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   const searching = query.trim() !== "";
   // Die Suche findet auch einzelne Verbindungen. Ihre Quellen kommen nach und ändern sich; die Liste zeichnet dann neu.
   useSyncExternalStore(connectionSources.subscribe, connectionSources.getVersion);
-  useEffect(() => { if (settingsPageVisible("connections")) void loadConnections(client); }, [client, searching]);
+  // Kam ihr Code offline nicht an, holt ihn die Rückkehr des Netzes nach (#1013).
+  useEffect(() => {
+    if (!settingsPageVisible("connections")) return;
+    const load = () => void loadConnections(client);
+    load();
+    window.addEventListener("online", load);
+    return () => window.removeEventListener("online", load);
+  }, [client, searching]);
   const resultList = useRef<HTMLDivElement>(null);
   const header = useRef<HTMLDivElement>(null);
   const previous = useRef(pageID);

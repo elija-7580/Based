@@ -12,7 +12,7 @@ import { isGuest } from "./guest.js";
 import type { Route } from "./router.js";
 import { safeReload } from "./safeReload.js";
 import { syncConfig } from "./storage.js";
-import { memoryAlertsAllowed, storageAlertKind, workspaceMark, type StorageAlertKind } from "./storageLoss.js";
+import { memoryAlertsAllowed, onlyInWindow, storageAlertKind, workspaceMark, type StorageAlertKind } from "./storageLoss.js";
 
 const TEXT: Record<StorageAlertKind, string> = {
   gone: "The browser deleted Based's storage. What you see is only in this window now: export it before you close or reload.",
@@ -46,7 +46,7 @@ export function StorageAlert({ client, status, onNavigate, onImport }: { client:
           <BasedButton label="Dismiss" variant="ghost" onClick={() => workspaceMark.dismiss()} />
         </> : kind === "offline" ? null : <>
           {/* Neuladen hilft nur, wo Platz fehlte. Was schon geschrieben ist, soll vorher hinaus können. */}
-          {kind === "gone" || kind === "memory" || status.canUndo ? <BasedButton label="Export…" variant="secondary" onClick={() => setExporting(true)} /> : null}
+          {kind === "memory" || onlyInWindow(kind, status) ? <BasedButton label="Export…" variant="secondary" onClick={() => setExporting(true)} /> : null}
           {kind === "full" || kind === "unopened" ? <BasedButton label="Reload" variant="secondary" busy={reloading} onClick={reload} /> : null}
         </>} />
       {/* Nur das Archiv nimmt alles mit und lässt sich ganz wieder einlesen; Markdown ließe zum Beispiel Termine hier. */}

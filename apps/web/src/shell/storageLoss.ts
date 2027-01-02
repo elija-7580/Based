@@ -92,8 +92,8 @@ export function storageAlertKind(status: Pick<StatusInfo, "state" | "persistent"
 }
 
 /** Ginge beim Neuladen oder Schließen etwas verloren, weil es nur in diesem Fenster steht? */
-export const onlyInWindow = (kind: StorageAlertKind | undefined, status: Pick<StatusInfo, "canUndo">): boolean =>
-  kind === "gone" || (kind !== undefined && kind !== "missing" && status.canUndo);
+export const onlyInWindow = (kind: StorageAlertKind | undefined, status: Pick<StatusInfo, "canUndo" | "changedHere">): boolean =>
+  kind === "gone" || (kind !== undefined && kind !== "missing" && (status.canUndo || status.changedHere === true));
 
 /**
  * Playwrights WebKit hat in jedem Test nur Speicher im Arbeitsspeicher; dort stünde der Hinweis über jeder Ansicht.

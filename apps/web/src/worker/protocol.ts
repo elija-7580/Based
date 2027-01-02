@@ -45,6 +45,8 @@ export interface StatusInfo {
   persistent: boolean;
   /** Nur im Speicher: Etwas davon hat der Server noch nicht. Schließt das Fenster, ist es weg. */
   unsent?: boolean;
+  /** Nur im Speicher und ohne Server: Hier wurde etwas geändert, auch ohne Undo-Schritt (Import, Chat). Schließt das Fenster, ist es weg. */
+  changedHere?: true;
   canUndo: boolean;
   canRedo: boolean;
   /** Dateien (BSD-78): nur gesetzt, wenn etwas aussteht oder gescheitert ist. */

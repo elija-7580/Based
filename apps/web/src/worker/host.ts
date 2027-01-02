@@ -800,6 +800,8 @@ export class StoreHost {
     this.postStatus();
   }
   private storageGone = false;
+  /** Seit dem Start hier etwas geändert. Was Based selbst in einen neuen Workspace legt, kommt vor dem Beobachter und zählt nicht. */
+  private changedHere = false;
 
   private restoreApart(apart: ApartText) {
     try {
@@ -1251,6 +1253,7 @@ export class StoreHost {
 
   private onChange(change: StoreChange) {
     const store = this.store;
+    if (change.origin !== "remote" && change.origin !== "load") this.changedHere = true;
     this.indexes?.note(change);
     const moved = change.moved ? new Set(change.moved) : undefined;
     const pull = change.origin === "remote";
@@ -2972,6 +2975,8 @@ export class StoreHost {
     const s: StatusInfo = { state, persistent: this.ws?.persistent ?? false, canUndo: store?.canUndo ?? false, canRedo: store?.canRedo ?? false };
     if (detail) s.detail = detail;
     if (this.ws && !this.ws.persistent && !this.unsentKeys().next().done) s.unsent = true;
+    // Mit Server sagt `unsent` genau, was fehlt; ohne ihn steht jede Änderung nur hier (#978).
+    if (this.ws && !this.ws.persistent && !this.sync && this.changedHere) s.changedHere = true;
     if (state !== syncState) s.sync = syncState;
     if (this.sync?.serverChange) {
       s.serverChange = { ...this.sync.serverChange };

@@ -29,9 +29,26 @@ test("a copy that fails does not end the tab: it says so and can be tried again"
 
 test("nothing unsent asks nothing, and Don’t copy goes on without copying", async () => {
   const copy = vi.fn(async () => true);
-  await offerUnsent("", copy);
+  expect(await offerUnsent("", copy)).toBe(true);
   const done = offerUnsent("half a sentence", copy);
-  prompts.settle((await question()).id, false);
-  await done;
+  prompts.settle((await question()).id, "alt");
+  expect(await done).toBe(true);
   expect(copy).not.toHaveBeenCalled();
+});
+
+test("Cancel keeps the page, in both questions", async () => {
+  const copy = vi.fn(async () => false);
+  const first = offerUnsent("half a sentence", copy);
+  prompts.settle((await question()).id, false);
+  expect(await first).toBe(false);
+  expect(copy).not.toHaveBeenCalled();
+
+  const second = offerUnsent("half a sentence", copy);
+  prompts.settle((await question()).id, true);
+  await vi.waitFor(() => expect(copy).toHaveBeenCalledOnce());
+  const again = await question();
+  expect([again.cancelLabel, again.altLabel, again.okLabel]).toEqual(["Cancel", "Don’t copy", "Try again"]);
+  prompts.settle(again.id, false);
+  expect(await second).toBe(false);
+  expect(copy).toHaveBeenCalledOnce();
 });

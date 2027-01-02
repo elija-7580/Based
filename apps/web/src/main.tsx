@@ -81,7 +81,7 @@ import { armHangWatch, installHangMonitor, noteStoreBusy, noteStoreRequest } fro
 import { installUnloadGuard } from "./shell/unloadGuard.js";
 import { memoryAlertsAllowed, onlyInWindow, storageAlertKind, workspaceMark } from "./shell/storageLoss.js";
 import { installChunkReload, reloadWhenBack } from "./shell/chunkReload.js";
-import { installSafeReload, isLeaving, leaveNow, wouldLose } from "./shell/safeReload.js";
+import { installSafeReload, leaveNow, wouldLose } from "./shell/safeReload.js";
 import { watchKeyboardLayout } from "./shell/keyboardLayout.js";
 import { FormDrafts } from "@based/ui/astryx";
 import { returnWaiting } from "./chat/waitingDraft.js";
@@ -370,12 +370,12 @@ function start(guest: GuestBoot | undefined) {
   // sonst tippt er weiter in einen Store, den der Server nicht mehr annimmt.
   /**
    * Der Zugang hat sich geändert, der Tab lädt neu, und mit ihm geht der Speicher des Gastes. Was der Server bis dahin
-   * nicht angenommen hat, bietet der Tab vorher zum Kopieren an.
+   * nicht angenommen hat, bietet der Tab vorher zum Kopieren an. Bricht der Gast ab, bleibt die Seite stehen.
    */
   let asking = false;
   const leaveChanged = async (go: () => void) => {
-    await offerUnsent(await client.unsentText());
-    leaveNow(go);
+    if (await offerUnsent(await client.unsentText())) return leaveNow(go);
+    client.showNotice("Your access changed. New text here isn’t saved. Copy what you need, then reload this page.");
   };
   const revocation = guest ? watchGuestRevocation(guest.config, () => {
     if (signedOutHere(guest.config.secret)) return leaveGuest();
@@ -415,10 +415,10 @@ function start(guest: GuestBoot | undefined) {
   // BSD-336: Neuladen/Schließen fragt nur nach, solange eine Änderung noch nicht beim Store-Tab gespeichert ist.
   // Eine laufende Aufnahme liegt bis „Stop“ nur im Speicher (die schnelle Sprachnotiz fragt schon selbst).
   // Nur im Speicher (Gast): Was der Server noch nicht hat, ist mit dem Fenster weg.
-  const unsaved = () => isLeaving() || (guest && agreedToSignOut(guest.config.secret)) ? 0 : client.unsavedWrites + (client.getState().status.unsent ? 1 : 0) + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording || meetingHost()?.getState().unsaved?.length ? 1 : 0);
+  const unsaved = () => guest && agreedToSignOut(guest.config.secret) ? 0 : client.unsavedWrites + (client.getState().status.unsent ? 1 : 0) + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording || meetingHost()?.getState().unsaved?.length ? 1 : 0);
   // Speichert dieses Fenster gar nicht (kein Platz, Speicher vom Browser gelöscht), nähme jedes Neuladen alles mit.
   const onlyHere = () => {
-    if (isLeaving() || guest || !memoryAlertsAllowed()) return false;
+    if (guest || !memoryAlertsAllowed()) return false;
     const { status } = client.getState();
     return onlyInWindow(storageAlertKind(status, workspaceMark.get(), !!syncConfig.get()?.url || syncConfig.unread()), status);
   };

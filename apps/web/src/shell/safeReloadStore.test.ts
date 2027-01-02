@@ -80,3 +80,27 @@ test("saved on this device: the same change reloads without a question", async (
   expect(reload).toHaveBeenCalledOnce();
   expect(prompts.current()).toBeUndefined();
 });
+
+test("the disk is full: what has no undo step, such as an import or a chat, asks before the reload too", async () => {
+  const t = await setup(false);
+  expect(t.status().changedHere).toBeUndefined();
+  await t.client.command({ op: "seed", count: 1 });
+  expect(t.status()).toMatchObject({ persistent: false, canUndo: false, changedHere: true });
+  const reload = vi.fn();
+  const done = safeReload({ reload });
+  await vi.waitFor(() => expect(reload.mock.calls.length > 0 || !!prompts.current()).toBe(true));
+  expect(reload).not.toHaveBeenCalled();
+  expect(prompts.current()!.text).toContain("only in this window");
+  prompts.settle(prompts.current()!.id, false);
+  await done;
+  expect(reload).not.toHaveBeenCalled();
+});
+
+test("the disk is full, but nothing was changed: what Based itself puts into a new workspace asks nothing", async () => {
+  const t = await setup(false);
+  const reload = vi.fn();
+  await safeReload({ reload });
+  expect(t.status().changedHere).toBeUndefined();
+  expect(reload).toHaveBeenCalledOnce();
+  expect(prompts.current()).toBeUndefined();
+});
