@@ -926,13 +926,10 @@ final class BasedUITests: XCTestCase {
             spot.tap()
             from.press(forDuration: 0, thenDragTo: to, withVelocity: .fast, thenHoldForDuration: 0)
             pause(3)
-            if !cell(day + by).isSelected {
-                lost.append("\(turn): \(day) then \(by)")
-                photo("59c-swipe-lost-\(turn)")
-            }
+            if turn == 0 { photo("59c-tap-then-swipe") }
+            if !cell(day + by).isSelected { lost.append("\(turn): \(day) then \(by)") }
         }
         XCTAssertEqual(lost, [], "Swipes that did not count from the day just tapped")
-        photo("59c-tap-then-swipe")
     }
 
     /// Every tap on the search counts, also right after the start: once one was lost, and nobody knew where.
