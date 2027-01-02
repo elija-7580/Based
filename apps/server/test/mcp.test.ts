@@ -119,7 +119,8 @@ describe("MCP über Streamable HTTP", () => {
     expect(refused.isError, "Pfade nur über stdio").toBe(true);
   });
 
-  it("import_files: Text und hochgeladene Dateien über die Importer der App", async () => {
+  // Jeder HTTP-Import startet einen eigenen Worker. Markdown und CSV unabhängig prüfen.
+  it("import_files: Markdown mit Aufgaben unter der angegebenen Seite einfügen", async () => {
     const { app, call } = await httpClient();
     const store = app.sync.store;
     const parent = idIn(textOf(await call("create_page", { title: "Inbox" })));
@@ -128,6 +129,10 @@ describe("MCP über Streamable HTTP", () => {
     const page = idIn(first);
     expect(store.blocks.get(page)!.parent).toBe("b:" + parent);
     expect(textOf(await call("read_page", { id: page }))).toContain("- [x] Pack");
+  });
+
+  it("import_files: hochgeladene CSV als Datenbank einlesen", async () => {
+    const { call } = await httpClient();
     // CSV wird eine Datenbank; die Datei kommt aus dem Dateispeicher (upload_file → ref)
     const up = textOf(await call("upload_file", { name: "Books.csv", data: Buffer.from("Name,Pages\nDune,612\nEmma,474\n").toString("base64") }));
     const ref = /based-asset:[0-9a-f]{64}/.exec(up)![0];
@@ -135,6 +140,10 @@ describe("MCP über Streamable HTTP", () => {
     expect(csv).toContain("1 database");
     expect(csv).toContain("2 rows");
     expect(textOf(await call("list_databases"))).toContain("Books");
+  });
+
+  it("import_files: fehlende Quellen, lokale Pfade und unbekannte Dateien über HTTP ablehnen", async () => {
+    const { call } = await httpClient();
     expect((await call("import_files", {})).isError).toBe(true);
     expect((await call("import_files", { path: "/etc" })).isError, "Pfade nur über stdio").toBe(true);
     expect((await call("import_files", { refs: ["based-asset:" + "0".repeat(64)] })).isError).toBe(true);
