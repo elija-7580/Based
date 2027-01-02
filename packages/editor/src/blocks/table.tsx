@@ -237,8 +237,11 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
       setMention({ ...next, at: next.at + by, cell: { ...cell, from: cell.from + by, to: cell.to + by } });
     }
   };
-  // Wie im Fließtext gilt ein frühes Enter der letzten Eingabe. Inzwischen darf man weiterschreiben.
-  const settleMention = async (s: NonNullable<typeof mention>) => {
+  /** Wohin Enter und Tab aus einer Zelle führen, mit den Zeilen von jetzt: Die Antwort auf ein frühes Enter kommt später. */
+  const onwards = useRef<(key: string, at: CellCaret) => void>(undefined);
+  // Wie im Fließtext gilt ein frühes Enter der letzten Eingabe. Inzwischen darf man weiterschreiben. Findet die Suche nichts,
+  // gilt die Taste der Zelle, aber nur, wo die Schreibmarke noch wartet.
+  const settleMention = async (s: NonNullable<typeof mention>, key: string) => {
     const pending = search.current, here = mentionCell(s);
     setMention(undefined);
     if (!pending || !here) return;
@@ -249,6 +252,9 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
       if (failed && !first) { notify("Couldn’t look up the page. Your text stays as it is."); return; }
       const cell = w.find(spot);
       if (first && cell) insertMention({ ...s, at: cell.from, cell: { ...cell, from: cell.to } }, first);
+      if (first || !cell || !mayEdit.current || mentionRef.current) return;
+      const el = cellEl(cell.row, cell.col), caret = el && doc().activeElement === el ? w.caret(el) : undefined;
+      if (caret && caret.from === here.from && caret.to === here.to && w.spot(caret).whole === spot.whole) onwards.current?.(key, caret);
     } finally { release?.(); }
   };
 
@@ -353,6 +359,11 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
     if (row < rows.length - 1) focusCell(row + 1, col);
     else if (!leave(1)) ctrl.apply(cmd.insertBlock(store, { after: b.id }, "text"));
   };
+  onwards.current = (key, at) => {
+    if (key === "Tab") tab(at.row, at.col, 1);
+    else if (key === "Enter") down(at.row, at.col);
+    else w.replace(at, "\n");
+  };
 
   /** Tasten im Text einer Zelle; `true`: erledigt. */
   const cellKey = (e: React.KeyboardEvent, el: HTMLElement, row: number, col: number): boolean => {
@@ -363,7 +374,7 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
     // ⇧Tab führt zurück zur vorigen Zelle, es bestätigt nichts.
     const confirms = e.key === "Enter" || (e.key === "Tab" && !e.shiftKey);
     if (s && (s.query || s.found) && s.found !== s.query && confirms) {
-      void settleMention(s);
+      void settleMention(s, e.key === "Enter" && (e.shiftKey || e.altKey) ? "Break" : e.key);
       return true;
     }
     if (s && mentionRows(s)) {

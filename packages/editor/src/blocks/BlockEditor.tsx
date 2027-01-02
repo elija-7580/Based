@@ -911,8 +911,15 @@ export function BlockEditor(props: PageEditorProps) {
   /**
    * Enter kam vor den Treffern: Die Wahl gilt dem, was dasteht. Das Menü geht sofort zu, damit alles Weitere (die nächste
    * Zeile, „/File“) dort landet, wo die Hand schreibt, und nicht in der Suche. Die Erwähnung kommt nach, an ihre Stelle.
+   * Findet die Suche nichts, gilt Enter dem Text (`otherwise`), wie ohne Menü, aber nur, wo die Schreibmarke noch wartet.
    */
-  const settleMention = async (st: MentionState) => {
+  const settleMention = async (st: MentionState, otherwise?: "split" | "break") => {
+    const whole = plainText(store.blocks.get(st.id)?.text), end = st.at + st.trigger.length + st.query.length;
+    const waits = () => {
+      const c = ctrl.caret, el = ctrl.editable(st.id);
+      return (propsRef.current.editable ?? true) && !mentionRef.current && !ctrl.composing && c?.id === st.id && c.from === end && c.to === end
+        && !!el && el.ownerDocument.activeElement === el && plainText(store.blocks.get(st.id)?.text) === whole;
+    };
     setMention(undefined);
     const release = props.keepOpen?.();
     try {
@@ -921,6 +928,7 @@ export function BlockEditor(props: PageEditorProps) {
       if (failed && !first) { notify("Couldn’t look up the page. Your text stays as it is."); return; }
       const b = store.blocks.get(st.id);
       if (first && b && b.trashedAt === undefined) insertChosen(st, first);
+      else if (!first && otherwise && waits()) run(otherwise === "split" ? cmd.splitBlock(store, st.id, end, end) : cmd.replaceText(store, { blockId: st.id, from: end, to: end }, "\n"));
     } finally { release?.(); }
   };
   const chooseMention = (item: MentionItem) => {
@@ -1002,8 +1010,9 @@ export function BlockEditor(props: PageEditorProps) {
       }
       return;
     }
-    // Enter und Pfeile im Kandidatenfenster gehören der Eingabehilfe, nicht dem Menü.
-    const s = composing ? undefined : slashRef.current;
+    // Enter, Tab, Escape und Pfeile im Kandidatenfenster gehören der Eingabehilfe, weder dem Menü noch dem Block.
+    if (composing) return;
+    const s = slashRef.current;
     if (s) {
       const items = filterSlash(slashAll.current, s.query);
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -1021,11 +1030,11 @@ export function BlockEditor(props: PageEditorProps) {
       }
       if (e.key === "Escape") { e.preventDefault(); setSlash(undefined); return; }
     }
-    const m = composing ? undefined : mentionRef.current;
+    const m = mentionRef.current;
     // Die gezeigten Treffer gehören noch zur vorigen Eingabe: auf die neuen warten, statt jemand anderen einzusetzen.
     if (m && (m.query || m.found) && m.found !== m.query && (e.key === "Enter" || e.key === "Tab")) {
       e.preventDefault();
-      void settleMention(m);
+      void settleMention(m, e.key === "Enter" ? (e.shiftKey ? "break" : "split") : undefined);
       return;
     }
     if (m && mentionRows(m)) {
