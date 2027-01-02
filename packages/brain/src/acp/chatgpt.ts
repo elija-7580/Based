@@ -73,6 +73,8 @@ export interface ChatGPTStatus {
   agent: string;
   /** Arbeitsordner für Chat-Sitzungen (erster `--coding-root`). */
   cwd: string | undefined;
+  /** False: signed in with ChatGPT, but the session may use another service or account. Absent: nothing speaks against it. */
+  subscription?: boolean | undefined;
 }
 
 /** Zustand aus den Funden (rein; der Server liefert Pfad, Version, Login). */
@@ -138,7 +140,7 @@ export interface CodexChatEngineOptions {
   plan?: PlanAgent | undefined;
 }
 
-/** Ein Agent, der über das Abo seiner CLI läuft (Codex mit ChatGPT, Claude Code mit Claude). */
+/** Ein Agent, der mit der Anmeldung seiner CLI läuft. Ob dahinter ein Abo steht, sagt erst `status()`. */
 export interface PlanAgent {
   /** Name in Meldungen („Codex“, „Claude Code“). */
   name: string;
@@ -154,7 +156,18 @@ export interface PlanStatus {
   fix: string | undefined;
   agent: string;
   cwd: string | undefined;
+  /** The program's own account report names a subscription. False: the session may be billed elsewhere. Absent: no proof, so the cost basis stays open. */
+  subscription?: boolean | undefined;
+  /** Codex only: a ChatGPT login is a subscription, an API key is not. Counts unless `subscription` denies it. */
+  login?: CodexLogin | undefined;
 }
+
+/** True only with a reported subscription. Being ready or signed in also fits an account billed by usage. */
+export const provenSubscription = (status: Pick<PlanStatus, "subscription" | "login">): boolean =>
+  status.subscription ?? status.login === "chatgpt";
+
+/** Sessions that started with a proven subscription, per shared session map. A later message asks for no new report. */
+const provenSessions = new WeakMap<Map<string, string>, Set<string>>();
 
 /** So lange wartet eine neue Nachricht auf einen Server, der gerade neu startet; danach steht der Fehler da. */
 const START_WAIT_MS = 45_000;
@@ -212,14 +225,16 @@ export class CodexChatEngine implements ChatEngine {
   }
 
   /** Bestehende Sitzung des Chats (noch nutzbar) oder neue; `fresh` = der Agent kennt den Verlauf noch nicht. */
-  private async session(signal: AbortSignal): Promise<{ view: CodingSessionView; fresh: boolean }> {
+  private async session(signal: AbortSignal): Promise<{ view: CodingSessionView; fresh: boolean; subscription: boolean }> {
     const b = this.o.backend;
     const key = this.cacheKey();
+    const proven = provenSessions.get(this.o.sessions) ?? new Set<string>();
     const known = key !== undefined ? this.o.sessions.get(key) : undefined;
     if (known) {
       const view = await this.reach(() => b.session(known), signal, START_WAIT_MS).catch((e: unknown) => { if (signal.aborted || isUnreachable(e)) throw e; return undefined; });
-      if (view && (view.state === "idle" || view.state === "running")) return { view, fresh: false };
+      if (view && (view.state === "idle" || view.state === "running")) return { view, fresh: false, subscription: proven.has(known) };
       this.o.sessions.delete(key!);
+      proven.delete(known);
     }
     const account = this.o.account;
     if (account && !b.accountStatus) throw new Error("This server cannot use named accounts.");
@@ -241,11 +256,13 @@ export class CodexChatEngine implements ChatEngine {
       await b.close(view.id).catch(() => undefined);
       throw new Error(SERVER_TOO_OLD);
     }
+    const subscription = provenSubscription(status);
     if (key !== undefined) {
       this.o.sessions.set(key, view.id);
+      if (subscription) provenSessions.set(this.o.sessions, proven.add(view.id));
       void this.prune(view.id);
     }
-    return { view, fresh: true };
+    return { view, fresh: true, subscription };
   }
 
   /** Eine Abfrage, die einen kurzen Ausfall des Servers (Neustart, Funkloch) übersteht. Nur für Aufrufe ohne Wirkung. */
@@ -266,6 +283,7 @@ export class CodexChatEngine implements ChatEngine {
       // Während der Abfrage kann der Chat eine neue Sitzung bekommen haben.
       if (this.o.sessions.get(k) !== id) continue;
       this.o.sessions.delete(k);
+      provenSessions.get(this.o.sessions)?.delete(id);
       void b.close(id).catch(() => undefined);
     }
   }
@@ -273,7 +291,7 @@ export class CodexChatEngine implements ChatEngine {
   private async turn(request: ChatRequest, signal: AbortSignal, emit: (e: ChatEvent) => void): Promise<void> {
     if (signal.aborted) throw new AbortError();
     const b = this.o.backend;
-    const { view, fresh } = await this.session(signal);
+    const { view, fresh, subscription } = await this.session(signal);
     const parts: string[] = [];
     const system = [this.o.system, request.system].filter((x): x is string => !!x?.trim()).join("\n\n");
     if (system) parts.push(`# Instructions\n\n${system}`);
@@ -326,7 +344,8 @@ export class CodexChatEngine implements ChatEngine {
         let ended = false;
         for (const e of r.events) {
           if (e.type === "userMessage") continue;
-          emit(e as ChatEvent);
+          // Without proof the reported amount stays as it is and its basis open.
+          emit((e.type === "usage" && subscription ? { ...e, costBasis: "subscription" } : e) as ChatEvent);
           if (isTerminal(e)) ended = true;
         }
         if (ended) return;

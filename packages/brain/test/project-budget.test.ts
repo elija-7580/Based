@@ -159,13 +159,17 @@ describe("Shared project budgets", () => {
     expect(run.budgetHold).toBeUndefined();
   });
 
-  it("blocks an unaffordable first request while still permitting a local model", async () => {
+  it("blocks an unaffordable first request and a remote Ollama while still permitting a local model", async () => {
     const { a, runner, assign } = setup(0);
     const provider = new ScriptedProvider([{ text: "local" }]);
     await runner(new ModelEngine({ provider, model: "m" })).start(assign());
     expect(provider.seen).toHaveLength(0);
+    const ollama = (local?: boolean) => new ModelEngine({ provider: { ...provider, id: "ollama", local, stream: provider.stream.bind(provider) }, model: "m" });
+    // The provider name alone must not open an exhausted budget.
+    for (const remote of [false, undefined]) await runner(ollama(remote)).start(assign());
+    expect(provider.seen).toHaveLength(0);
     const local = assign();
-    await runner(new ModelEngine({ provider: { ...provider, id: "ollama", stream: provider.stream.bind(provider) }, model: "m" })).start(local);
+    await runner(ollama(true)).start(local);
     expect(a.run(local)?.data).toMatchObject({ status: "done", costEUR: 0, result: "local" });
   });
 });

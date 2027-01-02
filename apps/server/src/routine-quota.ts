@@ -9,6 +9,8 @@ export interface PlanReport {
   account?: string;
   checkedAt: number;
   windows: readonly UsageWindow[];
+  /** The report speaks for the session this model starts. Absent: that session may use another account or service, so no automatic switch. */
+  subscription?: true;
 }
 
 export type RoutineUsage = (model: string | undefined, account: string | undefined) => Promise<PlanReport | undefined>;
@@ -17,9 +19,19 @@ const FRESH_MS = 120_000;
 const WAIT = "Waiting for subscription capacity.";
 const plan = /^(claude|chatgpt)\/.+/;
 type Check = { state: "unknown" | "available"; until: number } | { state: "exhausted"; until: number; reason: string };
-const checksPlan = (run: RunData) => !run.paused && !run.external && !run.writeAttempt && !run.resume && !run.approval &&
+interface Lookup { value: Check; model?: string | undefined; subscription?: true | undefined }
+const fresh = (run: RunData) => !run.paused && !run.external && !run.writeAttempt && !run.resume && !run.approval;
+const checksPlan = (run: RunData) => fresh(run) &&
   ((run.kind === "subagent" && !!run.projectID && (!run.chatID || !!run.modelRef)) ||
    (isAutomaticRun(run) && !run.chatID && !run.autoRetries && !causeOf(run)?.mailTriage));
+
+/**
+ * The own plan of a run that waits on an approved alternative. The runner clears the mark when it starts an engine. Until
+ * then the alternative is no choice of the user, also after a retry.
+ */
+const replacedPlan = (run: RunData): string | undefined => fresh(run) && run.kind === "schedule" && !run.model && !run.account
+  && !run.pendingEffect && !run.writeTracking && run.modelRef && run.autoModelRef === run.modelRef ? run.autoModelFrom : undefined;
+const unproven = (model: string) => ` Approved alternative not used: ${model.startsWith("claude/") ? "Claude" : "ChatGPT"} sessions on this server may not use the subscription.`;
 
 export function checkQuota(report: PlanReport | undefined, now: number): Check {
   const unknown: Check = { state: "unknown", until: now + 30_000 };
@@ -45,12 +57,12 @@ export function checkQuota(report: PlanReport | undefined, now: number): Check {
 /** A slow account check must not hold an execution slot or delay interactive work.
  * The callback only wakes the existing scheduler. Claiming and executing remain the runner's job. */
 export class RoutineQuota {
-  private readonly checks = new Map<string, { started: number; value?: Check; model?: string }>();
+  private readonly checks = new Map<string, { started: number } & Partial<Lookup>>();
   constructor(private readonly agents: AgentStore, private readonly inspect: RoutineUsage,
     private readonly now: () => number, private readonly wake: () => void,
     private readonly recheckAt?: (at: number) => void) {}
 
-  private lookup(model: string | undefined, account: string | undefined) {
+  private lookup(model: string | undefined, account: string | undefined): Lookup | undefined {
     const key = JSON.stringify([model, account]);
     const now = this.now();
     const check = this.checks.get(key);
@@ -63,7 +75,7 @@ export class RoutineQuota {
         const matching = report && plan.test(report.model) && (!model || model === report.model)
           && account === report.account ? report : undefined;
         const value = checkQuota(matching, this.now());
-        const complete = { ...entry, value, ...(matching && { model: matching.model }) };
+        const complete = { ...entry, value, ...(matching && { model: matching.model, subscription: matching.subscription }) };
         this.checks.set(key, complete);
         // An automatic default that hits a limit stays on that subscription after a restart.
         if (!model && matching && complete.value.state === "exhausted") {
@@ -74,45 +86,69 @@ export class RoutineQuota {
       });
       return;
     }
-    return check.value && { value: check.value, model: check.model };
+    return check.value && { value: check.value, model: check.model, subscription: check.subscription };
   }
 
-  ready({ id, data }: Rec<RunData>): boolean {
-    if (data.status !== "queued" || !checksPlan(data)) return true;
+  /** Runner selection can use a snapshot from before a cancellation or reassignment. */
+  private unchanged({ id, data }: Rec<RunData>): boolean {
+    const current = this.agents.run(id)?.data;
+    return !this.agents.store.isReadOnly && current?.status === "queued" && current.deviceID === data.deviceID
+      && current.account === data.account && (current.modelRef ?? current.model) === (data.modelRef ?? data.model)
+      && current.autoModelRef === data.autoModelRef && current.autoModelFrom === data.autoModelFrom && current.result === data.result
+      && checksPlan(current) === checksPlan(data) && replacedPlan(current) === replacedPlan(data)
+      && current.retryCount === data.retryCount && current.autoRetries === data.autoRetries && current.projectID === data.projectID;
+  }
+
+  /** Back to the run's own plan, which is then checked like that of any other run. */
+  private takeBack(run: Rec<RunData>, own: string): boolean {
+    if (!this.unchanged(run)) return false;
+    const result = checksPlan(run.data) ? `${WAIT} The approved alternative is no longer available.` : "";
+    const updated = this.agents.updateRun(run.id, { autoModelRef: own, result });
+    return !!updated && !updated.data.autoModelFrom && this.ready(updated);
+  }
+
+  ready(run: Rec<RunData>): boolean {
+    const { id, data } = run;
+    const own = replacedPlan(data);
+    if (data.status !== "queued" || (!own && !checksPlan(data))) return true;
     const model = data.modelRef ?? data.model;
     if (model && !plan.test(model)) return true;
-    const automatic = !model && !data.account && data.kind === "schedule" && !data.projectID && !data.parentID
+    // Binding an alternative is no lasting permission. The rule, its usage and its proof must hold again at every start.
+    if (own && (data.projectID || data.parentID || subscriptionFallback(this.agents.store, own) !== model)) return this.takeBack(run, own);
+    const waiting = data.result?.startsWith(WAIT);
+    // Only a plan that this check bound itself may be replaced. The result text says nothing about who chose the plan.
+    const automatic = !data.model && (!data.modelRef || data.autoModelRef === data.modelRef) && !data.account && data.kind === "schedule" && !data.projectID && !data.parentID
       && !data.pendingEffect && !data.writeTracking && !data.retryCount;
     const check = this.lookup(model, data.account);
     if (!check) return false;
-    const waiting = data.result?.startsWith(WAIT);
-    if (waiting || check.value.state === "exhausted") {
-      // Runner selection can use a snapshot from before a cancellation or reassignment.
-      const current = this.agents.run(id)?.data;
-      if (this.agents.store.isReadOnly || current?.status !== "queued" || current.deviceID !== data.deviceID
-        || current.account !== data.account || (current.modelRef ?? current.model) !== model
-        || current.result !== data.result || !checksPlan(current) || current.retryCount !== data.retryCount
-        || current.autoRetries !== data.autoRetries || current.projectID !== data.projectID) return false;
-    }
+    if (own) return (check.value.state === "available" && !!check.subscription) || this.takeBack(run, own);
+    if ((waiting || check.value.state === "exhausted") && !this.unchanged(run)) return false;
+    let until = check.value.until, other = "";
     if (automatic && check.value.state === "exhausted" && check.model) {
       const target = subscriptionFallback(this.agents.store, check.model);
-      if (target) {
+      if (target && !check.subscription) other = unproven(check.model);
+      else if (target) {
         const alternative = this.lookup(target, undefined);
         if (!alternative) return false;
-        if (alternative.value.state === "available") {
+        if (alternative.value.state === "available" && alternative.subscription) {
           const current = this.agents.run(id)?.data;
           if (!current || current.kind !== data.kind || current.parentID || current.pendingEffect || current.writeTracking) return false;
           // Bind before the runner claims the job. The next selection rechecks this exact plan.
-          return !!this.agents.updateRun(id, { modelRef: target, result: check.value.reason + " Using the approved alternative " + target + "." });
+          return !!this.agents.updateRun(id, { autoModelRef: target, autoModelFrom: check.model, result: check.value.reason + " Using the approved alternative " + target + "." });
         }
+        // Whichever plan may be free first sets the next check. Missing usage is no reason to check more often.
+        if (alternative.value.state === "exhausted") {
+          until = Math.min(until, alternative.value.until);
+          other = ` Approved alternative: ${alternative.value.reason}`;
+        } else other = alternative.value.state === "available" ? unproven(target) : " Approved alternative: latest usage unavailable.";
       }
     }
     if (check.value.state === "exhausted" || (waiting && check.value.state === "unknown")) {
       const reason = check.value.state === "exhausted" ? check.value.reason : "The latest usage is unavailable.";
-      const next = new Date(check.value.until).toISOString().slice(0, 19).replace("T", " ");
-      const result = `${WAIT} ${reason} Next check at ${next} UTC.`;
-      if (data.result !== result) this.agents.updateRun(id, { result, ...(!model && check.model ? { modelRef: check.model } : {}) });
-      this.recheckAt?.(check.value.until);
+      const next = new Date(until).toISOString().slice(0, 19).replace("T", " ");
+      const result = `${WAIT} ${reason}${other} Next check at ${next} UTC.`;
+      if (data.result !== result) this.agents.updateRun(id, { result, ...(!model && check.model ? { autoModelRef: check.model } : {}) });
+      this.recheckAt?.(until);
       return false;
     }
     // A provider that never reports limits keeps its previous selection and normal eligibility checks.

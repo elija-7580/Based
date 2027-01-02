@@ -132,5 +132,18 @@ it("previews the precise API route without enabling it or transferring its price
   expect(preview).toContain("2 USD input, 8 USD output");
   expect(preview).toContain("OpenAI GPT-4.1 API model page (2027-01-01)");
   expect(modelPreview(config, { ...choice, kind: "compatible", ref: "compatible/gpt-4.1" })).toContain("API price unknown");
+  // The server's Ollama can run anywhere. Only the server's own statement proves that it has no price per token.
+  const ollama = { ...choice, kind: "ollama" as const, model: "llama-synthetic", ref: "ollama/llama-synthetic" };
+  expect(modelPreview(config, ollama)).toMatch(/Max output: unknown · API price unknown$/);
+  vi.spyOn(config, "providers").mockReturnValue([{ id: "ollama", name: "Ollama", kind: "key", ready: true, summary: "Test", isDefault: false, local: true }]);
+  expect(modelPreview(config, ollama)).toMatch(/Max output: unknown · Local$/);
+  const claude = { ...choice, kind: "anthropic" as const, model: "claude-opus-5-6", ref: "anthropic/claude-opus-5-6" };
+  const limits = modelPreview(config, claude);
+  expect(limits).toContain("Context: 1,000,000 · Max output: 128,000 · Based chats use up to 200,000");
+  expect(limits).toContain("4 USD input, 20 USD output, 0.2 USD cached input");
+  expect(limits).toContain("Claude API pricing and model pages (2027-01-02)");
+  // A tiered price cannot be stated as one rate, so it stays unknown.
+  expect(modelPreview(config, { ...claude, model: "claude-haiku-5-5", ref: "anthropic/claude-haiku-5-5" }))
+    .toBe("Images: unknown · Tools: unknown · Context: unknown · Max output: unknown · API price unknown");
   expect(config.models().some(m => m.ref === choice.ref)).toBe(false);
 });

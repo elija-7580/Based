@@ -55,7 +55,7 @@ export function accountRows(config: AiConfig, rows: ModelRow[], chosen: ModelCho
     const id = kind + "/" + m.id;
     const favorite = favorites.includes(id);
     return {
-      id, favorite, group: favorite ? "Favorites" : providerGroup(kind), subscription: true, api: false,
+      id, favorite, group: favorite ? "Favorites" : providerGroup(kind, true), subscription: true, api: false,
       label: brand + " · " + m.name, detail: "Subscription", keywords: [brand, m.name, m.id].join(" "),
       choice: { ...chosen, ref: id, model: m.id, account },
     };
@@ -126,7 +126,7 @@ export function ModelPicker({ config, fixed, short, brief, testID, label = "Mode
         const plan = row.choice && config.planModels(row.choice.kind, row.choice.account);
         const planDetail = plan && row.choice ? row.choice.model === "auto" || !config.planModel(row.choice)
           ? "Picked by " + (row.choice.kind === "chatgpt" ? "Codex" : "Claude Code") + (config.planModel(row.choice) ? " · now " + config.planModel(row.choice)!.name : "")
-          : config.planModel(row.choice)!.description ?? "Subscription" : undefined;
+          : config.planModel(row.choice)!.description ?? modelText(config, row.choice).detail : undefined;
         return {
           ...row,
           ...(row.choice && !row.choice.program && { preview: modelPreview(config, row.choice) }),
@@ -134,7 +134,7 @@ export function ModelPicker({ config, fixed, short, brief, testID, label = "Mode
           keywords: effort ? row.keywords + " · " + effort.search : row.keywords,
           group: row.subscription && row.group !== "Favorites" && config.serverReachable()
             ? row.group + " · " + (config.executionLocation() === "This Mac" ? appShellPort() ? "Ready on your Mac" : "Ready on this Mac" : "Ready on your server")
-            : row.choice && !row.subscription && row.group !== "Favorites" && config.isLocal(row.choice) ? row.group + " · Local" : row.group,
+            : row.choice && !row.subscription && !row.api && row.group !== "Favorites" && config.isLocal(row.choice) ? row.group + " · Local" : row.group,
           icon: <ModelLogo model={row.connect ?? row.choice?.ref} fallback={<Icon size={16} name={row.id === "server" ? "sync" : row.level ? row.level === "low" ? "fast" : row.level === "high" ? "deep" : "auto"
             : row.connect ? "plus" : !row.choice ? "agent" : row.api ? "link" : "model"} />} />,
         };

@@ -4,6 +4,7 @@
 import { companyVerdictIn } from "../agents/companyPolicy.js";
 import { FOREIGN_RUN, startsForeign, TASK_TYPE, type TaskData, causeOf, AgentStore, COMMENT_ASSIGNEE, WORKFLOW_ASSIGNEE, taskOutputID, getRecord, listRecords, mustAsk, PROJECT_TYPE, RUN_TYPE, toMs, type ProjectData, type ProjectStatus, type RunData, type RunStatus } from "../agents/index.js";
 import { titleOf, type WorkspaceStore } from "@based/core";
+import { costNote } from "../pricing.js";
 import { PAGE_URI, ToolError } from "./base.js";
 import { projectTasks } from "../domain/projects.js";
 import { isToolRequest } from "./requests.js";
@@ -74,7 +75,8 @@ export function getRunText(store: WorkspaceStore, id: string): string {
   out.push("Result link: " + (info.target.type === "page" ? PAGE_URI + info.target.id : "get_run " + r.id));
   if (info.reason && info.blocked) out.push("Retry blocked: " + info.blocked);
   if (d.modelRef) out.push(`Model reference: ${d.modelRef}`);
-  out.push(`Usage: ${d.usage.inputTokens} in / ${d.usage.outputTokens} out tokens · ${eur(d.costEUR)}${d.budgetEUR !== undefined ? ` of ${eur(d.budgetEUR)}` : ""}`);
+  const note = costNote(d.usage.costBasis);
+  out.push(`Usage: ${d.usage.inputTokens} in / ${d.usage.outputTokens} out tokens · ${eur(d.costEUR)}${d.budgetEUR !== undefined ? ` of ${eur(d.budgetEUR)}` : ""}${note ? " · " + note : ""}`);
   if (d.parentID) out.push(`Parent run: ${d.parentID}`);
   if (d.projectID) out.push(`Project: ${d.projectID}`);
   if (d.chatID) out.push(`Chat: ${d.chatID}`);

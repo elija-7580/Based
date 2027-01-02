@@ -28,7 +28,8 @@ for (const provider of ["chatgpt", "claude"] as const) {
       const cli = provider === "claude" ? "claude" : "codex";
       const file = join(bin, cli);
       if (provider === "claude") {
-        writeFileSync(file, "#!/bin/sh\necho '2.1.0 (Claude Code)'\n");
+        // Synthetic account report: only this names a subscription, being logged in does not.
+        writeFileSync(file, `#!/bin/sh\nif [ "$1" = "auth" ]; then echo '{"loggedIn":true,"authMethod":"claude.ai"}'; exit 0; fi\necho '2.1.0 (Claude Code)'\n`);
         writeFileSync(join(dataDir, ".claude.json"), JSON.stringify({ oauthAccount: { organizationName: "Test" } }));
       } else {
         writeFileSync(file, "#!/bin/sh\nif [ \"$1\" = \"login\" ]; then echo 'Logged in using ChatGPT' >&2; exit 0; fi\necho 'codex-cli 0.58.0'\n");

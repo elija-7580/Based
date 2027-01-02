@@ -9,7 +9,7 @@ import {
   blockCommands, createPage, derivedID, dropRepeatedTranscript, isTrashed, meetingInfo, meetingTranscript, plainText, replaceTranscript, transcriptText, type WorkspaceStore,
 } from "@based/core";
 import {
-  writeScope, mayAppend, fromMs, getRecord, MAIN_AGENT_ID, NOTIFICATION_TYPE, putRecord, RUN_TYPE, toMs, updateRecord,
+  writeScope, mayAppend, fromMs, getRecord, MAIN_AGENT_ID, NOTIFICATION_TYPE, putRecord, RUN_TYPE, sumUsage, toMs, updateRecord,
   type AgentRunnerOptions, type ChatEngine, type NotificationData, type RunData,
 } from "@based/brain";
 import type { registerVoiceTranscripts } from "./voice-transcripts.js";
@@ -50,9 +50,9 @@ async function elaborate(engine: ChatEngine, text: string, signal: AbortSignal, 
   for await (const event of engine.run(request, signal)) {
     if (signal.aborted || event.type === "failed" || event.type === "toolUse" || event.type === "permissionRequest") throw new Error();
     if (event.type === "usage") {
-      usage.inputTokens += event.inputTokens;
-      usage.outputTokens += event.outputTokens;
-      usage.costUSD += event.costUSD ?? 0;
+      const total = sumUsage(usage, event);
+      delete usage.costBasis;
+      Object.assign(usage, total);
     }
     if (event.type === "text") parts.push(event.text);
     if (event.type === "result") {
@@ -178,7 +178,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     waiting.set(page, id);
     const started = now();
     let model = setting.model;
-    const usage = { inputTokens: 0, outputTokens: 0, costUSD: 0 };
+    const usage: RunData["usage"] = { inputTokens: 0, outputTokens: 0, costUSD: 0 };
     const sameRule = () => {
       if (stopped || !rule || generation[kind] !== authorizedAt || store.isReadOnly
         || receipt(id, rule, !!manual)?.page !== page) return false;

@@ -61,6 +61,66 @@ describe("Antwort bei einem Neustart des Servers", () => {
     expect(waiting).toEqual([true, false]);
   });
 
+  describe("Kostengrundlage einer Programm-Sitzung", () => {
+    const spent: StoredChatEvent = { type: "usage", inputTokens: 10, outputTokens: 2, costUSD: 0.01 };
+    const answer = async () => ({ events: [spent, ...end], next: 3, state: "idle" as const });
+    const program = { ready: true, installed: true, summary: "", fix: undefined, agent: "claude", cwd: "/w" };
+    /** Der gemeldete Betrag bleibt in jedem Fall stehen, nur die Grundlage hängt am Nachweis. */
+    const basisOf = (events: ChatEvent[]) => {
+      const usage = events.find((e) => e.type === "usage");
+      expect(usage).toMatchObject({ inputTokens: 10, outputTokens: 2, costUSD: 0.01 });
+      return (usage as { costBasis?: string }).costBasis;
+    };
+
+    it.each([["chatgpt", "subscription"], ["apiKey", undefined], ["unknown", undefined]] as const)(
+      "Codex mit der Anmeldung „%s“: %s", async (login, basis) => {
+        const { b } = backend([answer]);
+        const status = b.chatgpt;
+        b.chatgpt = async () => ({ ...await status(), login });
+        expect(basisOf(await run(b))).toBe(basis);
+      });
+
+    it("Codex mit ChatGPT-Anmeldung, deren Sitzungen auf diesem Server ein anderes Ziel nutzen: undefined", async () => {
+      const { b } = backend([answer]);
+      const status = b.chatgpt;
+      b.chatgpt = async () => ({ ...await status(), login: "chatgpt", subscription: false });
+      expect(basisOf(await run(b))).toBeUndefined();
+    });
+
+    it.each([
+      ["mit belegtem Abo", { subscription: true }, "subscription"],
+      // Bereit und angemeldet ist auch ein Konto, das nach Verbrauch abrechnet.
+      ["ohne Nachweis", {}, undefined],
+      ["mit verneintem Abo", { subscription: false }, undefined],
+    ] as const)("Programm %s", async (_name, proof, basis) => {
+      const plan = { name: "P", label: "P", status: async () => ({ ...program, ...proof }) };
+      expect(basisOf(await run(backend([answer]).b, { plan }))).toBe(basis);
+    });
+
+    it.each([[{ subscription: true }, "subscription"], [{}, undefined]] as const)(
+      "ein benanntes Konto zählt mit seinem eigenen Bericht, nicht mit dem des Standardkontos (%o)", async (proof, basis) => {
+        const { b } = backend([answer]);
+        b.accountStatus = async () => ({ ...program, ...proof });
+        const plan = { name: "P", label: "P", status: async () => ({ ...program, ...(basis ? {} : { subscription: true }) }) };
+        expect(basisOf(await run(b, { account: "work", plan }))).toBe(basis);
+      });
+
+    it("eine weitergeführte Sitzung behält den Stand ihres Starts, ein späterer Nachweis gilt nur für neue", async () => {
+      const { b } = backend([answer, answer, answer, answer, answer]);
+      const status = vi.fn(async () => ({ ...program, subscription: true }));
+      const open = vi.fn(async () => program);
+      const plan = (report: () => Promise<typeof program>) => ({ name: "P", label: "P", status: report });
+      const proven = new Map<string, string>(), unproven = new Map<string, string>();
+      for (let i = 0; i < 2; i++) expect(basisOf(await run(b, { sessions: proven, plan: plan(status) }))).toBe("subscription");
+      expect(status).toHaveBeenCalledOnce();
+      expect(basisOf(await run(b, { sessions: unproven, plan: plan(open) }))).toBeUndefined();
+      expect(basisOf(await run(b, { sessions: unproven, plan: plan(status) }))).toBeUndefined();
+      expect(status).toHaveBeenCalledOnce();
+      // Ein anderer Chat beginnt eine neue Sitzung und fragt neu.
+      expect(basisOf(await run(b, { sessions: unproven, key: "other", plan: plan(status) }))).toBe("subscription");
+    });
+  });
+
   it("sagt es, wenn der Server die Sitzung nicht mehr kennt oder sie beim Beenden schloss", async () => {
     const sessions = new Map<string, string>();
     const lost = await run(backend([down, () => http(404)]).b, { sessions });

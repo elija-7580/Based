@@ -6,8 +6,8 @@
 export function installModelsFake() {
   const url = "https://based.example", real = window.fetch.bind(window);
   const answers: Record<string, unknown> = {
-    "/agents/v1/providers": { executes: true, model: { ref: "claude/auto", source: "plan", ready: true }, providers: [{ id: "claude", name: "Claude plan", kind: "plan", ready: true, summary: "Logged in through Claude Code.", isDefault: true }] },
-    "/coding/claude": { installed: true, version: "2.1.358 (Claude Code)", loggedIn: true, agent: "claude", cwd: "/work", ready: true, summary: "Logged in through Claude Code (2.1.358 (Claude Code))." },
+    "/agents/v1/providers": { executes: true, model: { ref: "claude/auto", source: "plan", ready: true }, providers: [{ id: "claude", name: "Claude plan", kind: "plan", ready: true, summary: "Logged in through Claude Code.", isDefault: true, subscription: true }] },
+    "/coding/claude": { installed: true, version: "2.1.358 (Claude Code)", loggedIn: true, agent: "claude", cwd: "/work", ready: true, subscription: true, summary: "Logged in through Claude Code (2.1.358 (Claude Code))." },
     "/coding/chatgpt": { installed: false, version: undefined, login: "none", agent: "codex", cwd: "/work", ready: false, summary: "The Codex CLI is not installed on the server.", fix: "npm install -g @openai/codex" },
     "/coding/models": { models: [{ id: "large", name: "Claude Large", description: "Most capable", efforts: [{ id: "low", name: "Low" }, { id: "medium", name: "Medium" }, { id: "high", name: "High" }], effort: "medium" }, { id: "small", name: "Claude Small", description: "Fastest" }], current: "large" },
   };

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { runTurn, type ChatEngine, type ChatEventOf } from "@based/brain";
+import { costNote, NO_USAGE, runTurn, sumUsage, type ChatEngine, type ChatEventOf } from "@based/brain";
 
 export interface Comparison {
   model: string;
@@ -33,7 +33,9 @@ export async function compareAnswer(engine: ChatEngine, model: string, prompt: s
 }
 
 export function metrics(answer: Comparison) {
-  const tokens = answer.usage.reduce((n, u) => n + u.inputTokens + u.outputTokens, 0);
+  const total = answer.usage.reduce(sumUsage, NO_USAGE), tokens = total.inputTokens + total.outputTokens, note = costNote(total.costBasis);
+  // "$0.00000 · Local" would say the same thing twice, and a free remote call is not proven to be free.
+  const amount = answer.cost !== undefined && (answer.cost > 0 || !note);
   return [(answer.ms / 1000).toFixed(1) + " s", tokens && tokens + " tokens",
-    answer.cost !== undefined && (answer.usage.some(u => u.estimated) ? "≈ $" : "$") + answer.cost.toFixed(5)].filter(Boolean).join(" · ");
+    amount && (answer.usage.some(u => u.estimated) ? "≈ $" : "$") + answer.cost!.toFixed(5), note].filter(Boolean).join(" · ");
 }

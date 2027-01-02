@@ -20,6 +20,10 @@ export interface ServerProvider {
   /** Der Schlüssel kam aus der App (./shared.ts); `models` stehen dann auf jedem Gerät im Chat. */
   shared?: boolean | undefined;
   models?: readonly string[] | undefined;
+  /** The program's own account report names a subscription. Absent: no proof, also with an older server. False: it may be billed elsewhere. */
+  subscription?: boolean | undefined;
+  /** Ollama on the server's own computer. Absent: a remote address, or nobody knows how it is billed. */
+  local?: boolean | undefined;
 }
 
 /**

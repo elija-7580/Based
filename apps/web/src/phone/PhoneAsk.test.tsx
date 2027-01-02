@@ -16,7 +16,7 @@ const config = vi.hoisted(() => {
   const state = { loaded: true, settings: { favorites: [] } };
   return {
     getState: () => state, subscribe: () => () => {}, load: async () => {}, loadPlanModels: async () => {}, serverModel: () => undefined, codingClient: () => undefined,
-    models: () => [plan, api], catalogModels: () => [], unconnected: () => [], planModels: () => undefined, planModel: () => undefined, isLocal: () => false, executionLocation: () => "Server",
+    models: () => [plan, api], catalogModels: () => [], unconnected: () => [], planModels: () => undefined, planModel: () => undefined, providers: () => [], isLocal: () => false, executionLocation: () => "Server",
     rowRef: (ref: string) => ref, keepThinking: (ref: string) => ref, taskModel: (ref?: string) => ref === "anthropic/opus" ? api : plan,
   };
 });

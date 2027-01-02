@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { expect, it, vi } from "vitest";
-import { addCompanyPolicySource, checkCompanyPolicy, ModelEngine, ModelPolicyError, type CompanyPolicy } from "@based/brain";
+import { addCompanyPolicySource, checkCompanyPolicy, MODEL_CATALOG, ModelEngine, ModelPolicyError, type CompanyPolicy } from "@based/brain";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { anthropicAgentEngine, ServerAgents } from "../src/agent-engine.js";
 
@@ -42,6 +42,6 @@ it("reports estimates only for configured models without adding catalogue routes
   const status = await server.status();
   expect(status.filter(p => p.details)).toHaveLength(1);
   expect(status.find(p => p.id === "openai")?.details).toMatchObject([{ provider: "openai", access: "api", model: "gpt-4.1",
-    estimate: { input: 2, output: 8, currency: "USD" }, version: 2 }]);
+    estimate: { input: 2, output: 8, currency: "USD" }, version: MODEL_CATALOG.version }]);
   expect(await server.chatProvider("anthropic/claude-sonnet-5-5")).toBeUndefined();
 });

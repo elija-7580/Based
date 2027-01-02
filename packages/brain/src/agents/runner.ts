@@ -11,7 +11,7 @@ import { REVIEW_SYSTEM, reviewText } from "./goalReview.js";
 import { remaining } from "./budget.js";
 import { meteredEngine } from "./meteredEngine.js";
 import { isTrashPlan, NO_PLAN, trashedByPlan, type PlannedAction } from "./plan.js";
-import { fromMs, type Rec, type RunData } from "./records.js";
+import { fromMs, type Rec, type RunData, type Usage3 } from "./records.js";
 import { directPlan, handOver, planOnce, type PlanAttempt, type PlannerExample } from "./planner.js";
 import { failureKind, LIMIT_PAUSES, TEMPORARY_PAUSES } from "./recovery.js";
 import { Permissions, mainArgument, ruleArguments } from "./permissions.js";
@@ -27,7 +27,7 @@ export interface TaskBackend {
   apply(id: string, event: TaskEvent): Promise<TaskView>;
   claim(id: string, owner: string, ttlSeconds?: number): Promise<boolean>;
   release(id: string, owner: string): Promise<void>;
-  addTaskUsage(id: string, usage: { inputTokens: number; outputTokens: number; costUSD: number }, model?: string): Promise<void>;
+  addTaskUsage(id: string, usage: Usage3, model?: string): Promise<void>;
   execute(id: string, confirmed?: boolean): Promise<TaskView>;
   undo(id: string): Promise<TaskView>;
   fileNote(id: string, reason: string, dismiss?: boolean): Promise<TaskView>;

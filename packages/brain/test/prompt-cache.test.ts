@@ -118,10 +118,13 @@ describe("Anthropic prompt cache", () => {
 
   it("usage counts cached input in full, the price does not", async () => {
     const { usage } = await chat((p) => p, ["", ""]);
-    expect(usage[0]).toMatchObject({ inputTokens: 1000, outputTokens: 5 });
+    expect(usage[0]).toMatchObject({ inputTokens: 1000, outputTokens: 5, cacheReadTokens: 900, cacheWriteTokens: 90 });
+    expect(usage[0]).toHaveProperty("costBasis", "api");
     const u = { inputTokens: 1000, outputTokens: 5, cacheReadTokens: 900, cacheWriteTokens: 90 };
     expect((usage[0] as { costUSD: number }).costUSD).toBeCloseTo(estimateCost("anthropic/claude-opus-5-6", u), 12);
-    // 10 × 1 + 90 × 1,25 + 900 × 0,1 = 212,5 Tokens zum vollen Preis
-    expect(estimateCost("anthropic/claude-opus-5-6", u)).toBeCloseTo((212.5 * 5 + 5 * 25) / 1e6, 12);
+    // Katalog: 4 USD Eingabe, 0,20 USD Cache-Lesen, 20 USD Ausgabe; Ablegen kostet das 1,25-Fache der Eingabe.
+    expect(estimateCost("anthropic/claude-opus-5-6", u)).toBeCloseTo((10 * 4 + 90 * 1.25 * 4 + 900 * 0.2 + 5 * 20) / 1e6, 12);
+    // Ohne Katalogeintrag bleibt es bei der Preisklasse aus dem Namen und dem allgemeinen Cache-Faktor.
+    expect(estimateCost("anthropic/claude-opus-x", u)).toBeCloseTo((212.5 * 5 + 5 * 25) / 1e6, 12);
   });
 });

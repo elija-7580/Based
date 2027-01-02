@@ -1,8 +1,8 @@
 // BSD-243 Teil 2: Modell für Läufe auf dem Server (Zeitpläne bei geschlossener App). Eingerichtet über
 // BASED_ANTHROPIC_API_KEY (+ optional BASED_AGENT_MODEL); Werkzeuge: die Workspace-Werkzeuge über den Server-Store.
 // MCP-Verbindungen laufen mit, sobald ihre Anmeldung am Server liegt (shared-accounts.ts, shared-tools.ts).
-import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, ModelEngine, OpenAIProvider, planSessionChoice, RedactingEngine, RedactingProvider, WorkspaceTools, type ChatEngine, type AgentRunnerOptions, type AIProvider, type CodingSessions, type FetchLike } from "@based/brain";
-import { modelDetails, ModelPolicyError, checkRunModel, AgentStore, isConversationTurn, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
+import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, ModelEngine, OpenAIProvider, planSessionChoice, provenSubscription, RedactingEngine, RedactingProvider, WorkspaceTools, type ChatEngine, type AgentRunnerOptions, type AIProvider, type CodingSessions, type FetchLike } from "@based/brain";
+import { isLoopback, modelDetails, runsLocally, ModelPolicyError, checkRunModel, AgentStore, isConversationTurn, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import { pdfTextNode } from "./drive-tools.js";
 import { kDrivePermits, kDriveTools } from "./kdrive-tools.js";
@@ -20,7 +20,7 @@ import type { SharedAccounts } from "./shared-accounts.js";
 import { isLocalModel, type RunRedaction } from "./run-redaction.js";
 import { runScope, type SharedConnectionTools } from "./shared-tools.js";
 import { which } from "@based/brain/acp-node";
-import { chatgptStatusOf, claudeStatusOf, CONTAINER_CLAUDE, localPlanBackend, type CodingHost } from "./plan-backend.js";
+import { chatgptStatusOf, claudePlanOf, claudeStatusOf, CONTAINER_CLAUDE, localPlanBackend, type CodingHost } from "./plan-backend.js";
 
 export const DEFAULT_AGENT_MODEL = "claude-sonnet-5-5";
 
@@ -54,16 +54,17 @@ export function serverModelFor(ref: string | undefined, fallback: string): strin
 
 // A direct stream has no run on which to hold and book API charges. With a workspace cap,
 // require a metered run even if a key is available. Re-read the rules on each provider call.
-function checkServerRequest(store: WorkspaceStore, ref: string, runID?: string) {
+// `local`: the provider's own statement. Ollama can also run elsewhere, so its name does not lift the cap.
+function checkServerRequest(store: WorkspaceStore, ref: string, local: boolean | undefined, runID?: string) {
   const cap = checkRunModel(store, ref);
-  if (!runID && cap !== undefined && !isLocalModel(ref.split("/")[0]!))
+  if (!runID && cap !== undefined && !runsLocally(ref, local))
     throw new ModelPolicyError("The workspace budget requires a metered agent run for this model.");
 }
 
-function guardedModel(store: WorkspaceStore, engine: ModelEngine, runID?: string) {
-  checkServerRequest(store, engine.label, runID);
+function guardedModel(store: WorkspaceStore, engine: ModelEngine, local: boolean | undefined, runID?: string) {
+  checkServerRequest(store, engine.label, local, runID);
   const guarded = engine.withStream(provider => (messages, options) => {
-    checkServerRequest(store, provider.id + "/" + options.model, runID);
+    checkServerRequest(store, provider.id + "/" + options.model, provider.local, runID);
     return provider.stream(messages, options);
   });
   return Object.assign(guarded, { modelRef: engine.label });
@@ -81,7 +82,7 @@ export function anthropicAgentEngine(store: WorkspaceStore, o: ServerModelOption
   const low = o.lowModel || fallback;
   return (req) => {
     if (req.model?.includes("/") && !/^anthropic\/\S+$/.test(req.model)) throw new Error("Selected provider unavailable.");
-    return guardedModel(store, new ModelEngine({ provider, model: serverModelFor(req.model, req.forceLow ? low : fallback), tools: tools(req.runID), policy: req.policy }), req.runID);
+    return guardedModel(store, new ModelEngine({ provider, model: serverModelFor(req.model, req.forceLow ? low : fallback), tools: tools(req.runID), policy: req.policy }), provider.local, req.runID);
   };
 }
 
@@ -120,6 +121,13 @@ export interface ServerProviderStatus {
   /** Der Schlüssel kam aus der App (shared-accounts.ts); `models` stehen damit auf allen Geräten im Chat. */
   shared?: true;
   models?: string[];
+  /**
+   * The program's own account report names a subscription. Absent: no proof, so nothing may be called one. False (ChatGPT
+   * only): signed in with a plan, but the sessions on this server may use another service or account.
+   */
+  subscription?: boolean;
+  /** Ollama on this server's own computer. Absent: a remote address, or nobody knows how it is billed. */
+  local?: true;
   details?: ReturnType<typeof modelDetails>[];
 }
 
@@ -154,6 +162,8 @@ export interface ServerAgentConfig {
 }
 
 const keyOf = (env: ServerAgentConfig["env"], id: string) => (env[`BASED_${id.toUpperCase()}_API_KEY`] ?? "").trim();
+/** The provider list must stay quick. A late account report counts from the next question on. */
+const OVERVIEW_REPORT_WAIT_MS = 2_000;
 const splitRef = (ref: string | undefined): { kind: string; model: string } | undefined => {
   const slash = ref?.indexOf("/") ?? -1;
   return ref && slash > 0 && ref.length > slash + 1 ? { kind: ref.slice(0, slash), model: ref.slice(slash + 1) } : undefined;
@@ -253,14 +263,14 @@ export class ServerAgents {
       const model = resolveServerModel(await this.status());
       if (!model.ready || model.source !== "server" || model.ref !== ref) return;
     }
-    checkServerRequest(this.store, ref);
     const inner = this.provider(asked.kind);
+    checkServerRequest(this.store, ref, inner?.local);
     if (!inner) return;
     const provider: AIProvider = {
-      id: inner.id, displayName: inner.displayName, models: inner.models, imageInput: inner.imageInput === true,
+      id: inner.id, displayName: inner.displayName, models: inner.models, imageInput: inner.imageInput === true, local: inner.local,
       stream: async (messages, options) => {
         if (options.model !== asked.model) throw new ModelPolicyError();
-        checkServerRequest(this.store, ref);
+        checkServerRequest(this.store, ref, inner.local);
         return inner.stream(messages, options);
       },
     };
@@ -287,6 +297,11 @@ export class ServerAgents {
     return this.keyed().includes(kind) || this.cliAgents().some((a) => a.id === kind);
   }
 
+  /** Ollama on this computer. Any other address, also in the own network, may belong to someone who bills for it. */
+  private ollamaHere(): boolean {
+    return !this.fromApp("ollama") && isLoopback(this.c.env.BASED_OLLAMA_URL ?? "");
+  }
+
   private provider(kind: string): AIProvider | undefined {
     const env = this.c.env, f = this.c.fetch ? { fetch: this.c.fetch } : {};
     if (!this.keyed().includes(kind)) return undefined;
@@ -298,7 +313,8 @@ export class ServerAgents {
       return new OpenAIProvider({ id: kind, displayName: known?.name ?? "OpenAI-compatible server", apiKey: app.key, ...(known?.baseURL ? { baseURL: known.baseURL } : {}), ...at, ...f });
     }
     if (kind === "anthropic") return new AnthropicProvider({ apiKey: keyOf(env, "anthropic"), ...(env.BASED_ANTHROPIC_BASE_URL ? { baseURL: env.BASED_ANTHROPIC_BASE_URL } : {}), ...f });
-    if (kind === "ollama") return OpenAIProvider.ollama({ baseURL: (env.BASED_OLLAMA_URL ?? "").trim(), ...f });
+    if (kind === "ollama") return OpenAIProvider.ollama({ baseURL: (env.BASED_OLLAMA_URL ?? "").trim(), local: this.ollamaHere(), ...f });
+    // Says nothing about `local`: even at a loopback address it can be a proxy to a paid service.
     if (kind === "compatible") return new OpenAIProvider({ id: "compatible", displayName: "OpenAI-compatible server", apiKey: keyOf(env, "compatible") || "none", baseURL: (env.BASED_COMPATIBLE_URL ?? "").trim(), ...f });
     const p = KEY_PROVIDERS.find((x) => x.id === kind);
     return p ? new OpenAIProvider({ id: p.id, displayName: p.name, apiKey: keyOf(env, p.id), ...(p.baseURL ? { baseURL: p.baseURL } : {}), ...f }) : undefined;
@@ -358,7 +374,7 @@ export class ServerAgents {
       if (cli && plan && !this.keyed().includes(choice.kind)) {
         const backend = backendOf(plan);
         connect();
-        return planMemory(Object.assign(masked(new CodexChatEngine({ backend, level: "auto", sessions: new Map(), ...via, policy: req.policy, plan: { name: cli.name, label: `${cli.name} (your plan)`, status: () => this.cliStatus(cli.id) } })), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
+        return planMemory(Object.assign(masked(new CodexChatEngine({ backend, level: "auto", sessions: new Map(), ...via, policy: req.policy, plan: { name: cli.name, label: cli.name, status: () => this.cliStatus(cli.id) } })), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
       }
       const bare = this.provider(choice.kind);
       if (!bare) return undefined;
@@ -388,7 +404,7 @@ export class ServerAgents {
       const open = local.length ? combineToolHosts(tools, ...local) : tools;
       const host = runID && this.c.access ? this.c.access.limit(runID, open) : open;
       const own = attributeMemories(host, { id, name, runID: req.runID });
-      return guardedModel(this.store, new ModelEngine({ provider, model, tools: hiding ? hiding.guard(own) : own, policy: req.policy }), req.runID);
+      return guardedModel(this.store, new ModelEngine({ provider, model, tools: hiding ? hiding.guard(own) : own, policy: req.policy }), provider.local, req.runID);
     };
   }
 
@@ -398,9 +414,9 @@ export class ServerAgents {
     const out: ServerProviderStatus[] = [];
     const noRoot = "Start based-server with --coding-root <folder> (the Docker setup does this).";
     if (plan) {
-      const [c, g] = await Promise.all([claudeStatusOf(plan.coding, plan.host), chatgptStatusOf(plan.coding, plan.host, true)]);
-      out.push({ id: "claude", name: "Claude plan (Claude Code)", kind: "plan", ready: c.ready, summary: c.summary, fix: c.fix, isDefault: false });
-      out.push({ id: "chatgpt", name: "ChatGPT plan (Codex)", kind: "plan", ready: g.ready, summary: g.summary, fix: g.fix, isDefault: false });
+      const [c, g] = await Promise.all([claudePlanOf(plan.coding, plan.host, OVERVIEW_REPORT_WAIT_MS), chatgptStatusOf(plan.coding, plan.host, true)]);
+      out.push({ id: "claude", name: "Claude plan (Claude Code)", kind: "plan", ready: c.ready, summary: c.summary, fix: c.fix, isDefault: false, ...(c.subscription && { subscription: true }) });
+      out.push({ id: "chatgpt", name: "ChatGPT plan (Codex)", kind: "plan", ready: g.ready, summary: g.summary, fix: g.fix, isDefault: false, ...(g.login === "chatgpt" && { subscription: provenSubscription(g) }) });
     } else {
       out.push({ id: "claude", name: "Claude plan (Claude Code)", kind: "plan", ready: false, summary: "Agent sessions are off on this server.", fix: noRoot, isDefault: false });
       out.push({ id: "chatgpt", name: "ChatGPT plan (Codex)", kind: "plan", ready: false, summary: "Agent sessions are off on this server.", fix: noRoot, isDefault: false });
@@ -435,8 +451,9 @@ export class ServerAgents {
     }
     for (const row of out) {
       const models = new Set([...(row.models ?? []), ...(row.model ? [row.model] : [])]);
-      const access = row.kind === "plan" ? "subscription" : isLocalModel(row.id) ? "local" : "api";
-      if (models.size) row.details = [...models].map(model => modelDetails(row.id, model, access));
+      if (row.id === "ollama" && this.ollamaHere()) row.local = true;
+      const access = (model: string) => row.kind === "plan" ? (row.subscription ? "subscription" : "unknown") : runsLocally(row.id + "/" + model, row.local) ? "local" : "api";
+      if (models.size) row.details = [...models].map(model => modelDetails(row.id, model, access(model)));
     }
     return out;
   }

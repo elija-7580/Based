@@ -12,6 +12,7 @@
 //   { type: "agentTask", parent: "w", text: <Eingabe, gekürzt>, props: { task: TaskData } }
 import { z } from "zod";
 import { jsonValue } from "@based/core";
+import type { UsageSum } from "../pricing.js";
 import type { ValidPlan } from "./plan.js";
 import { TASK_STATES, type TaskState } from "./taskState.js";
 
@@ -110,7 +111,7 @@ export interface TaskData {
   runID?: string;
   /** Wer gerade daran arbeitet (Tab/Gerät) und bis wann (Swift-Sekunden). */
   lease?: { owner: string; until: number };
-  usage?: { inputTokens: number; outputTokens: number; costUSD: number };
+  usage?: UsageSum;
   log: TaskLogEntry[];
   [key: string]: unknown;
 }

@@ -150,6 +150,11 @@ export const isAbort = (e: unknown): boolean => e instanceof AbortError || (e in
 /** Ein Modell-Anbieter. Implementierungen: Anthropic, OpenAI-kompatibel (auch Ollama). */
 export interface AIProvider {
   readonly imageInput?: boolean;
+  /**
+   * Runs on this computer and bills nothing (true). Only Ollama at a loopback address states it. Any other local server
+   * can pass requests on to a paid service, so it says nothing. False: a remote address.
+   */
+  readonly local?: boolean | undefined;
   readonly id: string;
   readonly displayName: string;
   /** Vom Nutzer eingetragene Modelle (nichts fest verdrahtet). */

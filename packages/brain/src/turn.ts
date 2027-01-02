@@ -3,6 +3,7 @@
 // Ereignisfolge ergibt immer dieselben Teile (IDs zählen hoch), live wie beim Wiederöffnen eines Transkripts.
 // Nicht portiert: To-do-Listen (TodoWrite) und Datei-Diffs der Coding-CLIs – die Engines dafür laufen auf dem Server.
 import { isKnownChatEvent, type ChatEvent, type JSONValue, type StoredChatEvent } from "./events.js";
+import { sumUsage, type CountedUsage, type UsageSum } from "./pricing.js";
 
 export type ChatPartKind = "thinking" | "text" | "tool";
 /** `waiting`: das Werkzeug wartet auf die Freigabe des Nutzers. */
@@ -27,10 +28,7 @@ export interface ChatPart {
   provisional: boolean;
 }
 
-export interface TurnUsage {
-  inputTokens: number;
-  outputTokens: number;
-  costUSD: number;
+export interface TurnUsage extends UsageSum {
   /** Mindestens ein Kostenwert war geschätzt. */
   estimated: boolean;
 }
@@ -44,13 +42,8 @@ export interface AnswerVariant {
 
 export const ZERO_USAGE: TurnUsage = { inputTokens: 0, outputTokens: 0, costUSD: 0, estimated: false };
 
-export function addUsage(a: TurnUsage, e: { inputTokens: number; outputTokens: number; costUSD?: number | undefined; estimated?: boolean | undefined }): TurnUsage {
-  return {
-    inputTokens: a.inputTokens + e.inputTokens,
-    outputTokens: a.outputTokens + e.outputTokens,
-    costUSD: a.costUSD + (e.costUSD ?? 0),
-    estimated: a.estimated || e.estimated === true,
-  };
+export function addUsage(a: TurnUsage, e: CountedUsage & { estimated?: boolean | undefined }): TurnUsage {
+  return { ...sumUsage(a, e), estimated: a.estimated || e.estimated === true };
 }
 
 const part = (id: string, kind: ChatPartKind, text = "", status: ChatPartStatus = "done"): ChatPart => ({ id, kind, text, toolName: "", detail: "", status, provisional: false });

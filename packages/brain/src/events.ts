@@ -4,6 +4,7 @@
 // Objekte sind „loose“: unbekannte Felder neuerer Versionen bleiben beim Lesen und Zurückschreiben erhalten (ADR 0002).
 import { z } from "zod";
 import { jsonValue, type JSONValue } from "@based/core";
+import { COST_BASES } from "./pricing.js";
 
 const ev = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) => z.looseObject({ type: z.literal(type), ...shape });
 
@@ -33,6 +34,11 @@ export const chatEvent = z.union([
   /** Verbrauch eines Modellaufrufs; `costUSD` ist geschätzt, wenn der Anbieter nichts meldet (`estimated`). */
   ev("usage", {
     inputTokens: z.number(), outputTokens: z.number(), costUSD: z.number().optional(), estimated: z.boolean().optional(), model: z.string().optional(),
+    /** Worauf der Betrag beruht (Katalogpreis, geraten, Abo, eigener Server), zum Zeitpunkt des Aufrufs. Fehlt bei älteren Ereignissen. */
+    costBasis: z.enum(COST_BASES).optional().catch(undefined),
+    /** Anteile von `inputTokens` aus dem Prompt-Cache, nur wenn der Anbieter sie meldet. */
+    cacheReadTokens: z.number().int().nonnegative().optional().catch(undefined),
+    cacheWriteTokens: z.number().int().nonnegative().optional().catch(undefined),
     // Momentaufnahme, kein addierbarer Verbrauch. Alte Sitzungen enthalten sie nicht.
     context: z.object({ used: z.number().int().nonnegative(), size: z.number().int().positive(), source: z.enum(["acp", "budget"]) }).optional().catch(undefined),
   }),

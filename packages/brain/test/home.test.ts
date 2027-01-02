@@ -307,6 +307,11 @@ describe("Detailseiten", () => {
     expect(d.metrics.map((m) => m.label)).toEqual(["Runtime", "Cost", "Tokens"]);
     expect(d.metrics[0]!.value).toBe("28m 00s");
     expect(d.metrics[1]).toMatchObject({ value: "0.12 €", sub: "of 0.40 € for this run" });
+    // Die Kostengrundlage steht neben der Grenze; ohne beides bleibt die Zeile leer.
+    s.runs.push(run("guess", { costEUR: 0.1, budgetEUR: 0.4, usage: { inputTokens: 1, outputTokens: 1, costUSD: 0.1, costBasis: "unknown" } }),
+      run("local", { usage: { inputTokens: 1, outputTokens: 1, costUSD: 0, costBasis: "local" } }));
+    const costSub = (id: string) => agentDetail(id, s, NOW)!.metrics[1]!.sub;
+    expect(["guess", "local", "child"].map(costSub)).toEqual(["of 0.40 € for this run · API price unknown", "Local", undefined]);
     expect(d.tree.map((n) => [n.label, n.depth])).toEqual([["Main agent", 0], ["r", 1], ["child", 2]]);
     expect(d.lands).toEqual([{ label: "Project Publit", projectID: "proj" }]);
     expect(d.live.map((l) => l.verb)).toEqual(["Received", "Done", "Started"]);

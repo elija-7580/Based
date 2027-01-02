@@ -580,3 +580,94 @@ it("a refusal applies to identical retries in one live run, never to a different
   expect(titles).not.toContain("Draft");
   expect(titles.filter(t => t === "Review")).toHaveLength(2);
 });
+
+describe("Kostengrundlage am Lauf (#844)", () => {
+  const call = { inputTokens: 10, outputTokens: 5, costUSD: 0.01 };
+
+  it("kommt mit dem Verbrauch an den Lauf; ein ungewisser Anteil bleibt sichtbar", () => {
+    const { agents, store } = setup();
+    const { id } = agents.createRun({ kind: "chat", status: "running", agentID: MAIN_AGENT_ID, title: "Report" });
+    const text = () => new WorkspaceTools(store).callSync("get_run", { run_id: id }).text;
+    agents.updateRun(id, { addUsage: { ...call, costUSD: 0, costBasis: "local" } });
+    expect(agents.run(id)?.data.usage.costBasis).toBe("local");
+    expect(text()).toMatch(/Usage: .* · Local$/m);
+    agents.updateRun(id, { addUsage: { ...call, costBasis: "api" } });
+    expect(agents.run(id)?.data.usage.costBasis).toBe("api");
+    expect(text()).not.toMatch(/Usage: .* · (Local|API price unknown)/);
+    agents.updateRun(id, { addUsage: { ...call, costBasis: "unknown" } });
+    agents.updateRun(id, { addUsage: { ...call, costBasis: "api" } });
+    expect(agents.run(id)?.data.usage).toMatchObject({ inputTokens: 40, costBasis: "unknown" });
+    expect(text()).toMatch(/Usage: .* · API price unknown$/m);
+  });
+
+  it("ein älterer Lauf ohne Angabe wird nicht nachträglich bewertet", () => {
+    const { agents, store } = setup();
+    const { id } = agents.createRun({ kind: "chat", status: "running", agentID: MAIN_AGENT_ID, title: "Old", model: "compatible/gpt-4.1", usage: call });
+    const before = agents.run(id)!.data;
+    expect(before.usage).toEqual(call);
+    expect(new WorkspaceTools(store).callSync("get_run", { run_id: id }).text).not.toMatch(/Usage: .* · (Local|Subscription|API price unknown)/);
+    agents.updateRun(id, { addUsage: { ...call, costUSD: 0, costBasis: "local" } });
+    const after = agents.run(id)!.data;
+    expect(after.usage).toEqual({ inputTokens: 20, outputTokens: 10, costUSD: 0.01 });
+    expect(after.costEUR).toBe(before.costEUR);
+  });
+});
+
+describe("Automatisch gebundener Plan (#794)", () => {
+  const queued = (agents: AgentStore, patch: Pick<RunData, "model" | "modelRef"> = {}) =>
+    agents.createRun({ kind: "schedule", status: "queued", agentID: MAIN_AGENT_ID, title: "Report", ...patch }).id;
+
+  it("bindet nur Läufe ohne Auswahl und ersetzt keine feste Auswahl", () => {
+    const { agents } = setup();
+    const open = queued(agents), fixed = queued(agents, { modelRef: "claude/opus" }), named = queued(agents, { model: "claude/opus" });
+    for (const id of [open, fixed, named]) agents.updateRun(id, { autoModelRef: "chatgpt/auto" });
+    expect(agents.run(open)?.data).toMatchObject({ modelRef: "chatgpt/auto", autoModelRef: "chatgpt/auto" });
+    expect(agents.run(fixed)?.data.modelRef).toBe("claude/opus");
+    expect(agents.run(named)?.data.modelRef).toBeUndefined();
+    for (const id of [fixed, named]) expect(agents.run(id)?.data.autoModelRef).toBeUndefined();
+  });
+
+  it("jede Auswahl beendet die automatische Bindung, auch für denselben Plan", () => {
+    const { agents } = setup();
+    for (const chosen of ["chatgpt/auto", "claude/opus"]) {
+      const id = queued(agents);
+      agents.updateRun(id, { autoModelRef: "chatgpt/auto" });
+      agents.updateRun(id, { result: "Waiting for subscription capacity." });
+      expect(agents.run(id)?.data.autoModelRef).toBe("chatgpt/auto");
+      agents.updateRun(id, { modelRef: chosen });
+      expect(agents.run(id)?.data.modelRef).toBe(chosen);
+      expect(agents.run(id)?.data.autoModelRef).toBeUndefined();
+    }
+  });
+
+  it("merkt sich zum Ersatz den eigenen Plan, bis der Lauf zurückkehrt oder jemand wählt", () => {
+    const { agents } = setup();
+    const onAlternative = { autoModelRef: "claude/auto", autoModelFrom: "chatgpt/auto" };
+    const returned = queued(agents), chosen = queued(agents);
+    for (const id of [returned, chosen]) {
+      agents.updateRun(id, { autoModelRef: "chatgpt/auto" });
+      expect(agents.run(id)?.data.autoModelFrom).toBeUndefined();
+      agents.updateRun(id, onAlternative);
+      expect(agents.run(id)?.data).toMatchObject({ modelRef: "claude/auto", ...onAlternative });
+    }
+    agents.updateRun(returned, { autoModelRef: "chatgpt/auto" });
+    expect(agents.run(returned)?.data).toMatchObject({ modelRef: "chatgpt/auto", autoModelRef: "chatgpt/auto" });
+    expect(agents.run(returned)?.data).not.toHaveProperty("autoModelFrom");
+    // Dieselbe Kennung ausdrücklich gewählt ist eine Wahl, kein Ersatz mehr.
+    agents.updateRun(chosen, { modelRef: "claude/auto" });
+    agents.updateRun(chosen, { autoModelRef: "chatgpt/auto" });
+    expect(agents.run(chosen)?.data.modelRef).toBe("claude/auto");
+    for (const key of ["autoModelRef", "autoModelFrom"]) expect(agents.run(chosen)?.data).not.toHaveProperty(key);
+  });
+
+  it("übernimmt auch mit gemerktem Plan keinen Ersatz für eine feste Auswahl", () => {
+    const { agents } = setup();
+    const fixed = queued(agents, { modelRef: "claude/opus" }), named = queued(agents, { model: "claude/opus" });
+    for (const id of [fixed, named]) {
+      const before = { ...agents.run(id)!.data };
+      agents.updateRun(id, { autoModelRef: "chatgpt/auto", autoModelFrom: "claude/auto" });
+      const { modelRef, autoModelRef, autoModelFrom } = agents.run(id)!.data;
+      expect({ modelRef, autoModelRef, autoModelFrom }).toEqual({ modelRef: before.modelRef, autoModelRef: undefined, autoModelFrom: undefined });
+    }
+  });
+});

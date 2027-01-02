@@ -191,9 +191,11 @@ describe("BSD-257 ChatGPT über Codex", () => {
     const claude: AgentDefinition = { ...codex, id: "claude", name: "Claude Code" };
     const { client, url } = await setup("missing", [claude], true);
     expect((await get(`${url}/coding/claude`)).body).toMatchObject({ ready: true, installed: true, loggedIn: true, version: "2.1.0 (Claude Code)", agent: "claude" });
+    // Dieses Programm meldet kein Konto: Angemeldet heißt nicht, dass ein Abo belegt ist.
+    expect((await get(`${url}/coding/claude`)).body).not.toHaveProperty("subscription");
     const sessions = new Map<string, string>();
     const engine = new CodexChatEngine({ backend: client, level: "auto", sessions, key: "claude\nchat-1", waitMs: 1000, plan: claudePlanAgent(client) });
-    expect(engine.label).toBe("Claude plan (Claude Code)");
+    expect(engine.label).toBe("Claude Code");
     expect(textOf(await turn(engine, "hello"))).toBe("Hi there");
     expect(textOf(await turn(engine, "mcp"))).toBe('["based"]');
     expect((await client.sessions()).map((s) => s.agentId)).toEqual(["claude"]);

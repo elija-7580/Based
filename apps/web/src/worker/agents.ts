@@ -40,7 +40,7 @@ export type AgentAction =
   | { op: "apply"; id: string; event: TaskEvent }
   | { op: "claim"; id: string; owner: string; ttl?: number }
   | { op: "release"; id: string; owner: string }
-  | { op: "addTaskUsage"; id: string; usage: { inputTokens: number; outputTokens: number; costUSD: number }; model?: string }
+  | { op: "addTaskUsage"; id: string; usage: RunData["usage"]; model?: string }
   | { op: "execute"; id: string; confirmed?: boolean }
   | { op: "undo"; id: string }
   | { op: "stopRun"; id: string }
