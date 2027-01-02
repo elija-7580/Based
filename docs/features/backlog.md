@@ -4,7 +4,7 @@
 
 [Funktionskatalog](README.md) · [Prüfprotokoll](pflege.md) · [Heute offen auf GitHub](https://github.com/elija-7580/Based/issues?q=is%3Aissue%20is%3Aopen)
 
-[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **212 offen, 28 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
+[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **214 offen, 28 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
 
 ## Reihenfolge
 
@@ -221,6 +221,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#841](https://github.com/elija-7580/Based/issues/841) P1 · Im Chat Daten vergleichen und kurze Formulare direkt in der Antwort ausfüllen | [chat-artifacts.spec.ts](../../apps/web/e2e/chat-artifacts.spec.ts) | Teilstand | Vor dem Versand wird die Formularversion geprüft. Neue Antwortblöcke übernehmen weder Eingaben noch Sortierzustand. Live-Modell, Screenreader und beide Themes visuell prüfen. |
 | [#938](https://github.com/elija-7580/Based/issues/938) Belegstellen einer Antwort direkt im Chat mit den Originalzeilen vergleichen | [citedText.test.tsx](../../apps/web/src/brain/citedText.test.tsx) | Zielablauf unbelegt | Vorschau der Originalstelle im Gespräch bauen, zuerst für Seiten, dann für Tabellen und Dateien. |
 | [#996](https://github.com/elija-7580/Based/issues/996) HTML-Karte zeigt „HTML“ statt des Titels, wenn der Kopfbereich sehr lang ist | [visibleHtml.ts](../../apps/web/src/shell/visibleHtml.ts) | Konkreter Befund | Grenze anheben, Laufzeit mit kaputtem HTML neu messen und langen Data-URI vor dem Titel testen. |
+| [#1065](https://github.com/elija-7580/Based/issues/1065) Chat: Beim Hochscrollen während einer Antwort springt das Protokoll manchmal ans Ende zurück | [useChatScroll.test.tsx](../../apps/web/src/chat/useChatScroll.test.tsx) | Teilstand | Korrektur auf Branch: Neuer Inhalt überschreibt ein noch nicht gemeldetes Hochscrollen nicht mehr. Wiederholte Läufe von chat-continuity.spec.ts auf main vergleichen und am iPhone beim Schreiben einer Antwort hochscrollen. |
 
 ## Briefing
 
