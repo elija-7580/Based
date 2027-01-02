@@ -1,0 +1,5 @@
+2027-01-02 08:07:25.310 F  Based[29561:148cb] [com.friedrich-ulrich.based.next:touch] Touch began at 360,824 after 0 moves on UIButton native-create
+2027-01-02 08:07:25.352 F  Based[29561:148cb] [com.friedrich-ulrich.based.next:touch] Touch ended at 360,824 after 0 moves on UIButton native-create
+2027-01-02 08:07:29.886 F  Based[29561:148cb] [com.friedrich-ulrich.based.next:touch] Touch began at 269,809 after 0 moves on UIStackView
+2027-01-02 08:07:39.257 F  Based[29561:148cb] [com.friedrich-ulrich.based.next:touch] Touch began at 21,187 after 0 moves on UIView
+2027-01-02 08:07:47.100 F  Based[29561:148cb] [com.friedrich-ulrich.based.next:touch] Touch began at 20,209 after 0 moves on UIView
