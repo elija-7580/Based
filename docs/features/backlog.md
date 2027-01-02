@@ -107,6 +107,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 |---|---|---|---|
 | [#652](https://github.com/elija-7580/Based/issues/652) Graph übersichtlicher und beständig anordnen | [graph-layout.spec.ts](../../apps/web/e2e/graph-layout.spec.ts) | Teilnachweis | Große Graphen nach Neustart auf Anordnung und Lesbarkeit prüfen. |
 | [#654](https://github.com/elija-7580/Based/issues/654) Whiteboard: die letzten beiden Ausbaustufen | [board.spec.ts](../../apps/web/e2e/board.spec.ts) | Teilnachweis | Die in BSD-268 und BSD-269 beschriebenen Stufen gegenüber dem aktuellen Board abgrenzen. |
+| [#987](https://github.com/elija-7580/Based/issues/987) Feinschliff · Board-Import verliert Inhalte ohne Hinweis, Zoomknöpfe verdecken am Telefon den ersten Zettel | [board.spec.ts](../../apps/web/e2e/board.spec.ts) | Konkreter Befund | Stille Verluste bei Excalidraw, Canvas und `.docx` melden oder übernehmen. Zoomknöpfe bei 390 px prüfen. |
 
 ## Dateien und Drive
 
