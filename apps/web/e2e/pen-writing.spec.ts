@@ -54,7 +54,7 @@ const answer = async (page: Page, script: unknown) => {
   await page.evaluate((s) => (globalThis as unknown as { __basedChat: { useScript(s: unknown, d: number, images: boolean): void } }).__basedChat.useScript(s, 0, true), script);
 };
 
-test("Abgelaufene Tinte verschwindet nach dem Start, auch wenn niemand eine Seite öffnet", async ({ page }) => {
+test("Liegen gebliebene Tinte räumt der Start weg, auch wenn niemand eine Seite öffnet", async ({ page }) => {
   const key = "based.pen.ink:one:p1:x.1";
   await page.addInitScript((k) => localStorage.setItem(k, JSON.stringify({ at: 0, b: [{ s: [{ w: 2, m: 0, p: [0, 0, 50] }] }] })), key);
   await page.goto("/");

@@ -152,7 +152,7 @@ it("verschwindet beim Trennen auch, wenn der Server beim Anschließen noch nicht
   stop();
 });
 
-it("bleibt, wenn ohne Server nur ein neuer abgelehnt wird", async () => {
+it("bleibt, wenn beim Trennen gar kein Server gespeichert war", async () => {
   const a = await tab(), { syncConfig } = await import("./storage.js");
   const stop = a.connectPenInk({ command: vi.fn(), getState: () => ({ ready: false, titles: new Map() }), subscribe: () => () => undefined } as never);
   a.open("p1").session.save([ink("b1")]);
