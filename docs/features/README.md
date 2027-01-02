@@ -348,6 +348,8 @@ Tickets · [#609](https://github.com/elija-7580/Based/issues/609) · [#610](http
 
 Seiten, Datenbanken, Kalender und Chat mobil verwenden, Sprache erfassen. Native Nachweise stehen in androidTest und test, Telefon-Webtests prüfen nur den Webpfad.
 
+Eine Datenbank über ihren Titel oder „Rename…“ im Seitenmenü umbenennen, auch in der iPhone-App über das Menü. Ein Name, der inzwischen woanders geändert wurde, wird nicht überschrieben. „/table“ legt auf dem Telefon eine Datenbank an, die als Tabelle offen steht. Belege · `database` in [BasedUITest.kt](../../apps/android/app/src/androidTest/java/com/friedrichulrich/based/BasedUITest.kt), [NativeName.test.tsx](../../apps/web/src/mobile/NativeName.test.tsx), [pageText.test.ts](../../apps/web/src/mobile/pageText.test.ts)
+
 Einstieg und Belege · [src](../../apps/android/app/src) · [androidTest](../../apps/android/app/src/androidTest) · [test](../../apps/android/app/src/test) · [phone-writing.spec.ts](../../apps/web/e2e/phone-writing.spec.ts) · [phone-voice-server.spec.ts](../../apps/web/e2e/phone-voice-server.spec.ts)
 
 Mit 200 % Schrift und Vorleser bedienen. Ziele ab 48 dp, ein Wochenbeginn in Kalender und Datumsauswahl. Gemessen sind Home mit 200 % Schrift, eine Datenbank, das Blatt für ein Datum (auch 360 dp breit) und das Menü eines Kommentars; die übrigen Ansichten nicht. Belege · `looks`, `narrow`, `row` und `views` in BasedUITest.kt, [DaysTest.kt](../../apps/android/app/src/test/java/com/friedrichulrich/based/DaysTest.kt), [nativeBars.test.ts](../../apps/web/src/mobile/nativeBars.test.ts). TalkBack am Gerät offen.

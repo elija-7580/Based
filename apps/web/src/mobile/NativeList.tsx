@@ -27,6 +27,8 @@ export interface NativeListFrame {
   scopes?: readonly NativeChoice[] | undefined; scope?: string; onScope?: (id: string) => void;
   /** Papierkorb, Sperre, Import (pageNotes.ts). */
   notes?: readonly NativeNote[]; onNote?: (note: string, button: string) => void;
+  /** Ein Tipp auf den Titel ändert den Namen. Fehlt es, bleibt er stehen. */
+  onRename?: (() => void) | undefined;
 }
 
 const VIEW: Record<string, string> = {
@@ -67,7 +69,7 @@ export function NativeList({ frame: around, list }: { frame: NativeListFrame; li
   }, () => list.onOpen(r.id), r.commands.map(action))) });
   seen.add(frame.page);
   useNativePart("list", {
-    page: frame.page, ...(list.layout === "list" || choose ? {} : { layout: list.layout }), title: frame.title, ...(frame.detail ? { detail: frame.detail } : {}), ...(frame.icon ? { icon: frame.icon } : {}),
+    page: frame.page, ...(list.layout === "list" || choose ? {} : { layout: list.layout }), title: frame.title, ...(frame.detail ? { detail: frame.detail } : {}), ...(frame.icon ? { icon: frame.icon } : {}), ...(frame.onRename ? { renames: true as const } : {}),
     ...(frame.tabs && frame.tabs.length > 1 ? { tabs: [...frame.tabs], tab: frame.tab ?? frame.tabs[0]!.id } : {}),
     ...(frame.scopes && frame.scopes.length > 1 ? { scopes: [...frame.scopes], scope: frame.scope ?? frame.scopes[0]!.id } : {}),
     views: list.views.map((v) => ({ id: v.id, label: v.name, on: v.on, ...(VIEW[v.type] ? { symbol: VIEW[v.type]! } : {}) })),
@@ -84,7 +86,7 @@ export function NativeList({ frame: around, list }: { frame: NativeListFrame; li
   }, {
     ...rows.on,
     view: list.onView, tool: (id: string, value?: string) => list.tools.find((t) => t.id === id)?.run(value ?? ""), search: list.onSearch,
-    tab: (id: string) => frame.onTab?.(id), scope: (id: string) => frame.onScope?.(id), button: (note: string, pressed: string) => frame.onNote?.(note, pressed),
+    tab: (id: string) => frame.onTab?.(id), scope: (id: string) => frame.onScope?.(id), rename: () => frame.onRename?.(), button: (note: string, pressed: string) => frame.onNote?.(note, pressed),
     check: (id: string, done: boolean) => { const run = list.onCheck; tickRow(id, () => run(id, done)); }, cell: list.onCell, toggle: list.onToggle, more: (cell?: string) => list.onMore(cell || undefined), note: (id?: number) => { if (note && (id === undefined || id === noteID(note))) note.run(); },
     // `true`: Die Zeile ist angelegt. Sonst behält die Hülle, was geschrieben wurde.
     add: (title: string, groupID: string, top?: boolean) => !list.locked && !!title.trim() && list.onAdd(title.trim(), groupID, top === true),

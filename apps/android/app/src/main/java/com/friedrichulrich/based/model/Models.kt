@@ -183,6 +183,8 @@ object TickReader : KSerializer<Tick> {
     /** What a view of its own kind shows (Views.kt). With lanes `sections` are only the heads of the columns. */
     val lanes: List<LaneModel>? = null, val columns: List<ColumnModel>? = null, val chart: ChartModel? = null, val map: PlacesModel? = null,
     val form: QuestionsModel? = null, val dashboard: DashboardModel? = null,
+    /** A tap on the title changes the name. */
+    val renames: Boolean? = null,
     /** Whose place this takes, as the workspace named it. Goes back with every tap: by then something else may stand there. */
     val seat: String? = null,
 ) {
