@@ -40,7 +40,8 @@ export function TasksDatabaseDemo({ onNotify }: TasksDatabaseDemoProps) {
   const [filterPriority, setFilterPriority] = useState<string>("all");
   const [filterOverdueOnly, setFilterOverdueOnly] = useState(false);
   const [focusedId, setFocusedId] = useState<string>("t-1");
-  const [peekId, setPeekId] = useState<string | null>("t-1");
+  // Geschlossen starten: die kompakten Eigenschaften der Zeilen bleiben sichtbar, Leertaste öffnet die Vorschau.
+  const [peekId, setPeekId] = useState<string | null>(null);
   const [showEmptyProps, setShowEmptyProps] = useState(false);
   const [revertedAi, setRevertedAi] = useState<Record<string, boolean>>({});
   const [addingGroup, setAddingGroup] = useState<TaskStatus | null>(null);

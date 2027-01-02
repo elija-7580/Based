@@ -84,7 +84,7 @@ export class ClipperBrowser {
     const dir = mkdtempSync(join(tmpdir(), "based-e2e-clipper-")), extension = join(dir, "extension");
     cpSync(SOURCE, extension, { recursive: true });
     const manifest = JSON.parse(readFileSync(join(extension, "manifest.json"), "utf8")) as object;
-    writeFileSync(join(extension, "manifest.json"), JSON.stringify({ ...manifest, host_permissions: ["http://127.0.0.1/*"] }));
+    writeFileSync(join(extension, "manifest.json"), JSON.stringify({ ...manifest, host_permissions: ["http://127.0.0.1/*", "http://localhost/*"] }));
     const context = await chromium.launchPersistentContext(join(dir, "profile"), {
       channel: "chromium", viewport: { width: 1280, height: 820 },
       args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, "--enable-unsafe-extension-debugging", `--host-resolver-rules=MAP ${SITE} 127.0.0.1`],

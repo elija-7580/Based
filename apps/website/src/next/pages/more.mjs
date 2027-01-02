@@ -25,17 +25,33 @@ const copy = (code) => `<div class="codebox"><pre tabindex="0"><code>${esc(code)
 
 /* ---------- Pricing ---------- */
 const BILL = [
-  ["Notion Business", 20, "per seat, monthly billing", true], ["Linear Basic", 10, "per user, billed yearly", true], ["Superhuman Mail Starter", 25, "per member, billed yearly", true],
-  ["Macro Pro", 40, "per seat, monthly billing"], ["AppFlowy Pro", 16, "per member, monthly billing"], ["Plane Pro", 8, "per seat, monthly billing"], ["Obsidian Sync", 5, "per person, monthly billing"],
+  ["Notion Business", 20, "monthly"], ["Linear Basic", 10, "yearly"], ["Superhuman Mail Starter", 25, "yearly"],
+  ["Macro Pro", 40, "monthly"], ["AppFlowy Pro", 16, "monthly"], ["Plane Pro", 8, "monthly"], ["Obsidian Sync", 5, "monthly"],
 ];
-const bill = `<div class="bill" data-bill><div>${BILL.map(([n, p, w, on]) => `<label class="row"><input type="checkbox" data-price="${p}"${on ? " checked" : ""}><span>${n}<small>$${p} ${w}</small></span><b data-line-price="${p}">$${p}</b></label>`).join("")}</div>
-<div class="bill-r"><label for="people">For <span data-people>1 person</span></label><input type="range" id="people" name="people" min="1" max="20" value="1"><output data-sum aria-live="polite">$55</output><p>a month, <span data-year>$660 a year</span></p><p>Based Notes costs nothing. You pay for your server and your own model account. These tools do things Based doesn't, so read the <a href="/compare/">comparisons</a> before you cancel anything.</p></div></div>`;
+const examples = {
+  "Startup": ["Notion Business", "Linear Basic"],
+  "Power User": ["Notion Business", "Linear Basic", "Superhuman Mail Starter"],
+  "Open-Source Team": ["AppFlowy Pro", "Plane Pro"],
+};
+const initialBill = BILL.reduce((total, [name, price]) => total + (examples.Startup.includes(name) ? price : 0), 0);
+const bill = `<div class="bill" data-bill><div>
+<div class="bill-examples" role="group" aria-label="Example tool combinations">${Object.entries(examples).map(([label, tools]) =>
+  `<button type="button" class="btn" data-example="${tools.join("|")}" aria-pressed="${label === "Startup"}">${label}</button>`).join("")}</div>
+${BILL.map(([name, price, billing]) => {
+  const on = examples.Startup.includes(name);
+  return `<div class="row"><label><input type="checkbox" value="${name}" data-price="${price}"${on ? " checked" : ""}><span>${name}<small>$${price} per seat/month, billed ${billing}</small></span></label>
+<label class="seats">Seats<input type="number" min="1" step="1" value="1" inputmode="numeric" aria-label="Seats for ${name}"${on ? "" : " disabled"}></label>
+<b data-line-price>${on ? `$${price}` : ""}</b></div>`;
+}).join("")}</div>
+<div class="bill-r"><h3>Selected subscriptions</h3><output data-sum>$${initialBill}</output><p>a month, <span data-year>$${initialBill * 12} a year</span></p>
+<p>Based Notes is free. Your actual savings depend on which subscriptions you cancel and what you pay for your server and AI. <a href="/compare/">Compare features</a> before you switch.</p>
+<p><small>Monthly list prices before tax, checked on ${CHECKED}.</small></p></div></div>`;
 
 const pricing = {
   path: "/pricing/", name: "Pricing", date: D, app: true,
   title: "Based Notes pricing: free for everyone, with every feature",
   description: "Based Notes is free for everyone, with every feature and no seat limit. Companies will pay for support and for their own licence. Those prices are coming soon.",
-  body: open(`The bill comes to ${ring("$0")}.`, "Most work software charges per person and month, and the tools add up. Based Notes is free for everyone, with every feature. Companies will pay for support and for a licence of their own, and those prices are coming soon.", { btns: [["/beta/", "Join the waitlist", true], ["#calculator", "What do you pay today?"]], side: invoice() }) +
+  body: open(`The bill comes to ${ring("$0")}.`, "Most work software charges per person and month, and the tools add up. Based Notes is free for everyone, with every feature. Companies will pay for support and for a licence of their own, and those prices are coming soon.", { btns: [["/beta/", "Join the waitlist", true], ["#calculator", "Estimate savings"]], side: invoice() }) +
     `<section class="band flush"><div class="wrap"><h2 class="sr">Plans</h2><div class="plans">
 <div><h3>Everyone</h3><p class="amt">$0</p><p class="per">Now, and after the beta. At home and at work.</p><ul><li>Every feature, no seat limit. Mail and agents exist once per server, for the owner and admins.</li><li>Your own server, your backups</li><li>Your own model account</li><li>The code, under the AGPL</li></ul></div>
 <div><h3>Support for companies</h3><p class="amt soon">Coming soon</p><p class="per">For when an answer has to come in time.</p><ul><li>Response times we agree on</li><li>Help with setup and updates</li><li>The same app as for everyone</li></ul><a class="btn" href="mailto:hello@basednotes.app?subject=Support">Tell me what you need</a></div>
@@ -46,7 +62,7 @@ const pricing = {
       ["AI", "At Notion an allowance per seat, then $10 per 1,000 credits.", "Your own subscription, key or local model. No credits."],
       ["One more person", "$10 a month at Linear, $20 at Notion Business, $40 at Macro Pro.", "Nothing."],
       ["The code", "Notion, Linear and Superhuman keep theirs closed.", "Public, under the AGPL. Companies that pay get the same app as you."]], { foot: "Export is free as well. Everything out, at any time.", sign: true })) +
-    sec("What do you pay today?", `List prices per month from the providers' own pages, checked on ${CHECKED}, without tax.`, bill, { id: "calculator" }) +
+    sec("What could you save with Based?", "Select the tools your team currently pays for. Adjust the number of seats for each tool.", bill, { id: "calculator" }) +
     sec("If you want to help now", `Based has no investors and sells no ads. You can <a href="${SPONSORS}">sponsor it on GitHub</a> from $3 a month or once. It is a donation, and you get nothing extra for it.`),
   faq: [["Is it free at work too?", "Yes. You may use it in a company without paying. Companies pay when they want support with agreed response times, or a licence without the duties of the AGPL."], ["When will the company prices be out?", `There is no date yet. They will stand on this page before anyone pays. Until then, write to <a href="mailto:hello@basednotes.app">hello@basednotes.app</a> and tell me what you need.`], ["Is there a hosted version?", PRICE.hosted], ["Do I need to buy AI separately?", "Only if you want agents. For yourself you can connect a Claude or ChatGPT subscription. A team needs an API key, its own contract with a provider, or a model on its own machine."], ["What does a server cost?", "Whatever your machine costs. The server itself needed about 100 MB of memory in my test, so a small VPS or a computer you already own is enough to start."]],
   next: [["/self-hosting/", "Self-hosting", "What a server needs, and what it costs you in work."], ["/guides/too-many-apps/", "Too many apps", "How to find out what the pile costs you."], ["/compare/", "Comparisons", "Which tool does what."]],

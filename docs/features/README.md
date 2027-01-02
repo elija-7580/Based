@@ -76,7 +76,7 @@ Schalten zwei Geräte gleichzeitig ein, entsteht ein Spaltenpaar. Nimmt eines es
 
 Einstieg und Belege · [database-ui](../../packages/database-ui) · [database-views.spec.ts](../../apps/web/e2e/database-views.spec.ts) · [database-relations.spec.ts](../../apps/web/e2e/database-relations.spec.ts) · [sub-items.spec.ts](../../apps/web/e2e/sub-items.spec.ts) · [sub-groups.spec.ts](../../apps/web/e2e/sub-groups.spec.ts) · [database-inline.spec.ts](../../apps/web/e2e/database-inline.spec.ts) · [database-columns.spec.ts](../../apps/web/e2e/database-columns.spec.ts) · [database-order.spec.ts](../../apps/web/e2e/database-order.spec.ts) · [property-records.spec.ts](../../apps/web/e2e/property-records.spec.ts)
 
-Tickets · [#644](https://github.com/elija-7580/Based/issues/644) · [#645](https://github.com/elija-7580/Based/issues/645) · [#666](https://github.com/elija-7580/Based/issues/666) · [#980](https://github.com/elija-7580/Based/issues/980) · [#959](https://github.com/elija-7580/Based/issues/959)
+Tickets · [#644](https://github.com/elija-7580/Based/issues/644) · [#645](https://github.com/elija-7580/Based/issues/645) · [#666](https://github.com/elija-7580/Based/issues/666) · [#980](https://github.com/elija-7580/Based/issues/980) · [#959](https://github.com/elija-7580/Based/issues/959) · [#902](https://github.com/elija-7580/Based/issues/902)
 
 ## Formulare und Vorlagen
 
@@ -262,9 +262,11 @@ Agenten und Skills konfigurieren, Spezialisten in Squads zusammenarbeiten lassen
 
 Einstieg und Belege · [agents](../../packages/brain/src/agents) · [test](../../packages/brain/test) · [team.spec.ts](../../apps/web/e2e/team.spec.ts) · [squad-map.spec.ts](../../apps/web/e2e/squad-map.spec.ts) · [chain-agents.spec.ts](../../apps/web/e2e/chain-agents.spec.ts) · [chat-requests.spec.ts](../../apps/web/e2e/chat-requests.spec.ts) · [team-skills.spec.ts](../../apps/web/e2e/team-skills.spec.ts)
 
-Tickets · [#641](https://github.com/elija-7580/Based/issues/641) · [#662](https://github.com/elija-7580/Based/issues/662) · [#693](https://github.com/elija-7580/Based/issues/693) · [#698](https://github.com/elija-7580/Based/issues/698) · [#706](https://github.com/elija-7580/Based/issues/706) · [#790](https://github.com/elija-7580/Based/issues/790) · [#836](https://github.com/elija-7580/Based/issues/836) · [#882](https://github.com/elija-7580/Based/issues/882)
+Tickets · [#641](https://github.com/elija-7580/Based/issues/641) · [#662](https://github.com/elija-7580/Based/issues/662) · [#693](https://github.com/elija-7580/Based/issues/693) · [#698](https://github.com/elija-7580/Based/issues/698) · [#706](https://github.com/elija-7580/Based/issues/706) · [#790](https://github.com/elija-7580/Based/issues/790) · [#836](https://github.com/elija-7580/Based/issues/836) · [#882](https://github.com/elija-7580/Based/issues/882) · [#917](https://github.com/elija-7580/Based/issues/917)
 
 ## Pläne und Routinen
+
+Ein Prüflauf kann erfolgreich enden und trotzdem Nacharbeit verlangen. Der [Plangraph](../../packages/brain/src/agents/graph.ts) prüft beim Start von Folgeschritten den Laufstatus. Die [manuellen Nachweise](../../apps/web/src/team/AcceptanceChecks.tsx) gelten im Web nur im geöffneten Tab. [Tests der Nachweise](../../apps/web/src/team/AcceptanceChecks.test.tsx) · [Tests der Rückgabe](../../packages/brain/test/agents-delegation.test.ts)
 
 Entwicklungsbranch · Planvorschau, Zielprojekt, fehlende Skills, Zyklen, Versionswechsel während eines Laufs und feste Routinenbindung sind geprüft. Deaktivierte Fassungen verhindern neue Starts und lassen alte Pläne bestehen. [Code](../../apps/web/src/team/ProjectWorkflows.tsx) · [Prüfung](../../packages/brain/test/workflows.test.ts)
 
@@ -272,7 +274,7 @@ Schritte planen, Abläufe wiederverwenden, Läufe zeitgesteuert ausführen und E
 
 Einstieg und Belege · [scheduler.ts](../../apps/server/src/scheduler.ts) · [plans.spec.ts](../../apps/web/e2e/plans.spec.ts) · [plan-steps.spec.ts](../../apps/web/e2e/plan-steps.spec.ts) · [routines.spec.ts](../../apps/web/e2e/routines.spec.ts) · [routine-result-page.spec.ts](../../apps/web/e2e/routine-result-page.spec.ts) · [server-runs.spec.ts](../../apps/web/e2e/server-runs.spec.ts)
 
-Tickets · [#585](https://github.com/elija-7580/Based/issues/585) · [#661](https://github.com/elija-7580/Based/issues/661) · [#667](https://github.com/elija-7580/Based/issues/667) · [#793](https://github.com/elija-7580/Based/issues/793) · [#795](https://github.com/elija-7580/Based/issues/795) · [#845](https://github.com/elija-7580/Based/issues/845)
+Tickets · [#585](https://github.com/elija-7580/Based/issues/585) · [#661](https://github.com/elija-7580/Based/issues/661) · [#667](https://github.com/elija-7580/Based/issues/667) · [#793](https://github.com/elija-7580/Based/issues/793) · [#795](https://github.com/elija-7580/Based/issues/795) · [#845](https://github.com/elija-7580/Based/issues/845) · [#918](https://github.com/elija-7580/Based/issues/918) · [#919](https://github.com/elija-7580/Based/issues/919)
 
 ## Freigaben und Werkzeuge
 
@@ -336,6 +338,8 @@ Tickets · [#590](https://github.com/elija-7580/Based/issues/590) · [#853](http
 
 Der optionale [schnelle Erstabgleich](../sync-protocol.md) bleibt auf dem Server standardmäßig aus. Bei aktivierter Option werden zwischenzeitlich geänderte lokale Daten beim Eintreffen einer vorgezogenen Antwort berücksichtigt. [Server- und Clienttests](../../apps/server/test/first-pull.test.ts)
 
+Kommt ein großer Abgleich in mehreren Teilen an, zeigt eine Seite, deren Text noch aussteht, „Opening…“ oder ohne Verbindung „This page isn’t on this device yet“. Sie sieht nicht leer aus. Das gilt auf jedem Server. Eine leere Seite, die schon auf dem Gerät war, bleibt dabei beschreibbar, auch wenn sie gerade offen ist oder umbenannt wird. Neue eigene Seiten, Unterseiten, Zeilen, Kopien und umgewandelte Absätze sind währenddessen sofort beschreibbar. [Code](../../apps/web/src/shell/MissingPage.tsx) · [Abgleich](../../apps/server/test/first-pull.test.ts) · [Meldung an die Fenster](../../apps/web/src/worker/text-waiting.test.ts) · [Browser](../../apps/web/e2e/first-load.spec.ts) · [Vorher](../design/screens/archive/first-load/offline-1280x820-light.png) · [Nachher](../design/screens/first-load/offline-1280x820-light.png)
+
 Entwicklungsbranch · Bei einer unerwarteten Identität an derselben Serveradresse hält der Sync lokale Änderungen zurück. Ein Wechsel zwischen vollständigen Teamprofilen bleibt offen. [Code](../../packages/sync/src/client.ts) · [Prüfung](../../packages/sync/test/recovery.test.ts)
 
 Ist die Platte des Geräts voll, bleibt Getipptes auch bei gemeinsam offenen Seiten erhalten und wird gespeichert, sobald Platz ist. Wird die App vorher hart beendet, kann es fehlen. [Code](../../apps/web/src/worker/host.ts) · [Dauertest](../../apps/web/src/worker/live-text-soak.test.ts) · [Einzelfälle](../../apps/web/src/worker/store-safety.test.ts)
@@ -390,7 +394,7 @@ Tickets · [#621](https://github.com/elija-7580/Based/issues/621) · [#646](http
 
 Einstellungen suchen, Sprache und Darstellung anpassen, Tastatur und reduzierte Bewegung verwenden. Größen und Kontrast je Plattform prüfen.
 
-Einstieg und Belege · [Settings.tsx](../../apps/web/src/screens/Settings.tsx) · [ui](../../packages/ui) · [design-tokens](../../packages/design-tokens) · [settings-search.spec.ts](../../apps/web/e2e/settings-search.spec.ts) · [settings-region.spec.ts](../../apps/web/e2e/settings-region.spec.ts) · [keyboard.spec.ts](../../apps/web/e2e/keyboard.spec.ts) · [a11y.spec.ts](../../apps/web/e2e/a11y.spec.ts) · [motion.spec.ts](../../apps/web/e2e/motion.spec.ts) · [theme.spec.ts](../../apps/web/e2e/theme.spec.ts)
+Einstieg und Belege · [Settings.tsx](../../apps/web/src/screens/Settings.tsx) · [ui](../../packages/ui) · [design-tokens](../../packages/design-tokens) · [settings-search.spec.ts](../../apps/web/e2e/settings-search.spec.ts) · [settings-region.spec.ts](../../apps/web/e2e/settings-region.spec.ts) · [keyboard.spec.ts](../../apps/web/e2e/keyboard.spec.ts) · [a11y.spec.ts](../../apps/web/e2e/a11y.spec.ts) · [motion.spec.ts](../../apps/web/e2e/motion.spec.ts) · [theme.spec.ts](../../apps/web/e2e/theme.spec.ts) · [native-feel.spec.ts](../../apps/web/e2e/native-feel.spec.ts)
 
 Tickets · [#596](https://github.com/elija-7580/Based/issues/596) · [#605](https://github.com/elija-7580/Based/issues/605) · [#653](https://github.com/elija-7580/Based/issues/653) · [#850](https://github.com/elija-7580/Based/issues/850) · [#859](https://github.com/elija-7580/Based/issues/859) · [#895](https://github.com/elija-7580/Based/issues/895)
 
@@ -400,11 +404,13 @@ Server selbst betreiben, Beta-Daten laden, Diagnoseberichte auswerten und große
 
 Einstieg und Belege · [app.ts](../../apps/server/src/app.ts) · [startup-perf.spec.ts](../../apps/web/e2e/startup-perf.spec.ts) · [database-perf.spec.ts](../../apps/web/e2e/database-perf.spec.ts) · [beta-data.spec.ts](../../apps/web/e2e/beta-data.spec.ts) · [crash-report.spec.ts](../../apps/web/e2e/crash-report.spec.ts)
 
-Tickets · [#607](https://github.com/elija-7580/Based/issues/607) · [#623](https://github.com/elija-7580/Based/issues/623) · [#627](https://github.com/elija-7580/Based/issues/627) · [#628](https://github.com/elija-7580/Based/issues/628) · [#647](https://github.com/elija-7580/Based/issues/647) · [#668](https://github.com/elija-7580/Based/issues/668) · [#671](https://github.com/elija-7580/Based/issues/671) · [#673](https://github.com/elija-7580/Based/issues/673) · [#678](https://github.com/elija-7580/Based/issues/678)
+Tickets · [#607](https://github.com/elija-7580/Based/issues/607) · [#623](https://github.com/elija-7580/Based/issues/623) · [#627](https://github.com/elija-7580/Based/issues/627) · [#628](https://github.com/elija-7580/Based/issues/628) · [#647](https://github.com/elija-7580/Based/issues/647) · [#668](https://github.com/elija-7580/Based/issues/668) · [#671](https://github.com/elija-7580/Based/issues/671) · [#673](https://github.com/elija-7580/Based/issues/673) · [#678](https://github.com/elija-7580/Based/issues/678) · [#901](https://github.com/elija-7580/Based/issues/901)
 
 ## Website
 
 Produktseiten, Dokumentation und Warteliste veröffentlichen. Die öffentliche Website ist von privaten Workspaces getrennt.
+
+Auf der [Preisseite](../../apps/website/src/next/pages/more.mjs) lassen sich drei Beispielkombinationen oder einzelne Abos auswählen und die Sitzplätze je Tool anpassen. Der [Rechner](../../apps/website/src/next/client/site.mjs) zeigt monatliche und jährliche Listenpreise vor Steuern, ohne Server- und KI-Kosten. Nur auf der Website mit JavaScript. [Browsertest](../../apps/web/e2e/website-pricing.spec.ts)
 
 Einstieg und Belege · [src](../../apps/website/src) · [site.test.mjs](../../apps/website/test/site.test.mjs)
 
