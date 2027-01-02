@@ -103,9 +103,12 @@ What happens:
   folder is printed. If a new version changed the database and the old one cannot open it, `./restore.sh <that folder>`
   brings back the state from before the update. That folder holds no files or images; they stay in the data volume and
   in the daily backup. The files in `$BASED_UPDATE_DIR/web` are replaced afterwards (old copy in `web.old`).
-  If that fails at any step or is cut off, the previous web app goes back too, together with the previous image and source.
-  If the web app cannot be put back (for example because the disk is full), the previous server still starts, the update
-  counts as interrupted, the copy is kept, and the next `update` or `rollback` tries again.
+  If that fails at any step or is cut off, exactly what was in the folder before goes back too (also when it was empty or
+  held other files), together with the previous image and source.
+  If that is not possible (for example because the disk is full), the previous server still starts, the update
+  counts as interrupted, the copy is kept, and the next `update` or `rollback` tries again. A copy that does not match the
+  list of contents taken before the swap (`web.list`) is never used: the update changes nothing in `web` and says so in the
+  log. Then check `web` by hand, and remove `web.keep`, `web.older` and `web.list` before the next `update`.
   The folder itself stays, so a web server container that mounts it serves the new version without a restart.
 - **Mac**: checks the new app (`apps/desktop/scripts/verify-app.mjs`), quits Based Next, clones its data folders
   (APFS copy, instant, last 3 in `~/Library/Application Support/based-update/backups`), keeps the old app for

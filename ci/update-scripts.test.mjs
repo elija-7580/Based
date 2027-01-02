@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -27,7 +27,7 @@ function fn(file, name) {
 
 const bash = (script, env = {}) => execFileSync("bash", ["-c", `set -euo pipefail\n${script}`], { env: { ...process.env, ...env }, encoding: "utf8" });
 const webFns = [readFileSync(join(root, "deploy/update-server.sh"), "utf8").match(/^WEB_PENDING=.*$/m)[0],
-  ...["mirror_web", "web_pending", "return_web", "install_web", "swap_web"].map((name) => fn("deploy/update-server.sh", name))].join("\n");
+  ...["same_kind", "copy_web", "mirror_web", "web_list", "is_previous_web", "web_pending", "return_web", "save_web", "install_web", "swap_web"].map((name) => fn("deploy/update-server.sh", name))].join("\n");
 const web = (dir, call) => bash(`log() { echo "$*" >&2; }\nWEB=web.tar.gz\n${webFns}\n${call}`, { DIR: dir });
 
 function app(dir, version, extra = {}) {
@@ -57,8 +57,8 @@ test("Web-App: neuer Inhalt im selben Ordner, der alte liegt vollständig in web
   assert.deepEqual(readdirSync(join(dir, "web", "assets")), ["index-neu.js"]);
   assert.equal(readFileSync(join(dir, "web", "index.html"), "utf8"), "neu");
   assert.deepEqual(readdirSync(join(dir, "web.old")).sort(), ["assets", "index.html", "nur alt.txt"]);
-  // Der bisherige Rückweg bleibt daneben, bis das Update gilt.
-  assert.deepEqual(readdirSync(dir).sort(), ["web", "web.old", "web.older"]);
+  // Der bisherige Rückweg und die Inhaltsliste bleiben daneben, bis das Update gilt.
+  assert.deepEqual(readdirSync(dir).sort(), ["web", "web.list", "web.old", "web.older"]);
   assert.equal(readFileSync(join(dir, "web.older", "index.html"), "utf8"), "uralt");
 });
 
@@ -380,39 +380,63 @@ test("Zurückspielen: antwortet der Server danach nicht, gilt es nicht als ferti
 });
 
 // Alles, womit der Tausch der Web-App Dateien ändert.
-const counted = (body) => `calls=0\ntry() { calls=$((calls + 1)); ${body}; command "$@"; }\n${["mv", "cp", "rm", "chmod", "mkdir", "rmdir"].map((name) => `${name}() { try ${name} "$@"; }`).join("\n")}`;
+const counted = (body) => `calls=0\ntry() { calls=$((calls + 1)); ${body}; command "$@"; }\n${["mv", "cp", "rm", "chmod", "mkdir", "touch"].map((name) => `${name}() { try ${name} "$@"; }`).join("\n")}`;
 // Der n-te Aufruf scheitert, auf Wunsch auch jeder danach. Was es war, steht in „failed“.
 const failAt = (n, on) => counted(`if [ "$calls" ${on ? "-ge" : "="} ${n} ]; then [ -e "$DIR/failed" ] || echo "$*" > "$DIR/failed"; return 1; fi`);
 // Direkt nach dem n-ten Aufruf ist Schluss, bei rm mitten im Löschen. Was es war, steht als Zeile in „stopped“.
 const stopAt = (n) => counted(`if [ "$calls" = ${n} ]; then echo "$*" >> "$DIR/stopped"; if [ "$1" = rm ]; then shift; for a; do case "$a" in /*) command rm -f "$a/index.html" || : ;; esac; done; else command "$@"; fi; exit 9; fi`);
 
-const files = (dir, name) => existsSync(join(dir, name)) ? readAll(join(dir, name)) : {};
-/** Ein Server kurz vor dem Tausch der Web-App: „alt“ läuft, „neu“ liegt bereit, „uralt“ ist der bisherige Rückweg. */
-function beforeSwap(t, previous = true) {
-  const dir = serverDir(t);
-  app(join(dir, "web"), "alt", { "nur alt.txt": "x" });
-  if (previous) app(join(dir, "web.old"), "uralt");
+/** Was unter einem Pfad wirklich liegt: Ordner mit allem darin, Link mit Ziel oder Datei mit Text. undefined: nichts. */
+function files(...path) {
+  const at = join(...path), is = lstatSync(at, { throwIfNoEntry: false });
+  if (!is?.isDirectory()) return is && (is.isSymbolicLink() ? `-> ${readlinkSync(at)}` : readFileSync(at, "utf8"));
+  return Object.fromEntries(readdirSync(at).map((name) => [name, files(at, name)]));
+}
+/** Keine Web-App, aber auch nicht leer. „assets“ und „sw.js“ gibt es in der neuen Web-App ebenfalls, dort als Ordner und als Datei. */
+function otherFiles(at) {
+  put(at, { "daten/notiz.txt": "bleibt", ".punktdatei": "x", assets: "hier eine Datei" });
+  mkdirSync(join(at, "leer"));
+  symlinkSync("daten/notiz.txt", join(at, "sw.js"));
+  symlinkSync("fehlt", join(at, "ins Leere"));
+}
+const OTHER_FILES = { daten: { "notiz.txt": "bleibt" }, ".punktdatei": "x", assets: "hier eine Datei", leer: {}, "sw.js": "-> daten/notiz.txt", "ins Leere": "-> fehlt" };
+/** Was vor dem Update in web lag und, falls es ihn gab, in web.old. */
+const BEFORE = {
+  "Web-App": [(at) => app(at, "alt", { "nur alt.txt": "x" }), (at) => app(at, "uralt")],
+  "Web-App ohne web.old": [(at) => app(at, "alt", { "nur alt.txt": "x", ".index.html.new": "Rest" })],
+  "leerer Ordner": [(at) => mkdirSync(at)],
+  "andere Dateien": [otherFiles, (at) => mkdirSync(at)],
+};
+/** Die neue Web-App liegt bereit, die neue Quelle schon an ihrem Platz. */
+function stage(dir) {
   app(join(dir, "web.new"), "neu", { "sw.js": "neu" });
   put(dir, { "src/.deployed-commit": "neu", "src.old-alt/.deployed-commit": "alt", ".update-running": "alt based-server-based\n" });
+}
+/** Ein Server kurz vor dem Tausch der Web-App: „alt“ läuft, „neu“ liegt bereit, „uralt“ ist der bisherige Rückweg. */
+function beforeSwap(t, before = "Web-App") {
+  const dir = serverDir(t), [fill, fillOld] = BEFORE[before];
+  fill(join(dir, "web"));
+  fillOld?.(join(dir, "web.old"));
+  stage(dir);
   const [running, old, next] = ["web", "web.old", "web.new"].map((name) => files(dir, name));
-  return { dir, running, old, next };
+  return { dir, running, old, next, inode: statSync(join(dir, "web")).ino };
 }
 const shown = (dir, file) => existsSync(join(dir, file)) ? readFileSync(join(dir, file), "utf8").trim().replaceAll(`${dir}/`, "").split("\n") : [];
 
 test("Web-App: scheitert irgendein Schritt beim Tausch, liegen web und web.old wieder wie zuvor (#1036)", (t) => {
   const wrong = [], failed = [];
-  for (const previous of [true, false]) for (const on of [false, true]) {
+  for (const before of Object.keys(BEFORE)) for (const on of [false, true]) {
     for (let n = 1; n < 50; n++) {
-      const { dir, running, old, next } = beforeSwap(t, previous);
+      const { dir, running, old, next, inode } = beforeSwap(t, before);
       const end = web(dir, `${failAt(n, on)}\nif install_web; then echo installed; elif web_pending; then echo pending; fi`).trim();
       const [step] = shown(dir, "failed");
       if (!step) break;
       failed.push(step);
       // Geht danach gar nichts mehr, gelingt auch das Zurücklegen nicht. Das muss zu sehen sein, und der nächste Versuch holt es nach.
       if (end === "pending" && on) web(dir, "return_web");
-      const now = [files(dir, "web"), files(dir, "web.old")];
-      const ok = isDeepStrictEqual(now, end === "installed" ? [next, running] : [running, old]);
-      if (!ok || (end === "pending" && !on)) wrong.push(`${step}${on ? " und alles danach" : ""}${previous ? "" : ", ohne web.old"}`);
+      const now = [files(dir, "web"), files(dir, "web.old"), statSync(join(dir, "web")).ino];
+      const ok = isDeepStrictEqual(now, [...(end === "installed" ? [next, running] : [running, old]), inode]);
+      if (!ok || (end === "pending" && !on)) wrong.push(`${before}: ${step}${on ? " und alles danach" : ""}`);
     }
   }
   assert.deepEqual(wrong, []);
@@ -447,38 +471,39 @@ test("Update: nach einer Unterbrechung laufen Quelle und Image von vorher wieder
 });
 
 // Was nach dem Zurücklegen noch fehlt oder zu viel ist, leer heißt: alles wie vor dem Update.
-function leftover({ dir, running, old }) {
-  const names = readdirSync(dir).filter((name) => ["web.keep", "web.older", ".update-running"].includes(name));
+function leftover({ dir, running, old, inode }) {
+  const names = readdirSync(dir).filter((name) => ["web.keep", "web.older", "web.list", ".update-running"].includes(name));
   const moved = Object.entries({ web: running, "web.old": old }).filter(([name, was]) => !isDeepStrictEqual(files(dir, name), was)).map(([name]) => name);
-  return [...names, ...moved, ...(shown(dir, "src/.deployed-commit")[0] === "alt" ? [] : ["src"])];
+  return [...names, ...moved, ...(statSync(join(dir, "web")).ino === inode ? [] : ["anderer Ordner"]), ...(shown(dir, "src/.deployed-commit")[0] === "alt" ? [] : ["src"])];
 }
+// Jeder Teil läuft für sich, als käme er nach einem Abbruch (Ende 9) neu.
+const inTurn = (dir, ...parts) => bash(`${recoverFns}\n${parts.map((part) => `(${part}\n) || [ $? = 9 ]`).join("\n")}`, { DIR: dir });
 
 test("Update: bricht der Tausch der Web-App irgendwo ab, liegt danach alles wieder wie zuvor, auch nach einem zweiten Abbruch (#1036)", (t) => {
-  const run = (dir, ...parts) => bash(`${recoverFns}\n${parts.map((part) => `(${part}\n) || [ $? = 9 ]`).join("\n")}`, { DIR: dir });
   const swap = (n) => `${stopAt(n)}\nif install_web; then :; fi`;
   const wrong = [], steps = [];
-  for (const previous of [true, false]) {
+  for (const before of Object.keys(BEFORE)) {
     for (let n = 1; n < 50; n++) {
-      const s = beforeSwap(t, previous);
+      const s = beforeSwap(t, before);
       // Der letzte Durchlauf hat keinen Abbruch mehr im Tausch: Er ist fertig, nur .update-running liegt noch.
-      const out = run(s.dir, swap(n), recovery);
+      const out = inTurn(s.dir, swap(n), recovery);
       const [step = "nach dem Tausch"] = shown(s.dir, "stopped");
-      if (leftover(s).length || !out.includes("recovered")) wrong.push(`${step}: ${leftover(s)}`);
+      if (leftover(s).length || !out.includes("recovered")) wrong.push(`${before}: ${step}: ${leftover(s)}`);
       steps.push(step);
       if (step === "nach dem Tausch") break;
       // Der zweite Abbruch trifft jeden Schritt des Zurücklegens: aus halb getauscht, kurz vor und nach dem letzten Umbenennen.
-      if (!/^(mv -f|mkdir|mv web\.keep web\.old$)/.test(step)) continue;
+      if (!/^(mv -f|touch|mv web\.old web\.older$|mv web\.keep web\.old$)/.test(step)) continue;
       for (let m = 1; m < 50; m++) {
-        const again = beforeSwap(t, previous);
-        run(again.dir, swap(n), `${stopAt(m)}\n${recovery}`, recovery);
+        const again = beforeSwap(t, before);
+        inTurn(again.dir, swap(n), `${stopAt(m)}\n${recovery}`, recovery);
         const second = shown(again.dir, "stopped")[1];
-        if (leftover(again).length) wrong.push(`${step}, dann ${second}: ${leftover(again)}`);
+        if (leftover(again).length) wrong.push(`${before}: ${step}, dann ${second}: ${leftover(again)}`);
         if (!second) break;
       }
     }
   }
   assert.deepEqual(wrong, []);
-  for (const step of ["mv web.old web.older", "mkdir -p web.older", "mv web.keep web.old", "nach dem Tausch"]) assert.ok(steps.includes(step), step);
+  for (const step of ["mv web.old web.older", "touch web.older", "mv web.keep web.old", "nach dem Tausch"]) assert.ok(steps.includes(step), step);
 });
 
 test("Update: lag das Update noch vor dem Tausch der Web-App, bleibt ein älteres web.old, wo es ist (#1036)", (t) => {
@@ -493,7 +518,7 @@ test("Update: lag das Update noch vor dem Tausch der Web-App, bleibt ein ältere
 
 test("Update: lässt sich die Web-App nicht zurücklegen, bleibt die Sicherung und jeder weitere Versuch holt es nach (#1036)", (t) => {
   const broken = {
-    "web.keep lässt sich nicht lesen": 'cp() { case "$*" in */web.keep/*) return 1 ;; esac; command cp "$@"; }',
+    "die Sicherung lässt sich nicht lesen": 'cp() { case "$*" in */web.keep/*|*/web.old/*) return 1 ;; esac; command cp "$@"; }',
     "kein Umbenennen der Ordner": 'mv() { case "$*" in *web.keep*|*web.older*) return 1 ;; esac; command mv "$@"; }',
   };
   for (const [name, fault] of Object.entries(broken)) {
@@ -515,14 +540,71 @@ test("Update: lässt sich die Web-App nicht zurücklegen, bleibt die Sicherung u
   }
 });
 
-test("Update: lag vorher keine Web-App im Ordner, hält das den Rückweg nicht auf (#1036)", (t) => {
-  const dir = serverDir(t);
-  mkdirSync(join(dir, "web"));
-  app(join(dir, "web.new"), "neu");
-  put(dir, { "src/.deployed-commit": "neu", "src.old-alt/.deployed-commit": "alt", ".update-running": "alt based-server-based\n" });
-  web(dir, "install_web");
-  assert.match(recover(dir), /recovered/);
-  assert.deepEqual(readdirSync(dir).sort(), ["src", "src.failed", "web"]);
+test("Update: war web vorher leer oder lagen dort andere Dateien, liegt danach wieder genau das da, auch beim nächsten Mal (#1036)", (t) => {
+  for (const [before, expected] of [["leerer Ordner", {}], ["andere Dateien", OTHER_FILES]]) {
+    const s = beforeSwap(t, before);
+    for (const attempt of [1, 2]) {
+      if (attempt > 1) stage(s.dir);
+      web(s.dir, "install_web");
+      assert.deepEqual([files(s.dir, "web"), files(s.dir, "web.old")], [s.next, expected], before);
+      assert.match(recover(s.dir), /recovered/);
+      assert.deepEqual(files(s.dir, "web"), expected, `${before}, Versuch ${attempt}`);
+      assert.deepEqual(leftover(s), [], `${before}, Versuch ${attempt}`);
+    }
+  }
+});
+
+test("Update: eine beschädigte oder unklare Sicherung wird nicht eingesetzt, und nichts geht verloren (#1036)", (t) => {
+  const damage = {
+    "eine Datei fehlt": ({ file }) => rmSync(file),
+    "eine Datei ist anders": ({ file }) => writeFileSync(file, "kaputt"),
+    "die Sicherung ist leer": ({ saved }) => { rmSync(saved, { recursive: true }); mkdirSync(saved); },
+    "die Sicherung fehlt": ({ saved }) => rmSync(saved, { recursive: true }),
+    "die Liste ist leer": ({ list }) => writeFileSync(list, ""),
+    // So auch bei einem web.keep aus einem älteren Skript, das noch keine Liste schrieb.
+    "die Liste fehlt": ({ list }) => rmSync(list),
+  };
+  // Vor dem letzten Umbenennen liegt die Sicherung in web.keep, danach in web.old.
+  const cut = 'mv() { case "$*" in */web.keep\\ */web.old) exit 9 ;; esac; command mv "$@"; }\n';
+  const names = ["web", "web.keep", "web.old", "web.older", "web.list"];
+  // Der fehlende Index einer Web-App sieht aus wie ein Ordner, in dem nie eine lag.
+  for (const [before, file] of [["Web-App", "index.html"], ["andere Dateien", "daten/notiz.txt"]]) for (const folder of ["web.keep", "web.old"]) {
+    for (const [name, harm] of Object.entries(damage)) {
+      const s = beforeSwap(t, before), saved = join(s.dir, folder), list = join(s.dir, "web.list"), what = `${before}, ${folder}: ${name}`;
+      inTurn(s.dir, `${folder === "web.keep" ? cut : ""}if install_web; then :; fi`);
+      assert.deepEqual(files(saved), s.running, what);
+      const whole = { saved: join(s.dir, "heil"), list: readFileSync(list, "utf8") };
+      execFileSync("cp", ["-Rp", saved, whole.saved]);
+      harm({ saved, list, file: join(saved, file) });
+      const found = names.map((n) => files(s.dir, n));
+      for (const attempt of [1, 2]) {
+        const r = spawnSync("bash", ["-c", `set -euo pipefail\n${recoverFns}\n${recovery}`], { encoding: "utf8", env: { ...process.env, DIR: s.dir } });
+        assert.deepEqual([r.status, /recovered|nothing/.test(r.stdout)], [7, false], `${what}, Versuch ${attempt}: ${r.stderr}`);
+        assert.match(r.stderr, /passt nicht zur Inhaltsliste[\s\S]*vorige Web-App ließ sich nicht/, what);
+        // Der alte Server läuft, und jeder Ordner liegt noch da wie gefunden.
+        assert.match(r.stdout, /dc up -d --no-build based backup/, what);
+        assert.equal(shown(s.dir, "src/.deployed-commit")[0], "alt", what);
+        assert.ok(existsSync(join(s.dir, ".update-running")), what);
+        assert.deepEqual(names.map((n) => files(s.dir, n)), found, what);
+      }
+      rmSync(saved, { recursive: true, force: true });
+      execFileSync("cp", ["-Rp", whole.saved, saved]);
+      writeFileSync(list, whole.list);
+      assert.match(recover(s.dir), /recovered/, what);
+      assert.deepEqual(leftover(s), [], what);
+    }
+  }
+});
+
+test("Update: liegt in web nachweislich noch alles wie vorher, zählt das auch ohne brauchbare Sicherung (#1036)", (t) => {
+  // Abgebrochen, bevor die neue Web-App etwas geändert hat.
+  for (const before of Object.keys(BEFORE)) {
+    const s = beforeSwap(t, before);
+    inTurn(s.dir, "save_web");
+    rmSync(join(s.dir, "web.keep"), { recursive: true });
+    assert.match(recover(s.dir), /recovered/, before);
+    assert.deepEqual(leftover(s), [], before);
+  }
 });
 
 test("Update: ein neues backup.sh kommt an, und der Sicherungsdienst startet damit neu", (t) => {
@@ -552,8 +634,8 @@ test("Update: ein neues backup.sh kommt an, und der Sicherungsdienst startet dam
 
 test("Update: der Vermerk liegt, solange die neue Quelle ungeprüft an ihrem Platz ist", () => {
   const update = fn("deploy/update-server.sh", "cmd_update");
-  // Auch die Reste eines früheren Tauschs: vorher weg, und web.older erst dann, wenn das Update gilt.
-  const order = ['recover_interrupted', '"$DIR/web.keep" "$DIR/web.keep.part" "$DIR/web.older"\n', '> "$DIR/.update-running"', 'mv "$DIR/src" "$DIR/src.old-$old"', 'build_and_start "$repo"', 'rm -f "$DIR/.update-running"\n\n', 'rm -rf "$DIR/web.older"\n'].map((s) => update.indexOf(s));
+  // Auch die Reste eines früheren Tauschs: vorher weg, und web.older und web.list erst dann, wenn das Update gilt.
+  const order = ['recover_interrupted', '"$DIR/web.keep" "$DIR/web.keep.part" "$DIR/web.older" "$DIR/web.list" "$DIR/web.list.part"\n', '> "$DIR/.update-running"', 'mv "$DIR/src" "$DIR/src.old-$old"', 'build_and_start "$repo"', 'rm -f "$DIR/.update-running"\n\n', 'rm -rf "$DIR/web.older" "$DIR/web.list"\n'].map((s) => update.indexOf(s));
   assert.ok(order.every((n, i) => n >= 0 && (i === 0 || n > order[i - 1])), String(order));
 });
 
