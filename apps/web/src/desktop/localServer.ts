@@ -125,7 +125,7 @@ export function parseNodeProbe(stdout: string, code: number | null): NodeInfo {
   const lines = stdout.split("\n").map((l) => l.trim()).filter((l) => l !== "");
   const path = lines.find((l) => l.startsWith("/"));
   const version = lines.find((l) => /^v\d+\.\d+/.test(l));
-  const fix = "Install Node.js 22 or newer (for example `brew install node`, or from nodejs.org), then try again.";
+  const fix = "Install Node.js 22 or newer (for example with “brew install node” or from nodejs.org), then try again.";
   if (code !== 0 || !path || !version) return { ok: false, path, version, message: `Node.js wasn't found in your login shell. ${fix}` };
   const major = Number(/^v(\d+)/.exec(version)![1]);
   if (major < MIN_NODE_MAJOR) return { ok: false, path, version, message: `Node.js ${version} is too old. ${fix}` };

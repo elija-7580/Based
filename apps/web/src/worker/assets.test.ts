@@ -5,6 +5,7 @@ import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it } from "vitest";
 import { assetNotice, assetsLabel, createAssetBridge } from "../assetBridge.js";
 import { syncChatPages } from "../chat/pageRead.js";
+import { anyDirtyDraft } from "../shell/draftGuard.js";
 import { StoreClient } from "./client.js";
 import { readFileSync } from "node:fs";
 import { assetIDsInStore, blockCommands, makeBlock, MemoryAssetSink, type SavedTemplate } from "@based/core";
@@ -154,6 +155,24 @@ describe("Dateien über den Store-Worker", () => {
     expect(server.state.puts).toBe(0);
     await a.client.setSync(sync);
     await expect.poll(() => server.blobs.has(info.id)).toBe(true);
+  });
+
+  it("Editor-Brücke: Schon während die Datei gelesen wird, zählt der Upload als ungespeichert; scheitert das Lesen, nicht mehr", async () => {
+    const a = device(fakeServer().fetcher);
+    await a.client.init({});
+    const bridge = createAssetBridge(a.client, { createObjectURL: () => "blob:test" });
+    let read = (_bytes: ArrayBuffer) => {}, breaks = (_error: unknown) => {};
+    const slow = (bytes: Promise<ArrayBuffer>) => Object.assign(new File(["x"], "bild.png", { type: "image/png" }), { arrayBuffer: () => bytes });
+    const done = bridge.uploadFile(slow(new Promise((resolve) => { read = resolve; })));
+    const failed = bridge.uploadFile(slow(new Promise((_, reject) => { breaks = reject; })));
+    expect(a.client.unsavedWrites).toBe(0);
+    expect(anyDirtyDraft()).toBe(true);
+    read(new Uint8Array(png(70)).buffer);
+    await done;
+    expect(anyDirtyDraft()).toBe(true);
+    breaks(new DOMException("gone", "NotReadableError"));
+    await expect(failed).rejects.toThrow("gone");
+    expect(anyDirtyDraft()).toBe(false);
   });
 
   it("Editor-Brücke: Upload ergibt based-asset:<hash>; fehlende Datei bleibt Platzhalter und erscheint, sobald sie da ist", async () => {

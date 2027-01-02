@@ -5,7 +5,7 @@
 // Esc, Zurück, Navigation, Tab schließen – fragt denselben Besitzer und bietet dieselben drei Wege: Save, Discard,
 // Keep editing. Vorher verwarf „Cancel“ in Drive sofort, Esc warnte, Zurück ging ohne Frage.
 import { useContext, useEffect, useRef } from "react";
-import { askThree } from "./prompts.js";
+import { askThree, showMessage } from "./prompts.js";
 import { ActivePane, PaneTab } from "./areaSidebar.js";
 
 export interface DraftOwner {
@@ -23,14 +23,43 @@ export interface DraftOwner {
   tab?(): string | undefined;
 }
 
+/** So lange darf ein Speichern dauern. Danach gilt es als nicht geschafft, und der Nutzer entscheidet wieder. */
+const LIMIT_MS = 10_000;
+
+/** Wartet auf `work`, höchstens `LIMIT_MS`; `undefined`: bis dahin keine Antwort. */
+export async function inTime<T>(work: Promise<T>): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([work, new Promise<undefined>((done) => { timer = setTimeout(() => done(undefined), LIMIT_MS); })]);
+  } finally { clearTimeout(timer); }
+}
+
+/**
+ * Was außerhalb der Ansichten noch nicht auf dem Gerät liegt (ein Mailentwurf, eine Datei, die gerade gelesen wird). Ein
+ * Wechsel der Seite nimmt davon nichts weg und fragt nicht danach, das Ende des Fensters schon.
+ */
+export interface Unwritten {
+  holds(): boolean;
+  /** Jetzt schreiben; erfüllt, sobald feststeht, ob es geklappt hat. */
+  flush?(): Promise<unknown>;
+}
+const unwritten = new Set<Unwritten>();
+export function registerUnwritten(part: Unwritten): () => void {
+  unwritten.add(part);
+  return () => { unwritten.delete(part); };
+}
+export const flushUnwritten = (): Promise<unknown> => Promise.all([...unwritten].map((part) => part.flush?.()));
+
 const owners = new Set<DraftOwner>();
+/** Das letzte Speichern je Entwurf, solange es läuft. Manche Ansicht meldet sich dabei schon als sauber. */
+const saving = new Map<DraftOwner, Promise<boolean>>();
 /** Offene Rückfragen je Entwurf; `line` reiht die verschiedener Entwürfe hintereinander. */
 const asking = new Map<DraftOwner, Promise<boolean>>();
 let line: Promise<unknown> = Promise.resolve();
 
 export function registerDraft(owner: DraftOwner): () => void {
   owners.add(owner);
-  return () => { owners.delete(owner); };
+  return () => { owners.delete(owner); saving.delete(owner); };
 }
 
 /** Liegt der Entwurf in einer der Ansichten `tabs`? Ohne `tabs` (und ohne eigenen Tab) zählt die aktive Hälfte. */
@@ -45,9 +74,11 @@ export function dirtyDraft(tabs?: readonly string[]): DraftOwner | undefined {
   return undefined;
 }
 
-/** Irgendein ungespeicherter Entwurf (für das Schließen des Fensters). */
+/** Irgendetwas Ungespeichertes (für das Schließen des Fensters), auch ein Entwurf, dessen Speichern noch läuft. */
 export function anyDirtyDraft(): boolean {
+  if (saving.size) return true;
   for (const o of owners) if (o.dirty()) return true;
+  for (const part of unwritten) if (part.holds()) return true;
   return false;
 }
 
@@ -77,6 +108,15 @@ async function settled(o: DraftOwner): Promise<boolean> {
   return !o.dirty();
 }
 
+/** Speichern mit Frist. Abgelehnt oder zu langsam: `false`, man bleibt beim Entwurf und kann es noch einmal versuchen. */
+async function saveInTime(o: DraftOwner): Promise<boolean> {
+  const run = (async () => o.save())().catch(() => false).finally(() => { if (saving.get(o) === run) saving.delete(o); });
+  saving.set(o, run);
+  const saved = await inTime(run);
+  if (saved === undefined) void showMessage(`Saving “${o.label}” takes longer than usual. Try again in a moment.`, { title: "Not saved yet" });
+  return saved ?? false;
+}
+
 function askOwner(o: DraftOwner, ask: typeof askThree): Promise<boolean> {
   // Zweimal schnell Zurück: eine Rückfrage, nicht zwei. Die Antwort gilt aber nur für diesen Entwurf.
   const pending = asking.get(o);
@@ -89,7 +129,8 @@ function askOwner(o: DraftOwner, ask: typeof askThree): Promise<boolean> {
       if (a !== "ok" && a !== "alt") return false;
       // Die Ansicht zeigt inzwischen ein anderes Ding: neu fragen, mit seinem Namen (Astra, E15-006).
       if ((o.id ?? o.label) !== about) continue;
-      if (a === "ok") return o.save();
+      if (a === "ok") return saveInTime(o);
+      saving.delete(o);
       o.discard();
       return true;
     }

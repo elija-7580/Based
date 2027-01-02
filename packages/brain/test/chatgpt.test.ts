@@ -56,6 +56,22 @@ describe("BSD-257 Codex-Login", () => {
     expect(agentStatus(codex, tools, ctx).state).toBe("ready");
   });
 
+  it("#608: die Meldungen stehen als reiner Text in den Einstellungen, also ohne Backticks", () => {
+    const codex = DEFAULT_AGENTS.find((a) => a.id === "codex")!, claude = DEFAULT_AGENTS.find((a) => a.id === "claude")!;
+    const tools: DoctorTool[] = toolCatalog("linux").map((t) => ({ ...t, path: `/bin/${t.id}`, version: undefined }));
+    const ctx: StatusContext = { claudeLoggedIn: false, unapprovedKeys: () => [], found: () => true, approveHint: () => "", codexLogin: "none" };
+    const keyed: StatusContext = { ...ctx, unapprovedKeys: () => ["EXAMPLE_KEY"] };
+    const base = { agentEnabled: true, path: "/bin/x", version: "1", cwd: "/w", install: "npm i" };
+    const texts = [
+      ...(["none", "apiKey", "unknown"] as const).map((login) => chatgptStatus({ ...base, login }).summary),
+      claudePlanStatus({ ...base, npx: true, loggedIn: false }).summary, claudePlanStatus({ ...base, npx: true, path: undefined, loggedIn: false }).summary,
+      ...[ctx, keyed].flatMap((c) => [codex, claude].map((a) => agentStatus(a, tools, c).summary)),
+      agentStatus({ ...codex, id: "own", command: "own-agent" }, [], { ...ctx, found: () => false }).summary,
+    ];
+    expect(texts.filter((t) => t.includes("`"))).toEqual([]);
+    expect(texts.filter((t) => /“(codex login|claude|own-agent)”/.test(t))).toHaveLength(texts.length);
+  });
+
   it("codexLoginState ruft `codex login status` auf", async () => {
     const bin = mkdtempSync(join(tmpdir(), "codex-"));
     const path = join(bin, "codex");

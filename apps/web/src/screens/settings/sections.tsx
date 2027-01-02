@@ -22,7 +22,8 @@ import { GIVE_ONCE_URL, SPONSOR_URL } from "../../shell/support.js";
 import { goneReview } from "../../shell/goneOnServer.js";
 import { connectSync } from "../../shell/serverChange.js";
 import { liveTextOn } from "../../worker/protocol.js";
-import { anyDirtyDraft } from "../../shell/draftGuard.js";
+import { safeReload } from "../../shell/safeReload.js";
+import { showMessage } from "../../shell/prompts.js";
 import { validateSyncForm } from "../../shell/settings.js";
 import { askableAddress, inspectWorkspace, joinTarget } from "../../shell/join.js";
 import { canPasteLink, PairingCode, ScanPairing, useInvitation, usePairing } from "../Pairing.js";
@@ -63,7 +64,7 @@ import { PHONE_LAYOUT_QUERY } from "../../phone/usePhoneLayout.js";
 import { accountConfigured, passwordHint, recoverAccount, signIn, type AccountInfo } from "../../shell/account.js";
 import { clockSkewText } from "./clockSkew.js";
 import { nativeScreens } from "../../mobile/nativeScreens.js";
-import { AiSettingsSection } from "../../chat/AiSettingsSection.js";
+import { sidePart } from "../../shell/part.js";
 import { featureVisible, productName, workspaceNameHint } from "../../shell/beta.js";
 import { TranscriptionSetup } from "../../meeting/TranscriptionSetup.js";
 import { registerSettingsSection, type SettingsSectionProps } from "./registry.js";
@@ -73,6 +74,9 @@ import { updateLayout, useLayoutOptions, workViews, type LayoutOptions } from ".
 import { offerUndo } from "../../shell/pageUndo.js";
 import { resetSidebar } from "../../shell/resetSidebar.js";
 import { dailyNavigation, NAV, cleanNavPrefs, hideNav, navAvailable, shownLayout, showNav, type NavID } from "../../shell/sidebarNav.js";
+
+// Braucht AI-Code, den die Beta nicht vorab ablegt: lädt erst, wenn der Abschnitt gezeichnet wird (#1013).
+const AiSettingsSection = sidePart("AI settings", () => import("../../chat/AiSettingsSection.js").then((m) => m.AiSettingsSection));
 
 type ChoiceKey = "font" | "style" | "marker" | "density";
 interface Choice { key: ChoiceKey; label: string; hint?: string; options: { value: string; label: string; swatch?: string }[] }
@@ -459,18 +463,21 @@ function SyncAdvancedSection({ client, state }: SettingsSectionProps) {
   const [fastStart, setFastStart] = useState(lazyStoreSetting.get());
   const [convert, setConvert] = useState(false);
   const [converting, setConverting] = useState(false);
-  const [unsaved, setUnsaved] = useState(false);
-  // Die Umstellung lädt neu. Erst wenn alles gespeichert ist, und nie, solange der Workspace nur im Speicher liegt.
+  // Die Umstellung lädt neu: erst offene Entwürfe klären und alles speichern (safeReload), und nie, solange der
+  // Workspace nur im Speicher liegt oder der Browser sich die Umstellung nicht merkt.
   const reloadConverted = async () => {
     if (converting || !client.getState().status.persistent) return;
     setConverting(true);
+    // Was safeReload fragt, steht für sich, nicht über dieser Frage.
+    setConvert(false);
     try {
-      if (client.unsavedWrites) await client.settled();
-      if (!client.getState().status.persistent) return;
-      // Ein offener Entwurf (Datei, Termin, Kundin daneben) ginge mit dem Neuladen verloren: erst dort speichern oder verwerfen.
-      if (anyDirtyDraft()) { setUnsaved(true); setConvert(false); return; }
-      propertyRecordsSetting.set(true);
-      location.reload();
+      await safeReload({ ready: () => {
+        if (!client.getState().status.persistent) return false;
+        propertyRecordsSetting.set(true);
+        if (propertyRecordsSetting.get()) return true;
+        void showMessage("Your browser doesn’t let Based keep settings on this device. Nothing was converted.", { title: "Couldn’t convert" });
+        return false;
+      } });
     } finally { setConverting(false); }
   };
   // BSD-220: Echtzeit-Text. Gilt für Seiten, die danach geöffnet werden.
@@ -493,9 +500,8 @@ function SyncAdvancedSection({ client, state }: SettingsSectionProps) {
         : "Two devices editing one row at once can overwrite a change."}>
         {status.propertyRecords
           ? <Value testID="property-records-status">Synced one by one</Value>
-          : <BasedButton label="Convert…" disabled={!status.persistent} onClick={() => { setUnsaved(false); setConvert(true); }} />}
+          : <BasedButton label="Convert…" disabled={!status.persistent} onClick={() => setConvert(true)} />}
       </Row>
-      {unsaved ? <p role="alert" className="dialog-error">Something open in another view isn't saved yet. Save or discard it, then convert.</p> : null}
       {featureVisible("fastStart") && status.persistent ? <Switch label="Fast start (beta)" description="Applies after you restart Based."
         value={fastStart} onChange={(on: boolean) => { setFastStart(on); lazyStoreSetting.set(on); }} labelPosition="start" labelSpacing="spread" width="100%" data-testid="fast-start" /> : null}
       <BasedConfirm open={convert && status.persistent} busy={converting} onClose={() => setConvert(false)} title="Store each column on its own?"

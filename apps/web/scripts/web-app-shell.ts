@@ -32,8 +32,8 @@ function withImports(scripts: readonly string[], read: (path: string) => string)
 // undo this split. Worker chunks are emitted as assets by Vite, so use their stable entry names too.
 // The name only proposes: the build merges small parts, and visible views import some of these. Whatever a stored file
 // imports statically is stored too, or that view would not open offline after the first visit. The exception is the AI
-// code itself (models, tools): beta never fetches it unasked (BSD-595, e2e/beta-build.spec.ts). Settings imports it, so on
-// beta they open offline only after they were opened online once.
+// code itself (models, tools): beta never fetches it unasked (BSD-595, e2e/beta-build.spec.ts). Settings must not import it
+// statically (#1013): their AI sections load on their own and say so when they are offline.
 export function shellManifest(files: string[], channel: string | undefined, hash: (path: string) => string, read: (path: string) => string = () => "") {
   const ai = /^assets\/(?:tools|aiConfig|cloudTools|mcp)-/;
   const named = /^assets\/(?:tools|aiConfig|connection|land|cloudTools|mcp|Agent[A-Z]\w*|Chat[A-Z]\w*|CliChats|CodingScreen|PhoneAsk|ProjectChat|TaskSession)-[a-zA-Z0-9_-]{8}\.m?js$/;

@@ -33,8 +33,8 @@ export const CLAUDE_PLAN_MODELS: readonly string[] = ["auto"];
 export function claudePlanStatus(input: { agentEnabled: boolean; path: string | undefined; version: string | undefined; loggedIn: boolean; npx: boolean; cwd: string | undefined; install: string }): ClaudePlanStatus {
   const base = { installed: input.path !== undefined, version: input.version, loggedIn: input.loggedIn, agent: "claude", cwd: input.cwd };
   if (!input.agentEnabled) return { ...base, ready: false, summary: "The Claude Code agent is turned off on this server.", fix: undefined };
-  if (!input.path) return { ...base, ready: false, summary: "Claude Code is not installed there. Install it, then run `claude` once and log in with your Claude account.", fix: input.install };
-  if (!input.loggedIn) return { ...base, ready: false, summary: "Claude Code is installed but no login was found. Run `claude` once in a terminal and log in with your Claude account.", fix: "claude" };
+  if (!input.path) return { ...base, ready: false, summary: "Claude Code is not installed there. Install it, then run “claude” once and log in with your Claude account.", fix: input.install };
+  if (!input.loggedIn) return { ...base, ready: false, summary: "Claude Code is installed but no login was found. Run “claude” once in a terminal and log in with your Claude account.", fix: "claude" };
   if (!input.npx) return { ...base, ready: false, summary: "Node.js (npx) is needed to start Claude Code for Based.", fix: undefined };
   if (!input.cwd) return { ...base, ready: false, summary: "Claude Code is logged in, but the server has no folder for agents. Start based-server with --coding-root <folder>.", fix: undefined };
   // `claude --version` sagt „2.1.0 (Claude Code)“: Der Name steht schon da.

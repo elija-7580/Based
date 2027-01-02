@@ -3,8 +3,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { flushSync } from "react-dom";
-import { registerDraft } from "../../shell/draftGuard.js";
+import { anyDirtyDraft, confirmLeave, registerDraft } from "../../shell/draftGuard.js";
 import { capturePairingFragment } from "../../shell/pairing.js";
+import { prompts } from "../../shell/prompts.js";
+import { installSafeReload } from "../../shell/safeReload.js";
 import { propertyRecordsSetting, syncConfig } from "../../shell/storage.js";
 import { later, mount, settle } from "../../shell/testDom.js";
 import type { ShellState, StoreClient } from "../../worker/client.js";
@@ -31,7 +33,11 @@ beforeEach(() => {
   vi.spyOn(syncConfig, "load").mockImplementation(async () => saved);
   vi.spyOn(syncConfig, "save").mockImplementation(async (next) => { order.push(next ? "save " + next.url : "forget"); connectTo(next); });
 });
-afterEach(() => { ui?.unmount(); ui = undefined; listeners.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { ui?.unmount(); ui = undefined; listeners.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); });
+
+/** Wie main.tsx: Entwürfe in jeder Ansicht klären, dann auf den Speicher warten. */
+const guardReload = (flush: () => Promise<unknown> = async () => undefined, unsaved = anyDirtyDraft) =>
+  installSafeReload({ confirm: () => confirmLeave(undefined, undefined, ["beside"]), flush, onlyHere: () => false, unsaved });
 
 const requests = (answer: (url: string, body: Record<string, unknown>) => Response | Promise<Response> | undefined) => {
   const all: { url: string; body: string; token: string }[] = [];
@@ -225,7 +231,8 @@ it("converting the columns waits for unsaved changes and is off while the worksp
   page.unmount();
 
   const written = later<void>();
-  const again = open("sync-advanced", "sync-advanced", { unsavedWrites: 1, settled: () => written.promise } as Partial<StoreClient>);
+  guardReload(() => written.promise);
+  const again = open("sync-advanced", "sync-advanced");
   again.press("Convert…");
   again.press("Convert and reload");
   await settle();
@@ -285,22 +292,61 @@ it("a first sign-in answered after another window connected leaves that connecti
   expect(page.field("Server URL")!.value).toBe("https://b.example");
 });
 
-it("converting does not reload over a draft that is still open in another view", async () => {
+it("converting settles a draft that is still open in another view before it reloads", async () => {
   const reload = vi.fn();
   vi.stubGlobal("location", { reload, hash: "", pathname: "/", href: "http://localhost/" });
   let dirty = true;
-  const off = registerDraft({ label: "notes.txt", dirty: () => dirty, save: async () => true, discard: () => undefined, active: () => false });
+  const save = vi.fn(async () => { dirty = false; return true; });
+  const off = registerDraft({ label: "notes.txt", dirty: () => dirty, save, discard: () => undefined, active: () => false, tab: () => "beside" });
+  guardReload();
   try {
-    const set = vi.spyOn(propertyRecordsSetting, "set").mockImplementation(() => undefined);
+    const set = vi.spyOn(propertyRecordsSetting, "set");
     const page = open("sync-advanced", "sync-advanced");
-    page.press("Convert…");
-    page.press("Convert and reload");
-    await vi.waitFor(() => expect(page.text()).toContain("isn't saved yet"));
+    const convert = async () => {
+      page.press("Convert…");
+      page.press("Convert and reload");
+      await vi.waitFor(() => expect(prompts.current()?.text).toContain("notes.txt"));
+      // Eine Frage nach der anderen, nicht zwei übereinander.
+      expect(document.querySelector("dialog[open]")).toBeNull();
+      return prompts.current()!.id;
+    };
+    prompts.settle(await convert(), false);
+    await settle();
     expect(reload).not.toHaveBeenCalled();
     expect(set).not.toHaveBeenCalled();
-    dirty = false;
-    page.press("Convert…");
-    page.press("Convert and reload");
+    prompts.settle(await convert(), true);
     await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    expect(save).toHaveBeenCalledOnce();
+    expect(set).toHaveBeenCalledExactlyOnceWith(true);
   } finally { off(); }
+});
+
+const pressConvert = () => {
+  const reload = vi.fn();
+  vi.stubGlobal("location", { reload, hash: "", pathname: "/", href: "http://localhost/" });
+  const page = open("sync-advanced", "sync-advanced");
+  page.press("Convert…");
+  page.press("Convert and reload");
+  return reload;
+};
+
+it("the question about unsaved changes stands alone, not on top of the one about converting", async () => {
+  guardReload(undefined, () => true);
+  const reload = pressConvert();
+  await vi.waitFor(() => expect(prompts.current()?.text).toContain("aren’t saved yet"));
+  expect(document.querySelector("dialog[open]")).toBeNull();
+  prompts.settle(prompts.current()!.id, false);
+  await settle();
+  expect(reload).not.toHaveBeenCalled();
+  expect(propertyRecordsSetting.get()).toBe(false);
+});
+
+it("a browser that keeps no settings converts nothing and does not reload", async () => {
+  guardReload();
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("blocked", "QuotaExceededError"); });
+  const reload = pressConvert();
+  await vi.waitFor(() => expect(prompts.current()?.text).toContain("Nothing was converted"));
+  expect(document.querySelector("dialog[open]")).toBeNull();
+  expect(reload).not.toHaveBeenCalled();
+  prompts.settle(prompts.current()!.id, true);
 });

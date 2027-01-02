@@ -16,7 +16,7 @@ async function open(page: Page, theme: string) {
     t: theme,
     usage: [
       { id: "claude", name: "Claude plan", state: "ok", plan: "max", windows: [{ label: "5 hours", usedPercent: 84, resetsAt: inHours(2) }, { label: "Week", usedPercent: 31, resetsAt: inHours(70) }, { label: "Week (Fable)", usedPercent: 12, resetsAt: inHours(70) }] },
-      { id: "chatgpt", name: "ChatGPT plan", state: "signedOut", windows: [], note: "Sign in with `codex login` on your server to see how much of your plan is used." },
+      { id: "chatgpt", name: "ChatGPT plan", state: "signedOut", windows: [], note: "Sign in with “codex login” on your server to see how much of your plan is used." },
     ],
   });
   await page.setViewportSize({ width: 1280, height: 820 });

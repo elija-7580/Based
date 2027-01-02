@@ -195,6 +195,21 @@ describe("syncConfig: „nicht lesbar“ ist nicht „kein Server“", () => {
     expect(syncConfig.unread()).toBe(false);
   });
 
+  it.each(["save", "set"] as const)("#978: scheitert das Speichern (%s), sagt es auch `flush`, bis es wieder geht", async (how) => {
+    const kv = memoryKV(), put = kv.set;
+    kv.set = async () => { throw new Error("disk full"); };
+    syncConfig._use(new SecretStore(kv));
+    const write = () => Promise.resolve(syncConfig[how]({ url: "https://s.example", token: "t" }));
+    await write().catch(() => undefined);
+    await expect(syncConfig.flush()).rejects.toThrow("disk full");
+    // Wer später nachsieht, erfährt es auch, und das Lesen geht trotzdem weiter.
+    await expect(syncConfig.flush()).rejects.toThrow("disk full");
+    await syncConfig.load();
+    kv.set = put;
+    await write();
+    await expect(syncConfig.flush()).resolves.toBeUndefined();
+  });
+
   it("der Gast-Tab fasst den Merkzettel des Besitzers nicht an", async () => {
     ls.set("based.syncSaved", "true");
     syncConfig._use(new SecretStore(memoryKV()), { noMigrate: true });

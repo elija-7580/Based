@@ -16,6 +16,7 @@ import { imageDataUrl, recipientLine, remoteImageUrls } from "./body.js";
 import { attachFiles, attachmentProblem } from "./attachments.js";
 import { deviceDrafts, draftScope, DraftsSessionOnly, type DraftKeeper, type KeptDraft, type SendOrder } from "./draftKeeper.js";
 import { localServer } from "../desktop/localServer.js";
+import { registerUnwritten } from "../shell/draftGuard.js";
 import { syncConfig } from "../shell/storage.js";
 
 export type MailAvailability = "loading" | "ready" | "no-server" | "server-too-old";
@@ -442,6 +443,7 @@ export class MailStore {
   private keepTimer: ReturnType<typeof setTimeout> | undefined;
   private keeping: Promise<void> = Promise.resolve();
   private readonly keepNow = () => { void this.flushDrafts(); };
+  private unwatchKeep: (() => void) | undefined;
   private readonly keepHidden = () => { if (globalThis.document.hidden) this.keepNow(); };
 
   private keepSoon() {
@@ -612,6 +614,9 @@ export class MailStore {
     this.kept = { drafts: stored, composing: kept[NEW_DRAFT]?.open ? NEW_DRAFT : undefined, orders: Object.fromEntries(Object.entries(kept).map(([key, k]) => [key, k.order])) };
     this.set({ drafts, composing: this.state.composing ?? this.kept.composing });
     globalThis.addEventListener?.("pagehide", this.keepNow);
+    this.unwatchKeep?.();
+    // Ein Text, den das Gerät nicht angenommen hat, ginge mit dem Fenster verloren (#978). Ein verworfener nicht.
+    this.unwatchKeep = registerUnwritten({ flush: () => this.flushDrafts(), holds: () => [...this.unkept].some((id) => this.writes.get(id)?.kept) });
     void this.askOpenOrders(kept);
     // Am Telefon kommt vor dem Beenden kein `pagehide`: Die App geht in den Hintergrund und wird dort irgendwann beendet.
     globalThis.document?.addEventListener("visibilitychange", this.keepHidden);
@@ -2692,6 +2697,7 @@ export class MailStore {
     this.keepNow();
     this.keptFor = undefined;
     globalThis.removeEventListener?.("pagehide", this.keepNow);
+    this.unwatchKeep?.();
     globalThis.document?.removeEventListener("visibilitychange", this.keepHidden);
     clearTimeout(this.searchTimer);
     clearTimeout(this.retryTimer);

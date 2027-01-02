@@ -278,8 +278,8 @@ export class ServerAgents {
     const signIn = agent ? agentSignIn(agent) : id;
     const base = { agent: id, cwd: plan?.coding.roots[0] };
     if (!plan || !agent) return { ...base, ready: false, summary: `${id} is not available on this server.`, fix: undefined };
-    if (!(await which(agent.command, plan.host.env))) return { ...base, ready: false, summary: `${agent.name} is not installed on the server (\`${agent.command}\` was not found).`, fix: undefined };
-    return { ...base, ready: true, summary: `${agent.name} is installed. Based can't see its login: if runs fail, sign in on the server with \`${signIn}\`.`, fix: undefined };
+    if (!(await which(agent.command, plan.host.env))) return { ...base, ready: false, summary: `${agent.name} is not installed on the server (“${agent.command}” was not found).`, fix: undefined };
+    return { ...base, ready: true, summary: `${agent.name} is installed. Based can't see its login: if runs fail, sign in on the server with “${signIn}”.`, fix: undefined };
   }
 
   private usable(kind: string): boolean {

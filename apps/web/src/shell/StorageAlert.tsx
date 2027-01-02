@@ -10,8 +10,9 @@ import type { StoreClient } from "../worker/client.js";
 import type { StatusInfo } from "../worker/protocol.js";
 import { isGuest } from "./guest.js";
 import type { Route } from "./router.js";
+import { safeReload } from "./safeReload.js";
 import { syncConfig } from "./storage.js";
-import { memoryAlertsAllowed, storageAlertKind, workspaceMark, type StorageAlertKind } from "./storageLoss.js";
+import { memoryAlertsAllowed, onlyInWindow, storageAlertKind, workspaceMark, type StorageAlertKind } from "./storageLoss.js";
 
 const TEXT: Record<StorageAlertKind, string> = {
   gone: "The browser deleted Based's storage. What you see is only in this window now: export it before you close or reload.",
@@ -26,6 +27,11 @@ export function StorageAlert({ client, status, onNavigate, onImport }: { client:
   const server = useSyncExternalStore(syncConfig.subscribe, syncConfig.get)?.url;
   const mark = useSyncExternalStore(workspaceMark.subscribe, workspaceMark.get);
   const [exporting, setExporting] = useState(false);
+  const [reloading, setReloading] = useState(false);
+  const reload = () => {
+    setReloading(true);
+    void safeReload({ onExport: () => setExporting(true) }).finally(() => setReloading(false));
+  };
   // Mit einem Server kommt der Workspace von dort; trennt man ihn später, ist der Hinweis erledigt.
   useEffect(() => { if (server && mark.lost === "shown") workspaceMark.dismiss(); }, [server, mark]);
   const kind = isGuest() ? undefined : storageAlertKind(status, mark, !!server || syncConfig.unread());
@@ -40,10 +46,11 @@ export function StorageAlert({ client, status, onNavigate, onImport }: { client:
           <BasedButton label="Dismiss" variant="ghost" onClick={() => workspaceMark.dismiss()} />
         </> : kind === "offline" ? null : <>
           {/* Neuladen hilft nur, wo Platz fehlte. Was schon geschrieben ist, soll vorher hinaus können. */}
-          {kind === "gone" || kind === "memory" || status.canUndo ? <BasedButton label="Export…" variant="secondary" onClick={() => setExporting(true)} /> : null}
-          {kind === "full" || kind === "unopened" ? <BasedButton label="Reload" variant="secondary" onClick={() => location.reload()} /> : null}
+          {kind === "memory" || onlyInWindow(kind, status) ? <BasedButton label="Export…" variant="secondary" onClick={() => setExporting(true)} /> : null}
+          {kind === "full" || kind === "unopened" ? <BasedButton label="Reload" variant="secondary" busy={reloading} onClick={reload} /> : null}
         </>} />
-      {exporting ? <ExportDialog client={client} onClose={() => setExporting(false)} /> : null}
+      {/* Nur das Archiv nimmt alles mit und lässt sich ganz wieder einlesen; Markdown ließe zum Beispiel Termine hier. */}
+      {exporting ? <ExportDialog client={client} preset="archive" onClose={() => setExporting(false)} /> : null}
     </div>
   );
 }

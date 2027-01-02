@@ -5,6 +5,7 @@
 import { DEFAULT_MAX_ASSET_BYTES, formatBytes } from "@based/core";
 import { ASSET_URL_PREFIX } from "@based/editor";
 import { safeBlobType } from "@based/sync";
+import { registerUnwritten } from "./shell/draftGuard.js";
 import type { StoreClient } from "./worker/client.js";
 import type { AssetsInfo } from "./worker/protocol.js";
 
@@ -125,8 +126,13 @@ export function createAssetBridge(client: StoreClient, opts: AssetBridgeOptions 
     async uploadFile(file) {
       // Wie in Drive: was der Server nie annimmt, bliebe für immer nur auf diesem Gerät.
       if (file.size > DEFAULT_MAX_ASSET_BYTES) throw new Error(`“${file.name}” is larger than ${formatBytes(DEFAULT_MAX_ASSET_BYTES)}.`);
-      const bytes = await file.arrayBuffer();
-      const info = await client.assetPut(file.name, bytes, file.type || undefined);
+      // Bis der Store sie hat, ist die Datei nur in diesem Fenster; er selbst zählt erst, was ihn erreicht.
+      const stored = registerUnwritten({ holds: () => true });
+      let bytes: ArrayBuffer, info: Awaited<ReturnType<StoreClient["assetPut"]>>;
+      try {
+        bytes = await file.arrayBuffer();
+        info = await client.assetPut(file.name, bytes, file.type || undefined);
+      } finally { stored(); }
       if (!urls.has(info.id)) urls.set(info.id, blobURL(bytes));
       return ASSET_URL_PREFIX + info.id;
     },

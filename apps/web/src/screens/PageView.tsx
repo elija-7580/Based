@@ -11,6 +11,7 @@ import { VoiceStatus, voiceReceipt } from "../inbox/VoiceStatus.js";
 import { WorkspaceAction } from "../components/WorkspaceAction.js";
 import { jobs, type Job } from "../shell/workspaceJobs.js";
 import { guarded } from "../shell/ViewBoundary.js";
+import { useDraftOwner } from "../shell/draftGuard.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import { blockCommands, BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, WORKSPACE_RUNS_DATABASE_ID, isBoardPage, pageBlocks, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
 import { drawEverything } from "@based/ui";
@@ -1028,7 +1029,18 @@ export function TitleField({ id, title, readOnly, onRename, onBody, loading }: {
   /** Text für die erste Zeile der Seite, wenn die Schreibmarke dort nicht hinkam. */
   onBody?: (text: string) => void;
 }) {
-  const [conflict, setConflict] = useState(false);
+  const [conflict, showConflict] = useState(false);
+  /** Der Titel im Feld ist abgelehnt. Gilt sofort, auch bevor der Hinweis gezeichnet ist (#978: das Neuladen sieht gleich nach). */
+  const refused = useRef(false);
+  /** Der Titel, den der Store kannte, als er zum ersten Mal ablehnte: Nur über den schreibt „Save“, nie über einen fremden. */
+  const known = useRef<string | undefined>(undefined);
+  const setConflict = (on: boolean, expected?: string) => {
+    refused.current = on;
+    known.current = on ? known.current ?? expected : undefined;
+    showConflict(on);
+  };
+  /** Zählt, was im Feld geändert wurde: Was während „Save“ dazukommt, ist noch nicht gespeichert. */
+  const revision = useRef(0);
   /** Noch nicht bestätigte Umbenennungen: Bis dahin gilt, was hier steht, kein Zwischenstand vom Worker (Astra, E14-002). */
   const waiting = useRef(0);
   const saved = useRef(title);
@@ -1037,12 +1049,24 @@ export function TitleField({ id, title, readOnly, onRename, onBody, loading }: {
     waiting.current += 1;
     void onRename(next, expected).catch(() => false).then((ok) => {
       waiting.current -= 1;
-      if (!ok) setConflict(true);
+      if (!ok) setConflict(true, expected);
       // Alles bestätigt, und inzwischen steht ein Titel da, den niemand hier getippt hat: Er gilt.
       else if (!waiting.current && !focused.current && !ours.current.has(saved.current)) setValue(saved.current === "Untitled" ? "" : saved.current);
     });
   };
   const [value, setValue] = useState(title === "Untitled" ? "" : title);
+  const useSaved = () => { setValue(saved.current === "Untitled" ? "" : saved.current); setConflict(false); };
+  useDraftOwner({
+    label: value.trim() || "Page title", id, dirty: () => refused.current, discard: useSaved,
+    save: async () => {
+      if (readOnly) return false;
+      const sent = revision.current;
+      if (!await onRename(value, known.current ?? saved.current)) return false;
+      if (sent === revision.current) { setConflict(false); return true; }
+      known.current = value;
+      return false;
+    },
+  });
   const focused = useRef(false);
   /** Seit dem Fokus etwas geändert? */
   const typed = useRef(false);
@@ -1128,7 +1152,7 @@ export function TitleField({ id, title, readOnly, onRename, onBody, loading }: {
     <>
     {conflict && <section role="alert" className="t-desc">
       Title not saved. Copy your draft or use the saved title.
-      <BasedButton label="Use saved title" variant="ghost" onClick={() => { setValue(title); setConflict(false); }} />
+      <BasedButton label="Use saved title" variant="ghost" onClick={useSaved} />
     </section>}
     <h1 className="t-title page-title">
       <textarea
@@ -1153,9 +1177,10 @@ export function TitleField({ id, title, readOnly, onRename, onBody, loading }: {
           const next = e.target.value.replace(/[\r\n]+/g, " ");
           selectFresh.current = false;
           typed.current = true;
+          revision.current += 1;
           ours.current.add(next);
           setValue(next);
-          if (!conflict) rename(next, value);
+          if (!refused.current) rename(next, value);
         }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1169,12 +1194,13 @@ export function TitleField({ id, title, readOnly, onRename, onBody, loading }: {
             const before = value.slice(0, el.selectionStart), after = readOnly ? "" : value.slice(el.selectionEnd);
             const split = !readOnly && before !== value;
             // Woanders umbenannt, seit hier getippt wurde: Enter fragt, statt den fremden Titel zu überschreiben.
-            const foreign = conflict || (typed.current && !ours.current.has(title));
-            if (foreign) setConflict(true);
+            const foreign = refused.current || (typed.current && !ours.current.has(title));
+            if (foreign) setConflict(true, value);
             const detail: Parameters<typeof intoBody>[1] = { at: "start", insert: true, text: after, ...(split && !foreign ? { title: { full: value, before } } : {}) };
             if (!intoBody(el, detail)) el.blur();
             else if (split) {
               typed.current = true;
+              revision.current += 1;
               ours.current.add(before);
               setValue(before);
               if (!foreign && !detail.titled) rename(before, value);

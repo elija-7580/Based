@@ -80,9 +80,9 @@ export function chatgptStatus(input: { agentEnabled: boolean; path: string | und
   const base = { installed: input.path !== undefined, version: input.version, login: input.login, agent: "codex", cwd: input.cwd };
   if (!input.agentEnabled) return { ...base, ready: false, summary: "The Codex agent is turned off on this server.", fix: undefined };
   if (!input.path) return { ...base, ready: false, summary: "The Codex CLI is not installed on the server. Install it, then sign in with ChatGPT.", fix: input.install };
-  if (input.login === "none") return { ...base, ready: false, summary: "Codex is installed but not signed in. Run `codex login` on the server and choose “Sign in with ChatGPT”.", fix: "codex login" };
-  if (input.login === "apiKey") return { ...base, ready: false, summary: "Codex is signed in with an API key, not with ChatGPT. Run `codex logout`, then `codex login` and choose “Sign in with ChatGPT”.", fix: "codex logout && codex login" };
-  if (input.login === "unknown") return { ...base, ready: false, summary: "Couldn't tell whether Codex is signed in (`codex login status` gave no clear answer). Run `codex login` on the server.", fix: "codex login" };
+  if (input.login === "none") return { ...base, ready: false, summary: "Codex is installed but not signed in. Run “codex login” on the server and choose “Sign in with ChatGPT”.", fix: "codex login" };
+  if (input.login === "apiKey") return { ...base, ready: false, summary: "Codex is signed in with an API key, not with ChatGPT. Run “codex logout”, then “codex login” and choose “Sign in with ChatGPT”.", fix: "codex logout && codex login" };
+  if (input.login === "unknown") return { ...base, ready: false, summary: "Couldn't tell whether Codex is signed in (“codex login status” gave no clear answer). Run “codex login” on the server.", fix: "codex login" };
   if (!input.cwd) return { ...base, ready: false, summary: "Codex is signed in with ChatGPT, but the server has no folder for agents. Start based-server with --coding-root <folder>.", fix: undefined };
   return { ...base, ready: true, summary: `Signed in with ChatGPT through Codex${input.version ? ` (${input.version})` : ""}.`, fix: undefined };
 }

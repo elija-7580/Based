@@ -5,6 +5,7 @@
 // einem anderen Server hinaus. Gegen eine Attrappe der HTTP-Schnittstelle, damit auch der Wechsel des Servers echt ist.
 import { parseAddressList, type MailAccount, type MailMessage, type MailSendInput } from "@based/brain/mail";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { anyDirtyDraft, flushUnwritten } from "../shell/draftGuard.js";
 import { memoryKV, SecretStore } from "../shell/secrets.js";
 import { syncConfig } from "../shell/storage.js";
 import type { DraftKeeper, KeptDraft } from "./draftKeeper.js";
@@ -416,6 +417,32 @@ it("behält den letzten Buchstaben, wenn die App in den Hintergrund geht, ohne a
   page.hidden = true;
   page.dispatchEvent(new Event("visibilitychange"));
   expect(rows.get(JSON.stringify([A, NEW_DRAFT]))?.draft.text).toBe("Hallo");
+});
+
+it("nimmt das Gerät einen Entwurf nicht an, weiß es das Ende des Fensters; ein verworfener Text zählt nicht", async () => {
+  const put = drafts.put.bind(drafts);
+  let full = false;
+  drafts = { ...drafts, put: async (...args) => { if (full) throw new DOMException("full", "QuotaExceededError"); return put(...args); } };
+  await start();
+  store.compose("new");
+  store.updateDraft(NEW_DRAFT, { text: "Half a mail" });
+  await flushUnwritten();
+  expect(anyDirtyDraft()).toBe(false);
+  full = true;
+  store.updateDraft(NEW_DRAFT, { text: "Half a mail, and more" });
+  await flushUnwritten();
+  expect(anyDirtyDraft()).toBe(true);
+  full = false;
+  await flushUnwritten();
+  expect(anyDirtyDraft()).toBe(false);
+
+  full = true;
+  store.updateDraft(NEW_DRAFT, { text: "Never mind" });
+  await flushUnwritten();
+  expect(anyDirtyDraft()).toBe(true);
+  store.closeComposer(true);
+  await flushUnwritten();
+  expect(anyDirtyDraft()).toBe(false);
 });
 
 it("gibt einer neuen Mail mit, was ein Mail-Link vorgibt", async () => {

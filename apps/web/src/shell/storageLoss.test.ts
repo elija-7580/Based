@@ -59,6 +59,8 @@ it("names why nothing is saved", () => {
 it("asks before leaving only when something would be lost", () => {
   expect(onlyInWindow("memory", { canUndo: false })).toBe(false);
   expect(onlyInWindow("memory", { canUndo: true })).toBe(true);
+  expect(onlyInWindow("full", { canUndo: false, changedHere: true })).toBe(true);
+  expect(onlyInWindow("missing", { canUndo: false, changedHere: true })).toBe(false);
   expect(onlyInWindow("gone", { canUndo: false })).toBe(true);
   expect(onlyInWindow("missing", { canUndo: true })).toBe(false);
   expect(onlyInWindow(undefined, { canUndo: true })).toBe(false);

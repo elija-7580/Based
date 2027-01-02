@@ -18,7 +18,7 @@ import { TailnetGroup } from "./TailnetGroup.js";
 import { BackupsGroup } from "./BackupsGroup.js";
 import { CloudFoldersGroup } from "./CloudFoldersGroup.js";
 import { ICloudGroup } from "./ICloudGroup.js";
-import { Group, Row, Value } from "../screens/settings/parts.js";
+import { Command, Group, Row, Value } from "../screens/settings/parts.js";
 import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
 import { connectSync } from "../shell/serverChange.js";
 import { syncConfig } from "../shell/storage.js";
@@ -117,7 +117,7 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
         title="AI apps (Based MCP)"
         description={running ? "Claude Code, Codex, Cursor and others can read and edit your pages." : "Turn on the local server first."}
         control={<BasedButton label="Set up…" variant="secondary" disabled={!running} onClick={() => navigate({ name: "settings", page: "ai-apps" })} />}
-        details={<Text type="supporting" color="secondary">{`Apps start \`${PLACES.cliName} mcp\` (MCP), which talks to the local server. No token ends up in their settings.`}</Text>}
+        details={<Text type="supporting" color="secondary">Apps start <Command>{`${PLACES.cliName} mcp`}</Command> (MCP), which talks to the local server. No token ends up in their settings.</Text>}
       />
 
       <BackupsGroup />
@@ -157,7 +157,7 @@ function ComputerToolsSection({ client }: SettingsSectionProps) {
       <ToolCard
         testID="tool-cli"
         title="Terminal command"
-        description={`\`${PLACES.cliName}\` searches, reads and writes pages from Terminal.`}
+        description={<><Command>{PLACES.cliName}</Command> searches, reads and writes pages from Terminal.</>}
         control={s.cli.installed
           ? <BasedButton label="Uninstall" variant="ghost" disabled={s.cli.busy} onClick={() => void ls.uninstallCli(s.cli.target)} />
           : <BasedButton label="Install…" disabled={s.cli.busy} onClick={() => void ls.installCli(target.trim() || undefined)} />}

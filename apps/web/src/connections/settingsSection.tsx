@@ -5,10 +5,13 @@
 // Ersetzt die getrennten Abschnitte „MCP servers“ und „Calendars“ (früher auf zwei Seiten).
 import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
 import { Beeper } from "../messenger/Beeper.js";
-import { ConnectionsScreen } from "./ConnectionsScreen.js";
 import { searchItems } from "./model.js";
 import { offerStatus, withoutBundled } from "./providers.js";
 import { connectionSources } from "./sources.js";
+import { sidePart } from "../shell/part.js";
+
+// Die Liste braucht AI-Code (Modelle, MCP) und lädt erst, wenn sie gezeichnet wird (#1013).
+const ConnectionsScreen = sidePart("Connections", () => import("./ConnectionsScreen.js").then((m) => m.ConnectionsScreen));
 
 function ConnectionsSection({ client, navigate }: SettingsSectionProps) {
   return <ConnectionsScreen client={client} navigate={navigate} embedded />;

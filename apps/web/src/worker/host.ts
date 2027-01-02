@@ -178,6 +178,8 @@ const EARLY: ReadonlySet<RequestMessage["type"]> = new Set<RequestMessage["type"
 
 /** Nur auf diesem Gerät: Text von Agenten, den ein Fenster überschrieben und noch nicht übernommen hat (apart.ts). */
 const APART_KEY = "apart.lost";
+/** Name der Änderung, die `InboxStore.sync` aus dem Workspace ableitet. */
+const INBOX_SYNC = "Inbox";
 const ASSET_URL_MIGRATED = "migration.assetURLBlocks";
 
 /** Dauer eines Stücks, Ruhe nach einer Anfrage, Leerlauf bis der Volltext verfällt. */
@@ -371,7 +373,11 @@ export class StoreHost {
 
   /** Eine Anfrage der UI. Antworten gehen als `reply` mit derselben ID zurück. */
   async handle(msg: RequestMessage): Promise<void> {
-    const reply = (result: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: true, result });
+    // Liegt alles nur im Fenster, geht der Stand vor der Antwort hinaus: Wer auf sie wartet und dann neu lädt, weiß, was verloren ginge (#978).
+    const reply = (result: unknown) => {
+      if (this.ws?.persistent === false) this.postStatus();
+      this.opts.post({ type: "reply", id: msg.id, ok: true, result });
+    };
     const fail = (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: plainError(e), ...(e instanceof EditSetAside ? { aside: e.aside } : {}) });
     // Antwort außerhalb der Schlange: Warten auf Dateien, Netz oder ein Modell hält keine andere Anfrage auf.
     const later = (result: Promise<unknown>) => void result.then(reply, fail).then(() => { if (!this.stopped) this.flush(); });
@@ -798,6 +804,11 @@ export class StoreHost {
     this.postStatus();
   }
   private storageGone = false;
+  /**
+   * Seit dem Start hier etwas geändert. Was Based selbst anlegt, zählt nicht: der neue Workspace (kommt vor dem
+   * Beobachter) und der Abgleich des Eingangs, der nach jedem Start dasselbe wieder schreibt.
+   */
+  private changedHere = false;
 
   private restoreApart(apart: ApartText) {
     try {
@@ -1249,6 +1260,7 @@ export class StoreHost {
 
   private onChange(change: StoreChange) {
     const store = this.store;
+    if (change.origin !== "remote" && change.origin !== "load" && change.name !== INBOX_SYNC) this.changedHere = true;
     this.indexes?.note(change);
     const moved = change.moved ? new Set(change.moved) : undefined;
     const pull = change.origin === "remote";
@@ -2980,6 +2992,8 @@ export class StoreHost {
     const s: StatusInfo = { state, persistent: this.ws?.persistent ?? false, canUndo: store?.canUndo ?? false, canRedo: store?.canRedo ?? false };
     if (detail) s.detail = detail;
     if (this.ws && !this.ws.persistent && !this.unsentKeys().next().done) s.unsent = true;
+    // Mit Server sagt `unsent` genau, was fehlt; ohne ihn steht jede Änderung nur hier (#978).
+    if (this.ws && !this.ws.persistent && !this.sync && this.changedHere) s.changedHere = true;
     if (state !== syncState) s.sync = syncState;
     if (this.sync?.serverChange) {
       s.serverChange = { ...this.sync.serverChange };

@@ -109,7 +109,7 @@ async function claude(o: Required<Pick<PlanUsageOptions, "home">> & { f: typeof 
   const base = { id: "claude" as const, name: "Claude plan", windows: [] };
   const creds = await readJSON(o.read, join(o.home, ".claude", ".credentials.json"));
   const oauth = creds?.claudeAiOauth as { accessToken?: string; expiresAt?: number; subscriptionType?: string } | undefined;
-  if (!oauth?.accessToken) return { ...base, state: "signedOut", note: "Sign in with `claude` on your server to see how much of your plan is used." };
+  if (!oauth?.accessToken) return { ...base, state: "signedOut", note: "Sign in with “claude” on your server to see how much of your plan is used." };
   const plan = typeof oauth.subscriptionType === "string" ? oauth.subscriptionType : undefined;
   if (typeof oauth.expiresAt === "number" && oauth.expiresAt <= o.now) return { ...base, plan, state: "expired", note: "The sign-in renews with the next agent run on Claude." };
   const r = await get(o.f, "https://api.anthropic.com/api/oauth/usage", { Authorization: `Bearer ${oauth.accessToken}`, "anthropic-beta": "oauth-2025-04-20", "User-Agent": "based-server" });
@@ -122,7 +122,7 @@ async function chatgpt(o: { home: string; codexHome?: string | undefined; f: typ
   const base = { id: "chatgpt" as const, name: "ChatGPT plan", windows: [] };
   const auth = await readJSON(o.read, join(o.codexHome ?? join(o.home, ".codex"), "auth.json"));
   const tokens = auth?.tokens as { access_token?: string; account_id?: string } | undefined;
-  if (!tokens?.access_token) return { ...base, state: "signedOut", note: "Sign in with `codex login` on your server to see how much of your plan is used." };
+  if (!tokens?.access_token) return { ...base, state: "signedOut", note: "Sign in with “codex login” on your server to see how much of your plan is used." };
   const headers: Record<string, string> = { Authorization: `Bearer ${tokens.access_token}`, "User-Agent": "based-server", originator: "based" };
   if (tokens.account_id) headers["ChatGPT-Account-Id"] = tokens.account_id;
   const r = await get(o.f, "https://chatgpt.com/backend-api/wham/usage", headers);

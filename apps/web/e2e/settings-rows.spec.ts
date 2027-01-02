@@ -32,3 +32,28 @@ for (const [w, h] of [[1280, 820], [1728, 1000]] as const) {
     expect(wrong).toEqual([]);
   });
 }
+
+test("Übersicht: Die Zeile „What Based may do alone“ hält ihre Höhe, während ihr Teil noch lädt (#1013)", async ({ page }) => {
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/OverviewAI[^/]*\.(js|tsx)/, async (route) => { await held; await route.continue(); });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const row = page.locator(".settings-row", { hasText: "What Based may do alone" });
+  const sizes = [{ width: 1280, height: 820 }, { width: 375, height: 812 }];
+  const heights = async (): Promise<number[]> => {
+    const all: number[] = [];
+    for (const size of sizes) {
+      await page.setViewportSize(size);
+      all.push(Math.round((await row.boundingBox())!.height));
+    }
+    return all;
+  };
+  await page.evaluate(() => { location.hash = "#prefs-overview"; });
+  await expect(row).toBeVisible();
+  await expect(page.getByTestId("overview-permission")).toHaveCount(0);
+  const loading = await heights();
+  release();
+  await expect(page.getByTestId("overview-permission")).toBeVisible();
+  expect(await heights()).toEqual(loading);
+});

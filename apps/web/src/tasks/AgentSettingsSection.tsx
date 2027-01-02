@@ -21,7 +21,7 @@ import { AgentBrowserGroup } from "./AgentBrowserGroup.js";
 import { CompanyRulesGroup } from "./CompanyRulesGroup.js";
 import { scheduleHint, useServerRuns } from "./serverRuns.js";
 import { Group, Row } from "../screens/settings/parts.js";
-import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
+import type { SettingsSectionProps } from "../screens/settings/registry.js";
 import { BasedField, BasedPicker } from "@based/ui/astryx";
 import { plainDecimal } from "@based/core";
 
@@ -190,12 +190,3 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
     </VStack>
   );
 }
-
-let registered = false;
-/** Abschnitt einmal anmelden (Import aus App.tsx). */
-export function registerAgentSettings() {
-  if (registered) return;
-  registered = true;
-  registerSettingsSection({ id: "main-agent", page: "agent-work", title: "Main agent", order: 20, ai: true, component: AgentSettingsSection, provides: ["Agents and the main agent"], keywords: ["Planner model", "Budget", "Schedules", "Check in", "Browser for agents", "Reach out", "Rules for everyone", "Company rules"] });
-}
-registerAgentSettings();

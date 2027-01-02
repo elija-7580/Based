@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Audit A-R1: jeder Weg hinaus aus einem ungespeicherten Entwurf fragt denselben Besitzer.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { confirmLeave, dirtyDraft, registerDraft, type DraftOwner } from "./draftGuard.js";
+import { anyDirtyDraft, confirmLeave, dirtyDraft, registerDraft, type DraftOwner } from "./draftGuard.js";
+import { prompts } from "./prompts.js";
 import { History, type Route, type TabsStorage } from "./router.js";
 
 function fakeWindow(hash = "") {
@@ -22,7 +23,7 @@ const page = (id: string): Route => ({ name: "page", id });
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 let off: (() => void) | undefined;
-afterEach(() => { off?.(); off = undefined; });
+afterEach(() => { off?.(); off = undefined; vi.useRealTimers(); while (prompts.current()) prompts.settle(prompts.current()!.id, true); });
 
 function owner(over: Partial<DraftOwner> = {}): DraftOwner & { saved: number; discarded: number } {
   const o = { label: "notes.txt", saved: 0, discarded: 0, dirty: () => true, save: async () => { o.saved += 1; return true; }, discard: () => { o.discarded += 1; }, ...over };
@@ -49,6 +50,61 @@ describe("confirmLeave", () => {
   it("fehlgeschlagenes Speichern lässt den Entwurf stehen", async () => {
     off = registerDraft(owner({ save: async () => false }));
     expect(await confirmLeave(undefined, async () => "ok")).toBe(false);
+  });
+
+  it("abgelehntes Speichern bleibt ebenso beim Entwurf, und der nächste Versuch fragt wieder", async () => {
+    let broken = true;
+    off = registerDraft(owner({ save: async () => { if (broken) throw new Error("offline"); return true; } }));
+    expect(await confirmLeave(undefined, async () => "ok")).toBe(false);
+    broken = false;
+    expect(await confirmLeave(undefined, async () => "ok")).toBe(true);
+  });
+
+  it("hängendes Speichern hält niemanden fest: nach der Grenze bleibt man, es steht da, und der nächste Versuch geht", async () => {
+    vi.useFakeTimers();
+    let finish = (_ok: boolean) => {}, sending = false;
+    // Wie Termin und Notiz: Solange sie senden, melden sie sich nicht als offen.
+    off = registerDraft(owner({ dirty: () => !sending, save: () => { sending = true; return new Promise((r) => { finish = r; }); } }));
+    const ask = vi.fn(async () => "ok" as const);
+    const left = vi.fn();
+    void confirmLeave(undefined, ask).then(left);
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(left).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(left).toHaveBeenCalledExactlyOnceWith(false);
+    expect(prompts.current()?.text).toContain("“notes.txt”");
+    // Noch unterwegs: Wer jetzt neu lädt, verlöre es.
+    expect(anyDirtyDraft()).toBe(true);
+    sending = false;
+    const again = confirmLeave(undefined, ask);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ask).toHaveBeenCalledTimes(2);
+    finish(true);
+    expect(await again).toBe(true);
+    sending = true;
+    expect(anyDirtyDraft()).toBe(false);
+  });
+
+  it("die Entscheidung selbst hat keine Frist, und Verworfenes zählt nicht mehr", async () => {
+    vi.useFakeTimers();
+    let sending = false, answer = (_a: "ok" | "alt" | "cancel") => {};
+    off = registerDraft(owner({ dirty: () => !sending, save: () => { sending = true; return new Promise(() => {}); } }));
+    const ask = () => new Promise<"ok" | "alt" | "cancel">((r) => { answer = r; });
+    const left = vi.fn();
+    void confirmLeave(undefined, ask).then(left);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(left).not.toHaveBeenCalled();
+    answer("ok");
+    await vi.advanceTimersByTimeAsync(10_100);
+    expect(left).toHaveBeenLastCalledWith(false);
+    sending = false;
+    void confirmLeave(undefined, ask).then(left);
+    await vi.advanceTimersByTimeAsync(0);
+    sending = true;
+    answer("alt");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(left).toHaveBeenLastCalledWith(true);
+    expect(anyDirtyDraft()).toBe(false);
   });
 
   it("zwei Entwürfe: jeder bekommt seine eigene Antwort, die Fragen kommen nacheinander", async () => {

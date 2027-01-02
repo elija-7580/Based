@@ -67,6 +67,10 @@ let syncCache: SyncConfig | undefined;
 /** BSD-235: im Gast-Tab nie den Klartext-Eintrag des Besitzers aus localStorage übernehmen (und dort löschen). */
 let noMigrate = false;
 let syncWrite: Promise<void> = Promise.resolve();
+/** Warum die letzte Änderung nicht im Tresor liegt. Die nächste, die gelingt, räumt es weg. */
+let syncFailed: { error: unknown } | undefined;
+/** Die Schreibkette reißt nie ab; ob das letzte Schreiben gelang, sagt `flush` (#978). */
+const noteWrite = (write: Promise<void>): Promise<void> => write.then(() => { syncFailed = undefined; }, (error: unknown) => { syncFailed = { error }; });
 /** Zählt jede Änderung: Ein Lesen, das davor begann, gilt danach nicht mehr (Astra, E16-007). */
 let syncRev = 0;
 const syncListeners = new Set<() => void>();
@@ -100,18 +104,18 @@ export const syncConfig = {
       syncCache = value;
       for (const fn of syncListeners) fn();
     });
-    syncWrite = write.catch(() => undefined);
+    syncWrite = noteWrite(write);
     return write;
   },
   set: (c: SyncConfig | undefined) => {
     const value: SyncConfig | undefined = c?.url ? { url: c.url, token: c.token, ...(c.collab === undefined ? {} : { collab: c.collab }) } : undefined;
     syncCache = value;
     syncRev += 1;
-    syncWrite = syncWrite.then(async () => { await secretStore().setSync(value); noteSync(value); syncUnread = false; }).catch(() => undefined);
+    syncWrite = noteWrite(syncWrite.then(async () => { await secretStore().setSync(value); noteSync(value); syncUnread = false; }));
   },
   /** Wartet, bis die letzte Änderung verschlüsselt in IndexedDB liegt (vor dem Verbinden: sonst kann ein schnelles
-   *  Neuladen sie verlieren). */
-  flush: (): Promise<void> => syncWrite,
+   *  Neuladen sie verlieren). Scheitert, wenn das nicht ging. */
+  flush: (): Promise<void> => syncWrite.then(() => { if (syncFailed) throw syncFailed.error; }),
   /** Aus IndexedDB lesen (beim Start und wenn dieser Tab den Store übernimmt – ein anderer Tab kann ihn geändert haben). */
   async load(): Promise<SyncConfig | undefined> {
     await syncWrite;
@@ -145,6 +149,7 @@ export const syncConfig = {
     syncCache = undefined;
     noMigrate = opts.noMigrate === true;
     syncUnread = false;
+    syncFailed = undefined;
   },
 };
 

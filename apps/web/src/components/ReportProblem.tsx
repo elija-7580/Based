@@ -87,7 +87,7 @@ export function ReportProblemDialog({ onOpenDiagnostics }: { onOpenDiagnostics: 
       : send?.kind === "kept" ? "Couldn’t send this report. It’s saved here, but it won’t be sent on its own."
       : send?.kind === "rejected" || send?.kind === "too-large" ? "Based couldn’t accept this report. Please email it to us instead." : undefined;
     return (
-      <BasedDialog open onClose={closeReport} title="Report saved" subtitle={notSent ?? (s.saved.where === "this browser" ? `Kept ${appShellPort() ? "on this device" : "in this browser"}. Save it as a file to pass it on.` : "Agents can read it with `based reports`.")}
+      <BasedDialog open onClose={closeReport} title="Report saved" subtitle={notSent ?? (s.saved.where === "this browser" ? `Kept ${appShellPort() ? "on this device" : "in this browser"}. Save it as a file to pass it on.` : "Agents can read it with “based reports”.")}
         actions={<>
           {canReveal ? <BasedButton label="Show in Finder" onClick={() => void reveal()} /> : <BasedButton label="Save as file…" onClick={() => void download()} />}
           {send?.kind === "kept" ? <BasedButton label="Send again" onClick={() => void sendNow(s.saved.id)} />

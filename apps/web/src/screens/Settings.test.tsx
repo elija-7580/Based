@@ -9,6 +9,7 @@ import { Theme } from "@astryxdesign/core/theme";
 import { astryxThemes } from "../astryxTheme.js";
 import { DEFAULT_APPEARANCE } from "../appearance.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
+import { registerConnectionSource, connectionSources, type ConnectionItem } from "../connections/sources.js";
 import { registerSettingsSection } from "./settings/registry.js";
 import { Settings } from "./Settings.js";
 
@@ -18,11 +19,13 @@ vi.mock("./settings/AstryxKit.js", () => ({ AstryxKit: () => null }));
 vi.mock("./settings/sections.js", () => ({ registerBuiltinSettings() {} }));
 vi.mock("../brain/BrainSettings.js", () => ({}));
 vi.mock("../connections/settingsSection.js", () => ({}));
+const late = vi.hoisted(() => ({ loads: 0 }));
+vi.mock("../connections/late.js", () => ({ loadConnections: async () => { late.loads += 1; } }));
 vi.mock("../secrets/settingsSection.js", () => ({}));
 vi.mock("../desktop/LocalServerSection.js", () => ({}));
 vi.mock("../desktop/AIAppsSection.js", () => ({}));
 vi.mock("../desktop/AIRequestsSection.js", () => ({}));
-vi.mock("../tasks/AgentSettingsSection.js", () => ({}));
+vi.mock("../tasks/settingsSection.js", () => ({}));
 
 it("opens device status through sync on a phone and keeps developer controls opt-in", () => {
   const host = document.createElement("main");
@@ -83,6 +86,68 @@ it("opens device status through sync on a phone and keeps developer controls opt
     root.unmount();
     host.remove();
     remove.forEach((off) => off());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("a connection that is restored later shows up in an open search without another key", async () => {
+  const host = document.body.appendChild(document.createElement("main")), root = createRoot(host);
+  vi.stubGlobal("matchMedia", (media: string) => ({ matches: false, media, addEventListener() {}, removeEventListener() {} }));
+  const rows: ConnectionItem[] = [], told = new Set<() => void>();
+  let version = 0;
+  const remove = [
+    registerSettingsSection({ id: "connections", page: "connections", title: "Connections", component: () => null,
+      items: () => connectionSources.items().map((i) => ({ id: i.id, label: i.name })) }),
+    registerConnectionSource({ id: "test", subscribe: (fn) => { told.add(fn); return () => told.delete(fn); }, getVersion: () => version, items: () => rows, offers: () => [] }),
+  ];
+  try {
+    flushSync(() => root.render(
+      <Theme theme={astryxThemes.comfortable} mode="light">
+        <Settings page="connections" value={DEFAULT_APPEARANCE} onChange={vi.fn()} onClose={vi.fn()}
+          client={{} as StoreClient} state={{ status: { state: "synced" } } as unknown as ShellState} onNavigate={vi.fn()} />
+      </Theme>,
+    ));
+    const search = host.querySelector<HTMLInputElement>("input")!;
+    flushSync(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "nextcloud");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(host.querySelector('[data-testid="settings-no-results"]')).not.toBeNull();
+    await new Promise((r) => setTimeout(r, 20));
+    rows.push({ id: "calendar:1", group: "calendars", name: "Nextcloud", icon: "calendar", state: "connected", actions: [] } as unknown as ConnectionItem);
+    version++;
+    told.forEach((fn) => fn());
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="settings-results"]')?.textContent).toContain("Nextcloud"));
+  } finally {
+    root.unmount();
+    host.remove();
+    remove.forEach((off) => off());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("#1013: when the network is back, Settings tries the connections that did not load again", () => {
+  const host = document.body.appendChild(document.createElement("main")), root = createRoot(host);
+  vi.stubGlobal("matchMedia", (media: string) => ({ matches: false, media, addEventListener() {}, removeEventListener() {} }));
+  const remove = registerSettingsSection({ id: "connections", page: "connections", title: "Connections", component: () => null });
+  try {
+    late.loads = 0;
+    flushSync(() => root.render(
+      <Theme theme={astryxThemes.comfortable} mode="light">
+        <Settings page="connections" value={DEFAULT_APPEARANCE} onChange={vi.fn()} onClose={vi.fn()}
+          client={{} as StoreClient} state={{ status: { state: "offline" } } as unknown as ShellState} onNavigate={vi.fn()} />
+      </Theme>,
+    ));
+    expect(late.loads).toBe(1);
+    dispatchEvent(new Event("online"));
+    expect(late.loads).toBe(2);
+    flushSync(() => root.unmount());
+    dispatchEvent(new Event("online"));
+    expect(late.loads).toBe(2);
+  } finally {
+    root.unmount();
+    host.remove();
+    remove();
     vi.unstubAllGlobals();
   }
 });
