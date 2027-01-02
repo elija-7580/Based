@@ -90,6 +90,7 @@ for (const [width, height] of [[1280, 820], [393, 852]] as const) {
     await page.locator("body").click({ position: { x: 5, y: height - 5 } }); // der Browser fragt nur nach einer Eingabe
     await page.reload();
     expect(asked).toEqual(["beforeunload"]);
+    await page.unrouteAll({ behavior: "wait" }); // das Neuladen holt den Store-Worker noch einmal; ohne Warten endet der Test mitten darin
   });
 }
 
