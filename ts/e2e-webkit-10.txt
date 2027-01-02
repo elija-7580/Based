@@ -1,61 +1,61 @@
-success 25e42a854812cfe845d4c97cc9a8f5443e311da7
-  ✓  227 [webkit] › e2e/workspace-overview.spec.ts:80:1 › People opens from More, and calls and meetings share the calendar header (5.0s)
-  ✓  229 [webkit] › e2e/secrets.spec.ts:403:3 › iPhone-App › aus dem Tresor wählen geht auch im Blatt (3.1s)
-  ✓  230 [webkit] › e2e/workspace-overview.spec.ts:99:1 › The overview header fits a small laptop without a separate menu row (3.4s)
-  -  232 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
-  -  233 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
-  -  234 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
-  -  235 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
-  -  236 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
-  -  237 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
-  -  238 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
-  ✓  231 [webkit] › e2e/workspace-overview.spec.ts:111:1 › Memory matching is opt-in and an unavailable model keeps text search usable (3.8s)
-  ✓  240 [webkit] › e2e/workspace-overview.spec.ts:152:1 › A phone keeps the squad lead readable and the run accessible without hover (5.9s)
-  ✓  239 [webkit] › e2e/screen-review.spec.ts:26:1 › Freigaben: wer fragt und um welche Seite es geht, auf Home und unter Agents (12.7s)
-  ✓  241 [webkit] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (5.9s)
-  ✓  242 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (5.2s)
-  ✓  243 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (5.2s)
-  ✓  244 [webkit] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (5.9s)
-  ✓  245 [webkit] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (5.7s)
-  ✓  246 [webkit] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (5.4s)
-  ✓  247 [webkit] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (8.3s)
-  ✓  248 [webkit] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (5.4s)
-  ✓  249 [webkit] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (4.9s)
-  ✓  250 [webkit] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (8.4s)
-  ✓  251 [webkit] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (5.2s)
-  ✓  252 [webkit] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (5.0s)
-  ✓  253 [webkit] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (5.7s)
-  ✓  254 [webkit] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (7.9s)
-  ✓  255 [webkit] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (5.0s)
+success 3a39868878927a31fb420fd18d49ea6aba1b2515
+  ✓  198 [webkit] › e2e/secrets.spec.ts:187:1 › Einstellungen: hinzufügen, freigeben, ersetzen, entfernen (5.5s)
+  ✓  199 [webkit] › e2e/split.spec.ts:77:1 › Rechtsklick → Open in split view; zweites Ziel ersetzt die andere Hälfte; Tab schließen löst auf (4.1s)
+  ✓  201 [webkit] › e2e/split.spec.ts:99:3 › Geteilte Ansicht in drei Größen (light): nichts ragt hinaus; im kleinen Fenster weicht die Seitenleiste (3.9s)
+  ✓  200 [webkit] › e2e/secrets.spec.ts:217:1 › Tresor verbinden, neu anmelden, trennen (6.3s)
+  ✓  202 [webkit] › e2e/split.spec.ts:99:3 › Geteilte Ansicht in drei Größen (dark): nichts ragt hinaus; im kleinen Fenster weicht die Seitenleiste (3.6s)
+  ✓  204 [webkit] › e2e/split.spec.ts:122:1 › Library in der halben Fläche: der Name bekommt den Platz, Art und Ort fallen weg (2.5s)
+  ✓  203 [webkit] › e2e/secrets.spec.ts:256:1 › jede Art von Tresor fragt nur, was sie braucht, und Getipptes einer anderen geht nicht mit (4.9s)
+  ✓  205 [webkit] › e2e/split.spec.ts:141:1 › Geteilt: Tasten eines Bereichs wirken nur in der aktiven Hälfte (3.2s)
+  ✓  206 [webkit] › e2e/secrets.spec.ts:278:1 › aus dem Tresor: für die Bitte eines Agenten steht der passende Eintrag vorn (4.4s)
+  ✓  207 [webkit] › e2e/split.spec.ts:160:1 › drag Tasks beside Home, resize, close and pair the existing tabs again (4.3s)
+  ✓  208 [webkit] › e2e/secrets.spec.ts:304:1 › aus dem Tresor: das freie Formular übernimmt, was der Eintrag weiß (4.8s)
+  ✓  209 [webkit] › e2e/split.spec.ts:185:1 › Split view menu opens Tasks next to a page (3.5s)
+  ✓  211 [webkit] › e2e/split.spec.ts:195:1 › Split view menu stays open while the page is still loading (2.6s)
+  ✓  210 [webkit] › e2e/secrets.spec.ts:329:3 › Ansicht der Zugänge 900 light (5.3s)
+  ✓  212 [webkit] › e2e/split.spec.ts:216:1 › Escape returns to Split view after keyboard navigation on Home, Library and People (3.3s)
+  ✓  213 [webkit] › e2e/secrets.spec.ts:329:3 › Ansicht der Zugänge 900 dark (5.5s)
+  ✓  214 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (7.2s)
+  ✓  215 [webkit] › e2e/secrets.spec.ts:329:3 › Ansicht der Zugänge 1280 light (5.5s)
+  ✓  216 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (6.7s)
+  ✓  217 [webkit] › e2e/secrets.spec.ts:329:3 › Ansicht der Zugänge 1280 dark (5.6s)
+  ✓  218 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (3.9s)
+  ✓  219 [webkit] › e2e/secrets.spec.ts:329:3 › Ansicht der Zugänge 1728 light (5.2s)
+  ✓  221 [webkit] › e2e/secrets.spec.ts:329:3 › Ansicht der Zugänge 1728 dark (5.2s)
+  ✓  220 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (8.1s)
+  ✓  223 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (3.8s)
+  ✓  222 [webkit] › e2e/secrets.spec.ts:329:3 › Ansicht der Zugänge 390 light (4.7s)
+  ✓  224 [webkit] › e2e/workspace-overview.spec.ts:62:1 › Personal Home and agent overview remain separate (3.6s)
+  ✓  225 [webkit] › e2e/secrets.spec.ts:329:3 › Ansicht der Zugänge 390 dark (5.2s)
+  ✓  226 [webkit] › e2e/workspace-overview.spec.ts:80:1 › People opens from More, and calls and meetings share the calendar header (4.0s)
+  ✓  227 [webkit] › e2e/secrets.spec.ts:371:3 › iPhone-App › die Bitte und der eingefügte Schlüssel stehen als Hinweis in der Hülle, das Feld kommt als Blatt (2.6s)
+  ✓  228 [webkit] › e2e/workspace-overview.spec.ts:99:1 › The overview header fits a small laptop without a separate menu row (2.7s)
+  ✓  229 [webkit] › e2e/secrets.spec.ts:403:3 › iPhone-App › aus dem Tresor wählen geht auch im Blatt (3.2s)
+  -  231 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
+  -  232 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
+  -  233 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
+  -  234 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
+  -  235 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
+  -  236 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
+  -  237 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
+  ✓  230 [webkit] › e2e/workspace-overview.spec.ts:111:1 › Memory matching is opt-in and an unavailable model keeps text search usable (2.8s)
+  ✓  239 [webkit] › e2e/workspace-overview.spec.ts:152:1 › A phone keeps the squad lead readable and the run accessible without hover (3.9s)
+  ✓  238 [webkit] › e2e/screen-review.spec.ts:26:1 › Freigaben: wer fragt und um welche Seite es geht, auf Home und unter Agents (8.3s)
+  ✓  240 [webkit] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (4.5s)
+  ✓  241 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (3.9s)
+  ✓  242 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (4.0s)
+  ✓  243 [webkit] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (4.5s)
+  ✓  244 [webkit] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (4.1s)
+  ✓  245 [webkit] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (3.7s)
+  ✓  246 [webkit] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (5.4s)
+  ✓  247 [webkit] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (3.8s)
+  ✓  248 [webkit] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (3.2s)
+  ✓  249 [webkit] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (5.6s)
+  ✓  250 [webkit] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (3.6s)
+  ✓  251 [webkit] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (3.5s)
+  ✓  252 [webkit] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (3.7s)
+  ✓  253 [webkit] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (5.1s)
+  ✓  254 [webkit] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (3.4s)
 
-
-  1) [webkit] › e2e/add-device.spec.ts:241:1 › älterer Server ohne Stand der Kopplung: die Zahl wird getippt 
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: getByTestId('tailnet-pairing').getByRole('img', { name: 'QR code for the new device' })
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" getByTestId('tailnet-pairing').getByRole('img', { name: 'QR code for the new device' }) with timeout 5000ms
-      - waiting for getByTestId('tailnet-pairing').getByRole('img', { name: 'QR code for the new device' })
-
-
-      89 |   await page.getByRole("button", { name: "Add device" }).click();
-      90 |   const panel = page.getByTestId("tailnet-pairing");
-    > 91 |   await expect(panel.getByRole("img", { name: "QR code for the new device" })).toBeVisible();
-         |                                                                                ^
-      92 |   return panel;
-      93 | }
-      94 |
-        at connected (/home/runner/work/Based/Based/apps/web/e2e/add-device.spec.ts:91:80)
-        at /home/runner/work/Based/Based/apps/web/e2e/add-device.spec.ts:244:17
-
-    Error Context: test-results/add-device-älterer-Server--6d423-plung-die-Zahl-wird-getippt-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/add-device.spec.ts:241:1 › älterer Server ohne Stand der Kopplung: die Zahl wird getippt 
   13 skipped
-  240 passed (13.2m)
+  241 passed (10.0m)
