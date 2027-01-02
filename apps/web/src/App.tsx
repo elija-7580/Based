@@ -5,13 +5,13 @@ import { RunRoute } from "./team/RunRoute.js";
 import { ViewBoundary } from "./shell/ViewBoundary.js";
 import { tryAgain } from "./shell/chunkReload.js";
 import { BasedButton } from "@based/ui/astryx";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange, type AppFont } from "./appearance.js";
 import { basedFontsReady, loadBasedFonts } from "./fonts.js";
 import { GoneOnServerDialog } from "./components/GoneOnServerDialog.js";
 import { ServerChangeDialog } from "./components/ServerChangeDialog.js";
-import { ChatDock, ChatPage, DevOverlay, EventReminders, IdeaFilingHost, ImportDialog, NativeDialogs, NativeGuest, NativePanel, PageView, PhoneBar, ReportProblemDialog } from "./components/viewParts.js";
+import { ChatDock, ChatPage, DevOverlay, EventReminders, IdeaFilingHost, ImportDialog, NativeDialogs, NativeGuest, NativePanel, PageView, PhoneBar } from "./components/viewParts.js";
 import { hybridImport } from "./worker/notionHybridClient.js";
 import { toggleVoiceNote, VoiceNote } from "./inbox/VoiceNote.js";
 import { CaptureDialog } from "./inbox/CaptureDialog.js";
@@ -34,6 +34,7 @@ import { meetingHost } from "./editorSlot.js";
 import { spotKeeper } from "./shell/sameSpot.js";
 import { startMeetingDetection } from "./meeting/detect.js";
 import { startReport } from "./shell/reportUI.js";
+import { ReportProblemHost } from "./shell/ReportProblemHost.js";
 import { nativeScreens } from "./mobile/nativeScreens.js";
 import { releaseNativeStart } from "./mobile/nativeStart.js";
 import { phoneNavigation, phonePlaces } from "./phone/places.js";
@@ -98,37 +99,37 @@ import { initialSnapshot } from "./worker/initialSnapshot.js";
 // BSD-595: Chat, Agenten-Home und Hauptagent sind eigene Chunks – geladen erst, wenn AI an ist (auf der Beta nie).
 const Projects = lazyView(() => import("./home/Projects.js").then((m) => m.Projects));
 const Home = lazyView(() => import("./screens/Home.js").then((m) => m.Home));
-const AgentDetailScreen = lazy(() => import("./home/AgentDetail.js").then((m) => ({ default: m.AgentDetailScreen })));
-const ProjectDetailScreen = lazy(() => import("./home/ProjectDetail.js").then((m) => ({ default: m.ProjectDetailScreen })));
-const Meetings = lazy(() => import("./screens/Meetings.js").then((m) => ({ default: m.Meetings })));
+const AgentDetailScreen = lazyView(() => import("./home/AgentDetail.js").then((m) => m.AgentDetailScreen));
+const ProjectDetailScreen = lazyView(() => import("./home/ProjectDetail.js").then((m) => m.ProjectDetailScreen));
+const Meetings = lazyView(() => import("./screens/Meetings.js").then((m) => m.Meetings));
 const Graph = lazyView(() => import("./screens/Graph.js").then((m) => m.Graph));
 const Library = lazyView(() => import("./screens/Library.js").then((m) => m.Library));
 const TemplatesScreen = lazyView(() => import("./templates/TemplatesScreen.js").then((m) => m.TemplatesScreen));
 const Settings = lazyView(() => import("./screens/Settings.js").then((m) => m.Settings));
-const Trash = lazy(() => import("./screens/Trash.js").then((m) => ({ default: m.Trash })));
+const Trash = lazyView(() => import("./screens/Trash.js").then((m) => m.Trash));
 const TasksScreen = lazyView(() => import("./tasks/TasksScreen.js").then((m) => m.TasksScreen));
 const CallsScreen = lazyView(() => import("./calls/CallsScreen.js").then((m) => m.CallsScreen));
-const CallScreen = lazy(() => import("./calls/CallScreen.js").then((m) => ({ default: m.CallScreen })));
+const CallScreen = lazyView(() => import("./calls/CallScreen.js").then((m) => m.CallScreen));
 const AppsScreen = lazyView(() => import("./apps/AppsScreen.js").then((m) => m.AppsScreen));
 const AppScreen = lazyView(() => import("./apps/AppScreen.js").then((m) => m.AppScreen));
 const CustomersScreen = lazyView(() => import("./customers/CustomersScreen.js").then((m) => m.CustomersScreen));
-const CustomerScreen = lazy(() => import("./customers/CustomerScreen.js").then((m) => ({ default: m.CustomerScreen })));
+const CustomerScreen = lazyView(() => import("./customers/CustomerScreen.js").then((m) => m.CustomerScreen));
 const MailScreen = lazyView(() => import("./mail/MailScreen.js").then((m) => m.MailScreen));
 import { connectIntent } from "./connections/intent.js";
-const ConnectionsScreen = lazy(() => import("./connections/ConnectionsScreen.js").then((m) => ({ default: m.ConnectionsScreen })));
+const ConnectionsScreen = lazyView(() => import("./connections/ConnectionsScreen.js").then((m) => m.ConnectionsScreen));
 const DriveScreen = lazyView(() => import("./drive/DriveScreen.js").then((m) => m.DriveScreen));
 const CalendarScreen = lazyView(() => import("./calendar/CalendarScreen.js").then((m) => m.CalendarScreen));
 const NotificationsScreen = lazyView(() => import("./inbox/NotificationsScreen.js").then((m) => m.NotificationsScreen));
-const ForYouScreen = lazy(() => import("./inbox/ForYouScreen.js").then((m) => ({ default: m.ForYouScreen })));
+const ForYouScreen = lazyView(() => import("./inbox/ForYouScreen.js").then((m) => m.ForYouScreen));
 import { MAIN_AGENT_ID, type DelegateResult } from "@based/brain";
 import { parseQuickCommand, requestSettingsSection } from "./shell/quickCommands.js";
 import { parseTeamCommand, requestAssign, teamCommands } from "./team/commands.js";
 import { navRoute, setDynamicCommands } from "./shell/sidebarNav.js";
 const TeamScreen = lazyView(() => import("./team/TeamScreen.js").then((m) => m.TeamScreen));
 // BSD-275: Willkommensbildschirm nur beim ersten Start
-const Welcome = lazy(() => import("./screens/Welcome.js").then((m) => ({ default: m.Welcome })));
-const WelcomeTourScreen = lazy(() => import("./screens/WelcomeTour.js").then((m) => ({ default: m.WelcomeTourScreen })));
-const CodingScreen = lazy(() => import("./coding/CodingScreen.js").then((m) => ({ default: m.CodingScreen })));
+const Welcome = lazyView(() => import("./screens/Welcome.js").then((m) => m.Welcome));
+const WelcomeTourScreen = lazyView(() => import("./screens/WelcomeTour.js").then((m) => m.WelcomeTourScreen));
+const CodingScreen = lazyView(() => import("./coding/CodingScreen.js").then((m) => m.CodingScreen));
 
 /** Die Bereiche der Leiste, nach dem Start vorgeladen (shell/lazyView.tsx); ausgeblendete werden nie geladen. */
 const PRELOAD: readonly { route: Route; view: { preload(): Promise<void> }; /** Zieht Agenten-Code nach: nur mit AI (BSD-595). */ agents?: true }[] = [
@@ -787,7 +788,8 @@ export function App({ client, history }: { client: StoreClient; history: History
         else navigate(to);
       },
     };
-    return <AreaViewContext.Provider value={place}><ActivePane.Provider value={main}><ViewBoundary area={route.name} reset={JSON.stringify(route)}>{head}{screen}</ViewBoundary></ActivePane.Provider></AreaViewContext.Provider>;
+    // Ging der Workspace nicht auf, hat diese Meldung Vorrang vor einer Ansicht, die schon vorher nicht laden konnte.
+    return <AreaViewContext.Provider value={place}><ActivePane.Provider value={main}><ViewBoundary area={route.name} reset={JSON.stringify([route, failure])}>{head}{screen}</ViewBoundary></ActivePane.Provider></AreaViewContext.Provider>;
   };
 
   return (
@@ -842,7 +844,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       {!guest ? live("captureHost", ({ agents }) => <PhoneCaptureHost inbox={route.name === "notifications"} openRecording={false} writable={ready && !readOnly} notifications={agents?.notifications}
         openPage={openPage} openInbox={() => navigate({ name: "notifications" })} />) : null}
       <VoiceNote client={client} enabled={ready && !readOnly && !isGuest()} recover={!phone && !isIdeaWindow()} onSaved={openPage} />
-      {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} homePage={homePage} /></Suspense></ViewBoundary> : null}
+      {ai ? <ViewBoundary area="Chat" quiet={!!failure}><Suspense fallback={null}><ChatDock client={client} history={history} route={route} homePage={homePage} /></Suspense></ViewBoundary> : null}
       <Notice notice={assignmentError ?? notice} onDismiss={assignmentError ? dismissAssignmentError : client.dismissNotice} />
       <PromptHost />
       {phone && nativeScreens() ? <NativeDialogs /> : null}
@@ -854,7 +856,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       {devView ? <DevOverlay /> : null}
       <Shown when={sheet}>{() => <ShortcutSheet ai={ai} commands={commands} onClose={() => setSheet(false)} />}</Shown>
       <ShortcutHud ai={ai} commands={commands} />
-      <ReportProblemDialog onOpenDiagnostics={() => history.navigate({ name: "settings", page: "diagnostics" })} />
+      <ReportProblemHost onOpenDiagnostics={() => history.navigate({ name: "settings", page: "diagnostics" })} />
       <PageUndo client={client} onOpenPage={openPage} />
       <CopyNote />
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage}

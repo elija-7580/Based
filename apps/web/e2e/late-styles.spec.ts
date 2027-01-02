@@ -61,3 +61,64 @@ test("Zahlen in Marken stehen auch ohne Meeting-Block in Mono", async ({ page })
   expect(token).toBe(mono);
   expect(token).not.toBe(plain);
 });
+
+// Fehlt ein Teil dauerhaft, kommt die Fehlerseite statt endloser Anfragen; neu geladen wird erst auf „Reload this view“.
+const DROPPED = { abort: "abgebrochen", missing: "404" } as const;
+for (const kind of ["css", "js"] as const) for (const how of ["abort", "missing"] as const) {
+  test(`Ansicht ohne ihre ${kind === "css" ? "Stildatei" : "Skriptdatei"} (${DROPPED[how]}): Fehlerseite, wenige Anfragen, danach wieder da`, async ({ page }) => {
+    let broken = true, asked = 0;
+    await page.route(new RegExp(`/assets/CalendarScreen-[^/]+\\.${kind}$`), (route) => {
+      if (!broken) return route.continue();
+      asked += 1;
+      return how === "abort" ? route.abort("connectionreset") : route.fulfill({ status: 404, body: "" });
+    });
+    await page.goto("/#calendar");
+    const failed = page.getByTestId("view-error");
+    await expect(failed).toBeVisible();
+    await page.waitForTimeout(1500);
+    // Stilles Vorladen, der Versuch beim Öffnen und dessen eine Wiederholung; je Versuch höchstens Vorladen und Import.
+    expect(asked).toBeLessThanOrEqual(6);
+    const before = asked;
+    await failed.getByRole("button", { name: "Reload this view" }).click();
+    await expect.poll(() => asked).toBeGreaterThan(before);
+    await expect(failed).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(asked - before).toBeLessThanOrEqual(4);
+    broken = false;
+    await failed.getByRole("button", { name: "Reload this view" }).click();
+    await expect(page.getByTestId("calendar-screen")).toBeVisible();
+    await expect(failed).toHaveCount(0);
+  });
+}
+
+// Ansichten, die nicht vorgeladen werden, folgen derselben Regel (React.lazy allein behielt den Fehler bis zum Neuladen).
+test("Papierkorb ohne seine Skriptdatei: Fehlerseite, nach „Reload this view“ wieder da", async ({ page }) => {
+  let broken = true, asked = 0;
+  await page.route(/\/assets\/Trash-[^/]+\.js$/, (route) => { asked += 1; return broken ? route.abort("connectionreset") : route.continue(); });
+  await page.goto("/#trash");
+  const failed = page.getByTestId("view-error");
+  await expect(failed).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(asked).toBeLessThanOrEqual(4);
+  broken = false;
+  await failed.getByRole("button", { name: "Reload this view" }).click();
+  await expect(page.getByRole("main").getByRole("heading", { name: "Trash" }).first()).toBeVisible();
+});
+
+test("Fehlt dauerhaft ein Teil, den niemand geöffnet hat, bleibt Based ganz und fragt nicht weiter nach", async ({ page }) => {
+  let asked = 0;
+  await page.route(/\/assets\/(EventReminders|ReportProblem)-[^/]*\.js/, (route) => { asked++; return route.abort(); });
+  await page.goto("/");
+  await expect(page.locator("[data-testid=based-root][data-ready]")).toBeVisible();
+  await expect.poll(() => asked).toBeGreaterThan(1);
+  await page.waitForTimeout(1500);
+  expect(asked).toBeLessThanOrEqual(8);
+  await expect(page.getByTestId("view-error")).toHaveCount(0);
+  // Geöffnet steht die Fehlerseite da, und nach der Rückkehr der Datei der Dialog.
+  await page.keyboard.press("ControlOrMeta+Shift+b");
+  await expect(page.getByTestId("view-error")).toBeVisible();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.getByRole("button", { name: "Reload this view" }).click();
+  await expect(page.getByTestId("view-error")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
