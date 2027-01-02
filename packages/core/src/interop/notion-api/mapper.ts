@@ -17,7 +17,8 @@ import { derivedID, notionUUID, removingPercentEncoding } from "../importids.js"
 import { notionAnchor, notionPageLink } from "./client.js";
 import { localizedStandardCompare } from "../../query/value.js";
 import { normalize, toRichText, type Marks, type Run } from "../runs.js";
-import { at, emptySnapshot, INLINE_LIMIT, jarr, jobj, jstr, nid, notionFileKey, notionTitle, viewSource, widgetIDs, type NotionFile, type NotionSnapshot } from "./crawler.js";
+import { at, emptySnapshot, INLINE_LIMIT, jarr, jobj, jstr, nid, notionFileKey, notionTitle, viewSource, widgetIDs, templateIDs, type NotionFile, type NotionSnapshot } from "./crawler.js";
+import { IMPORT_TEMPLATES_KEY, type ImportedTemplates } from "../import-origin.js";
 
 type DateValue = { start: number; end?: number; includeTime: boolean };
 type ViewProperty = NonNullable<DatabaseView["properties"]>[number];
@@ -90,6 +91,10 @@ export function convertNotionFormula(expr: string, names: ReadonlyMap<string, st
 export function readableNotionFormula(expr: string, names: ReadonlyMap<string, string>): string {
   return replacePlaceholders(expr, (id) => `prop("${names.get(pct(id)) ?? names.get(id) ?? id}")`);
 }
+
+/** Spalten, deren Wert Notion selbst bestimmt. */
+const COMPUTED_TYPES: ReadonlySet<string> = new Set(["formula", "rollup", "unique_id", "created_time", "last_edited_time", "created_by", "last_edited_by", "last_visited_time", "button", "verification"]);
+const isBlankValue = (v: JSONValue | undefined) => v === undefined || v === null || v === "" || (Array.isArray(v) ? v.length === 0 : typeof v === "object" && Object.keys(v).length === 0);
 
 /** Adresse einer Seite in Notion, wenn nur ihre ID bekannt ist. */
 export const notionPageURL = (id: string) => "https://www.notion.so/" + id.replaceAll("-", "");
@@ -192,6 +197,8 @@ class Mapper {
   private readonly unplaced = new Map<string, number>();
   /** Feste Werte von Formeln und Rollups, die Notion nicht oder nur gekürzt nennt: „Datenbank / Spalte“ → Anzahl. */
   private readonly unread = new Map<string, number>();
+  /** „heute“, „jetzt“ und „ich“ in Vorlagen: Based füllt sie beim Anlegen einer Zeile nicht aus. */
+  private placeholders = 0;
   private widgetCache: Set<string> | undefined;
 
   constructor(private readonly snap: NotionSnapshot, private readonly builder: ImportBuilder, private readonly opts: NotionMapOptions = {}) {}
@@ -254,6 +261,7 @@ class Mapper {
       }
     }
     for (const rows of this.snap.rows.values()) for (const r of rows) this.reachable.add(r);
+    for (const t of templateIDs(this.snap)) this.reachable.add(t);
     this.importedIDs = new Set([...this.snap.pages.keys(), ...this.snap.databases.keys(), ...this.blockIDs]);
     this.learnUsers();
   }
@@ -545,6 +553,7 @@ class Mapper {
       const kinds = [...this.unsupported.keys()].sort().join(", ");
       this.builder.warnings.push(`${skipped} block(s) aren't available through the Notion API (${kinds}) and were replaced by a note.`);
     }
+    if (this.placeholders > 0) this.builder.warnings.push(`${this.placeholders} placeholder(s) like “Today”, “Now” or “Me” in templates are plain text in Based. They aren't filled in when a page is created.`);
     if (this.approximations > 0) this.builder.notes.push(`${this.approximations} view filter(s) were approximated.`);
     this.builder.warnings.push(...this.snap.warnings);
   }
@@ -603,8 +612,51 @@ class Mapper {
       this.mapChildren(rid, "b:" + rid);
     }
     if (maxUnique > 0) db.nextUniqueID = maxUnique + 1;
+    this.mapTemplates(ds, db);
     this.builder.addDatabase(db);
     if (this.snap.rows.has(ds)) this.builder.markComplete("d:" + ds);
+  }
+
+  /** Vorlagen einer Quelle: Zeilen mit `isTemplate`. Welche es in Notion gibt, merkt sich die Datenbank für den nächsten Lauf. */
+  private mapTemplates(ds: string, db: Database) {
+    const listed = this.snap.templates.get(ds);
+    if (listed === undefined) return;
+    const marks: ImportedTemplates = { ids: [], default: null };
+    for (const t of listed) {
+      const page = this.snap.pages.get(t.id);
+      if (page === undefined || this.mappedPages.has(t.id) || at(page, "in_trash") === true) {
+        // Nicht lesbar (steht im Bericht): Welche Vorlage der Standard ist, lässt sich dann in Based nicht sagen.
+        if (t.isDefault) delete marks.default;
+        continue;
+      }
+      this.mappedPages.add(t.id);
+      const props: BlockProps = { isTemplate: true };
+      const icon = this.icon(at(page, "icon")); if (icon !== undefined) props.icon = icon;
+      const cover = this.cover(at(page, "cover")); if (cover !== undefined) props.cover = cover;
+      const text = this.titleText(page);
+      this.builder.add(this.block("page", page, "d:" + ds, isEmptyRT(text) ? t.name || "Untitled" : text, props, this.templateValues(ds, page, t, db)));
+      this.mapChildren(t.id, "b:" + t.id);
+      marks.ids.push(t.id);
+      if (t.isDefault) marks.default = t.id;
+    }
+    if (marks.ids.length > 0) db.templateIDs = [...marks.ids];
+    if (typeof marks.default === "string") db.defaultTemplateID = marks.default;
+    Object.assign(db, { [IMPORT_TEMPLATES_KEY]: marks });
+  }
+
+  private templateValues(ds: string, page: JSONValue, t: { id: string; name: string }, db: Database): Record<string, PropertyValue> {
+    const values: Record<string, PropertyValue> = {}, lost: string[] = [];
+    for (const [name, v] of Object.entries(jobj(at(page, "properties")) ?? {})) {
+      const type = jstr(at(v, "type")) ?? "";
+      // Nummer, Zeiten, Formeln und Rollups entstehen für jede Zeile neu.
+      if (type === "title" || COMPUTED_TYPES.has(type)) continue;
+      const s = this.prop(ds, v, name);
+      const pv = s === undefined ? undefined : this.value(v, s, ds, t.id);
+      if (s !== undefined && pv !== undefined) values[s.id] = pv;
+      else if (!isBlankValue(at(v, type))) lost.push(name);
+    }
+    if (lost.length > 0) this.builder.warnings.push(`Template “${t.name || "Untitled"}” of “${plainRT(db.title) || "Untitled"}”: the values of ${lost.join(", ")} can't be used in Based and were left out.`);
+    return values;
   }
 
   // MARK: Schema
@@ -1516,6 +1568,7 @@ class Mapper {
               break;
             }
             default: {
+              if (kind === "template_mention") this.placeholders += 1;
               const h = jstr(at(r, "href")); if (h !== undefined) m.link = this.link(h);
               runs.push({ t: plain, m });
             }

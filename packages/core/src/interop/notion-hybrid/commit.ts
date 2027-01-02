@@ -181,6 +181,8 @@ export function commitHybridStructure(store: WorkspaceStore, wire: HybridStructu
     for (const b of store.blocks.values()) {
       if (!live(b) || metas.has(b.id) || extra(b, HYBRID_PARENT_KEY) === undefined) continue;
       if (b.type !== "page" && !isDBBlock(b)) continue;
+      // Notion nennt nur Vorlagen, die die Verbindung lesen darf: eine fehlende muss nicht gelöscht sein.
+      if (b.props?.isTemplate === true) continue;
       deviations.push({ kind: "deletedInNotion", id: b.id, title: plain(b.text) || "Untitled" });
     }
   }

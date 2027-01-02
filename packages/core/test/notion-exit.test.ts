@@ -52,7 +52,7 @@ it("loads 3,006 pages and 280 rows across 25 databases, then exports and reads t
   expect.soft(state.warnings.join("\n")).toContain("Formula imported as values only");
   expect.soft(state.warnings.join("\n")).toContain("(" + IDS.TASKS_DS + ") / Initials");
   expect.soft(state.warnings.join("\n")).toContain("Button actions ignored");
-  expect.soft(state.warnings.join("\n")).toContain("Comments and template");
+  expect.soft(state.warnings.join("\n")).toContain("Comments are not imported");
   checkRelations(store);
   const loaded = open();
   checkRelations(loaded);
