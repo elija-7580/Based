@@ -97,7 +97,17 @@ const web = (url: string) => (/^[a-z][a-z0-9+.-]*:/i.test(url) ? url : "https://
 /** `<title>` oder die erste Überschrift einer HTML-Datei. */
 export function htmlTitle(html: string): string | undefined {
   const code = visibleHtml(html);
-  const found = /<title\b[^>]*>([^<]+)<\/title\s*>/i.exec(code)?.[1] ?? /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/i.exec(code)?.[1]?.replace(/<[^>]+>/g, "");
+  // Ein kaputtes Starttag endet spätestens am nächsten „<“. Ein fehlendes Endtag der Überschrift
+  // nur einmal bis zum Dateiende suchen, auch wenn davor Tausende weitere Überschriften stehen.
+  let found = /<title\b[^<>]*>([^<]+)<\/title\s*>/i.exec(code)?.[1];
+  if (!found) {
+    const start = /<h[1-3]\b[^<>]*>/i.exec(code);
+    if (start) {
+      const rest = code.slice(start.index + start[0].length);
+      const end = rest.search(/<\/h[1-3]>/i);
+      if (end >= 0) found = rest.slice(0, end).replace(/<[^<>]+>/g, "");
+    }
+  }
   // Als HTML gelesen, in einem Dokument ohne Skripte und ohne Netz: „&lt;“ und „&uuml;“ sind Zeichen.
   const text = (found?.includes("&") ? new DOMParser().parseFromString(found, "text/html").documentElement.textContent : found)?.replace(/\s+/g, " ").trim();
   return text ? text.slice(0, 120) : undefined;

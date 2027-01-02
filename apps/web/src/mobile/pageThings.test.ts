@@ -135,6 +135,15 @@ describe("Blöcke ohne Text", () => {
     expect(htmlTitle("<title>A &lt; B &#39;x&#39; &uuml;ber&nbsp;&amp;lt;</title>")).toBe("A < B 'x' über &lt;");
   });
 
+  it("liest den Kartentitel hinter einem langen eingebetteten Favicon", () => {
+    const html = '<link rel="icon" href="data:image/png;base64,' + "A".repeat(220_000) + '"><title>Winter garden</title>';
+    expect(open([block("h", "code", "a0", { language: "html" }, html)]).thing("h")?.title).toBe("Winter garden");
+  });
+
+  it("nimmt ohne Titel auch eine späte erste Überschrift", () => {
+    expect(htmlTitle("<meta charset=utf-8>".repeat(12_000) + "<h2>Winter <b>garden</b></h2><h3>Later</h3>")).toBe("Winter garden");
+  });
+
   it("sucht den Titel auch in kaputten großen Dateien schnell", () => {
     // Je Form quadratisch gesucht dauerte 1 MB mehrere Sekunden.
     for (const piece of ["<script>", "<script ", "<!-- ", "<title", "<title>", "<h1>"]) {
