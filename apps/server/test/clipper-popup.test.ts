@@ -14,7 +14,7 @@ const ID = { a: "AAAAAAAA-0000-4000-8000-000000000001", b: "BBBBBBBB-0000-4000-8
 const connected = { server: A, token: TOKEN, allowed: ["inbox", "page"], target: { kind: "page" } };
 
 interface Call { url: string; method: string }
-interface Setup { local?: object; session?: object; waiting?: object[]; granted?: string[]; answer?: (call: Call) => Promise<unknown> | unknown }
+interface Setup { local?: object; session?: object; waiting?: object[]; granted?: string[]; ask?: () => Promise<boolean>; answer?: (call: Call) => Promise<unknown> | unknown }
 
 afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
 
@@ -22,7 +22,7 @@ const reply = (call: Call, page: string) => call.method === "tools/list"
   ? { tools: ["capture_idea", "append_markdown", "list_pages", "search", "create_page"].map((name) => ({ name })) }
   : { content: [{ text: page }] };
 
-async function open({ local = {}, session = {}, waiting = [], granted = [], answer = (c) => reply(c, "") }: Setup) {
+async function open({ local = {}, session = {}, waiting = [], granted = [], ask = async () => true, answer = (c) => reply(c, "") }: Setup) {
   const { window } = new JSDOM(HTML, { url: "https://extension.test/src/popup.html" });
   const area = (data: Record<string, unknown>) => ({
     data, get: async () => ({ ...data }), set: async (v: object) => { Object.assign(data, v); }, remove: async (k: string) => { delete data[k]; },
@@ -36,7 +36,11 @@ async function open({ local = {}, session = {}, waiting = [], granted = [], answ
     storage: areas,
     permissions: {
       contains: async ({ origins }: { origins: string[] }) => permissions.has(origins[0]!),
-      request: async ({ origins }: { origins: string[] }) => { permissions.add(origins[0]!); return true; },
+      request: async ({ origins }: { origins: string[] }) => {
+        const allowed = await ask();
+        if (allowed) permissions.add(origins[0]!);
+        return allowed;
+      },
       remove: async ({ origins }: { origins: string[] }) => permissions.delete(origins[0]!),
     },
     tabs: { query: async () => [{ id: 1 }] },
@@ -93,6 +97,27 @@ describe("Web-Clipper: Popup", () => {
     expect(popup.sent.filter((m) => m.type === "retry")).toEqual([]);
     buttons[1]!.click();
     expect(popup.sent.at(-1)).toMatchObject({ type: "retry", id: "old", toInbox: true, server: A });
+  });
+
+  it("forgets a refused token at once, and an unanswered one at the next opening", async () => {
+    const refused = await open({ local: connected, granted: [`${A}/*`], ask: async () => false });
+    await refused.ready;
+    refused.connect(B, NEXT);
+    await vi.waitFor(() => expect(refused.el("status").textContent).toContain("needs access to your server"));
+    expect(refused.areas.session.data).toEqual({});
+    expect(refused.areas.local.data).toEqual(connected);
+    vi.resetModules();
+    const unanswered = await open({ local: connected, granted: [`${A}/*`], ask: () => new Promise(() => undefined) });
+    await unanswered.ready;
+    unanswered.connect(B, NEXT);
+    await vi.waitFor(() => expect(unanswered.areas.session.data).toEqual({ draft: { server: B, token: NEXT } }));
+    expect(unanswered.areas.local.data).toEqual(connected);
+    vi.resetModules();
+    const reopened = await open({ local: connected, session: unanswered.areas.session.data, granted: [`${A}/*`] });
+    await reopened.ready;
+    expect(reopened.areas.session.data).toEqual({});
+    expect(reopened.areas.local.data).toEqual(connected);
+    expect(reopened.el("clip").hidden).toBe(false);
   });
 
   it("gives back the access to a new server when resuming the connection fails", async () => {
