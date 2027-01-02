@@ -138,6 +138,29 @@ it("verschwindet beim Trennen vom Server, auch von der offenen Seite", async () 
   stop();
 });
 
+it("verschwindet beim Trennen auch, wenn der Server beim Anschließen noch nicht gelesen war", async () => {
+  const a = await tab(), { syncConfig } = await import("./storage.js");
+  await syncConfig.save({ url: "https://based.example", token: "t" });
+  const store = (await import("./storage.js")).secretVault();
+  syncConfig._use(store); // wie nach einem Neustart: gespeichert, aber noch nicht gelesen
+  expect(syncConfig.get()).toBeUndefined();
+  const stop = a.connectPenInk({ command: vi.fn(), getState: () => ({ ready: false, titles: new Map() }), subscribe: () => () => undefined } as never);
+  a.open("p1").session.save([ink("b1")]);
+  await syncConfig.load();
+  await syncConfig.save(undefined);
+  expect(stored()).toEqual([]);
+  stop();
+});
+
+it("bleibt, wenn beim Trennen gar kein Server gespeichert war", async () => {
+  const a = await tab(), { syncConfig } = await import("./storage.js");
+  const stop = a.connectPenInk({ command: vi.fn(), getState: () => ({ ready: false, titles: new Map() }), subscribe: () => () => undefined } as never);
+  a.open("p1").session.save([ink("b1")]);
+  await syncConfig.save(undefined);
+  expect(stored()).toHaveLength(1);
+  stop();
+});
+
 it("verschwindet mit ihrer Seite; eine Seite im Papierkorb behält sie", async () => {
   const a = await tab();
   const gone = a.open("gone"), trashed = a.open("trashed");
@@ -151,6 +174,23 @@ it("verschwindet mit ihrer Seite; eine Seite im Papierkorb behält sie", async (
   expect(trashed.cleared).not.toHaveBeenCalled();
   expect(stored()).toHaveLength(1);
   stop();
+});
+
+it("sieht auch nach, wenn der Workspace beim Anschließen schon offen ist: Die Seite kann auf einem anderen Gerät gelöscht worden sein", async () => {
+  const a = await tab();
+  a.open("gone").session.save([ink("b1")]);
+  a.kill();
+  const b = await tab();
+  const stop = b.connectPenInk({ command: async (c: { id: string }) => c.id === "gone", getState: () => ({ ready: true, titles: new Map() }), subscribe: () => () => undefined } as never);
+  await vi.waitFor(() => expect(stored()).toEqual([]), { timeout: 3000 });
+  stop();
+});
+
+it("im Gast-Tab bleibt die Tinte des Besitzers liegen", async () => {
+  localStorage.setItem("based.pen.ink:old-device:p1:x.1", "{");
+  const a = await tab({ guest: true });
+  a.connectPenInk({ command: vi.fn(), getState: () => ({ ready: false }), subscribe: () => () => undefined } as never);
+  expect(stored()).toHaveLength(1);
 });
 
 it("räumt beim Start Tinte eines anderen Workspaces, Altes und Unlesbares weg", async () => {

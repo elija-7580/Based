@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { clipboardData, isMobileShell, isTauri, openExternal, trackFullscreen, updatePrompt, upToDateText } from "./desktop.js";
+import { clipboardData, isMobileShell, isTauri, openExternal, trackFullscreen } from "./desktop.js";
+import { shouldOfferUpdate, updatePrompt, upToDateText } from "./desktop/appUpdate.js";
 
 describe("desktop (BSD-164)", () => {
   it("Vollbild: die Wurzel trägt data-fullscreen, solange die Webview den Bildschirm füllt (Elija 24.12.2026)", () => {
@@ -76,7 +77,7 @@ describe("clipboardData", () => {
 
 describe("Update-Suche im laufenden Betrieb (Elija 22.11.)", () => {
   it("ist frühestens alle 4 Stunden fällig und fragt nicht erneut nach einer abgelehnten Version", async () => {
-    const { UPDATE_CHECK_EVERY_MS, UPDATE_CHECK_TICK_MS, shouldOfferUpdate, updateCheckDue } = await import("./desktop.js");
+    const { UPDATE_CHECK_EVERY_MS, UPDATE_CHECK_TICK_MS, updateCheckDue } = await import("./desktop.js");
     const t0 = 1_800_000_000_000;
     expect(updateCheckDue(t0 + UPDATE_CHECK_EVERY_MS - 1, t0)).toBe(false);
     expect(updateCheckDue(t0 + UPDATE_CHECK_EVERY_MS, t0)).toBe(true);
