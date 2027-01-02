@@ -20,9 +20,9 @@ import { FilingHint, ideaFiling } from "../capture/FilingDialog.js";
 import { CaptureTranscript, IdeaStatus, ideaLabel } from "./CaptureTranscript.js";
 import { FileCapture } from "./FileCapture.js";
 import { MoveDialog } from "../components/MoveDialog.js";
-import { INBOX_CATEGORIES, type NotificationData, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
+import { INBOX_CATEGORIES, type NotificationData, inboxRows, rowSummary, shortAge, type InboxCategory, type InboxRow } from "@based/brain";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
-import { BasedButton, BasedEmpty, BasedInlineForm, BasedLinkRow, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty, BasedInlineForm, BasedLinkRow, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast } from "@based/ui/astryx";
 import { pastedFile } from "./pastedFile.js";
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
 import { LateDetail, useLate } from "../shell/LateDetail.js";
@@ -41,7 +41,7 @@ import { NotifyAbout, NotifyDevice } from "./NotificationOptions.js";
 import { asSplit } from "../shell/newTabIntent.js";
 import { areaKeysApply, idleFocus } from "../shell/idleFocus.js";
 import { overlayOpen } from "../shell/areaKeys.js";
-import { categoryIcon, inboxCircle, inboxCountLabel, inboxKey, inboxLines, inboxText, type InboxView, moveSelection, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
+import { categoryIcon, inboxCircle, inboxKey, inboxLines, inboxText, type InboxView, moveSelection, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
 import { openTalkOn } from "../components/PageDiscussion.js";
 import { inboxTicker } from "./ticker.js";
 import { ApprovalDialog } from "./ApprovalDialog.js";
@@ -50,7 +50,8 @@ import { PhoneRequest } from "../phone/PhoneApprovals.js";
 import { nativeRows, nativeScreens, symbolLead, useNativePart, type NativeSection } from "../mobile/nativeScreens.js";
 import { ALL_PROJECTS, decisionDeck } from "./decisionDeck.js";
 import { DecisionReview } from "./DecisionReview.js";
-import { decisionRows, forYouRows, hasDecision } from "./forYouRows.js";
+import { decisionRows, failedTasks, forYouRows, groupFailures, hasDecision } from "./forYouRows.js";
+import { FailedTaskList, RetryAll } from "./FailedTasks.js";
 import { inboxSections, type InboxFrame } from "./nativeInboxList.js";
 import { InboxApproval, useAskedRun, useInboxApproval } from "./InboxApproval.js";
 import { SuggestionQueue } from "./ForYouScreen.js";
@@ -125,12 +126,11 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const waitingRows = useMemo(() => decisionRows(notifications), [notifications]);
   const deck = useMemo(() => snap && view === "needsYou" ? decisionDeck(snap, project, waitingRows) : undefined, [snap, project, waitingRows, view]);
   const decisions = useMemo(() => deck?.cards.map(c => c.row) ?? [], [deck]);
-  const all = useMemo(() => view === "needsYou" ? decisions : view === "forYou" ? forYouRows(notifications)
-    : inboxRows(notifications, category ? { categories: [category] } : {}), [notifications, category, view, decisions]);
+  const all = useMemo(() => view === "needsYou" ? decisions : groupFailures(view === "forYou" ? forYouRows(notifications)
+    : inboxRows(notifications, category ? { categories: [category] } : {})), [notifications, category, view, decisions]);
   const rows = useMemo(() => (unreadOnly ? all.filter((r) => r.unseen || held.has(r.key)) : all), [all, unreadOnly, held]);
   const lines = useMemo(() => inboxLines(rows, now), [rows, now]);
   const keys = useMemo(() => rows.map((r) => r.key), [rows]);
-  const unread = useMemo(() => unreadCount(notifications), [notifications]);
   const waiting = waitingRows.length;
   const total = useMemo(() => inboxRows(notifications).length, [notifications]);
   // Die Nachricht nennt nur die Handlung („Wants to move a page to the Trash“); welche Seite, sagt der Lauf.
@@ -230,6 +230,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   };
 
   const open = useCallback((row: InboxRow) => {
+    if (failedTasks(row)) { setSelected(row.key); return; }
     const capture = captures.get(row.head.id)?.data;
     const page = capture && ideaProgress(capture).pageID;
     if (page) return onNavigate({ name: "page", id: page });
@@ -416,16 +417,14 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   }, [activePane]);
 
   const views = [...VIEWS.map((v) => (v.id === "needsYou" && waiting ? { ...v, label: `${v.label} ${waiting}` } : v)), ...(showSuggestions ? [SUGGESTIONS] : [])];
-  const suffix = unreadOnly ? " unread" : category || view === "forYou" ? " shown" : "";
-  const empty = total === 0
-    ? { title: "You're all caught up", text: "Paste a link or screenshot, drop a document here, or capture a note. Agent requests and results also appear here." }
-    : view === "forYou" ? { title: "You’re caught up", text: "Open All to see routine updates." }
-    : view === "needsYou" && project !== ALL_PROJECTS ? { title: "No decisions in this project", text: "Choose All projects to see other decisions." }
-    : view === "needsYou" ? { title: "Nothing needs you", text: "Approvals and questions from agents appear here." }
-    : view === "ideas" ? { title: "No ideas waiting", text: "Press Q to write one down, or record it on your phone." }
-    : unreadOnly
-      ? { title: "Nothing unread", text: "Everything here has been read. Set the filter to Everything to see it." }
-      : { title: "No notifications match these filters", text: "Change the filter to see the rest." };
+  const suffix = unreadOnly ? " unread" : "";
+  const empty: { title: string; text?: string; action?: { label: string; onClick: () => void } } = total === 0
+    ? { title: "You're all caught up", text: "Agent requests, results and your ideas land here." }
+    : view === "forYou" ? { title: "You're all caught up", action: { label: "Show all", onClick: () => setView("all") } }
+    : view === "needsYou" && project !== ALL_PROJECTS ? { title: "No decisions in this project", action: { label: "All projects", onClick: () => setProject(ALL_PROJECTS) } }
+    : view === "needsYou" ? { title: "Nothing needs you" }
+    : view === "ideas" ? { title: "No ideas waiting" }
+    : { title: unreadOnly ? "Nothing unread" : "Nothing here", action: { label: "Show everything", onClick: () => setFilter(ALL) } };
 
   const listed = drawn && (!current || !!sheet);
   const nativeFrame: InboxFrame | undefined = listed ? { title: "Inbox", views, view, onView: (v) => { setView(v as InboxView); setSelected(undefined); }, onRefresh: async () => { await client.syncNow(); await inboxTicker(client).tick(); } } : undefined;
@@ -439,7 +438,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       { id: "done", ...(waits(of) ? { label: "Hide", symbol: "eye.slash", quiet: true as const } : { label: "Done", symbol: "checkmark" }), edge: "trailing", leaves: true, run: () => done(of) },
       { id: "open", label: "Open", symbol: "arrow.up.forward", edge: "leading", run: () => open(of) },
     ])) })), ...filed],
-    ...(rows.length || filed.length || messages.length ? {} : { empty: { title: empty.title, text: empty.text.replace("Press Q to write one down, or record it on your phone.", "Record one or type it with the microphone below.") } }),
+    ...(rows.length || filed.length || messages.length ? {} : { empty: { title: empty.title, text: empty.text ?? "" } }),
   }, { ...nativeList.on, view: nativeFrame?.onView ?? (() => undefined), filter: id => { if (deck?.options.some(p => p.id === id)) setProject(id); else if (view === "all" && FILTERS.some(f => f.id === id)) setFilter(id); }, refresh: nativeFrame?.onRefresh ?? (() => undefined) });
 
   return (
@@ -459,24 +458,23 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       {/* 13.12.2026: Der Bereich Inbox hat eine Leiste, egal ob Notifications oder For you offen ist. Vorher stand hier
           der Seitenbaum und bei For you plötzlich die Inbox-Leiste – die Seitenleiste wechselte die Bedeutung im selben Bereich. */}
       <AreaSidebar label="Inbox" sub={<>
-          <BasedNavRow label="Notifications" current {...(unread ? { count: unread } : {})} onClick={() => undefined} testID="inbox-nav-notifications" />
+          <BasedNavRow label="Notifications" current onClick={() => undefined} testID="inbox-nav-notifications" />
           {showSuggestions ? <BasedNavRow label="Suggestion lists" onClick={() => onNavigate({ name: "foryou", at: "today" })} testID="inbox-nav-foryou" /> : null}
-          {showSuggestions ? <BasedNavRow label="Your routines" count={snap?.schedules.length ?? 0} onClick={() => onNavigate({ name: "team", tab: "routines" })} /> : null}
+          {showSuggestions ? <BasedNavRow label="Your routines" onClick={() => onNavigate({ name: "team", tab: "routines" })} /> : null}
       </>} />
-      <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="notifications-count">{snap ? view === "forYou" ? inboxCountLabel(rows.length + messages.length, rows.filter(r => r.unseen).length) : inboxCountLabel(total + messages.length, unread) : ""}</p>}
+      <AreaActions
         // Eine Idee heißt überall „New idea“ (Home, Eingang, „Create“) und hat dieselbe Taste Q.
         main={writable ? { label: "New idea", keys: "Q", onClick: () => setCapture({}) } : undefined}
         more={[
           // Vorschläge haben ihre eigene Liste: „Clear“ träfe hier die Meldungen, die man gerade nicht sieht.
-          ...(view === "suggestions" || view === "needsYou" ? [] : [{ label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 || !writable },
-          { label: `Clear all${suffix}`, description: "You can undo this right after", onSelect: () => clear({}), disabled: rows.length === 0 || !writable },
+          ...(view === "suggestions" || view === "needsYou" ? [] : [{ label: `Clear today${suffix}`, onSelect: () => { const d = new Date(); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 || !writable },
+          { label: `Clear all${suffix}`, onSelect: () => clear({}), disabled: rows.length === 0 || !writable },
           {}]),
-          { label: "AI requests…", description: "What connected AI apps ask to change", onSelect: () => setReview(true) },
+          { label: "AI requests…", onSelect: () => setReview(true) },
           { label: "Beeper messages…", onSelect: () => setSettings("beeper") },
           { label: "Notification settings…", onSelect: () => setSettings(true) },
-        ]}>
-        {showSuggestions && !sideShown ? <BasedButton label="Suggestion lists" variant="ghost" onClick={() => onNavigate({ name: "foryou", at: "today" })} /> : null}
-      </AreaActions>
+          ...(showSuggestions && !sideShown ? [{}, { label: "Suggestion lists", onSelect: () => onNavigate({ name: "foryou", at: "today" }) }, { label: "Your routines", onSelect: () => onNavigate({ name: "team", tab: "routines" }) }] : []),
+        ]} />
       {capture ? <CaptureDialog key={capture.seq ?? 0} client={client} initial={capture} inline={!phone} onClose={(page, next) => {
         // Eine Datei, die beim Speichern dazukam, ist die nächste Idee.
         setCapture((now) => (next ? { file: next, seq: (now?.seq ?? 0) + 1 } : undefined));
@@ -489,7 +487,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           items={views} />
         {view === "needsYou" && !drawn && deck && (waiting || project !== ALL_PROJECTS) ? <>
           <BasedPicker label="Project" options={deck.options} value={project} onChange={setProject} defaultValue={ALL_PROJECTS} testID="notifications-project" />
-          <BasedButton label="Review one by one" disabled={!rows.length} onClick={beginReview} />
+          {rows.length ? <BasedButton label="Review one by one" onClick={beginReview} /> : null}
         </> : null}
         {view !== "all" ? null : <BasedPicker label="Filter" options={FILTERS} value={filter} onChange={setFilter} defaultValue={ALL} testID="notifications-type" />}
       </div>
@@ -511,7 +509,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       {view === "suggestions" ? <SuggestionQueue client={client} state={state} onNavigate={onNavigate} frame={nativeFrame} /> : <div ref={panesRef} className="inbox-panes" onDoubleClick={(e) => { if (fresh.current && e.target === e.currentTarget) open(fresh.current); }}>
         {rows.length === 0 ? messages.length ? null : (
           <div className="inbox-empty">
-            {snap ? <BasedEmpty testID="notifications-empty" figure={<EmptyDesk area="inbox" />} title={empty.title} description={empty.text} /> : loadError ?? <p className="t-desc" role="status">Loading…</p>}
+            {snap ? <BasedEmpty testID="notifications-empty" {...(view === "all" && total ? {} : { figure: <EmptyDesk area="inbox" /> })} title={empty.title}
+              {...(empty.text ? { description: empty.text } : {})} {...(empty.action ? { action: empty.action } : {})} /> : loadError ?? <p className="t-desc" role="status">Loading…</p>}
           </div>
         ) : (
           <>
@@ -529,12 +528,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
               {sheet && state.agents ? <PhoneRequest key={"sheet-" + sheet.id} client={client} snap={state.agents} runID={sheet.id} approvals={sheet.approvals} writable={writable} onOpen={() => { setSelected(undefined); onNavigate({ name: "agent", id: sheet.id }); }} onClose={() => setSelected(undefined)} /> : current && opened ? <Preview row={current} client={client} state={state} onNavigate={onNavigate} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} onFiling={ideaFiling.open} capture={currentCapture} revision={failedAt ?? 0} writable={writable} onOriginal={() => {
                 const route = targetRoute(current.head.target);
                 if (route) onNavigate(route);
-              }} onBack={() => setSelected(undefined)} onOpen={() => open(current)} onDone={!phone && waits(current) ? undefined : () => done(current)} say={setToast} /> : (
-                <div className="inbox-empty">
-                  <strong>No notification selected</strong>
-                  <p className="t-desc">Pick a notification to see it here.</p>
-                </div>
-              )}
+              }} onBack={() => setSelected(undefined)} onOpen={() => open(current)} onDone={!phone && waits(current) ? undefined : () => done(current)} say={setToast} /> : null}
               </LateDetail>
             </section>
           </>
@@ -580,14 +574,15 @@ const sameRowProps = (a: RowProps, b: RowProps): boolean => a.asks === b.asks &&
 const Row = memo(function Row({ act, asks, capture, row, age, now, selected, picked, waits, fixed }: RowProps) {
   const expanded = now !== undefined;
   const h = row.head;
-  const more = row.items.length - 1;
-  const stage = capture?.captureIdea?.status === "failed" ? "Failed" : capture && ideaLabel(capture);
+  const group = failedTasks(row);
+  const more = group ? 0 : row.items.length - 1;
+  const stage = capture && ideaLabel(capture);
   const text = inboxText(asks ? { ...h, body: asks } : h);
   // Zwei Zeilen wie bei Linear (Elijá, 22. 12. 2026): oben worum es geht, darunter was passiert ist; links wer es war.
   const who = h.actor && h.actor.kind !== "system" ? h.actor.name : undefined;
   const circle = inboxCircle(h.kind);
   return (
-    <BasedListRow as="li" id={`inbox-row-${row.key}`} option selected={selected} ariaLabel={stage ? rowSummary(row) + ", " + stage : rowSummary(row)} {...(stage ? { state: stage } : {})} className="inbox-row" lines={2} title={text.title}
+    <BasedListRow as="li" id={`inbox-row-${row.key}`} option selected={selected} ariaLabel={group ? `${h.title} · ${h.body}` : stage ? rowSummary(row) + ", " + stage : rowSummary(row)} {...(stage ? { state: stage } : {})} className="inbox-row" lines={2} title={text.title}
       icon={circle ? <StatusCircle state={circle} size={18} /> : who ? <BasedFaces names={[who]} /> : <Icon name={categoryIcon(h.category)} size={16} />} iconTone={h.category === "approvals" ? "ink" : "muted"} unread={row.unseen} description={text.detail} meta={age}
       data={{ key: row.key, kind: h.kind, picked: picked ? "" : undefined }} onClick={() => act.current.select(row)} onDoubleClick={() => act.current.open(row)}
       extra={more > 0 ? (
@@ -610,6 +605,7 @@ function Preview({ row, client, state, onNavigate, capture, revision, writable, 
   const data = writable ? capture : undefined;
   const filed = capture && ideaProgress(capture).pageID;
   const canOpen = targetRoute(h.target) !== undefined;
+  const group = failedTasks(row);
   const waiting = useInboxApproval(client, state, h.target);
   const pending = writable && h.kind === "needsYou" ? waiting : undefined;
   // Anfragen von AI-Apps entscheidet man am Telefon hier, mit derselben Karte wie auf Home (Elijá, 24.12.2026: „sachen approven“).
@@ -625,18 +621,18 @@ function Preview({ row, client, state, onNavigate, capture, revision, writable, 
     <article className="inbox-detail" data-testid="notifications-detail">
       <div className="inbox-back"><BasedButton label="Back" variant="ghost" icon={<Icon name="back" size={16} />} onClick={onBack} /></div>
       <header className="inbox-detail-head">
-        <span className="inbox-detail-meta"><BasedToken label={kindLabel(h.kind)} /><span className="t-meta">{full(row.atMs)}</span></span>
-        {/* Die Karte der Anfrage nennt Titel, Empfänger und Text schon selbst. */}
+        {/* Die Karte der Anfrage nennt Titel, Empfänger und Text schon selbst, die Freigabe, wer was will. */}
         {request ? null : <h2 className="t-heading">{h.subject ?? h.title}</h2>}
-        {h.subject && !request ? <p className="inbox-detail-who">{h.kind === "due" && h.body ? h.title + " · " + h.body : h.title}</p> : null}
+        <p className="t-meta inbox-detail-who">{[h.subject && !request && !pending ? h.title : undefined, h.subject && h.kind === "due" ? h.body : undefined, capture ? inboxText(h).detail : undefined, full(row.atMs)].filter(Boolean).join(" · ")}</p>
       </header>
-      {h.body && !pending && !request && !(h.subject && h.kind === "due") ? <p className="inbox-detail-body">{h.body}</p> : null}
+      {h.body && !capture && !pending && !request && !(h.subject && h.kind === "due") ? <p className="inbox-detail-body">{h.body}</p> : null}
+      {group ? <FailedTaskList items={group} onNavigate={onNavigate} /> : null}
       {capture ? <IdeaStatus key={h.id + ":" + capture.captureIdea?.runID + ":" + revision} revision={revision} id={h.id} data={capture} writable={writable} onFiling={onFiling} /> : null}
       {request && state.agents ? <PhoneRequest key={"request-" + h.id} client={client} snap={state.agents} runID={request} writable={writable} onOpen={onOpen} /> : null}
       {pending && !request ? <InboxApproval key={"approval-" + h.id} client={client} state={state} pending={pending} onNavigate={onNavigate} /> : null}
-      <VoiceStatus withProgress={!!capture?.captureIdea && capture.captureIdea.status !== "waiting"} data={capture} />
+      <VoiceStatus withProgress data={capture} />
       <div className="inbox-detail-actions">
-        {request ? null : <InboxRun key={h.id} notificationID={h.id} client={client} writable={writable} />}
+        {group ? writable ? <RetryAll items={group} client={client} state={state} onNavigate={onNavigate} /> : null : request ? null : <InboxRun key={h.id} notificationID={h.id} client={client} writable={writable} />}
         {filed || canOpen ? <BasedButton label={filed ? "Open filed idea" : targetLabel(h.target)} onClick={onOpen} /> : null}
         {filed && canOpen ? <BasedButton label="Open original" onClick={onOriginal} /> : null}
         {page ? <BasedButton label="Move to…" onClick={() => setFiling(page)} /> : null}
@@ -644,7 +640,7 @@ function Preview({ row, client, state, onNavigate, capture, revision, writable, 
           <CaptureTranscript key={"transcript-" + h.id} client={client} data={data} onSetup={onSetup} />
         ) : null}
         {data?.captureFiling && !(data.kind === "capture" && data.captureFile?.mime?.startsWith("audio/")) ? <span role="status" className="t-desc">
-          {data.captureFiling.status === "copied" ? "Filed automatically" : data.captureFiling.status === "pending" ? "Waiting for file sync" : "Automatic copy failed"}
+          {data.captureFiling.status === "copied" ? "Filed" : data.captureFiling.status === "pending" ? "Waiting for file sync" : "Automatic copy failed"}
           {" · " + data.captureFiling.folder + " / " + data.captureFiling.filename}
           {data.captureFiling.reason ? " · " + data.captureFiling.reason : ""}
         </span> : null}
@@ -657,7 +653,7 @@ function Preview({ row, client, state, onNavigate, capture, revision, writable, 
         // Zwei Schritte: verschoben ist sie schon, nur das Erledigen kann noch scheitern (Astra, E1-027).
         void client.agents({ op: "inboxDone", ids: row.ids }).catch(() => say({ text: "Moved. Marking it as done didn’t work, press E to try again." }));
       }} /> : null}
-      {row.items.length > 1 ? (
+      {row.items.length > 1 && !group ? (
         <section className="inbox-detail-earlier" aria-label="Earlier">
           <h3 className="t-meta">Earlier</h3>
           <ul className="group">
@@ -676,7 +672,7 @@ function Preview({ row, client, state, onNavigate, capture, revision, writable, 
 
 function Settings({ client, muted, onClose }: { client: StoreClient; muted: readonly InboxCategory[]; onClose: () => void }) {
   return (
-    <BasedInlineForm onClose={onClose} title="Notification settings" subtitle="Choose what shows up here. What you turn off creates no notification at all." testID="notifications-settings"
+    <BasedInlineForm onClose={onClose} title="Notification settings" testID="notifications-settings"
       actions={<BasedButton label="Done" variant="primary" onClick={onClose} />}>
       <fieldset className="team-members">
         <legend className="t-meta">Notify me about</legend>

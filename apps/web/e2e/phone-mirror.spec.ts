@@ -115,7 +115,7 @@ test("Verbindungen: Vor der Anmeldung steht da, was gelesen und geschrieben wird
   await page.evaluate(() => { location.hash = "connections"; });
   type Row = Item & { row?: { detail?: string; actions?: { id: string; label: string }[] } };
   const row = async () => ((await part(page, "panel")) as unknown as { sections: { items: Row[] }[] } | null)?.sections.flatMap((s) => s.items).find((x) => x.label === "Google Contacts");
-  await expect.poll(async () => (await row())?.row?.detail).toBe("Sync your contacts with People in both directions.");
+  await expect.poll(async () => (await row())?.row?.detail).toBe("Two-way sync with People");
   const at = (await row())!;
   await ask(page, "panel", "action", at.id, at.row!.actions![0]!.id);
   await expect.poll(async () => JSON.stringify(await part(page, "form")) + JSON.stringify(await part(page, "panel"))).toMatch(/Read and write.*Sign in with Google/);

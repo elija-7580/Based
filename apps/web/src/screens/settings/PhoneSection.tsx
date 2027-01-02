@@ -7,7 +7,7 @@ import { nativeScreens } from "../../mobile/nativeScreens.js";
 import { phoneGestures, phoneHaptics, phoneShortcut } from "../../phone/phonePrefs.js";
 import { capsuleNavigation, phoneNavigation, PLACE_LABEL } from "../../phone/navigation.js";
 import { aiSetting } from "../../shell/ai.js";
-import { Group, Note, Row } from "./parts.js";
+import { Group, Row } from "./parts.js";
 import type { SettingsSectionProps } from "./registry.js";
 
 const GUIDE: readonly [string, string][] = [
@@ -40,16 +40,15 @@ export function PhoneSection({ appearance }: SettingsSectionProps) {
   const haptics = useSyncExternalStore(phoneHaptics.subscribe, phoneHaptics.get) !== "off";
   const { shortcut, options } = (nativeScreens() ? capsuleNavigation : phoneNavigation)({ ai, advanced: appearance.agentDetails }, choice);
   return <Group>
-    {shortcut ? <Row label="Place in the bar" hint={nativeScreens() ? "Between Inbox and Chat" : "Next to Home, Inbox and Search"}>
+    {shortcut ? <Row label="Place in the bar">
       <BasedPicker label="Place in the bar" value={shortcut} testID="phone-shortcut" options={options.map((id) => ({ id, label: PLACE_LABEL[id] }))} onChange={phoneShortcut.set} />
     </Row> : null}
-    <Row label="Swipe gestures" hint="Tapping and holding always work">
+    <Row label="Swipe gestures">
       <BasedSwitcher label="Swipe gestures" value={swipe ? "on" : "off"} items={[{ id: "on", label: "On" }, { id: "off", label: "Off" }]} onChange={phoneGestures.set} />
     </Row>
-    {nativePort() ? <Row label="Haptics" hint="A light tap you feel when you press, finish or approve">
+    {nativePort() ? <Row label="Haptics">
       <BasedSwitcher label="Haptics" value={haptics ? "on" : "off"} items={[{ id: "on", label: "On" }, { id: "off", label: "Off" }]} onChange={phoneHaptics.set} />
     </Row> : null}
     <dl className="phone-guide">{phoneGuide(nativeScreens()).map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>
-    <Note>Slide back to where you started to cancel a gesture.</Note>
   </Group>;
 }

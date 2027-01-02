@@ -57,8 +57,7 @@ lasting("Aufklappen lässt eine angefangene Notiz offen, mit Text und Schreibmar
   await expect(note).toBeFocused();
   await page.setViewportSize(OPEN);
   await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet.getByText("Saved on this device")).toBeVisible();
-  await sheet.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByTestId("phone-voice-saved")).toContainText("Note saved to Inbox");
   await expect(sheet).toHaveCount(0);
 });
 

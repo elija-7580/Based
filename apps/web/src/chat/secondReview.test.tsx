@@ -167,7 +167,8 @@ it("E4-022, E4-023: Dateien, Summen und Prüfungen gehören zu einem Stand, und 
   expect(document.body.textContent).toContain("Last one · failure");
   head = B;
   await click("Changes +1");
-  await vi.waitFor(() => expect(document.body.textContent).toContain("2 of 2 files"));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("f1 +1"));
+  expect(document.body.textContent).not.toContain("2 of 2 files");
   expect(named("Changes +7")).toHaveLength(1);
   await click("Summary");
   expect(document.body.textContent).toContain("1 check");

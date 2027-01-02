@@ -4,8 +4,8 @@
 // Verlauf einer Person oder Firma (Etappe 5, 12.12.2026): was im Workspace steht (Calls, Deals, Beziehungen, Kontakt)
 // und was die Gesprächsschicht aus Mail und Kalender holt, in einer Liste, neueste zuerst, mit Kanal je Zeile.
 import { parseObjectLink } from "@based/core";
-import { useBasedShowMore } from "@based/ui/astryx";
-import { useEffect, useMemo, useState } from "react";
+import { BasedPropertyRow, useBasedShowMore } from "@based/ui/astryx";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import type { TimelineEvent } from "../worker/customers.js";
@@ -55,9 +55,10 @@ export function timelineRows(events: readonly TimelineEvent[], talks: readonly C
 
 /**
  * Der letzte Kontakt als Eigenschaft eines Records. Der Server vermerkt nur Mails, die nach dem Anlegen der Person kommen; bei einer
- * neu angelegten stand „Not yet“ über einem Verlauf voller Mails. Ohne Datum wird deshalb einmal nachgesehen.
+ * neu angelegten stand „Not yet“ über einem Verlauf voller Mails. Ohne Datum wird deshalb einmal nachgesehen. Gibt es
+ * keinen, fehlt die Angabe; ohne `action` (Kontakt eintragen) fehlt dann die ganze Zeile.
  */
-export function LastContact({ lastMs, emails, now }: { lastMs: number | undefined; emails: readonly string[]; now: number }) {
+export function LastContact({ lastMs, emails, now, action }: { lastMs: number | undefined; emails: readonly string[]; now: number; action?: ReactNode }) {
   const [seen, setSeen] = useState<{ key: string; atMs: number | undefined; gap: boolean }>();
   const key = emails.join(",");
   const unknown = lastMs === undefined && key !== "";
@@ -69,11 +70,9 @@ export function LastContact({ lastMs, emails, now }: { lastMs: number | undefine
   }, [key, unknown]);
   const found = seen?.key === key ? seen : undefined;
   const at = lastMs ?? found?.atMs;
-  // „Nie“ steht erst da, wenn alle Quellen geantwortet haben (E8-023)
-  if (at === undefined && unknown && !found) return <span>Checking…</span>;
-  if (at === undefined && found?.gap) return <span>Unknown: mail or calendar could not be reached</span>;
-  if (at === undefined) return <span>Not yet</span>;
-  return <span title={fullDate(at)}>{relativeTime(at, now)}</span>;
+  // Eine Lücke wird gesagt, sobald alle geantwortet haben (E8-023)
+  const value = at !== undefined ? <span title={fullDate(at)}>{relativeTime(at, now)}</span> : found?.gap ? <span>Unknown: mail or calendar could not be reached</span> : null;
+  return value || action ? <BasedPropertyRow label="Last contact" testID="customer-last">{value}{action}</BasedPropertyRow> : null;
 }
 
 export function Timeline({ events, emails, name, now, max = 30, onNavigate }: { events: readonly TimelineEvent[] | undefined; emails: readonly string[]; name: string; now: number; /** So viele stehen sofort da. */ max?: number; onNavigate: (r: Route) => void }) {

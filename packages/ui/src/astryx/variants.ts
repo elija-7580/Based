@@ -76,6 +76,8 @@ export interface BasedPickerOption {
   short?: string;
   /** Zeichen vor dem Namen (Logo des Anbieters). */
   icon?: ReactNode;
+  /** Häkchen unabhängig vom Wert, für eine zweite Wahl im selben Menü („Then by …“). */
+  checked?: boolean;
   /** Steht da, lässt sich gerade nicht wählen (ausgegraut); `description` sagt warum. */
   disabled?: boolean;
 }

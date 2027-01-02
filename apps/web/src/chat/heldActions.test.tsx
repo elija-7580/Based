@@ -37,7 +37,7 @@ async function open(mode: "panel" | "page" = "panel") {
   };
   const controller = new ChatController({ backend, saveEveryMs: 1 });
   controller.setEngineFactory((ctx) => new ScriptedEngine({ script: (req) => (req.prompt === "wait" ? [{ hold: true }] : [{ text: "Answer to " + req.prompt }]), tools: ctx.tools, policy: ctx.policy }));
-  const idle = () => vi.waitFor(async () => { expect(controller.getState().running).toBe(false); await new Promise((r) => setTimeout(r, 10)); expect(controller.getState().running).toBe(false); });
+  const idle = () => vi.waitFor(async () => { expect(controller.getState().running).toBe(false); await new Promise((r) => setTimeout(r, 10)); expect(controller.getState().running).toBe(false); }, { timeout: 4_000 });
   const ids: string[] = [];
   for (const name of ["A", "B"]) {
     controller.newChat();
@@ -338,3 +338,20 @@ it("iPhone-App: „Add or review pictures“ öffnet dasselbe Gespräch, übergi
     expect(field().value).toBe("");
   } finally { view?.close(); view = undefined; delete shell.basedShell; delete shell.webkit; }
 });
+
+it("„More“ nennt den Füllstand, sobald er bekannt ist, auch unter der Hälfte, wo das Feld ihn noch nicht zeigt", async () => {
+  const { controller, idle } = await open("page");
+  const more = () => {
+    const button = document.querySelector<HTMLElement>('button[aria-label="More"]')!;
+    flushSync(() => button.click());
+    const row = [...document.querySelectorAll("[role=menuitem]")].map((e) => e.textContent!).find((text) => text.startsWith("Usage"));
+    flushSync(() => button.click());
+    return row;
+  };
+  expect(more()).toBeUndefined();
+  controller.setEngineFactory((ctx) => new ScriptedEngine({ script: () => [{ text: "Done." }, { event: { type: "usage", inputTokens: 0, outputTokens: 0, context: { source: "acp", used: 12, size: 100 } } }], tools: ctx.tools, policy: ctx.policy }));
+  controller.send("measure");
+  await idle();
+  await vi.waitFor(() => expect(more()).toContain("Context · 12% used"), { timeout: 4_000 });
+  expect(document.querySelector("[data-testid=chat-context-usage]")).toBeNull();
+}, 20_000);

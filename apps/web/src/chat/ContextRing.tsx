@@ -10,9 +10,13 @@ import { routeToHash } from "../shell/router.js";
 import "./answer-block.css";
 import { contextHistory, contextReading } from "./contextReading.js";
 
+/** Ab hier wird es eng: Dann lohnt sich /compact oder ein neuer Chat. */
+const CROWDED = 0.5;
+
 export function ContextRing({ events, selected, recorded }: { events: readonly StoredChatEvent[]; selected?: string | undefined; recorded?: string | undefined }) {
   const reading = contextReading(events, selected, recorded);
-  if (!reading) return null;
+  // Darunter gibt es nichts zu tun; die Zahl steht in „More“ (ChatView).
+  if (!reading || reading.part <= CROWDED) return null;
   return <BasedPopover label={reading.label} align="end" width={304}
     trigger={<BasedIconButton label={reading.label} tooltip={reading.label + " · " + reading.detail} testID="chat-context-usage"
       icon={<ProgressCircle part={reading.part} size={16} />} />}>
@@ -70,7 +74,6 @@ export function ContextDetails({ events, label, detail }: { events: readonly Sto
           <dd>{number(length)} {length === 1 ? "character" : "characters"}</dd>
         </div>)}</dl>
       </>}
-      <p className="t-meta">Token counts by source are unavailable.</p>
     </>}
   </section>;
 }

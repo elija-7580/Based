@@ -132,14 +132,14 @@ export function DecisionReview({ cards, initial, client, snap, writable, onClose
         <BasedButton label="Check status" disabled={busy} onClick={() => void refresh()} />
       </section> : null}
       {!card ? <p role="status">No more decisions in this list.</p> : <>
-        <p role="status" className="t-meta">{index + 1} of {open.length} · {card.name}</p>
+        <p role="status" className="t-meta">{[`${index + 1} of ${open.length}`, card.scope === "none" ? undefined : card.name].filter(Boolean).join(" · ")}</p>
         {changed ? <section className="inbox-detail-actions">
           <p role="alert">This decision changed. Your previous choice was cleared.</p>
           <BasedButton label="Review update" disabled={busy} onClick={() => setCursor(cursorFor(open, index))} />
         </section> : null}
         <DecisionBody key={card.version} card={card} client={client} snap={snap} submit={submit}
           writable={writable && !changed && !uncertain} busy={busy} />
-        {route ? <BasedButton label={targetLabel(card.row.head.target)} disabled={busy} variant="ghost" onClick={() => { onClose(); onNavigate(route); }} /> : null}
+        {route ? <div className="inbox-detail-actions"><BasedButton label={targetLabel(card.row.head.target)} disabled={busy} onClick={() => { onClose(); onNavigate(route); }} /></div> : null}
       </>}
     </BasedDialog>
   </section>;
@@ -167,7 +167,6 @@ function DecisionBody({ card, client, snap, writable, busy, submit }: Pick<Props
     <h2 className="t-heading">{details?.input || run?.data.title || head.subject || head.title}</h2>
     {question ? <AgentQuestion text={question.text} /> : !call && head.body ? <p className="inbox-detail-body">{head.body}</p> : null}
     {question?.clarification && task ? <>
-      <p className="t-desc">The main agent will continue this request with your answer.</p>
       {writable ? answer ? <section className="inbox-detail-actions">
         <p className="inbox-detail-body">{answer.text}</p>
         <BasedButton label="Change answer" disabled={busy} onClick={() => setAnswer(undefined)} />
@@ -184,7 +183,7 @@ function DecisionBody({ card, client, snap, writable, busy, submit }: Pick<Props
       {request ? <>
         <p>{request.app} · {request.effect}</p>
         {!MAIL_TOOLS.has(call.name) ? <ChangePreview text={request.preview} /> : null}
-      </> : <p className="t-desc">Allow this action once or deny it for this run.</p>}
+      </> : null}
       <ApprovalRequest tool={call.name} input={call.arguments} text={approvalText(call.name, call.arguments, askedPage(call.arguments))}
         always={false} hold={busy || !armed || !writable} onAnswer={choice => submit(async () => {
           if (choice === "always") throw new Error("Only a one-time approval is available.");
@@ -193,6 +192,6 @@ function DecisionBody({ card, client, snap, writable, busy, submit }: Pick<Props
           const status = await client.agents<string>({ op: "reviewRequest", id: request.id, revision: request.revision, ok });
           if (!(ok ? ["done", "queued", "running"] : ["cancelled"]).includes(status)) throw new Error("Unconfirmed decision");
         })} />
-    </> : <p className="t-desc">Open the original request to review the details and respond.</p>}
+    </> : <p className="t-desc">Answer this in the original request.</p>}
   </article>;
 }

@@ -10,7 +10,7 @@ export function StartFailed({ retry }: { retry: () => void }) {
   return (
     <section className="view-error is-start" role="alert" data-testid="start-failed">
       <h1 className="t-section">Based couldn’t load</h1>
-      <p className="t-desc">Check your connection, then try again. Nothing was created or changed.</p>
+      <p className="t-desc">Check your connection. Nothing was created or changed.</p>
       <div className="view-error-actions"><BasedButton label="Try again" variant="primary" onClick={retry} /></div>
     </section>
   );

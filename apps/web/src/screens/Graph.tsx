@@ -14,6 +14,7 @@ import { Switch } from "@astryxdesign/core/Switch";
 import { GRAPH_EDGE_KINDS, graphAdjacency, type GraphEdgeKind, type GraphFilter, type GraphNode, type PageGraph } from "@based/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons.js";
+import { Fold } from "../components/Fold.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { NativeGraph } from "../mobile/NativeGraph.js";
 import { netOf, type SentNet } from "../mobile/graphNet.js";
@@ -544,7 +545,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
       <section className="gx-stage" aria-label="Page graph">
         <div className="gx-title">
           <AreaActions count={<span className="t-meta area-count" role="status" data-testid="graph-stats" data-head-count="">
-              {failed ? "Couldn’t build the graph" : !source ? "Building…" : `${count(nodes, "page")}${cut ? ` of ${source.totalNodes.toLocaleString("en-US")}` : ""} · ${count(edges, "link")}`}
+              {failed ? (source ? "Couldn’t update the graph" : "") : !source ? "Building…" : cut ? `${nodes.toLocaleString("en-US")} of ${count(source.totalNodes, "page")}` : ""}
             </span>} />
           {onSwitch && !sideShown ? <span className="gx-switch"><LibraryTabs value="graph" onNavigate={onSwitch} /></span> : null}
         </div>
@@ -584,7 +585,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
 
       <aside className="gx-side" aria-label="Graph options">
         <div className="gx-block">
-          <BasedField type="search" label="Find a page" placeholder="Find a page" value={query} onChange={setQuery} onEnter={() => { const at = matches.findIndex((x) => x.id === selected); const m = matches[(at + 1) % Math.max(1, matches.length)]; if (m) { setSelected(m.id); centerOn(m.id); } }} />
+          <BasedField type="search" label="Find a page" labelHidden placeholder="Find a page" value={query} onChange={setQuery} onEnter={() => { const at = matches.findIndex((x) => x.id === selected); const m = matches[(at + 1) % Math.max(1, matches.length)]; if (m) { setSelected(m.id); centerOn(m.id); } }} />
           {query.trim() ? (
             matches.length ? (
               <BasedShowMore items={matches} limit={8} noun="matches">{(list) => (
@@ -593,7 +594,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
                   <li key={m.id}>
                     <button type="button" className={"gx-result" + (selected === m.id ? " active" : "")} onClick={() => { setSelected(m.id); centerOn(m.id); }} onDoubleClick={() => onOpenPage(m.id)}>
                       <span className="gx-result-title">{m.title}</span>
-                      <span className="t-desc">{KIND_LABEL[m.kind]}</span>
+                      {m.kind === "page" ? null : <span className="t-desc">{KIND_LABEL[m.kind]}</span>}
                     </button>
                   </li>
                 ))}
@@ -605,44 +606,37 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
 
         {shown ? (
           <div className="gx-block" data-testid="graph-selected">
-            <span className="t-meta">{hovered ? "Under the pointer" : "Selected"}</span>
             <h2 className="t-heading gx-name">{shown.icon ? `${shown.icon} ` : ""}{shown.title}</h2>
-            <div className="gx-facts t-desc">
-              <span>Type</span><span className="gx-fact">{KIND_LABEL[shown.kind]}</span>
-              <span>In</span><span className="gx-fact">{sectionName(shown.section)}</span>
-              <span>Links</span><span className="gx-fact">{degree.in} in · {degree.out} out</span>
-              {result?.counts.has(shown.id) && <><span>Grouped</span><span className="gx-fact">{count(result.counts.get(shown.id)!, "child page")}</span></>}
-              <span>Edited</span><span className="gx-fact">{relative(fromSwift(shown.edited))}</span>
-            </div>
+            <p className="gx-facts t-desc">
+              {[...(shown.kind === "page" ? [] : [KIND_LABEL[shown.kind]]), ...(sections.length > 1 ? [sectionName(shown.section)] : []), `Links ${degree.in} in · ${degree.out} out`,
+                ...(result?.counts.has(shown.id) ? [count(result.counts.get(shown.id)!, "sub-page")] : []), `Edited ${relative(fromSwift(shown.edited))}`].join(" · ")}
+            </p>
             {!hovered || selected === shown.id ? (
               <div className="gx-actions">
                 <BasedButton label="Open page" variant="primary" onClick={() => onOpenPage(shown.id)} />
-                {focus === shown.id
-                  ? <BasedButton label="Show whole graph" onClick={() => { setFocus(undefined); resetView(); }} />
-                  : <BasedButton label="Show neighbourhood" onClick={() => { setFocus(shown.id); autoFit.current = true; }} />}
+                {focus === shown.id ? null : <BasedButton label="Show neighbourhood" onClick={() => { setFocus(shown.id); autoFit.current = true; }} />}
               </div>
             ) : null}
           </div>
         ) : null}
 
         <div className="gx-block">
-          <h2 className="t-section">Show</h2>
           {plan && <>
             <BasedSwitcher label="Graph detail" value={full ? "all" : "overview"}
               items={[{ id: "overview", label: "Overview" }, { id: "all", label: "All pages" }]}
               onChange={v => { setFull(v === "all"); resetView(); }} />
-            {!full && <p className="t-desc gx-grouped" data-testid="graph-grouped">
-              {grouped.toLocaleString("en-US")} sub-pages grouped.{result?.isolated ? " " + result.isolated.toLocaleString("en-US") + " unlinked pages hidden." : ""} Search includes every page.
+            {!full && (grouped > 0 || !!result?.isolated) && <p className="t-desc gx-grouped" data-testid="graph-grouped">
+              {[...(grouped > 0 ? [`${count(grouped, "sub-page")} grouped`] : []), ...(result?.isolated ? [`${count(result.isolated, "unlinked page")} hidden`] : [])].join(" · ")}
             </p>}
           </>}
-          <BasedPicker
+          {sections.length > 1 || activeSection !== ALL ? <BasedPicker
             label="Teamspace"
             defaultValue={ALL}
             value={activeSection}
             onChange={(v) => { setSection(v); setFocus(undefined); setSelected(undefined); resetView(); }}
             options={[{ id: ALL, label: "All pages" }, ...sections.map((s) => ({ id: s.id, label: s.name }))]}
-          />
-          <Switch label="Only connected pages" description="Hide pages without any link." value={connectedOnly} onChange={(v) => { setConnectedOnly(v); autoFit.current = true; }} />
+          /> : null}
+          <Switch label="Only connected pages" value={connectedOnly} onChange={(v) => { setConnectedOnly(v); autoFit.current = true; }} />
           {focus ? (
             <div className="gx-focus">
               <span className="t-desc">Around “{focusNode?.title ?? "Selected page"}”</span>
@@ -661,12 +655,11 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
           ))}
         </div>
 
-        <ul className="gx-legend t-desc" aria-label="Legend">
+        <Fold label="Legend"><ul className="gx-legend t-desc" aria-label="Legend">
           <li><span className="gx-key filled" aria-hidden="true" />Top-level pages and databases</li>
           <li><span className="gx-key ring" aria-hidden="true" />Pages inside them</li>
           <li><span className="gx-key dot" aria-hidden="true" />Database rows</li>
-        </ul>
-        <p className="t-desc">Click a page to open it. Drag to move, scroll to zoom.</p>
+        </ul></Fold>
       </aside>
     </div>
   );

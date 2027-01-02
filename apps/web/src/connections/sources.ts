@@ -56,6 +56,8 @@ export interface ConnectionItem {
   state: ConnectionState;
   /** Genauer als der Zustand („2 tools“, „Not connected: 401“). */
   stateText?: string;
+  /** Abweichung an einer Verbindung, die sonst läuft („Review deletions in People“): bleibt sichtbar, der Rest steht im Tooltip. */
+  notice?: string;
   actions: ConnectionAction[];
   /** Login des Kontos, klein geschrieben: Zeilen mit demselben Login (Mail und Kalender) zeigt die Seite als eine. */
   account?: string;

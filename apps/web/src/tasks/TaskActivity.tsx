@@ -144,7 +144,7 @@ export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityP
   return (
     <section className="task-activity" aria-label="Activity" data-testid="task-activity">
       {!readOnly && <AssignSource client={c} source={{ type: "task", id: rowID }} />}
-      <h3 className="t-label">Activity</h3>
+      {items.length ? <h3 className="t-label">Activity</h3> : null}
       {failed ? <LoadProblem what="the latest comments" retry={load} /> : null}
       {items.length ? (
         <ol className="task-activity-list">
@@ -188,7 +188,7 @@ export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityP
             </li>
           ))}
         </ol>
-      ) : <p className="t-meta">No comments yet. Mention an agent with @ to hand it this task.</p>}
+      ) : null}
       <BasedConfirm open={!!removing} onClose={() => setRemoving(undefined)} title="Delete this comment?" actionLabel="Delete"
         description="Runs it started and their answers stay. You can undo this." onConfirm={() => { if (removing) void change(removing); }} />
       {!readOnly && mention.dialog}
@@ -198,7 +198,7 @@ export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityP
           <BasedToolbar className="task-activity-quick" label="Ask the main agent" testID="task-quick">
             {QUICK.map((q) => <BasedButton key={q.label} label={q.label} variant="ghost" disabled={busy} onClick={() => void post(`@Main agent ${q.prompt}`, false)} />)}
           </BasedToolbar>
-          <BasedTextArea label="Comment" value={draft} onChange={edit} rows={2} placeholder="Write a comment… @Main agent to ask an agent" {...(error ? { error } : {})} />
+          <BasedTextArea label="Comment" value={draft} onChange={edit} rows={2} placeholder="Comment, or @ an agent…" {...(error ? { error } : {})} />
           <BasedButton label="Comment" variant="primary" keys="Mod+Enter" busy={busy} disabled={!draft.trim()} onClick={send} />
         </form>
       )}

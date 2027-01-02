@@ -25,7 +25,7 @@ interface Draft { id: string; at: number; file: File; duration: number; item?: Q
 type State =
   | { kind: "request" | "saving" }
   | { kind: "recording"; capture: AudioCapture; paused: boolean; id: string; journal: ReturnType<typeof journalRecording>; /** Liegt nur im Arbeitsspeicher. */ unkept?: boolean }
-  | { kind: "error"; message: string; draft?: Draft };
+  | { kind: "error"; message: string; draft?: Draft; /** Neu aufnehmen kann helfen. */ again?: boolean };
 
 function Download({ file }: { file: File }) {
   const [url, setURL] = useState("");
@@ -85,7 +85,7 @@ export function VoiceNote({ client, enabled, recover = true, onSaved }: {
     await live.journal.close();
     const cut = (await recoverRecordings(device()).catch(() => [])).find((r) => r.id === live.id);
     change(cut ? { kind: "error", draft: cut, message: "The recording ended with an error. Save what was recorded to Inbox or download it." }
-      : { kind: "error", message: "No audio was saved. Check your microphone and try again." });
+      : { kind: "error", message: "No audio was saved. Check your microphone and try again.", again: true });
   };
 
   async function stop() {
@@ -138,7 +138,7 @@ export function VoiceNote({ client, enabled, recover = true, onSaved }: {
       change({ kind: "recording", capture, paused: false, id, journal, unkept });
       if (ended) lostMicrophone();
     } catch {
-      if (current.current === request) change({ kind: "error", message: "Microphone unavailable. Allow access in system or browser settings and try again." });
+      if (current.current === request) change({ kind: "error", message: "Microphone unavailable. Allow access in system or browser settings and try again.", again: true });
     }
   };
 
@@ -183,6 +183,7 @@ export function VoiceNote({ client, enabled, recover = true, onSaved }: {
   if (!state) return null;
   const draft = state.kind === "error" ? state.draft : undefined;
   return <BasedDialog open title="Voice note" testID="voice-dialog" busy={state.kind === "saving" || !!draft}
+    {...(state.kind === "error" && state.again ? { actions: <BasedButton label="Try again" variant="primary" onClick={() => { change(undefined); void toggle(); }} /> } : {})}
     onClose={() => state.kind === "recording" ? void stop() : change(undefined)}>
     {state.kind === "request" && <span role="status">Waiting for microphone access…</span>}
     {state.kind === "saving" && <span role="status">Saving recording…</span>}

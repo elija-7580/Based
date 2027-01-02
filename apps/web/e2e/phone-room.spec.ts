@@ -32,12 +32,12 @@ test("Agents im Querformat: Die Aufgaben bekommen die ganze Höhe", async ({ pag
   expect(a.height).toBeGreaterThan(b.height * 0.9);
 });
 
-test("Ein sehr voller Tag: Home sagt 50+, der Kalender zeigt alle in Portionen", async ({ page }) => {
+test("Ein sehr voller Tag: Home zeigt fünf und sagt 45+, der Kalender zeigt alle in Portionen", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/#home");
   await ready(page);
   await command(page, { op: "seedDueTasks", overdue: 250 });
-  await expect(page.getByTestId("home")).toContainText("50+ overdue");
+  await expect(page.getByTestId("home")).toContainText("45+ more");
   await page.goto("/#calendar");
   await expect(page.getByTestId("area-topbar").getByRole("button", { name: "New event" })).toBeEnabled();
   await page.keyboard.press("l");
@@ -77,7 +77,7 @@ test("Schmales Telefon: Namen in „For you“ stehen ganz da, Leerzustände hal
   })).toBeNull();
 
   await page.evaluate(() => { location.hash = "team-squads"; });
-  const words = page.getByTestId("team-squads-empty").getByText(/^A squad is/);
+  const words = page.getByTestId("team-squads-empty").getByText(/^A lead splits/);
   await expect(words).toBeVisible();
   const edge = await words.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect(); return Math.min(b.left, innerWidth - b.right); });
   expect(edge).toBeGreaterThanOrEqual(12);

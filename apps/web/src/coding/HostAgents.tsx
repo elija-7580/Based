@@ -36,12 +36,12 @@ export function HostSwitches({ model }: { model: HostsModel }) {
   return (
     <section className="coding-stack coding-hosts" aria-label="Other programs" data-testid="coding-hosts">
       <strong>Other programs</strong>
+      <span className="t-desc">Shows their agents here. Based can start tasks there.</span>
       {hosts.map((h) => {
         const problem = error?.id === h.id ? error.text : h.problem;
         return (
           <div key={h.id}>
-            <BasedCheck label={`Connect to ${HOST_NAMES[h.id]}`} checked={h.enabled} disabled={busy !== undefined} onChange={(v) => change(h.id, v)}
-              description={`Shows the agents that run in ${HOST_NAMES[h.id]} on this server and starts tasks there. You answer their questions in ${HOST_NAMES[h.id]}.`} />
+            <BasedCheck label={`Connect to ${HOST_NAMES[h.id]}`} checked={h.enabled} disabled={busy !== undefined} onChange={(v) => change(h.id, v)} />
             {problem ? <p role="status">{problem}</p> : null}
           </div>
         );
@@ -59,12 +59,12 @@ export function HostRuntimes() {
 const nameOf = (a: HostAgent) => a.title ?? a.name;
 
 export function HostList({ host, current, onOpen }: { host: HostView; current: string | undefined; onOpen: (id: string) => void }) {
-  if (!host.agents.length) return <span className="t-desc coding-host-empty">{host.problem ?? "No agent is open there."}</span>;
+  if (!host.agents.length) return <span className="t-desc coding-host-empty">{host.problem ?? "No open agents"}</span>;
   return (
     <ul className="group lines coding-session-list" aria-label={`In ${HOST_NAMES[host.id]}`} data-testid={"coding-host-" + host.id}>
       {host.agents.map((a) => (
         <li key={a.id} aria-current={a.id === current ? "true" : undefined}>
-          <BasedLinkRow label={nameOf(a)} snippet={(a.title ? a.name + " · " : "") + (a.folder.split("/").pop() || a.folder)} meta={HOST_STATE[a.state].word}
+          <BasedLinkRow label={nameOf(a)} snippet={(a.title ? a.name + " · " : "") + (a.folder.split("/").pop() || a.folder)} {...(a.state === "ready" ? {} : { meta: HOST_STATE[a.state].word })}
             icon={<StatusCircle state={HOST_STATE[a.state].circle} />} onClick={() => onOpen(a.id)} />
         </li>
       ))}
@@ -133,7 +133,7 @@ export function HostSession({ model, host, agent, client, onNavigate }: { model:
       {error ?? screen.failed ? <p role="alert">{error ?? screen.failed}</p> : null}
       <div className="coding-composer coding-actions">
         <BasedTextArea label="Message" labelHidden rows={2} value={text} onChange={setText}
-          placeholder={a.state === "ready" ? `Ask ${a.name}…` : a.state === "needs" ? `Answer in ${program} first` : `${a.name} is working. You can write when it is ready.`}
+          placeholder={a.state === "ready" ? `Ask ${a.name}…` : a.state === "needs" ? `Answer in ${program} first` : `${a.name} is working`}
           onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
         {a.state === "working" && !host.cannot?.includes("stop") ? <BasedButton variant="secondary" label="Stop" disabled={busy} onClick={() => void act({ action: "stop" })} />
           : <BasedButton variant={a.state === "ready" ? "primary" : "secondary"} label="Send" disabled={busy || !text.trim() || a.state !== "ready"} onClick={() => void send()} />}

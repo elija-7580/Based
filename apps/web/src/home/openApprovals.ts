@@ -7,7 +7,7 @@ type Open = Omit<TasksUiState["approvals"][number], "input"> & { input?: unknown
 
 /**
  * Requests arrive through the workspace before the agent runner refreshes its in-memory list. Use their actual status
- * immediately; until the next tick they read „Stopped waiting for you“ (26.12.2026). The Inbox still checks the revision on review.
+ * immediately; until the next tick they count as closed (26.12.2026). The Inbox still checks the revision on review.
  */
 export function openApprovals(snap: AgentSnapshot | undefined, approvals: TasksUiState["approvals"]): readonly Open[] {
   const requests = snap?.runs.filter((r) => r.data.kind === "request") ?? [];

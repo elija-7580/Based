@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import type { AgentSnapshot } from "@based/brain";
-import { homeItemTime, type HomeItem, type HomeList } from "@based/brain/home";
+import { approvalText, homeItemTime, type HomeItem, type HomeList } from "@based/brain/home";
 import { crc32, writeZip } from "@based/core";
 import mark from "../../../../docs/design/logo/based-mark.svg?raw";
 import { mailBriefLabel } from "./mailBrief.js";
@@ -50,7 +50,7 @@ export function paperBrief({ list, snap, nowMs, capped, waitingReplies = 0 }: Br
     if (focus && !["needs", "review", "running", "overdue", "today", "queued"].includes(group.id)) continue;
     const rows = group.items.filter(item => item.kind !== "more").map(item => {
       const project = item.projectID ?? (item.runID && runs.get(item.runID));
-      const label = item.needs?.kind === "approval" ? "Approve " + item.needs.tool.replace(/_/g, " ")
+      const label = item.needs?.kind === "approval" ? approvalText(item.needs.tool)
         : item.card?.state === "failed" ? "Stopped" : labels[item.kind as keyof typeof labels];
       const detail = [time(item, nowMs), label, project && projects.get(project)].filter(Boolean).join(" · ");
       return { title: item.title, detail };
@@ -64,8 +64,8 @@ export function paperBrief({ list, snap, nowMs, capped, waitingReplies = 0 }: Br
   return {
     when, sections,
     title: focus ? "Today & pending" : "Home briefing",
-    stamp: when.toLocaleString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric",
-      hour: "2-digit", minute: "2-digit", timeZoneName: "short" }),
+    stamp: when.toLocaleString("en-US", { weekday: "long", day: "numeric", month: "long", year: "numeric",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "short" }),
     note: [waitingReplies > 0 ? mailBriefLabel(waitingReplies) + " in Based Mail." : !sections.length && "No items to show.", capped && "The due task list is incomplete. Check Tasks for all deadlines."].filter(Boolean).join(" "),
   };
 }

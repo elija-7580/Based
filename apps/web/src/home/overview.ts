@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { dayStart, type HomeList } from "@based/brain/home";
+import { dayStart, type HomeItem, type HomeList } from "@based/brain/home";
 import type { CalendarEvent } from "@based/brain/calendar";
 import { narrowed, onAgendaDay } from "./agendaWindow.js";
 
@@ -46,6 +46,19 @@ export function agendaList(source: HomeList, day: number, now = Date.now()): Hom
   const overdue = late ? late.items.filter(item => item.kind === "due" && item.due && item.due.dueMs < at) : [];
   if (late && overdue.length) groups.push({ ...late, items: overdue });
   return { groups, items: groups.flatMap(g => g.items), waiting: overdue.length };
+}
+
+export const MORE_LATE = "more:overdue";
+/** So viel Überfälliges steht da; der Rest klappt auf, sonst schiebt er den Tag aus dem Bild (#707). */
+const LATE_SHOWN = 5;
+export function foldOverdue(list: HomeList, open: boolean): HomeList {
+  const late = list.groups.find(g => g.id === "overdue"), rest = (late?.items.length ?? 0) - LATE_SHOWN;
+  // Eine Zeile zu verstecken, um eine andere hinzustellen, spart nichts.
+  if (!late || rest < 2) return list;
+  const more: HomeItem = { key: MORE_LATE, kind: "more", group: "overdue", atMs: 0, canDone: false,
+    title: open ? "Show less" : `${rest}${late.cut?.length ? "+" : ""} more`, ...(open ? { expanded: true } : {}) };
+  const groups = list.groups.map(g => g === late ? { ...g, items: [...(open ? g.items : g.items.slice(0, LATE_SHOWN)), more] } : g);
+  return { ...list, groups, items: groups.flatMap(g => g.items) };
 }
 
 /** Keep elapsed, overlapping, multi-day and all-day events in the calendar, independent of work-list completion. */

@@ -66,19 +66,13 @@ export function LibraryTypes({ client, sources, readOnly, onClose, onOpen, onFil
   const close = () => { if (!busy) onClose(); };
   return (
     <BasedSheet open onClose={close} title={matching ? "Match rows" : editing === "new" ? "New database" : current ? "Edit type" : "Library types"}
-      subtitle={matching ? "Link rows when two fields match. Manual links always take priority." : editing ? "A label for this database and its rows. Matching and automations stay unchanged." : "Choose a type to filter its rows. Star a database to pin it in the sidebar."}
       testID="library-types">
       <div className="lib-types">
         {matching ? <LibraryMatching client={client} sources={sources} item={matching} busy={busy}
           onBack={() => { setMatching(undefined); setError(""); }}
           onSave={fn => void run(async () => { await fn(); setMatching(undefined); })} /> : editing ? (
           <>
-            {current ? (
-              <div className="lib-source-info">
-                <strong>{current.title}</strong>
-                <span className="t-desc">{current.source?.properties.join(" · ")}</span>
-              </div>
-            ) : <BasedField label="Database name" placeholder="Plants" disabled={busy} value={title} onChange={setTitle} autoFocus />}
+            {current ? <strong>{current.title}</strong> : <BasedField label="Database name" placeholder="Plants" disabled={busy} value={title} onChange={setTitle} autoFocus />}
             <BasedField label="Type name" placeholder="Plant" disabled={busy} value={name} onChange={setName} autoFocus={!!current}
               {...(name.length > 40 ? { error: "Use up to 40 characters." } : {})} />
             <div className="lib-type-controls" aria-label="Suggested labels" role="group">
@@ -115,24 +109,23 @@ export function LibraryTypes({ client, sources, readOnly, onClose, onOpen, onFil
               <div className="lib-source" key={item.id}>
                 <div className="lib-source-info">
                   <div className="lib-type-controls">
-                    <strong>{item.title}</strong>
+                    <span className="lib-source-open" data-tip={item.source!.properties.join(" · ")}><BasedButton label={item.title} ariaLabel={`Open ${item.title}`} variant="ghost" onClick={() => onOpen(item.id)} /></span>
                     <LibraryTypeBadge type={item.libraryType} onClick={() => item.libraryType && onFilter(item.libraryType)} />
                   </div>
-                  <span className="t-desc" title={item.source!.properties.join(" · ")}>{item.source!.properties.join(" · ")}</span>
+                  {find && !item.title.toLowerCase().includes(find) ? <span className="t-desc">{item.source!.properties.join(" · ")}</span> : null}
                 </div>
                 <div className="lib-type-controls">
-                  {!readOnly ? <BasedIconButton label={`${item.favorite ? "Unpin" : "Pin"} ${item.title}`} tooltip={item.favorite ? "Remove from Favorites" : "Add to Favorites"}
+                  {!readOnly ? <span className="lib-rare" data-on={item.favorite ? "" : undefined}><BasedIconButton label={`${item.favorite ? "Unpin" : "Pin"} ${item.title}`} tooltip={item.favorite ? "Remove from Favorites" : "Add to Favorites"}
                     icon={<Icon name="star" size={16} filled={item.favorite} />} pressed={item.favorite} disabled={busy}
-                    onClick={() => void run(async () => { await client.command({ op: "favorite", ids: [item.id], on: !item.favorite }); })} /> : null}
-                  {!readOnly ? <BasedIconButton label={`Match rows for ${item.title}`} tooltip="Match rows"
+                    onClick={() => void run(async () => { await client.command({ op: "favorite", ids: [item.id], on: !item.favorite }); })} /></span> : null}
+                  {!readOnly ? <span className="lib-rare" data-on={item.source!.relations.some(r => !!r.rule) ? "" : undefined}><BasedIconButton label={`Match rows for ${item.title}`} tooltip="Match rows"
                     icon={<Icon name="link" size={16} />} pressed={item.source!.relations.some(r => !!r.rule)}
-                    disabled={busy || item.source!.locked} onClick={() => { setError(""); setMatching(item); }} /> : null}
+                    disabled={busy || item.source!.locked} onClick={() => { setError(""); setMatching(item); }} /></span> : null}
                   {!readOnly ? <BasedButton label={item.source!.locked ? "Locked" : item.libraryType ? "Edit" : "Set type"} variant="ghost"
                     ariaLabel={`Edit type for ${item.title}`} disabled={busy || item.source!.locked} onClick={() => begin(item)} /> : null}
-                  <BasedButton label="Open" ariaLabel={`Open ${item.title}`} onClick={() => onOpen(item.id)} />
                 </div>
               </div>
-            ))}</div> : <p className="t-desc">{find ? "No matching databases." : "Create a database to get started."}</p>}
+            ))}</div> : <p className="t-desc">{find ? "No matching databases." : "No databases yet."}</p>}
             {matches.length > limit ? <BasedButton label="Show more" onClick={() => setLimit(n => n + 40)} /> : null}
           </>
         )}

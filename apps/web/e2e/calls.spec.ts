@@ -56,9 +56,9 @@ for (const theme of ["light", "dark"] as const) {
     await open(page);
     const screen = page.getByTestId("calls-screen");
 
-    // leer: ein Satz und der nächste Schritt; die Leiste führt hierher
+    // leer: Titel und der nächste Schritt, ohne Suchfeld; die Leiste führt hierher
     await expect(screen.getByTestId("calls-empty")).toContainText("No meetings yet");
-    await expect(page.getByTestId("calls-count")).toHaveText("0 meetings");
+    await expect(screen.getByRole("searchbox")).toHaveCount(0);
     // Meetings gehören zum Kalender: dort ist die Leiste markiert.
     await expect(page.getByTestId("rail").getByRole("button", { name: "Calendar", exact: true })).toHaveAttribute("aria-current", "page");
     await shots(page, "empty", theme, browserName);
@@ -76,7 +76,8 @@ for (const theme of ["light", "dark"] as const) {
     const first = screen.getByTestId("calls-row").first();
     await expect(first).toContainText("Weekly sync with Northwind");
     await expect(first).toContainText("The export ships next week");
-    await expect(first).toContainText("2 speakers");
+    // Eine Angabe neben dem Titel; die Sprecher nennt erst die Seite der Aufnahme.
+    await expect(first).not.toContainText("2 speakers");
     await expect(first).toContainText("10m");
     await expect(screen.getByTestId("calls-row").nth(2)).toContainText("Processing");
     await fits(page, "calls-screen");
@@ -152,7 +153,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(call.getByTestId("call-meta")).toContainText(" – ");
     await expect(call.getByTestId("call-summary")).toContainText("Annual billing with a pilot discount");
     await expect(call.getByTestId("call-details")).toContainText("10m");
-    await expect(call.getByTestId("call-details")).toContainText("Ended");
+    // Beginn und Ende stehen schon im Kopf.
+    await expect(call.getByTestId("call-details")).not.toContainText("Ended");
     await expect(call.getByTestId("call-details")).toContainText("dana@northwind.example");
     await expect(call.getByTestId("call-no-recording")).toBeVisible();
     await fits(page, "call-screen");

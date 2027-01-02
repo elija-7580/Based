@@ -67,7 +67,7 @@ test("BSD-581: This Mac – ohne Mac-App ein Hinweis, mit lokalem Server Schnips
   await expect(dialog.getByRole("button", { name: "Copy setup for Claude Code" })).toBeDisabled();
 
   await patch(page, MAC);
-  await expect(dialog).toContainText("Running. Apps reach Based on this Mac");
+  await expect(dialog).toContainText("Running while the app is open.");
   await expect(dialog.getByRole("button", { name: "Install…" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Copy setup for Claude Desktop" }).click();
   const setup = dialog.getByTestId("ai-apps-setup-claude-desktop");

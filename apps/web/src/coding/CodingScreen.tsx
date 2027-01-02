@@ -26,7 +26,7 @@ import { followHostWork, hostAddress, hostOfAddress, hostsModelFor, startInHost,
 import { followCodingWork, startCodingOnTask, useCodingTask } from "./work.js";
 import { codingPlacePref } from "../shell/storage.js";
 import { useKeptDraft } from "../shell/useKeptDraft.js";
-import type { Navigate } from "../shell/router.js";
+import { routeToHash, type Navigate } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
 import { StatusCircle,circleOf } from "@based/ui";
 import { BasedEmpty,BasedLinkRow,BasedListRow,BasedField,BasedButton, BasedCheck, BasedNavRow, BasedPicker, BasedShowMore, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
@@ -54,17 +54,18 @@ function CodingScreenContent(props: ScreenProps) {
       {pending ? <span className="t-desc" role="status">Starting the local server…</span> : unreachable ? (
         <>
           <LoadProblem what="the access to the local server on this Mac" retry={retryLocal} />
-          {switchToSync ? <div className="coding-actions"><span className="t-desc">Or run agents on the server you sync with. They work with the files there, not on this Mac.</span>
+          {switchToSync ? <div className="coding-actions"><span className="t-desc">On the sync server, agents work with the files there.</span>
             <BasedButton label="Use the sync server" onClick={switchToSync} /></div> : null}
         </>
       ) : desktop ? (
         <>
-          <BasedEmpty title="Turn on the local server" description="Coding agents (Claude Code, Codex …) and your CLI conversations run through a small Based server on this Mac. It only listens on this computer and needs Node.js 22 or newer."
+          <BasedEmpty title="Turn on the local server" description="Agents run on this Mac. Needs Node.js 22 or newer."
             action={{label:"Turn on",onClick:()=>void turnOnLocal()}} testID="coding-local-on" />
           {problem ? <p role="alert"><strong>Local server</strong> {problem}</p> : null}
         </>
       ) : (
-        <BasedEmpty title="Connect a based-server" description="Coding agents (Claude Code, Codex, Gemini CLI …) run on your based-server. Connect one in Settings → Sync & server and start it with --coding-root <folder>." />
+        <BasedEmpty title="Connect a based-server" description="Start it with --coding-root <folder>."
+          action={{ label: "Sync & server", onClick: () => { window.location.hash = routeToHash({ name: "settings", page: "sync" }); } }} />
       )}
     </div>
   );
@@ -145,13 +146,13 @@ function CodingBody({ model, connection, client, session: asked, task, onNavigat
               {shown.map((h) => <section key={h.id} className="coding-stack" aria-label={`In ${HOST_NAMES[h.id]}`}><strong>In {HOST_NAMES[h.id]}</strong>{list(h)}</section>)}
             </div>
           ) : problem ?? (!cli.list ? <span className="t-desc">Loading…</span> : cli.list.length ? <div className="coding-side coding-stack" key="history">{conversations}</div>
-            : <BasedEmpty title="No CLI conversations" description="Conversations from Claude Code (~/.claude/projects) and Codex (~/.codex/sessions) on the server appear here." />)}
+            : <BasedEmpty title="No CLI conversations" description="Claude Code and Codex conversations appear here." />)}
           {place.at === "session" && current ? <OpenSession key="open" model={model} current={current} onUpdate={() => setRevision((n) => n + 1)} client={client} onNavigate={onNavigate} />
-            : place.at === "host" ? opened ? <HostSession key={opened.id + place.agent} model={hosts} host={opened} agent={place.agent} client={client} onNavigate={onNavigate} /> : outside.loaded ? <BasedEmpty title={`${HOST_NAMES[place.host]} is not connected`} description="Turn it on under Setup." /> : <span className="t-desc">Loading…</span>
+            : place.at === "host" ? opened ? <HostSession key={opened.id + place.agent} model={hosts} host={opened} agent={place.agent} client={client} onNavigate={onNavigate} /> : outside.loaded ? <BasedEmpty title={`${HOST_NAMES[place.host]} is not connected`} action={{ label: "Setup", onClick: () => setChosen({ at: "setup" }) }} /> : <span className="t-desc">Loading…</span>
             : place.at === "cli" ? <div key="cli" className="coding-main coding-cli chat-page"><CliChatView key={cliKey(place.session)} session={place.session} connection={connection} /></div>
             : side ? <div key="new" className="coding-new">{fresh}</div>
-            : pane === "sessions" ? <div key="none" className="coding-main coding-stack"><BasedEmpty title="No session open" description="Start a new session, or continue a conversation from the CLI history." /></div>
-            : cli.list?.length ? <div key="none" className="coding-main coding-stack"><BasedEmpty title="Pick a conversation" description="Read it here, continue it in Based, or copy the command to resume it in a terminal." /></div> : null}
+            : pane === "sessions" ? <div key="none" className="coding-main coding-stack"><BasedEmpty title="No session open" /></div>
+            : cli.list?.length ? <div key="none" className="coding-main coding-stack"><BasedEmpty title="Pick a conversation" /></div> : null}
         </div>
       )}
     </div>
@@ -302,7 +303,7 @@ function SessionList({ sessions, current, onOpen }: { sessions: readonly CodingS
         const detail = startOf(x, sessions);
         return (
           <li key={x.id} aria-current={x.id===current?"true":undefined}>
-            <BasedLinkRow label={sessionName(x)} {...(detail ? { snippet: detail } : {})} meta={x.limit ? "Limit reached" : x.state === "idle" ? "Ready" : x.state[0]!.toUpperCase()+x.state.slice(1)}
+            <BasedLinkRow label={sessionName(x)} {...(detail ? { snippet: detail } : {})} {...(x.limit ? { meta: "Limit reached" } : x.state === "idle" ? {} : { meta: x.state[0]!.toUpperCase()+x.state.slice(1) })}
               icon={<StatusCircle state={x.limit?"needs":x.state==="closed"?"stopped":circleOf(x.state)}/>} onClick={()=>onOpen(x.id)}/>
           </li>
         );
@@ -347,7 +348,7 @@ function Console({ items, running }: { items: readonly TranscriptItem[]; running
   return (
     <div className="coding-console coding-stack" data-testid="coding-console">
       <ChatMessages items={items} running={running} approvals={[]} onAnswer={noop} onRetry={noop}
-        empty={<BasedEmpty title="Say what to do" description="The agent works in this folder. File edits and commands ask first, unless the permission mode allows them." />} />
+        empty={<BasedEmpty title="Say what to do" />} />
     </div>
   );
 }
@@ -418,7 +419,7 @@ function NewSession({ model, hosts, kept, client, task: rowID, onStarted }: { mo
         <BasedField label="Folder on the server" placeholder="/home/me/code/project" value={folder} onChange={setCwd} onEnter={() => void start()} />
         {asksFolder ? <BasedCheck label={`Use this folder for all tasks in ${task!.project!.name}`} checked={remember} onChange={setRemember} /> : null}
         <BasedCheck label="Use a separate Git worktree" checked={worktree} onChange={isolate}/>
-        {rowID ? <BasedTextArea label="Instructions" value={instructions} onChange={setInstructions} rows={3} placeholder="Optional. The agent gets the task with its notes." />
+        {rowID ? <BasedTextArea label="Instructions" value={instructions} onChange={setInstructions} rows={3} placeholder="Optional" />
           : host ? <BasedTextArea label="What to do" value={instructions} onChange={setInstructions} rows={3} placeholder="The first message to the agent" /> : null}
         {problem ? <p role="alert">{problem}</p> : null}
         <BasedButton variant={rowID ? "primary" : "secondary"} onClick={() => void start()} disabled={busy || (!!host && !rowID && !instructions.trim()) || s.creating || needsAccount || !chosen || !cwd || (!!rowID && !task)} testID="coding-start" label={busy ? "Starting…" : rowID ? "Start coding" : "Start session"} />
@@ -463,6 +464,7 @@ function Setup({ model, hosts }: { model: CodingModel; hosts: HostsModel }) {
   const [failed, setFailed] = useState(false);
   // Ein Testergebnis gilt bis zum nächsten gelungenen „Check again“, sonst widerspricht es dem Kreis daneben (Astra, E2-028).
   const [tests, setTests] = useState<Record<string, { text: string; at: number }>>({});
+  const [tools, setTools] = useState(false);
   const turn = useRef(0);
   const load = useCallback(() => {
     const at = ++turn.current;
@@ -493,23 +495,24 @@ function Setup({ model, hosts }: { model: CodingModel; hosts: HostsModel }) {
         </div>
         <ul className="group lines" aria-label="Agents">
           {doc.agents.map((a) => (
-            <BasedListRow as="li" lines={2} key={a.id} title={a.name} description={tests[a.id]?.text ?? a.summary} icon={<StatusCircle state={a.state==="ready"?"done":a.state==="needsLogin"?"needs":"open"}/>}
+            <BasedListRow as="li" lines={2} key={a.id} title={a.name} description={tests[a.id]?.text ?? (a.state === "ready" ? undefined : a.summary)}
+              extra={a.state === "ready" ? <span className="sr-only">{a.summary}</span> : undefined} icon={<StatusCircle state={a.state==="ready"?"done":a.state==="needsLogin"?"needs":"open"}/>}
               actionsShown="always" actions={<BasedButton variant="secondary" onClick={() => void test(a.id)} label="Test" />} />
           ))}
         </ul>
         {doc.agents.filter((a) => a.fix).map((a) => (
-          <div className="coding-stack" key={a.id}>
-            <span className="t-desc">To fix {a.name}, run on the server:</span>
+          <div className="coding-actions" key={a.id}>
+            <span className="t-desc">{a.name}: run on the server</span>
             <code className="coding-mono">{a.fix!}</code>
           </div>
         ))}
       </div>
       <HostSwitches model={hosts} />
       <div className="coding-stack">
-        <strong>Tools on the server</strong>
+        <BasedNavRow label="Tools on the server" expanded={tools} onClick={() => setTools(!tools)} />
         <ul className="group lines" aria-label="Tools">
-          {doc.tools.map((t) => (
-            <BasedListRow as="li" lines={2} key={t.id} title={t.name} description={t.path ? `${t.version ?? ""} ${t.path}`.trim() : `Not found – ${t.install}`}
+          {doc.tools.filter((t) => tools || (t.required && !t.path)).map((t) => (
+            <BasedListRow as="li" lines={2} key={t.id} title={t.name} description={t.path ? `${t.version ?? ""} ${t.path}`.trim() : `Not found · ${t.install}`}
               icon={<StatusCircle state={t.path?"done":t.required?"needs":"open"}/>} />
           ))}
         </ul>

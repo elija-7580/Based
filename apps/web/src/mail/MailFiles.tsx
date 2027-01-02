@@ -25,7 +25,7 @@ export function MailFiles({ files, disabled, onChange }: {
     }} />
     <div className="mail-file">
       <BasedButton label="Attach files" variant="ghost" disabled={disabled} icon={<Icon name="attach" size={16} />} onClick={() => input.current?.click()} />
-      <span className="t-meta">{files.length ? fileSize(files.reduce((n, f) => n + f.size, 0)) + " of 15 MiB" : "Up to 15 MiB"}</span>
+      {files.length > 1 ? <span className="t-meta">{fileSize(files.reduce((n, f) => n + f.size, 0))} of 15 MiB</span> : null}
     </div>
     {files.map((file, i) => <div key={i} className="mail-file">
       <Icon name={fileIcon(file.name, file.type)} size={16} />

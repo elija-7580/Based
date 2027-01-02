@@ -249,6 +249,13 @@ describe("Startseite: Bogen, Kopf, Begrüßung", () => {
     expect(m.needsYou).toEqual([{ kind: "stale", id: "stale:w", runID: "w", title: "w" }]);
   });
 
+  it("ein Lauf, der nicht mehr fragen kann, nennt seine Bitte in Worten wie der Eingang", () => {
+    const approval = { callID: "c", name: "trash_page", arguments: { id: "p" } };
+    const m = homeModel({ snapshot: snap({ runs: [run("w", { status: "needsYou", approval } as never), run("x", { status: "needsYou" })] }), approvals: [], active: [], nowMs: NOW, frame: "today" });
+    const contexts = homeList({ model: m, nowMs: NOW }).items.map((i) => i.context);
+    expect(contexts).toEqual(["Wants to move a page to the Trash", "Closed before you answered"]);
+  });
+
   it("eine Idee, die auf ihr Transkript wartet, braucht niemanden: kein Needs-you-Eintrag", () => {
     const idea = run("i", { status: "needsYou", captureIdea: { receiptID: "r", sourceID: "s" } });
     const m = homeModel({ snapshot: snap({ runs: [idea, run("w", { status: "needsYou" })] }), approvals: [], active: [], nowMs: NOW, frame: "today" });
@@ -523,7 +530,7 @@ describe("Good morning: Überblick über Fälliges (brief.ts)", () => {
     expect(b.days[0]!.today).toBe(true);
     expect(b.peak).toBe(2);
     expect(b.empty).toBe(false);
-    expect(b.date).toBe("Friday 11 December");
+    expect(b.date).toBe("Friday, December 11");
     expect(briefChartLabel(b)).toBe("Due per day: today 2, Sat 1, Sun 0, Mon 0, Tue 0, Wed 0, Thu 1");
   });
 

@@ -85,7 +85,8 @@ test(`Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (${theme
   await page.getByRole("menuitem", { name: "Claude subscription" }).click();
   const status = section.getByTestId("claude-plan-status");
   await expect(status).toHaveAttribute("data-state", "ready", { timeout: 15_000 });
-  await expect(status).toContainText("Logged in through Claude Code");
+  // Ist alles bereit, steht kein Satz mehr da, nur was man tun kann.
+  await expect(status.getByRole("button", { name: "Check again" })).toBeVisible();
   await section.getByRole("button", { name: "Use Claude subscription" }).click();
   await expect(section.getByText("In use")).toBeVisible();
 

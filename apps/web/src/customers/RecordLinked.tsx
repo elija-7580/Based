@@ -24,8 +24,9 @@ export type LinkedKind = "tasks" | "files";
 const TYPES: Record<LinkedKind, readonly LinkedType[]> = { tasks: ["task", "project"], files: ["file", "folder", "page"] };
 const PHASE: Record<NonNullable<LinkedItem["phase"]>, CircleState> = { open: "open", active: "running", waiting: "needs", review: "needs", failed: "failed", done: "done", cancelled: "stopped" };
 
+/** Die Art sagt das Zeichen; eine offene Aufgabe sagt ihr Kreis. */
 const detailOf = (i: LinkedItem, now: number) => [
-  i.type === "task" ? i.status : i.type === "project" ? "Project" : i.type === "folder" ? "Folder" : i.type === "page" ? "Page" : undefined,
+  i.type === "task" && i.phase && i.phase !== "open" ? i.status : undefined,
   i.dueMs !== undefined && i.phase !== "done" && i.phase !== "cancelled" ? dueLabel(i.dueMs, now) : undefined, i.via?.name,
 ].filter(Boolean).join(" · ");
 
@@ -83,9 +84,9 @@ export function RecordLinked({ client, state, id, name, kind, now, max = 30, rea
               <a className="row" href={objectLink({ type: i.type, id: i.id })} aria-label={i.title} data-object={`${i.type}:${i.id}`}
                 onClick={(e) => { e.preventDefault(); pushOpenLinks([objectLink({ type: i.type, id: i.id })]); }}>
                 <span className="tile">{i.type === "task" ? <StatusCircle state={PHASE[i.phase ?? "open"]} /> : <Icon name={OBJECT_ICON[i.type] ?? "link"} />}</span>
-                <span className="grow cust-text"><strong>{i.title}</strong><span className="t-desc">{detailOf(i, now)}</span></span>
+                <span className="grow cust-text"><strong>{i.title}</strong>{detailOf(i, now) ? <span className="t-desc">{detailOf(i, now)}</span> : null}</span>
               </a>
-              {i.linked && !readOnly ? <BasedIconButton label={`Unlink ${i.title}`} tooltip="Unlink" icon={<Icon name="close" size={16} />} onClick={() => void unlink(i)} /> : null}
+              {i.linked && !readOnly ? <span className="cust-quiet"><BasedIconButton label={`Unlink ${i.title}`} tooltip="Unlink" icon={<Icon name="close" size={16} />} onClick={() => void unlink(i)} /></span> : null}
             </li>
           ))}
         </ul>

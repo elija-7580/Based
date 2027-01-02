@@ -152,8 +152,9 @@ for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, {
       await ask(page, "write it down");
       const box = page.getByTestId("chat-messages");
       expect(await box.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), "nichts macht den Chat breiter").toBe(true);
-      // Die Rohausgabe eines Befehls steht erst da, wenn man sie aufklappt
-      await expect(panel(page).getByTestId("tool-card")).toContainText("Didn’t work");
+      // #690: Befehle sind eine Zeile; ihre Rohausgabe steht erst da, wenn man sie aufklappt
+      await expect(panel(page).getByTestId("tool-card")).toHaveCount(0);
+      await expect(panel(page).getByTestId("chat-activity")).toContainText("1 didn’t work");
       await expect(panel(page).getByText("verylongword")).toHaveCount(0);
       const bars = await panel(page).evaluate((root) => [...root.querySelectorAll<HTMLElement>("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).length);
       expect(bars, "eine senkrechte Bildlaufleiste").toBe(1);

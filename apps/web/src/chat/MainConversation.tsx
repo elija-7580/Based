@@ -18,6 +18,7 @@ import type { MemoryActions } from "../brain/runtime.js";
 import { aiConfig } from "./aiConfig.js";
 import { useChatInput } from "./chatInput.js";
 import { ContextRing } from "./ContextRing.js";
+import { contextReading } from "./contextReading.js";
 import { RequestComposer, mainDraftKey } from "../components/RequestComposer.js";
 import { LocalBrief } from "../messenger/LocalBrief.js";
 import { useNow } from "../home/hooks.js";
@@ -55,10 +56,12 @@ const STEP = 20;
 const ACTIONS: MessageActions = { busy: false };
 const none = () => undefined;
 
-export function MainConversation({ client, chats, compact, inputID, autoFocus, context, onNavigate, onSetup }: {
+export function MainConversation({ client, chats, compact, inputID, autoFocus, context, onNavigate, onSetup, onFilled }: {
   client: StoreClient; chats: readonly ChatInfo[]; compact: boolean; inputID: string; autoFocus: boolean;
-  /** „Looking at …“ im Panel: steht im Feld und geht mit der Nachricht mit. */
+  /** Die offene Ansicht im Panel: steht im Feld und geht mit der Nachricht mit. */
   context?: ReactNode; onNavigate: (r: Route) => void; onSetup: () => void;
+  /** The fill level of the context, for “More” in the header (the ring only appears when it gets tight). */
+  onFilled?: ((label: string | undefined) => void) | undefined;
 }) {
   useChatInput(client, mainDraftKey, inputID);
   const state = useSyncExternalStore(client.subscribe, client.getState);
@@ -172,14 +175,14 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
     return isRunFinished(status) ? [] : [{ run: e.run, status }];
   });
   const checks = checkInSettings(snap?.checkIn);
-  const assistant = snap && !isGuest() ? <BasedMenu variant="ghost" align="end"
-    label={activity.length ? "Assistant · " + activity.length + " active" : "Assistant"}
+  const assistant = snap && !isGuest() ? <BasedMenu variant="ghost" align="end" {...(activity.length ? {} : { icon: <Icon name="more" size={16} /> })}
+    label={activity.length ? activity.length + " active" : "Assistant"}
     items={[
-      { label: "Check-ins", description: checks.enabled ? "Every " + checks.everyHours + "h · Review hours and permissions" : "Off · Choose when to look for important updates",
+      { label: "Check-ins", ...(checks.enabled ? { description: "Every " + checks.everyHours + "h" } : {}),
         onSelect: () => onNavigate({ name: "settings", page: "agent-work" }) },
-      ...(writable && !draft.trim() ? [{ label: "Remember something…", description: "Save a note for future chats", onSelect: () => fillComposer(inputID, "/remember ") }] : []),
-      { label: "Memory", description: "Review what your agents remember", onSelect: () => onNavigate({ name: "team", tab: "memory" }) },
-      { label: "Background work", description: "Open runs and results", onSelect: () => onNavigate({ name: "team", tab: "runs" }) },
+      ...(writable && !draft.trim() ? [{ label: "Remember something…", onSelect: () => fillComposer(inputID, "/remember ") }] : []),
+      { label: "Memory", onSelect: () => onNavigate({ name: "team", tab: "memory" }) },
+      { label: "Background work", onSelect: () => onNavigate({ name: "team", tab: "runs" }) },
       ...activity.slice(-4).reverse().map(({ run, status }) => ({ label: run.data.title || run.name, description: WORD[status] ?? status,
         onSelect: () => onNavigate({ name: "agent" as const, id: run.id }) })),
     ]} /> : null;
@@ -191,11 +194,14 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
   const config = aiConfig();
   const selected = useSyncExternalStore(config.subscribe, () => config.taskModel(snap?.main.model, snap?.main.account)?.ref ?? snap?.main.model);
   const goOn = useCallback((names: readonly string[]) => { void client.agents({ op: "say", text: `${names.map((n) => `“${n}”`).join(" and ")} ${names.length === 1 ? "is" : "are"} saved. Go on.`, id: crypto.randomUUID() }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }, [client]);
+  const measured = reading && reading.id === latestRun?.id ? reading.events : undefined;
+  const filled = measured && contextReading(measured, selected, latestRun?.data.modelRef)?.label;
+  useEffect(() => { onFilled?.(filled); return () => onFilled?.(undefined); }, [filled, onFilled]);
   // Am Telefon passt die Modellwahl nicht neben die Knöpfe im Feld, dort steht sie darüber.
   const phone = useIsPhone();
   const model = writable && snap ? <>
     <PlannerControls ready={ui.ready} client={client} snap={snap} projectID="" setProject={none} hideProject setup={onSetup} onError={setError} onSaving={setSaving} />
-    {reading && reading.id === latestRun?.id && <ContextRing events={reading.events} selected={selected} recorded={latestRun?.data.modelRef} />}
+    {measured && <ContextRing events={measured} selected={selected} recorded={latestRun?.data.modelRef} />}
   </> : null;
   const status = !state.ready ? "Connecting…" : !snap ? "Loading…" : undefined;
 
@@ -205,7 +211,6 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
       {snap && more ? <div className="talk-earlier"><BasedButton label="Show earlier" variant="ghost" onClick={() => void earlier()} /></div> : null}
       {snap && !entries.length ? <section className="talk-first">
         <h2 className="t-section">What can I take off your hands?</h2>
-        <p className="t-desc">Ask, or hand over work. It runs in the background, the result comes back here, and the conversation goes on across your devices.</p>
         {writable ? askAbout(about).questions.map((q) => <BasedButton key={q} label={q} variant="ghost" onClick={() => void say(q).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))} />) : null}
       </section> : null}
       {snap ? <div className="talk" role="log" aria-label="Conversation with the main agent" data-testid="main-conversation">
@@ -238,7 +243,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
       </div> : null}
       {writable && snap && <LocalBrief now={now} snap={snap} onNavigate={onNavigate} />}
       {offer ? <aside className="talk-offer" data-testid="check-in-offer">
-        <p className="t-desc">It can also look at your mail, calendar and tasks every few hours, and write here only when something needs you.</p>
+        <p className="t-desc">Check your mail, calendar and tasks every few hours? It writes here only when something needs you.</p>
         <span><BasedButton label="Turn on" variant="secondary" onClick={() => checkIn(true)} disabled={!!pending} />
           <BasedButton label="Not now" variant="ghost" onClick={() => checkIn(false)} disabled={!!pending} /></span>
       </aside> : null}
@@ -257,8 +262,8 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
       {storing && pasted ? <div className="chat-handing"><SecretForm value={pasted.found.value} onClose={() => setStoring(false)} onSaved={stored} /></div> : null}
       <RequestComposer projectID="" pictureContext={context ? () => viewContextPrompt() : undefined} snap={snap} client={client} inputID={inputID} draftKey={mainDraftKey} label="Message the main agent" showDetails={false}
         autoFocus={autoFocus} disabled={!writable || saving} busy={!!answering} {...(answering ? { onStop: () => void rt.stopRun(answering.id).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))) } : {})}
-        placeholder={!state.ready ? "Connecting…" : !writable ? "This workspace is read-only" : compact ? "Message your main agent" : "Ask, or hand over a task"}
-        notice={<>{context}{answering && <span className="t-meta request-context">Main chat · Queue after this reply</span>}</>} onDraftChange={setDraft} submitRequest={again}
+        placeholder={!state.ready ? "Connecting…" : !writable ? "This workspace is read-only" : answering ? "Queue a message" : compact ? "Message your main agent" : "Ask, or hand over a task"}
+        notice={context} onDraftChange={setDraft} submitRequest={again}
         tools={assistant} modelPicker={phone ? null : model}
         onSubmit={say} />
     </div>
@@ -329,8 +334,9 @@ const Turn = memo(function Turn({ info, onReading, waits, writable, onHandedOver
   return <AnswerHooksContext.Provider value={hooks}><div className="talk-turn" data-object={"run:" + run.id} data-status={d.status}>
     {d.via === "mail" ? <p className="t-meta talk-via">By mail</p> : null}
     <ChatMessages client={client} items={items} running={!isRunFinished(d.status) && d.status !== "needsYou" && !(queued && waits)} approvals={[]} onAnswer={none} empty={null} actions={actions}
+      decidedBelow={p.approvals.filter((a) => a.runID === run.id).map((a) => a.callID).join(" ")}
       onRetry={() => { if (writable && retry?.retry) void client.agents({ op: "retryRun", id: run.id, attempt: retry.attempt }).catch((e: unknown) => p.onError(e instanceof Error ? e.message : String(e))); else p.onError(retry?.blocked ?? "This answer can’t be retried. Send the message again."); }} />
-    {queued ? waits ? <p className="t-desc" role="status">Next, after the answer above.</p> : <RunWait run={d} now={p.now} /> : null}
+    {queued ? waits ? <p className="t-desc" role="status">Next</p> : <RunWait run={d} now={p.now} /> : null}
     <Approvals {...p} writable={writable} />
   </div></AnswerHooksContext.Provider>;
 });
@@ -341,7 +347,7 @@ const Background = memo(function Background(p: RunProps & { follow: (() => void)
   const label = d.role === CHECK_IN_ROLE ? "Check-in" : d.title || run.name;
   // Ein Wochentag reicht im Verlauf nicht: derselbe Termin kommt Woche für Woche wieder.
   const when = d.kind === "schedule" ? dateAndTime(toMs(d.endedAt ?? d.startedAt), p.now) : "";
-  const meta = [status === "done" && when ? "" : WORD[status] ?? status, when].filter(Boolean).join(" · ");
+  const meta = [status === "done" ? "" : WORD[status] ?? status, when].filter(Boolean).join(" · ");
   return <section className="talk-task" aria-label={`Background task: ${label}${when ? " · " + when : ""}`} data-object={"run:" + run.id} data-status={status}>
     <BasedLinkRow label={label} icon={<StatusCircle state={circleOf(status)} size={16} />} meta={meta} onClick={() => onNavigate({ name: "agent", id: run.id })} />
     {finished ? null : <RunWait run={d} now={p.now} />}
