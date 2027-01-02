@@ -85,6 +85,25 @@ async function expectTidy(page: Page) {
     return buttons.filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left < n.right && r.right > n.left && r.top < n.bottom && r.bottom > n.top; }).map((b) => b.getAttribute("aria-label") ?? b.textContent);
   });
   expect(covered, "verdeckt").toEqual([]);
+  if (width <= 375) await expectToastApart(page);
+}
+
+/** Am Telefon stehen beide unten: Eine lange Meldung mit „Undo“ steht über dem Hinweis, nicht auf seinen Knöpfen. */
+async function expectToastApart(page: Page) {
+  const [toast, notice] = await page.evaluate(() => {
+    const el = document.createElement("output"), text = document.createElement("span"), undo = document.createElement("button");
+    el.className = "based-toast";
+    text.className = "based-toast-body";
+    text.textContent = "“Notes from the long planning week in the garden” moved to Trash";
+    undo.textContent = "Undo";
+    el.append(text, undo);
+    document.body.append(el);
+    const boxes = [el, document.querySelector(".app-notice")!].map((x) => { const { top, bottom } = x.getBoundingClientRect(); return { top, bottom }; });
+    el.remove();
+    return boxes;
+  });
+  expect(toast!.top).toBeGreaterThanOrEqual(0);
+  expect(toast!.bottom, "über dem Hinweis").toBeLessThanOrEqual(notice!.top);
 }
 
 async function photos(page: Page, name: string, browserName: string, check?: (page: Page) => Promise<void>) {

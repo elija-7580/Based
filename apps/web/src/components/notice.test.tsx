@@ -10,8 +10,15 @@ import { Notice } from "./Notice.js";
 /** Länger, als ein gewöhnlicher Hinweis steht. */
 const LONG_MS = 60_000;
 let root: Root;
+/** Was der Browser meldet, wenn sich die Höhe des Hinweises ändert. */
+let resized: () => void;
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(seen: () => void) { resized = seen; }
+    observe() {}
+    disconnect() {}
+  });
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   root = createRoot(document.body.appendChild(document.createElement("div")));
 });
@@ -43,6 +50,23 @@ describe("Hinweis, der eine Seite nennt (#1011)", () => {
     expect(button("Open")).toBeUndefined();
     act(() => vi.advanceTimersByTime(8_000));
     expect(dismiss).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Meldung mit „Undo“ am Telefon, solange der Hinweis steht", () => {
+  const room = () => document.documentElement.style.getPropertyValue("--notice-room");
+
+  it("bekommt genau so viel Abstand, wie der Hinweis hoch ist, und danach keinen mehr", () => {
+    let height = 96;
+    const spy = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+    show({ id: 1, message: "Your version is on the page “Recovered: Amount: 6”.", lasting: true, page: "P1" });
+    const first = room();
+    height = 140;
+    act(() => resized());
+    const turned = room();
+    act(() => root.render(<Notice notice={undefined} onDismiss={() => {}} onOpen={() => {}} />));
+    spy.mockRestore();
+    expect([first, turned, room()]).toEqual(["96px", "140px", ""]);
   });
 });
 

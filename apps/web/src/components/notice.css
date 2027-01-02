@@ -19,3 +19,5 @@
   .app-notice.with-page > span { flex-basis: 100%; }
   .app-notice.with-page > .app-notice-actions { margin-inline-start: auto; }
 }
+/* Am Telefon stehen beide unten an derselben Stelle: Die Meldung mit „Undo“ rückt über den Hinweis (Höhe aus Notice.tsx). */
+html[data-phone]:has(.app-notice) .based-toast { margin-block-end: calc(var(--notice-room, 0px) + var(--space-2)); }
