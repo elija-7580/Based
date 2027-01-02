@@ -349,6 +349,9 @@ Code: `packages/core/src/interop/reimport-merge.ts`, Tests: `packages/core/test/
 | `importSource` | Datenbank (bei Spalten als Records: am Kern) | Kennung, unter der der Export sie führt, wenn sie in Based unter einer früheren steht. Der nächste Import erkennt sie daran, auch wenn sich Name, Platz und Zeilen geändert haben (GitHub #622) |
 | `importedTemplates` (seit 01.01.2027) | Datenbank (bei Spalten als Records: am Kern) | `ids`: je importierte Vorlagen, auch in Based gelöschte; `default`: Standardvorlage der Quelle, `null` = keine, fehlt = nicht festzustellen |
 
+- **Geänderte Zeile, anderer Spaltentyp:** Rät der Import den Typ einer CSV-Spalte neu (aus einer Auswahl wird Text), bekommt auch
+  eine in Based geänderte Zeile einen neuen `importFingerprint`: den ihrer Quellzeile im neuen Typ. Ihre Werte bleiben, sie gilt
+  weiter als geändert, und der nächste Import erkennt sie (GitHub #622).
 - **Based gewinnt:** Weicht ein Feld einer Spalte vom gemerkten Stand ab, bleibt es (Name, Typ, Formel, Relation, Optionen
   einzeln); die übrigen Felder folgen der Quelle. Eine geänderte Ansicht bleibt als Ganzes, ein Dashboard auch dann, wenn eines
   seiner Widgets geändert ist. Eigene Spalten, Optionen und Ansichten bleiben, gelöschte kommen nicht zurück, die eigene
