@@ -142,7 +142,7 @@ function planRows(store: WorkspaceStore, next: Database, origin: string, source:
     left.delete(row);
     open.delete(old.id);
     const paged = !isDerivedID(old.id) || sourceOf(old) !== undefined || store.children("b:" + old.id).length > 0;
-    if (hasPage(row)) { if (row.id !== old.id) plan.rows.set(row.id, { ...asRead.get(row.id)!, [IMPORT_SOURCE_KEY]: row.id }); }
+    if (hasPage(row)) { if (row.id !== old.id && !isDerivedID(row.id)) plan.rows.set(row.id, { ...asRead.get(row.id)!, [IMPORT_SOURCE_KEY]: row.id }); }
     else if (paged) plan.rows.set(row.id, overExisting(asRead.get(row.id)!, old));
     if (row.id !== old.id) plan.ids.set(row.id, old.id);
   };
@@ -157,7 +157,9 @@ function planRows(store: WorkspaceStore, next: Database, origin: string, source:
 
   // 2. Der genaue Titel; bei mehreren entscheiden die Werte. Eine Zeile mit Seite nimmt nur eine, die noch keine hat.
   const pageless = (b: Block) => sourceOf(b) === undefined && store.children("b:" + b.id).every((c) => importFingerprint(store.blocks.get(c)!) === undefined);
-  const fits = (row: Block, old: Block) => !hasPage(row) || pageless(old);
+  // Eine Seite ohne Notion-ID hat selbst nur eine abgeleitete Kennung: dann ist ihr früherer Inhalt kein Gegenbeweis.
+  const unnamed = (row: Block, old: Block) => isDerivedID(row.id) && isDerivedID(old.id) && sourceOf(old) === undefined;
+  const fits = (row: Block, old: Block) => !hasPage(row) || pageless(old) || unnamed(row, old);
   // Ohne gleiche Werte reicht der Titel nur, wenn nichts unter eine fremde Zeile geraten kann: was in Based geändert ist,
   // bleibt dann für sich, und eine Zeile ohne Seite bekommt nicht den Text einer anderen.
   const changed = (old: Block) => !unchangedInside(store, old.id);
@@ -198,7 +200,7 @@ function planRows(store: WorkspaceStore, next: Database, origin: string, source:
   for (const row of left) {
     if (!isDerivedID(row.id)) continue;
     const old = store.blocks.get(row.id);
-    const free = !old || (!here.has(old.id) && pageless(old) && !contradicts(row, old) && (labels.get(row.id) ?? titleOf(old)) === titleOf(row));
+    const free = !old || (!here.has(old.id) && (pageless(old) || hasPage(row)) && !contradicts(row, old) && (labels.get(row.id) ?? titleOf(old)) === titleOf(row));
     if (free && !claimed.has(row.id)) continue;
     let id = row.id;
     do id = derivedID(id, "row", titleOf(row)); while (store.blocks.has(id) || used.has(id));
