@@ -97,6 +97,7 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
   const [popup, setPopup] = useState<Popup>();
   const [mention, setMentionState] = useState<MentionState & { cell: CellCaret }>();
   const mentionRef = useRef(mention);
+  const search = useRef<{ seq: number; result: ReturnType<typeof findMentions> }>(undefined);
   const setMention = (s: typeof mention) => { mentionRef.current = s; setMentionState(s); };
   const [dragWidths, setDragWidths] = useState<number[]>();
   const field = "cell:" + b.id;
@@ -191,21 +192,42 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
 
   const seek = (s: NonNullable<typeof mention>, retried = false) => {
     setMention(s);
-    void findMentions(store, props.pageID, s.query, { pages: props.pages, objects: props.objects, wiki: s.trigger === "[[", mayCreate: editable }).then((answer) => {
+    const seq = (search.current?.seq ?? 0) + 1;
+    const result = findMentions(store, props.pageID, s.query, { pages: props.pages, objects: props.objects, wiki: s.trigger === "[[", mayCreate: editable });
+    search.current = { seq, result };
+    void result.then((answer) => {
       const now = mentionRef.current;
-      if (now?.at === s.at && now.query === s.query) setMention({ ...now, ...mentionAnswer(now, answer, retried), found: s.query });
+      if (now && search.current?.seq === seq) setMention({ ...now, ...mentionAnswer(now, answer, retried), found: s.query });
     });
   };
   const chooseMention = (item: MentionItem) => {
     const s = mentionRef.current;
     setMention(undefined);
-    if (!s) return;
+    if (s) insertMention(s, item);
+  };
+  const insertMention = (s: NonNullable<typeof mention>, item: MentionItem) => {
     const typed = s.trigger + s.query, text = w.runs(s.cell.row, s.cell.col).map((r) => r.t).join("");
     const from = typedAt(text, s.at, typed, s.cell.from);
     const found = from === undefined ? undefined : mentionOf(store, props.pageID, item);
     if (from === undefined || !found) return;
     const to = from + typed.length + (s.trigger === "[[" && text.startsWith("]]", from + typed.length) ? 2 : 0);
-    w.replace({ ...s.cell, from, to }, [{ t: found.label, m: {}, mention: found.mention }, ...(/^\s/.test(text.slice(to)) ? [] : [{ t: " ", m: {} }])]);
+    const el = cellEl(s.cell.row, s.cell.col), caret = el && w.caret(el);
+    const onward = !!caret && (caret.from !== s.cell.from || caret.to !== s.cell.to);
+    w.replace({ ...s.cell, from, to }, [{ t: found.label, m: {}, mention: found.mention }, ...(/^\s/.test(text.slice(to)) ? [] : [{ t: " ", m: {} }])], { preserveSelection: onward });
+  };
+  // Wie im Fließtext gilt ein frühes Enter der letzten Eingabe. Inzwischen darf man weiterschreiben.
+  const settleMention = async (s: NonNullable<typeof mention>) => {
+    const pending = search.current;
+    setMention(undefined);
+    if (!pending) return;
+    const spot = w.spot({ ...s.cell, from: s.at });
+    const release = props.keepOpen?.();
+    try {
+      const { items: [first], failed } = await pending.result;
+      if (failed && !first) { notify("Couldn’t look up the page. Your text stays as it is."); return; }
+      const cell = w.find(spot);
+      if (first && cell) insertMention({ ...s, at: cell.from, cell: { ...cell, from: cell.to } }, first);
+    } finally { release?.(); }
   };
 
   // Leiste über markiertem Text; das Menü hinter „@“ geht zu, wenn die Zelle verlassen wird
@@ -213,7 +235,8 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
     const d = doc();
     const on = () => {
       const el = d.activeElement, cell = el instanceof HTMLElement && table.current?.contains(el) ? cellAt(el) : undefined;
-      if (mentionRef.current && !cell) setMention(undefined);
+      const at = mentionRef.current?.cell;
+      if (at && (at.row !== cell?.row || at.col !== cell.col)) setMention(undefined);
       const c = cell && editable ? w.caret(cell.el) : undefined;
       if (!c || c.from === c.to) { setBar(undefined); return; }
       const r = d.getSelection()!.getRangeAt(0).getBoundingClientRect();
@@ -314,13 +337,16 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
   const cellKey = (e: React.KeyboardEvent, el: HTMLElement, row: number, col: number): boolean => {
     const mod = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), last = rows.length - 1;
     const s = mentionRef.current;
+    if (s && (s.query || s.found) && s.found !== s.query && (e.key === "Enter" || e.key === "Tab")) {
+      void settleMention(s);
+      return true;
+    }
     if (s && mentionRows(s)) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { setMention({ ...s, index: mentionStep(s, e.key) }); return true; }
       if (e.key === "Enter" || e.key === "Tab") {
         // Nur der Hinweis steht da, und nichts ist gewählt: Die Taste gilt der Zelle, der Hinweis geht
         if (s.index < 0) setMention(undefined);
-        // Gezeigt wird noch, was zur vorigen Eingabe passte: erst mit den neuen Treffern wählen
-        else { const item = s.items[s.index]; if (s.found === s.query) { if (item) chooseMention(item); else seek(s, true); } return true; }
+        else { const item = s.items[s.index]; if (item) chooseMention(item); else seek(s, true); return true; }
       }
     }
     if (s && e.key === "Escape") { setMention(undefined); return true; }

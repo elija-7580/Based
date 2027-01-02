@@ -215,6 +215,7 @@ export function BlockEditor(props: PageEditorProps) {
   slashRef.current = slash;
   const [mention, setMention] = useState<MentionState | undefined>();
   const mentionRef = useRef(mention);
+  const mentionRequest = useRef(0);
   mentionRef.current = mention;
   const [link, setLinkState] = useState<{ caret: Caret; /** Text des Blocks beim Öffnen. */ whole: string; x: number; y: number; value: string } | undefined>();
 
@@ -860,9 +861,10 @@ export function BlockEditor(props: PageEditorProps) {
   };
   const mentionsFor = (st: MentionState) => findMentions(store, pageID, st.query, { pages: props.pages, objects: props.objects, wiki: st.trigger === "[[", mayCreate: editable });
   const searchMention = async (st: MentionState, retried = false) => {
+    const request = ++mentionRequest.current;
     const { items, failed } = await mentionsFor(st);
     const cur = mentionRef.current;
-    if (!cur || cur.id !== st.id || cur.at !== st.at || cur.query !== st.query) return;
+    if (!cur || request !== mentionRequest.current) return;
     setMention({ ...cur, ...mentionAnswer(cur, { items, failed }, retried), found: st.query });
   };
   const updateMention = (id: string) => {

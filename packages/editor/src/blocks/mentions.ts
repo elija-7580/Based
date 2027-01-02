@@ -62,9 +62,10 @@ export function mentionStep(s: MentionRows, key: "ArrowDown" | "ArrowUp"): numbe
   if (s.index < 0) return key === "ArrowDown" ? 0 : rows - 1;
   return (s.index + (key === "ArrowDown" ? 1 : rows - 1)) % rows;
 }
-/** Was eine Antwort am Menü ändert. Steht nur der Hinweis da, ist nichts gewählt: Enter gilt dann dem Text. */
+/** Beim ersten Fehlschlag ohne Treffer gilt Enter dem Text. Nach „Retry“ bleibt die Wahl bei der Aktion. */
 export function mentionAnswer(s: MentionRows, { items, failed }: MentionResult, retried: boolean): MentionRows {
-  return { items, index: failed && !items.length ? -1 : 0, ...(failed ? countSearchFail(s, { now: Date.now(), retried }) : { fails: 0 }) };
+  const index = failed && retried ? items.length : failed && !items.length ? -1 : 0;
+  return { items, index, ...(failed ? countSearchFail(s, { now: Date.now(), retried }) : { fails: 0 }) };
 }
 
 /** Was die Wahl in den Text schreibt; „New page“ legt die Seite dabei an. */

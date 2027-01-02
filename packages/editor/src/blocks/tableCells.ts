@@ -85,10 +85,15 @@ export class CellWriter {
   // MARK: Schreiben
 
   /** `[from, to)` ersetzen; die Schreibmarke steht danach dahinter (oder an `caret`). */
-  replace(at: CellCaret, insert: string | readonly Run[], opts: { marks?: cmd.Marks | undefined; coalesce?: boolean } = {}): CellCaret {
+  replace(at: CellCaret, insert: string | readonly Run[], opts: { marks?: cmd.Marks | undefined; coalesce?: boolean; preserveSelection?: boolean } = {}): CellCaret {
     const runs = this.runs(at.row, at.col), [, to] = cmd.snapRange(runs, at.from, at.to);
     const next = cmd.replaceRuns(runs, at.from, at.to, insert, opts.marks);
     const pos = cmd.runsLength(next) - (cmd.runsLength(runs) - to);
+    // Eine verspätete Antwort: paint verschiebt die inzwischen neue Auswahl mit dem Text.
+    if (opts.preserveSelection) {
+      cmd.setTableCellRuns(this.host.store, this.host.tableId, at.row, at.col, next);
+      return { ...at, from: pos, to: pos };
+    }
     return this.set(next, { ...at, from: pos, to: pos }, opts.coalesce ?? false);
   }
   set(runs: readonly Run[], caret: CellCaret, coalesce = false): CellCaret {

@@ -272,6 +272,107 @@ test("Tastatur: Tab legt eine Zeile an, Pfeile wechseln erst am Rand des Textes,
   await expect(selection(page)).toHaveCount(0);
 });
 
+type MentionSearch = {
+  __based: Based & { client: { findPages(q: string, n?: number): Promise<unknown> } };
+  release(): void;
+  attempts: number;
+};
+
+/** Antworten in festgelegter Reihenfolge. Die erste Suche zu „Light“ scheitert, der erste Retry wartet, der zweite gelingt. */
+async function startMention(page: Page, where: "Text" | "Zelle", mode: "retry" | "race" | "slow" | "count") {
+  await open(page);
+  await page.evaluate(async (mode) => {
+    const lab = globalThis as unknown as MentionSearch;
+    const { client } = lab.__based, find = client.findPages.bind(client);
+    await client.command({ op: "createPage", title: "Lighthouse" });
+    lab.attempts = 0;
+    const waiting = new Promise<void>((resolve) => { lab.release = resolve; });
+    client.findPages = async (q, n) => {
+      if (mode === "slow") { await waiting; return []; }
+      if (mode !== "count" && q !== (mode === "race" ? "Light" : "tomorrow")) return [];
+      lab.attempts++;
+      if (mode === "race") {
+        if (lab.attempts === 2) await waiting;
+        else if (lab.attempts > 2) return find(q, n);
+      }
+      throw new Error("Search unavailable");
+    };
+  }, mode);
+  const field = where === "Text" ? page.locator('[data-editable-id="before"]') : cell(page, 1, 2);
+  await field.click();
+  await moveCaretToEdge(field, "end");
+  const list = page.getByTestId("mention-menu");
+  const retry = list.getByRole("option", { name: "Retry" });
+  const status = list.getByRole("status");
+  const release = () => page.evaluate(() => {
+    (globalThis as unknown as MentionSearch).release();
+    return new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+  });
+  return { field, list, status, retry, release };
+}
+
+for (const where of ["Text", "Zelle"] as const) {
+  test(`@ in ${where} hält Retry nach einem Fehlschlag neben Tomorrow gewählt`, async ({ page }) => {
+    const { field, retry, status } = await startMention(page, where, "retry");
+    await page.keyboard.type(" @tomorrow");
+    await expect(retry).toBeVisible();
+    await page.keyboard.press("ArrowUp");
+    await expect(retry).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(status).toContainText("Save any open work, then reload Based.");
+    await expect(retry).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => page.evaluate(() => (globalThis as unknown as MentionSearch).attempts)).toBe(3);
+    await expect(field.locator(".bx2-mention")).toHaveCount(0);
+  });
+
+  test(`@ in ${where} behält den jüngeren Treffer nach verspätetem Fehlschlag`, async ({ page }) => {
+    const { field, list, retry, release } = await startMention(page, where, "race");
+    await page.keyboard.type(" @Light");
+    await retry.click();
+    await retry.click();
+    const hit = list.getByRole("option", { name: /^Lighthouse/ });
+    await expect(hit).toBeVisible();
+    await release();
+    await expect(retry).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect(field.locator(".bx2-mention")).toContainText("Lighthouse");
+  });
+}
+
+test("@ in Zelle übernimmt bei Enter vor der ersten Antwort das Datum an Ort und Stelle", async ({ page }) => {
+  const { field, list, release } = await startMention(page, "Zelle", "slow");
+  await page.keyboard.type(" @tomorrow");
+  await page.keyboard.press("Enter");
+  await release();
+  await expect(field.locator(".bx2-mention[data-date]")).toHaveCount(1);
+  await expect(field).toBeFocused();
+  await expect(list).toHaveCount(0);
+});
+
+test("@ in Zelle lässt den Cursor beim Weiterschreiben hinter der ausstehenden Erwähnung", async ({ page }) => {
+  const { field, release } = await startMention(page, "Zelle", "slow");
+  await page.keyboard.type(" @tomorrow");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(" at");
+  await release();
+  await expect(field.locator(".bx2-mention[data-date]")).toHaveCount(1);
+  await page.keyboard.type(" noon");
+  await expect(field).toContainText("at noon");
+});
+
+test("@ in Zelle zählt Tippen einmal und erst Retry als weiteren Fehlschlag", async ({ page }) => {
+  const { status, retry } = await startMention(page, "Zelle", "count");
+  await page.keyboard.type(" @Light", { delay: 60 });
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as MentionSearch).attempts)).toBeGreaterThan(3);
+  await expect(status).toHaveText("Couldn’t search pages.");
+  await page.keyboard.press("ArrowDown");
+  await expect(retry).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(status).toContainText("Save any open work, then reload Based.");
+  await expect(retry).toHaveAttribute("aria-selected", "true");
+});
+
 test("@ in einer Zelle bei gescheiterter Seitensuche: Hinweis statt „New page“, Retry findet die Seite", async ({ page }) => {
   await open(page);
   await page.evaluate(async () => {
