@@ -18,6 +18,7 @@ class FakeIDB {
   /** So viele Transaktionen bleiben ohne Antwort bzw. werfen „Verbindung weg“. */
   silentReads = 0;
   lostConnections = 0;
+  transactions = 0;
   constructor(private readonly plan: Opening[] = []) {}
 
   looks = 0;
@@ -49,11 +50,15 @@ class FakeIDB {
           if (!closed) this.lostConnections -= 1;
           throw Object.assign(new Error("Connection to Indexed Database server lost. Refresh the page to try again"), { name: "InvalidStateError" });
         }
+        this.transactions += 1;
+        let pending = 0;
         const tx = { oncomplete: undefined as (() => void) | undefined, onerror: undefined, onabort: undefined, error: null, objectStore: () => store };
         const answer = <T>(run: () => T) => {
-          const r = { result: undefined as T | undefined };
+          const r = { result: undefined as T | undefined, onsuccess: undefined as (() => void) | undefined };
           if (mode === "readonly" && this.silentReads > 0) { this.silentReads -= 1; return r; }
-          setTimeout(() => { r.result = run(); tx.oncomplete?.(); });
+          pending += 1;
+          // Was `onsuccess` noch verlangt, gehört zur selben Transaktion.
+          setTimeout(() => { r.result = run(); r.onsuccess?.(); pending -= 1; if (!pending) tx.oncomplete?.(); });
           return r;
         };
         const store = {
@@ -76,6 +81,18 @@ async function filled(plan: Opening[] = []) {
   (idb as unknown as { plan: Opening[] }).plan.push(...plan);
   return idb;
 }
+
+it("deleteIf liest und löscht in einer Transaktion (#609)", async () => {
+  const idb = new FakeIDB(), kv = kvOn(idb);
+  await kv.set("slot", { id: "b" });
+  const before = idb.transactions, is = (id: string) => (value: unknown) => (value as { id: string }).id === id;
+  await kv.deleteIf("slot", is("a"));
+  expect(idb.data.get("slot")).toEqual({ id: "b" });
+  await kv.deleteIf("slot", is("b"));
+  expect(idb.data.has("slot")).toBe(false);
+  await kv.deleteIf("slot", () => { throw new Error("nothing there to ask about"); });
+  expect(idb.transactions - before).toBe(3);
+});
 
 describe("Ablage antwortet nicht", () => {
   it("indexedDB.open ohne jedes Ereignis: es wird neu gefragt, der Server kommt an", async () => {

@@ -318,6 +318,8 @@ Der Zeitstempel `server_capture_voice.since` erlaubt Änderungen der Sprachregel
 
 Optionaler Blocktyp `pageComment` unter `w` mit `props.pageComment = {v:1,pageID,author:"owner"|"user"|"link",name,body}`. Neue Kennung pro Kommentar. Kein Umschreiben bestehender Seiten oder Aufgabenkommentare. Gäste lesen und schreiben nur über die authentifizierte Freigaberoute nach aktueller Seitenberechtigung. Keine Erwähnungsauswertung. Das optionale Feld `threadID` verweist bei Antworten auf den Startkommentar derselben Seite. Bestehende Kommentare ohne dieses Feld sind eigenständige Gesprächsanfänge. Seit 22. 12. 2026 entsteht für Kommentare anderer Menschen eine Benachrichtigung der Art `comment` (offene Aufzählung, `actor.kind` `person`); ältere Apps zeigen sie als „Update“. Weitere optionale Felder seit 22. 12. 2026: `authorID` (Mitglied, das geschrieben hat; fehlt es, darf nur der Besitzer löschen), `editedAt` (Swift-Sekunden) und am Startkommentar `resolvedAt`/`resolvedBy` für ein erledigtes Gespräch. Löschen entfernt den Record, beim Startkommentar samt Antworten. Ältere Apps zeigen den neuen Text und erledigte Gespräche als offen. Das Feld `editedAt` gibt es ebenso an `taskComment`. Ebenfalls optional und nur am Startkommentar: `anchor = {blockID, quote, start}` für einen Kommentar an einer Textstelle (Block, Wortlaut bis 1.000 UTF-16-Einheiten, Anfang im Blocktext beim Schreiben). Der Seitentext trägt keine Marke. Der Editor sucht beim Anzeigen das Vorkommen, das `start` am nächsten ist, ab 12 Zeichen auch in anderen Blöcken der Seite (geteilt oder zusammengeführt). Ist der Wortlaut weg, bleibt das Gespräch mit seinem Zitat stehen. Ältere Apps zeigen es als Kommentar zur ganzen Seite.
 
+Seit 01.01.2027 optional: `source = {from:"notion", id, discussionID}` an Kommentaren aus dem Notion-Import (`from` ist eine offene Aufzählung). Die Kennung des Records ist `derivedID("notion-comment", <Notion-Kommentar>)`, `author` ist `"link"`, `name` und Zeitpunkt sind die aus Notion. Apps, die `source` kennen, melden solche Kommentare nicht. Ältere Apps kennen das Feld nicht: Sie lassen es stehen, zeigen den Kommentar als gewöhnlichen Gastkommentar und können dafür eine Benachrichtigung anlegen. Keine Migration.
+
 ### Hybridimport · ursprüngliche Formelwerte
 
 Das optionale Zusatzfeld `notionFormulaValues` am importierten Zeilenblock ordnet der stabilen Based-Eigenschaftskennung das damalige Ergebnisobjekt von Notion zu. Es ist eine Momentaufnahme für den Vergleich. Die Auswertung einer lebenden Formel bleibt unverändert. Nur neu importierte und ohnehin aktualisierte Zeilen erhalten das Feld. Bestehende Kennungen und Fingerabdrücke bleiben kompatibel.
@@ -333,20 +335,25 @@ bisher die aus Notion, bei Blöcken aus dem HTML-Export die der Seite; für die 
 
 ### Erneuter Import · Merkfelder an Datenbanken und Ansichten (26.12.2026)
 
-Drei optionale Zusatzfelder, geschrieben von `commitImport` (HTML, Markdown mit Notion-Kennungen, API, Hybrid) nur an Records,
+Vier optionale Zusatzfelder, geschrieben von `commitImport` (HTML, Markdown mit Notion-Kennungen, API, Hybrid) nur an Records,
 die der Import ohnehin schreibt. Keine Migration, keine geänderten Kennungen, kein vorhandenes Feld ändert seine Bedeutung.
-Code: `packages/core/src/interop/reimport-merge.ts`, Tests: `packages/core/test/reimport-local-changes.test.ts`.
+Code: `packages/core/src/interop/reimport-merge.ts`, Tests: `packages/core/test/reimport-local-changes.test.ts`,
+`packages/core/test/notion-templates.test.ts`.
 
 | Feld | an | Inhalt |
 |---|---|---|
 | `importedSchema` | Datenbank (bei Spalten als Records: am Kern) | Titel, Beschreibung, Sperre und `properties`, wie die Quelle sie beim letzten Import nannte; in Based gelöschte Spalten bleiben darin stehen, auch wenn die Quelle sie gerade nicht nennt |
 | `importFingerprint` | Ansicht | Hash ihres Inhalts nach dem Import, ohne Zeiten, Stempel und `sortKey` (gleicher Name wie am Block, eigene Berechnung) |
 | `importViews` | Block der Datenbank | `ids`: `viewIDs` der Quelle; `sortKeys`: Ansicht → Sortierschlüssel der Quelle, auch für Widgets und für in Based gelöschte Ansichten |
+| `importedTemplates` (seit 01.01.2027) | Datenbank (bei Spalten als Records: am Kern) | `ids`: je importierte Vorlagen, auch in Based gelöschte; `default`: Standardvorlage der Quelle, `null` = keine, fehlt = nicht festzustellen |
 
 - **Based gewinnt:** Weicht ein Feld einer Spalte vom gemerkten Stand ab, bleibt es (Name, Typ, Formel, Relation, Optionen
   einzeln); die übrigen Felder folgen der Quelle. Eine geänderte Ansicht bleibt als Ganzes, ein Dashboard auch dann, wenn eines
   seiner Widgets geändert ist. Eigene Spalten, Optionen und Ansichten bleiben, gelöschte kommen nicht zurück, die eigene
   Reihenfolge bleibt. `nextUniqueID` sinkt nie.
+- **Vorlagen** sind Zeilen mit `props.isTemplate`, ihre Kennung ist die Seite in Notion. `defaultTemplateID` folgt der Quelle nur,
+  solange sie dem gemerkten `default` entspricht. Nennt die Quelle keine Vorlagen (nicht lesbar, HTML, Markdown), bleiben Vorlagen,
+  Standard und Merkfeld. Eine fehlende Vorlage wird nie entfernt. Kopien (Zeile aus Vorlage, Duplikat) tragen keine Import-Merkfelder.
 - **Verschwundenes geht nur unverändert** und nur, wenn keine in Based geänderte Zeile und keine eigene Ansicht es braucht.
 - **Records ohne die Felder** (frühere Importe, oder eine App hat sie fallen lassen): Spalten und Ansichten, die nur Based
   kennt, bleiben, bei Unterschieden gilt die Fassung in Based. Einzige Ausnahme ist der Typ einer Spalte: er folgt der Quelle,

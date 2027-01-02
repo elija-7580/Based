@@ -24,6 +24,12 @@ describe("Agent chat artifacts", () => {
     ]);
   });
 
+  it("a title inside a comment is not the title (#609)", () => {
+    for (const [lang, source] of [["html", "<!-- <title>Old</title> --><title>New</title>"], ["svg", "<svg><!-- <title>Old</title> --><title>New</title></svg>"]] as const) {
+      expect(splitArtifacts("```" + lang + "\n" + source + "\n```")).toEqual([{ source, format: lang, title: "New" }]);
+    }
+  });
+
   it("does not promote partial, nested, empty, oversize or unsupported snippets", () => {
     for (const text of [fence.slice(0, -1), "    " + fence, "````md\n" + fence + "\n````", "<script>run()</script>",
       "```html\n\n```", "```js\nalert()\n```", "~~~html\n" + "x".repeat(blockCommands.HTML_FILE_MAX_CHARS + 1) + "\n~~~"]) {

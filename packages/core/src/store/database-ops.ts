@@ -3,6 +3,7 @@
 // eine Store-Transaktion (ein Undo-Schritt); Reparaturen (Spiegel, Rollups, Ansichten) laufen in derselben.
 import { ZERO_STAMP, type Stamp } from "../hlc.js";
 import type { Block, Database, DatabaseView, FilterGroup, FilterItem, PropertySchema, PropertyValue, RichText, WireRecord } from "../model/records.js";
+import { withoutOrigin } from "../interop/import-origin.js";
 import { isTaskTracker, TASK_TRACKER_KIND } from "../model/task-tracker.js";
 export { isTaskTracker, TASK_TRACKER_KIND };
 import { keyBetween, keysBetween } from "../sortkeys.js";
@@ -770,7 +771,7 @@ function assignUniqueID(store: WorkspaceStore, tx: Tx, databaseID: string, rowID
 
 /** Kopie eines Blocks mit allen Nachfahren (neue IDs); gibt die neue ID zurück. */
 function copySubtree(store: WorkspaceStore, tx: Tx, src: Block, parent: string, sk: string, id?: string): string {
-  const copy = structuredClone(src);
+  const copy = withoutOrigin(structuredClone(src));
   copy.id = id ?? newID();
   copy.parent = parent;
   copy.sk = sk;

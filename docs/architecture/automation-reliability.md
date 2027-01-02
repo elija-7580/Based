@@ -217,5 +217,5 @@ Jeder Durchlauf erzeugt neue Datenbanken und prüft während des Durchlaufs die 
 Das misst wiederholte Neustarts. Für einen durchgehend geöffneten Workspace zusätzlich die Geräteprüfung
 mit gesperrtem Mac, offline wartendem Gerät und späterer Rückkehr des Geräts durchführen.
 
-Die sichtbare Übergabe mit `BASED_E2E_PORT=48804 BASED_SCREENSHOTS=1 pnpm --filter @based/web exec playwright test --trace off project-team.spec.ts project-results.spec.ts`
+Die sichtbare Übergabe mit `BASED_E2E_PORT=18804 BASED_SCREENSHOTS=1 pnpm --filter @based/web exec playwright test --trace off project-team.spec.ts project-results.spec.ts`
 prüfen. Bei freiem Port entstehen in Chromium Bilder für beide Themes mit synthetischen Daten.
