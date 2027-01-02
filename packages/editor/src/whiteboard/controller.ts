@@ -232,7 +232,11 @@ export const IMAGE_MAX = IMAGE_MAX_SIDE;
 /** „Clean up shapes“ lässt Kleineres Handschrift sein (Welt-px). */
 const CLEAN_MIN = 48;
 /** Die Seite aus „Turn into page“ geht mit dem Undo des Boards mit. */
-export interface BoardPageSteps { undone: (pageID: string) => void; redone: (pageID: string) => void }
+export interface BoardPageSteps {
+  undone: (pageID: string) => void;
+  /** `takeBack` nimmt das ⇧⌘Z wieder zurück. `false`: Danach kam schon etwas anderes; `undefined`: Die Karte ist schon weg. */
+  redone: (pageID: string, takeBack: () => boolean | undefined) => void;
+}
 
 export class BoardController {
   camera: Camera;
@@ -681,7 +685,15 @@ export class BoardController {
     for (const [card, { pageID, steps }] of this.madePages) {
       const now = this.session.get(card) !== undefined;
       if (said === "Undone" && there.has(card) && !now) steps.undone(pageID);
-      if (said === "Redone" && !there.has(card) && now) steps.redone(pageID);
+      if (said === "Redone" && !there.has(card) && now) {
+        const top = this.session.lastStep;
+        steps.redone(pageID, () => {
+          if (!this.session.get(card)) return undefined;
+          if (this.session.lastStep !== top || !this.session.undo()) return false;
+          this.changed();
+          return true;
+        });
+      }
     }
     this.changed();
   }
