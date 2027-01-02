@@ -969,6 +969,23 @@ class BasedUITest {
         check(wait(id("native-search")) != null, "The row at the bottom stays away")
     }
 
+    /** Two addresses without a breath between them, again and again: the first is still being checked when the second begins. */
+    @Test fun addresses() {
+        launch(mail = true)
+        search("Mail")
+        check(find("Quarterly numbers are in", 15) != null, "The mails are missing")
+        create()
+        check(wait(id("people-to")) != null, "No field for the addresses")
+        pause(0.8)
+        for (round in 1..8) {
+            val pair = listOf("mia$round@example.com", "jonas$round@example.com")
+            quick(pair.joinToString("") { "$it," })
+            for (one in pair) check(find(one, 5) != null, "Round $round: $one is not there")
+            if (round == 8) photo("66f-addresses")
+            for (one in pair.reversed()) { device.pressDelete(); check(gone(By.text(one), 5), "Round $round: $one stays") }
+        }
+    }
+
     /** What only a formatted mail has, and the account behind a mailbox. */
     @Test fun mailWriting() {
         launch(mail = true)

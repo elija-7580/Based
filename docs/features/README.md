@@ -358,6 +358,8 @@ Seiten, Datenbanken, Kalender und Chat mobil verwenden, Sprache erfassen. Native
 
 Einstieg und Belege · [src](../../apps/android/app/src) · [androidTest](../../apps/android/app/src/androidTest) · [test](../../apps/android/app/src/test) · [phone-writing.spec.ts](../../apps/web/e2e/phone-writing.spec.ts) · [phone-voice-server.spec.ts](../../apps/web/e2e/phone-voice-server.spec.ts)
 
+In Adresszeilen (Mail, Formulare) weitertippen, während die vorige Adresse noch geprüft wird: Kein Buchstabe geht verloren. Belege · [PeopleLineTest.kt](../../apps/android/app/src/test/java/com/friedrichulrich/based/PeopleLineTest.kt) und `mail` in BasedUITest.kt. Mit Gboard und Samsung-Tastatur am Gerät offen.
+
 Tickets · [#613](https://github.com/elija-7580/Based/issues/613) · [#619](https://github.com/elija-7580/Based/issues/619) · [#626](https://github.com/elija-7580/Based/issues/626) · [#682](https://github.com/elija-7580/Based/issues/682)
 
 ## Watch und Widgets
