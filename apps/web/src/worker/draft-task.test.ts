@@ -60,6 +60,12 @@ async function setup() {
       const before = worker.record(`block:${data.id}`);
       return host.handle({ type: "applyLocal", id: ++foreign, pageID: row, upserts: [{ kind: "block", data: { ...data, stamp: worker.clock.now() } }], deletions: [], ...(before ? { expected: [before] } : {}), ...extra });
     },
+    /** Eine neue Unteraufgabe derselben Aufgabe, wie `draft`, aber mit Titel. */
+    subtask: (s: WorkspaceStore, title: string) => {
+      const id = addRow(s, databaseID, { values: { [properties.parent]: { relation: { _0: [parentRow] } } } })!;
+      s.setText(id, title);
+      return id;
+    },
     /** Was das Fenster jetzt noch schickt, kommt nicht mehr an. */
     sleep: () => { asleep = true; },
     /** Der nächste Start: ein neues Fenster am selben Worker. */
@@ -231,6 +237,56 @@ it.each<[string, (row: string, t: Awaited<ReturnType<typeof setup>>) => Block]>(
   expect(t.here(t.worker)).toEqual([true, true, true]);
   expect(plainText(t.worker.blocks.get(typed.id)?.text)).toBe("From the other window");
   await vi.waitFor(() => expect([...t.here(t.store), plainText(t.store.blocks.get(typed.id)?.text)]).toEqual([true, true, true, "From the other window"]));
+});
+
+type Setup = Awaited<ReturnType<typeof setup>>;
+const edited = (s: WorkspaceStore, id: string, change: (b: Block) => Partial<Block>) => s.transact("t", (tx) => { const b = s.blocks.get(id)!; tx.put({ kind: "block", data: { ...b, ...change(b) } }); });
+const field = (s: WorkspaceStore, id: string) => edited(s, id, (b) => ({ values: { ...b.values, FIELD: { number: { _0: 7 } } } }));
+const fieldOf = (s: WorkspaceStore, id: string) => s.blocks.get(id)?.values?.FIELD;
+/** Die Unteraufgabe steht da, und beide Seiten nennen sich. */
+const linked = (s: WorkspaceStore, t: Setup, title: string) => {
+  const row = [...s.blocks.values()].find((b) => plainText(b.text) === title);
+  return !!row && JSON.stringify(row.values).includes(t.parentRow) && JSON.stringify(s.blocks.get(t.parentRow)?.values).includes(row.id);
+};
+
+/**
+ * Über die Gegenseite entscheidet der Worker. Was das Fenster gleich nach der Zurücknahme an der anderen Zeile ändert,
+ * beruht noch auf seinem eigenen Stand und gilt trotzdem.
+ */
+it.each([
+  ["der Entwurf ist erwähnt und bleibt", true, (t: Setup) => t.mention()],
+  ["in den Entwurf ist geschrieben, er bleibt", true, (t: Setup) => t.worker.setText(t.body, "From the agent")],
+  ["der Entwurf geht, und die andere Zeile hatte seither einen neuen Titel", false, (t: Setup) => t.store.setText(t.parentRow, "Parent renamed")],
+  ["der Entwurf geht, und die andere Zeile hatte seither eine weitere Unteraufgabe", false, (t: Setup) => void t.subtask(t.store, "Earlier")],
+].flatMap(([name, stays, before]) => (["sofort", "Fenster schließt vorher", "Speicher voll"] as const).map((when) => [name, when, stays, before] as [string, typeof when, boolean, (t: Setup) => void])))("gleich nach der Zurücknahme ein Feld, ein Titel und eine Unteraufgabe der anderen Zeile: %s, %s", async (_, when, stays, before) => {
+  for (const write of [(t: Setup) => field(t.store, t.parentRow), (t: Setup) => void t.subtask(t.store, "Typed"), (t: Setup) => { field(t.store, t.parentRow); t.store.setText(t.parentRow, "Parent typed"); t.subtask(t.store, "Typed"); }]) {
+    const t = await setup(), storage = memory();
+    before(t);
+    if (when !== "sofort") await t.client.settled();
+    if (when === "Fenster schließt vorher") t.sleep();
+    t.disk(when === "Speicher voll");
+    dropDraft(t.store, t.row);
+    write(t);
+    const typed = [!!fieldOf(t.store, t.parentRow), linked(t.store, t, "Typed"), plainText(t.store.blocks.get(t.parentRow)?.text)];
+    if (when === "Fenster schließt vorher") {
+      t.client.journalUnsaved(storage, JOURNAL_PREFIX + "t");
+      await t.reopen().replayJournal(storage);
+    }
+    if (when === "Speicher voll") {
+      await vi.waitFor(() => expect(t.worker.isReadOnly).toBe(true));
+      await new Promise((done) => setTimeout(done, 10));
+      t.disk(false);
+      t.worker.retryWrites();
+    }
+    if (when !== "Fenster schließt vorher") await t.client.settled();
+    const state = (s: WorkspaceStore) => [!!fieldOf(s, t.parentRow), linked(s, t, "Typed"), plainText(s.blocks.get(t.parentRow)?.text)];
+    expect(state(t.worker)).toEqual(typed);
+    // Bei vollem Speicher bleibt auch ein leerer Entwurf stehen, solange danach noch etwas wartet, das ihn nennt.
+    const left = when === "Speicher voll" ? t.worker.blocks.has(t.row) : stays;
+    expect(t.here(t.worker)).toEqual([left, left, left]);
+    if (when !== "Fenster schließt vorher") await vi.waitFor(() => expect([...state(t.store), ...t.here(t.store)]).toEqual([...typed, left, left, left]));
+    expect([...t.worker.blocks.values()].filter((b) => plainText(b.text).startsWith("Recovered"))).toEqual([]);
+  }
 });
 
 it("schließen beide Fenster bei vollem Speicher, geht der Text des zweiten beim nächsten Start nicht verloren", async () => {

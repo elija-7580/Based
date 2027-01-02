@@ -67,6 +67,7 @@ import {
   type StoreChange,
   type WireRecord,
   mergeBlockEdit,
+  singleRelations,
   mergeConcurrentBlock,
   WorkspaceStore,
   assetIDsInStore,
@@ -2037,7 +2038,7 @@ export class StoreHost {
     if (!live.includes(ours.data.id) && Date.now() - (this.fromSync.get(ours.data.id) ?? 0) > SYNC_JUST_NOW_MS) return undefined;
     const { text: _, ...rest } = ours.data;
     const others = { kind: "block", data: now.data.text === undefined ? rest : { ...rest, text: now.data.text } } as WireRecord;
-    return mergeBlockEdit(before, others, now) && mergeConcurrentBlock(before, ours, now);
+    return mergeBlockEdit(before, others, now, singleRelations(this.store, ours.data.id)) && mergeConcurrentBlock(before, ours, now);
   }
 
   /**
@@ -2163,7 +2164,7 @@ export class StoreHost {
       if (WorkspaceStore.sameContent(now, before)) return false;
       // Ein anderes Fenster (oder der Sync) war schneller: beide Änderungen behalten, wo sie sich nicht überschneiden
       const ours = msg.upserts.find(r => recordKey(r) === key);
-      const both = now && ours ? mergeBlockEdit(before, ours, now) ?? this.mergeSameSpot(before, ours, now, msg.live) : undefined;
+      const both = now && ours ? mergeBlockEdit(before, ours, now, singleRelations(this.store, ours.data.id)) ?? this.mergeSameSpot(before, ours, now, msg.live) : undefined;
       if (both) merged.set(key, both);
       return !both;
     });
