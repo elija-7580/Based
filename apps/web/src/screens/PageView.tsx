@@ -423,7 +423,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const nativeBoard = !arriving && nativeScreens() && phone && !!store && !!page && page.type === "page" && isBoardPage(page) && !trashed && !guest && !pendingImport && !restored && plain !== pageID;
   const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
   talks.current = discussed;
-  const { rename, sheet: naming } = useDatabaseName({ client, pageID, title, may: !!dbID && phone && nativeScreens() && !!page && !readOnly });
+  // „Lock database“ schützt den Namen. Die Ansicht bleibt bedienbar, auch zum Entsperren.
+  const titleReadOnly = readOnly || !page || (!!dbID && store?.databases.get(dbID)?.locked === true);
+  const { rename, sheet: naming } = useDatabaseName({ client, pageID, title, may: !!dbID && phone && nativeScreens() && !titleReadOnly });
   const loading = !store && !failed;
   useEffect(() => { titleWanted.current = undefined; }, [pageID]);
   useEffect(() => {
@@ -683,7 +685,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
               </div>
             ) : null}
             <BasedDetailPanel title={<PhoneTitle ring={phone && store && !dbID ? <TodoRing store={store} pageID={pageID} /> : null} on={phone}>
-              <TitleField key={pageID} loading={loading} id={pageID} title={title} readOnly={readOnly || !page} {...(store && !dbID && !board ? { onBody: (text: string) => { blockCommands.insertBlock(store, { inside: pageID, at: "start" }, "text", { text }); } } : {})} onRename={(t, expectedTitle) => client.command<boolean>({ op: "rename", id: pageID, title: t, expectedTitle })} />
+              <TitleField key={pageID} loading={loading} id={pageID} title={title} readOnly={titleReadOnly} {...(store && !dbID && !board ? { onBody: (text: string) => { blockCommands.insertBlock(store, { inside: pageID, at: "start" }, "text", { text }); } } : {})} onRename={(t, expectedTitle) => client.command<boolean>({ op: "rename", id: pageID, title: t, expectedTitle })} />
             </PhoneTitle>} fields={parentID && Properties && store && (
               parentDB ? <Properties key={"properties-" + pageID} rowID={pageID} databaseID={parentDB.id} blockID={parentDB.blockID}
                 store={store} readOnly={readOnly} onOpenPage={onOpenPage} />

@@ -20,6 +20,8 @@ export interface OutlineSection {
 }
 
 export interface OutlineNode {
+  /** „Lock database“ gilt auch im Seitenbaum und in den Favoriten. */
+  nameLocked?: true;
   libraryType?: LibraryType;
   kind: "page" | "database";
   /** Emoji oder Symbolname, falls gesetzt. */
@@ -315,10 +317,13 @@ function finishOutline(store: WorkspaceStore, sections: OutlineSection[], childr
     const icon = iconText(b);
     (starred ??= {})[id] = { kind: b.type === "page" ? "page" : "database", section: PRIVATE_SECTION, ...(icon ? { icon } : {}) };
   }
-  for (const id in nodes) {
-    const node = nodes[id]!;
+  for (const group of [nodes, starred ?? {}]) for (const id in group) {
+    const node = group[id]!;
     if (node.kind !== "database") continue;
-    const type = libraryTypeFor(store, store.blocks.get(id));
+    const block = store.blocks.get(id), dbID = block?.props?.databaseID;
+    if (dbID && store.databases.get(dbID)?.locked) node.nameLocked = true;
+    if (group === starred) continue;
+    const type = libraryTypeFor(store, block);
     if (type) node.libraryType = type;
   }
   const wsIcon = store.workspace.icon;

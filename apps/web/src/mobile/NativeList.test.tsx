@@ -63,6 +63,10 @@ it("ein Tipp auf den Titel benennt um, aber nicht in einem Widget und nicht ohne
   expect(sent?.renames).toBe(true);
   on();
   expect(rename).toHaveBeenCalledOnce();
+  show({ onRename: rename }, { locked: true });
+  expect(sent?.renames).toBeUndefined();
+  on();
+  expect(rename).toHaveBeenCalledOnce();
   show({ onRename: rename }, { within: { id: "w", title: "Widget", back: "Plants", onBack: none } });
   expect(sent?.renames).toBeUndefined();
   show({});

@@ -498,7 +498,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
         again={row.id === activeID && i !== activeIndex}
         picked={picked.has(row.id)}
         favorite={outline?.favorites.includes(row.id) ?? false}
-        renaming={renaming === row.key}
+        renaming={renaming === row.key && !outlineNode(outline, row.id)?.nameLocked}
         dropClass={dropClass}
         canAdd={guestAccess(row.id) !== "read"}
         act={act}
@@ -912,7 +912,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
           canNest={outline?.nodes[menu.id]?.kind === "page"}
           onClose={() => setMenu(undefined)}
           onFavorite={(on) => void client.command({ op: "favorite", ids: [menu.id], on })}
-          onRename={() => setRenaming(menu.key)}
+          onRename={outlineNode(outline, menu.id)?.nameLocked ? undefined : () => setRenaming(menu.key)}
           onAdd={() => void addInside(menu.id)}
           onMove={() => setMoving([menu.id])}
           onDuplicate={() => void client.command({ op: "duplicate", ids: [menu.id] })}
@@ -1398,7 +1398,7 @@ function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRenam
   canNest: boolean;
   onClose: () => void;
   onFavorite: (on: boolean) => void;
-  onRename: () => void;
+  onRename: (() => void) | undefined;
   onAdd: () => void;
   onTrash: () => void;
   onMove: () => void;
@@ -1442,7 +1442,7 @@ function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRenam
     <div ref={ref} role="menu" aria-label="Page actions" className="menu" style={pos}>
       {guest ? null : item(favorite ? "Remove from Favorites" : "Add to Favorites", "star", () => onFavorite(!favorite))}
       {guest || (!mayBeHome && !isHome) ? null : item(isHome ? (dashboard ? `Use ${TODAY_NAME} as Home` : "Remove as Home") : "Set as Home", "home", () => onHome(!isHome))}
-      {guest === "read" ? null : item("Rename", "page", onRename)}
+      {guest === "read" || !onRename ? null : item("Rename", "page", onRename)}
       {canNest && guest !== "read" ? item("Add a page inside", "plus", onAdd) : null}
       {guest === "read" ? null : item("Duplicate", "duplicate", onDuplicate)}
       {guest || !onTemplate ? null : item("Save as template…", "template", onTemplate)}
