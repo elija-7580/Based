@@ -211,7 +211,7 @@ export function NativeAsk(props: PhoneAskProps) {
     type, send: (value: string, rev?: number) => { if (!stale(rev)) void submit(type(value)); },
     // Je Stand zählt ein Tipp, bis er scheitert: Doppelt getippt legte „Save as page“ sonst zwei Seiten an.
     press: async (id: string, of: string) => {
-      const run = id.startsWith("option:") ? () => act(() => rt.runner.answer(card!.id, id.slice(7))) : press[id];
+      const run = id.startsWith("option:") ? () => act(() => rt.runner.answer(card!.id, id.slice(7), card!.question?.acceptance)) : press[id];
       if (!card || !run || of !== key || pressed.current === key || !writable && WRITES.test(id)) return;
       pressed.current = key;
       setPressing(key);

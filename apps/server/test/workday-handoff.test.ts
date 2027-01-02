@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { gunzipSync } from "node:zlib";
-import { AgentRunner, AgentStore, ChatStore, localBackend, ModelEngine, ScriptedEngine, TaskRunner } from "@based/brain";
+import { AgentRunner, AgentStore, ChatStore, localBackend, ModelEngine, resultAcceptance, ScriptedEngine, TaskRunner } from "@based/brain";
 import { mailToolHost } from "@based/brain/mail";
 import { openWorkspace, SyncClient } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
@@ -154,7 +154,7 @@ it.each([
     await mac.sync();
     await restarted.sync();
     expect(restarted.agents.task(id).data.question?.text).toContain(result);
-    await resumed.answer(id, "Mark complete");
+    await resumed.answer(id, "Mark complete", resultAcceptance(restarted.agents.task(id).data));
     await restarted.sync();
     await mac.sync();
     await app.scheduler.cycle();

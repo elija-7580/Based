@@ -30,7 +30,7 @@ import { Icon } from "../icons.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { useAreaView } from "../shell/areaView.js";
 import { AreaSection, AreaSidebar, useAreaHead, useAreaSidebarShown } from "../shell/areaSidebar.js";
-import { needsUser, taskRetryBlock, untouchedIssue } from "@based/brain";
+import { ACCEPT_RESULT, needsUser, resultAcceptance, taskRetryBlock, untouchedIssue } from "@based/brain";
 import type { NativeListFrame } from "../mobile/NativeList.js";
 import { approvalSentence } from "@based/brain/home";
 import { tasksRuntime } from "./runtime.js";
@@ -296,7 +296,7 @@ function Requests({ target, client, state, onReview }: { target: string | undefi
             <VStack ref={list} gap={3} as="ul" className="task-list" aria-label="Tasks">
               {requests.map((t) => (
                 <TaskCard key={t.id} writable={writable} task={t} target={t.id === target} runs={runsByTask.get(t.id) ?? []} mainCost={mainCost(t)} busy={answering.has(t.id)} problem={problems[t.id]} projectName={projectName}
-                  onAnswer={(o) => act(t.id, () => rt.runner.answer(t.id, o))()} onConfirm={act(t.id, () => rt.runner.confirm(t.id))} onDismiss={act(t.id, () => rt.runner.dismiss(t.id))}
+                  onAnswer={(o) => act(t.id, () => rt.runner.answer(t.id, o, o === ACCEPT_RESULT ? resultAcceptance(t.data) : undefined))()} onConfirm={act(t.id, () => rt.runner.confirm(t.id))} onDismiss={act(t.id, () => rt.runner.dismiss(t.id))}
                   onUndo={act(t.id, () => rt.runner.undo(t.id))} onRetry={act(t.id, () => rt.runner.retry(t.id))} onOpen={(id) => { location.hash = "page-" + id; }} />
               ))}
             </VStack>
@@ -380,7 +380,7 @@ function TaskCard({ writable, task, target, problem, runs, mainCost, busy, proje
           {d.state === "question" && d.question ? (
             <VStack gap={2} className="task-ask">
               <AgentQuestion text={d.question.text} />
-              {writable && <HStack gap={2} wrap="wrap">
+              {writable && <HStack key={d.question.resultKey} gap={2} wrap="wrap">
                 {d.question.options.map((o) => <Button key={o} variant="secondary" label={o} isDisabled={busy} onClick={() => onAnswer(o)} />)}
               </HStack>}
             </VStack>

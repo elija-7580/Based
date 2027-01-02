@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { AgentStore, domain, localBackend, MAIN_AGENT_ID, ModelEngine, parsePlan, ScriptedEngine, TaskRunner, type RunData, type TaskData } from "../src/index.js";
+import { AgentStore, domain, localBackend, MAIN_AGENT_ID, ModelEngine, parsePlan, resultAcceptance, ScriptedEngine, TaskRunner, type RunData, type TaskData } from "../src/index.js";
+import { taskCard } from "../src/home/model.js";
 
 import { ScriptedProvider } from "./helpers.js";
 
@@ -61,7 +62,7 @@ describe("Rückgabe an den Hauptagenten", () => {
     const before = store.revision;
     agents.reconcileDelegations();
     expect(store.revision).toBe(before);
-    await runner.answer(id, "Mark complete");
+    await runner.answer(id, "Mark complete", resultAcceptance(task()));
     expect(task().state).toBe("done");
     expect(main().status).toBe("done");
     expect(main().result).toContain("Checked at three widths");
@@ -134,13 +135,13 @@ describe("Rückgabe an den Hauptagenten", () => {
   it("eine verspätete Antwort kann ein geändertes Ergebnis nicht bestätigen", async () => {
     const { store, agents, task, step, runner, id } = start([spawn]);
     agents.updateRun(step(0), { status: "done", result: "Draft A" });
+    const shown = resultAcceptance(task());
     store.transact("Sync", (tx) => tx.update(step(0), (b) => {
       (b.props as { run: RunData }).run.result = "Draft B";
     }), { undoable: false });
-    await expect(runner.answer(id, "Mark complete")).rejects.toThrow("changed");
-    agents.reconcileDelegations();
+    await expect(runner.answer(id, "Mark complete", shown)).rejects.toThrow("changed");
     expect(task().question?.text).toContain("Draft B");
-    await runner.answer(id, "Mark complete");
+    await runner.answer(id, "Mark complete", resultAcceptance(task()));
     expect(task().state).toBe("done");
   });
 
@@ -183,6 +184,95 @@ describe("Opt-in zur Ergebnisprüfung", () => {
     return s;
   }
 
+  describe.each(["off", "complete", "manual"] as const)("Abnahme mit Zielprüfung %s", (mode) => {
+    async function offered(result: string, count = 1) {
+      const s = start(Array.from({ length: count }, (_, i) => ({ ...spawn, title: `Step ${i + 1}` })), mode !== "off");
+      const provider = new ScriptedProvider([{ text: mode === "complete" ? text : "invalid" }]);
+      for (let i = 0; i < count; i++) s.agents.updateRun(s.step(i), { status: "done", result: i === count - 1 ? result : "Ready" });
+      const runner = reviewer(s.agents, provider);
+      await runner.resume();
+      expect(s.task().goalReview?.state).toBe(mode === "off" ? undefined : mode);
+      expect(s.task().question?.options).toContain("Mark complete");
+      const shown = (agents = s.agents) => taskCard(agents.task(s.id), agents.runs()).question?.acceptance;
+      const sync = (patch: Partial<RunData>, id = s.step(count - 1)) => s.store.transact("Sync", tx => tx.update(id, b => {
+        Object.assign((b.props as { run: RunData }).run, patch);
+      }), { undoable: false });
+      return { ...s, runner, provider, shown, sync };
+    }
+
+    it.each([
+      { change: "gleiches Präfix", prefix: "x".repeat(180), count: 1 },
+      { change: "viertes Endergebnis", prefix: "", count: 4 },
+      { change: "sichtbare Änderung", prefix: "Draft ", count: 1 },
+    ])("weist eine verspätete Antwort auch nach Aktualisierung ab: $change", async ({ prefix, count }) => {
+      const s = await offered(prefix + "A", count);
+      const before = s.shown(), preview = s.task().question!.text;
+      s.sync({ result: prefix + "B" });
+      await expect(s.runner.answer(s.id, "Mark complete", before)).rejects.toThrow("changed");
+      s.agents.reconcileDelegations();
+      expect(s.task().state).toBe("question");
+      if (mode !== "complete" && (count === 4 || prefix.length > 160)) expect(s.task().question!.text).toBe(preview);
+      await expect(s.runner.answer(s.id, "Mark complete", before)).rejects.toThrow("changed");
+      const current = s.shown();
+      expect(current?.resultKey).not.toBe(before?.resultKey);
+      await expect(s.runner.answer(s.id, "Mark complete")).rejects.toThrow("changed");
+      await s.runner.answer(s.id, "Mark complete", current);
+      expect(s.task().state).toBe("done");
+      expect(s.provider.seen).toHaveLength(mode === "off" ? 0 : 1);
+    });
+
+    it.each(["Hauptlauf", "Schritt"])("weist einen neuen Versuch mit gleichem Ergebnis nach Neustart ab (%s)", async run => {
+      const s = await offered("Draft");
+      const before = s.shown()!;
+      s.sync({ retryCount: 1 }, run === "Hauptlauf" ? s.task().runID : s.step(0));
+      const { agents } = open(s.persistence);
+      const runner = reviewer(agents, s.provider);
+      agents.reconcileDelegations();
+      const current = s.shown(agents)!;
+      expect(current.resultKey).not.toBe(before.resultKey);
+      // Auch bei gleichen Zeitstempeln zählt die Fassung der angezeigten Ergebnisse.
+      await expect(runner.answer(s.id, "Mark complete", { ...before, questionAt: current.questionAt })).rejects.toThrow("changed");
+      await runner.answer(s.id, "Mark complete", current);
+      expect(agents.task(s.id).data.state).toBe("done");
+      expect(s.provider.seen).toHaveLength(mode === "off" ? 0 : 1);
+    });
+
+    it("lässt alte offene Fragen lesbar und fordert vor dem Abschluss eine neue Prüfung", async () => {
+      const s = await offered("Draft");
+      s.store.transact("Old question", tx => tx.update(s.id, b => {
+        delete (b.props as { task: TaskData }).task.question!.resultKey;
+      }), { undoable: false });
+      const { agents, store } = open(s.persistence);
+      const runner = reviewer(agents, s.provider);
+      const revision = store.revision;
+      expect(agents.task(s.id).data.question?.text).toContain("Draft");
+      expect(s.shown(agents)).toBeUndefined();
+      expect(store.revision).toBe(revision);
+      await expect(runner.answer(s.id, "Mark complete")).rejects.toThrow("changed");
+      expect(agents.task(s.id).data.state).toBe("question");
+      await runner.answer(s.id, "Mark complete", s.shown(agents));
+      expect(agents.task(s.id).data.state).toBe("done");
+      expect(s.provider.seen).toHaveLength(mode === "off" ? 0 : 1);
+    });
+
+    it("akzeptiert denselben Stand nach Neustart genau einmal und gibt kein Werkzeug frei", async () => {
+      const s = await offered("Draft");
+      const before = s.shown();
+      const { agents, store } = open(s.persistence);
+      const runner = reviewer(agents, s.provider);
+      const revision = store.revision;
+      agents.reconcileDelegations();
+      await runner.resume();
+      expect(store.revision).toBe(revision);
+      await runner.answer(s.id, "Mark complete", before);
+      await runner.answer(s.id, "Mark complete", before);
+      expect(agents.task(s.id).data.state).toBe("done");
+      expect(agents.task(s.id).data.log.filter(e => e.text === "Result accepted")).toHaveLength(1);
+      expect(agents.runs().every(r => !r.data.grantedCall && !r.data.resume)).toBe(true);
+      expect(s.provider.seen).toHaveLength(mode === "off" ? 0 : 1);
+    });
+  });
+
   it("prüft nach Neustart genau einmal mit Ziel und Ergebnissen, ohne Werkzeuge oder Freigabe", async () => {
     const s = start([spawn, graph], true);
     const provider = new ScriptedProvider([{ text, usage: { inputTokens: 34, outputTokens: 18 } }]);
@@ -209,7 +299,7 @@ describe("Opt-in zur Ergebnisprüfung", () => {
     agents.reconcileDelegations();
     await runner.resume();
     expect(store.revision).toBe(before);
-    await runner.answer(s.id, "Mark complete");
+    await runner.answer(s.id, "Mark complete", resultAcceptance(task));
     expect(agents.task(s.id).data.state).toBe("done");
     expect(agents.runs()).toHaveLength(5);
     expect(provider.seen).toHaveLength(1);
@@ -292,7 +382,7 @@ describe("Opt-in zur Ergebnisprüfung", () => {
     const runner = reviewer(s.agents, provider);
     await runner.resume();
     s.agents.updateProject(s.projectID, { goal: "Changed" });
-    await expect(runner.answer(s.id, "Mark complete")).rejects.toThrow(/changed/);
+    await expect(runner.answer(s.id, "Mark complete", resultAcceptance(s.task()))).rejects.toThrow(/changed/);
     s.agents.reconcileDelegations();
     await runner.resume();
     expect(s.task().goalReview?.state).toBe("manual");

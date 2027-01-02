@@ -2,11 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useRef, useState } from "react";
 import { BasedButton, BasedCheck, BasedField } from "@based/ui/astryx";
-import type { AgentSnapshot } from "@based/brain";
+import type { AgentSnapshot, TaskAnswerContext } from "@based/brain";
 import type { TaskCardView } from "@based/brain/home";
 import "./questionChoices.css";
 
-export type AnswerContext = { questionAt: number; projectID?: string };
+export type AnswerContext = TaskAnswerContext;
 type Props = {
   question: NonNullable<TaskCardView["question"]>;
   projects?: AgentSnapshot["projects"];
@@ -40,6 +40,7 @@ export function QuestionChoices({ question, projects, disabled, onAnswer }: Prop
     setError(undefined);
     try {
       if (ask) await onAnswer(text.trim(), { questionAt: ask.questionAt, ...(projectID ? { projectID } : {}) });
+      else if (question.acceptance) await onAnswer(text, question.acceptance);
       else await onAnswer(text);
     } catch (e) { setError(e instanceof Error ? e.message : "Could not send. Try again."); }
     finally { sendingNow.current = false; setSending(false); }

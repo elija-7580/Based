@@ -69,3 +69,11 @@ it("never adds free text or project routing to an approval", () => {
   view.press("Yes, do it");
   expect(answer).toHaveBeenCalledExactlyOnceWith("Yes, do it");
 });
+
+it("submits the version shown with the result without displaying its key", () => {
+  const acceptance = { questionAt: 15, resultKey: "shown-version" };
+  view = mountView(<QuestionChoices question={{ text: "Ready?", options: ["Mark complete", "File as note"], acceptance }} onAnswer={answer} />);
+  expect(view.host.textContent).not.toContain(acceptance.resultKey);
+  view.press("Mark complete");
+  expect(answer).toHaveBeenCalledExactlyOnceWith("Mark complete", acceptance);
+});
