@@ -3,7 +3,7 @@ import { serverUsesPropertyRecords } from "./worker/workspaceMode.js";
 import { ObjectActions } from "./components/ObjectActionsHost.js";
 import { authorID } from "@based/core";
 import { askUser } from "./shell/prompts.js";
-import { guestLeftText, leaveChangedAccess } from "./shell/guestUnsent.js";
+import { offerUnsent } from "./shell/guestUnsent.js";
 import "./startStyles.js";
 // BSD-153: Start der Web-Shell. Der Store läuft in einem Dedicated Worker (SQLite-WASM auf OPFS); die UI spricht mit
 // ihm über StoreClient. Mehrere Browser-Tabs: nur ein Tab startet den Worker, die anderen reden über ihn
@@ -81,7 +81,7 @@ import { armHangWatch, installHangMonitor, noteStoreBusy, noteStoreRequest } fro
 import { installUnloadGuard } from "./shell/unloadGuard.js";
 import { memoryAlertsAllowed, onlyInWindow, storageAlertKind, workspaceMark } from "./shell/storageLoss.js";
 import { installChunkReload, reloadWhenBack } from "./shell/chunkReload.js";
-import { installSafeReload, wouldLose } from "./shell/safeReload.js";
+import { installSafeReload, leaveNow, wouldLose } from "./shell/safeReload.js";
 import { watchKeyboardLayout } from "./shell/keyboardLayout.js";
 import { FormDrafts } from "@based/ui/astryx";
 import { returnWaiting } from "./chat/waitingDraft.js";
@@ -368,19 +368,28 @@ function start(guest: GuestBoot | undefined) {
   // BSD-235 Teil 3: Widerruf wirkt auch, während der Gast die Seite offen hat (Neuladen zeigt dann den Hinweis).
   // Dasselbe für die Rolle: nimmt der Besitzer dem Link das Bearbeiten, lädt der Tab neu und sagt es dem Gast –
   // sonst tippt er weiter in einen Store, den der Server nicht mehr annimmt.
-  const accessChanged = (pages: GuestMe["pages"]) => void leaveChangedAccess({ pages, unsent: () => client.unsentText(), go: () => location.reload() });
+  /**
+   * Der Zugang hat sich geändert, der Tab lädt neu, und mit ihm geht der Speicher des Gastes. Was der Server bis dahin
+   * nicht angenommen hat, bietet der Tab vorher zum Kopieren an.
+   */
+  let asking = false;
+  const leaveChanged = async (go: () => void) => {
+    await offerUnsent(await client.unsentText());
+    leaveNow(go);
+  };
   const revocation = guest ? watchGuestRevocation(guest.config, () => {
     if (signedOutHere(guest.config.secret)) return leaveGuest();
     diagnosticsLog.add("warning", "guest link revoked while open");
-    accessChanged([]);
+    void leaveChanged(() => location.reload());
   }, {
     onAccess(me) {
       const changed = guestAccessChange(me);
-      if (!changed) return;
+      if (!changed || asking) return;
+      asking = true;
       diagnosticsLog.add("info", "guest role changed while open");
       // Nichts mehr geteilt: das Neuladen zeigt den Satz dazu selbst (showGuestRevoked), ein Hinweis bliebe liegen.
       if (!guestHasNothing(me)) keepGuestNotice(changed);
-      accessChanged(me.pages);
+      void leaveChanged(() => location.reload());
     },
   }) : undefined;
   // Der Server nimmt den Echtzeit-Text nicht mehr an: vielleicht gilt der Zugang nicht mehr. Nicht bis zur nächsten Runde warten.
@@ -406,7 +415,7 @@ function start(guest: GuestBoot | undefined) {
   // BSD-336: Neuladen/Schließen fragt nur nach, solange eine Änderung noch nicht beim Store-Tab gespeichert ist.
   // Eine laufende Aufnahme liegt bis „Stop“ nur im Speicher (die schnelle Sprachnotiz fragt schon selbst).
   // Nur im Speicher (Gast): Was der Server noch nicht hat, ist mit dem Fenster weg.
-  const unsaved = () => guest && agreedToSignOut(guest.config.secret) ? 0 : client.unsavedWrites + (client.getState().status.unsent ? 1 : 0) + (guestLeftText.get() ? 1 : 0) + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording || meetingHost()?.getState().unsaved?.length ? 1 : 0);
+  const unsaved = () => guest && agreedToSignOut(guest.config.secret) ? 0 : client.unsavedWrites + (client.getState().status.unsent ? 1 : 0) + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording || meetingHost()?.getState().unsaved?.length ? 1 : 0);
   // Speichert dieses Fenster gar nicht (kein Platz, Speicher vom Browser gelöscht), nähme jedes Neuladen alles mit.
   const onlyHere = () => {
     if (guest || !memoryAlertsAllowed()) return false;

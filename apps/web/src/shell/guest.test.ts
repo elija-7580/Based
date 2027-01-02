@@ -197,30 +197,6 @@ describe("Widerruf während der Gast offen ist (BSD-235 Teil 3)", () => {
     expect(takeGuestNotice(store)).toBeUndefined();
   });
 
-  it("bleibt der Gast nach dem Wechsel auf der Seite, gilt die neue Rolle sofort, auch ohne geteilte Seite (#978)", async () => {
-    const { changeGuestRoles, guestAccessChange, guestKnownTitle, guestMayEdit, guestRole, mayDeleteForever, setGuestAccess } = await import("./guest.js");
-    const page = (role: string) => ({ id: "root", title: "Offer", role });
-    const parentOf = (id: string) => (id === "child" ? "root" : undefined);
-    setGuestAccess({ pages: [page("full")] }, "root");
-    expect(guestMayEdit("child", parentOf)).toBe(true);
-    changeGuestRoles([page("view")]);
-    expect([guestMayEdit("child", parentOf), guestRole("child", parentOf), mayDeleteForever()]).toEqual([false, "view", false]);
-    expect(guestKnownTitle("root")).toBe("Offer");
-    // Derselbe Stand fragt nicht noch einmal, der nächste Wechsel schon.
-    expect(guestAccessChange({ pages: [page("view")] })).toBeUndefined();
-    expect(guestAccessChange({ pages: [page("edit")] })).toContain("Can edit");
-    // Link widerrufen: nichts ist mehr geteilt, also auch nichts mehr zu bearbeiten – auch wenn die Rolle beim Start unbekannt war.
-    for (const start of [{ pages: [page("edit")] }, undefined]) {
-      setGuestAccess(start, "root");
-      expect(guestMayEdit("child", parentOf)).toBe(true);
-      changeGuestRoles([]);
-      expect([guestMayEdit("child", parentOf), guestMayEdit("elsewhere", parentOf)]).toEqual([false, false]);
-    }
-    // Ein neuer Start zählt wieder wie immer.
-    setGuestAccess(undefined);
-    expect(guestMayEdit("child", parentOf)).toBe(true);
-  });
-
   it("watchGuestRevocation meldet jede gültige Antwort an onAccess", async () => {
     vi.useFakeTimers();
     const me = { kind: "link", name: "Guest", pages: [{ id: "root", title: "Offer", role: "view" }], guestApp: true };

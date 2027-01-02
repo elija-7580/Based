@@ -129,8 +129,6 @@ export function guestStartPage(cfg: GuestConfig, me: GuestMe | undefined): strin
 let deleteForeverAllowed = true;
 /** BSD-235: Rolle je geteilter Seite (nur im Gast-Modus; `undefined` = Besitzer oder Rolle unbekannt). */
 let guestRoles: ReadonlyMap<string, string> | undefined;
-/** Was gilt, wenn keine geteilte Seite gefunden ist: anfangs offen (der Server entscheidet), nach einem Wechsel nur lesen. */
-let guestElse: string | undefined;
 let guestMode = false;
 
 let guestStart: string | undefined;
@@ -153,7 +151,6 @@ export function setGuestAccess(me: (Pick<GuestMe, "pages"> & Partial<Pick<GuestM
   guestMode = true;
   deleteForeverAllowed = me !== undefined && me.pages.some((p) => p.role === "full");
   guestRoles = me ? new Map(me.pages.map((p) => [p.id, p.role])) : undefined;
-  guestElse = undefined;
   guestStart = start;
   guestWorkspace = me?.workspace?.trim() || undefined;
   guestTrash = me?.ownTrash === true;
@@ -161,16 +158,6 @@ export function setGuestAccess(me: (Pick<GuestMe, "pages"> & Partial<Pick<GuestM
   guestTitles.clear();
   guestSeen.clear();
   for (const p of me?.pages ?? []) if (p.title.trim()) guestTitles.set(p.id, p.title);
-}
-
-/**
- * Der Zugang hat sich geändert, und der Gast bleibt auf der Seite: Ab jetzt gelten die neuen Rollen. Was nicht mehr
- * geteilt ist (`[]` = Link widerrufen), lässt sich nur noch lesen. Was der Tab von den Seiten weiß, bleibt stehen.
- */
-export function changeGuestRoles(pages: GuestMe["pages"]) {
-  deleteForeverAllowed = pages.some((p) => p.role === "full");
-  guestRoles = new Map(pages.map((p) => [p.id, p.role]));
-  guestElse = "view";
 }
 
 /**
@@ -238,14 +225,14 @@ const ROLE_LABEL: Readonly<Record<string, string>> = { view: "Can view", comment
  * Rolle unbekannt (Server nicht erreichbar) oder die Seite liegt unter keiner geteilten.
  */
 export function guestRole(pageID: string, parentOf: (id: string) => string | undefined): string | undefined {
-  if (!guestRoles) return guestElse;
+  if (!guestRoles) return undefined;
   let cur: string | undefined = pageID;
   for (let n = 0; cur && n < 1000; n++) {
     const role = guestRoles.get(cur);
     if (role !== undefined) return role;
     cur = parentOf(cur);
   }
-  return guestElse;
+  return undefined;
 }
 
 /**
@@ -267,8 +254,7 @@ export function guestNotice(role: string | undefined, workspace: string | undefi
 /**
  * BSD-235: Darf der Gast diese Seite bearbeiten? Maßgeblich ist die nächste geteilte Seite auf dem Weg nach oben
  * (`parentOf` liefert die Elternseite). „view“/„comment“ → nur lesen; „edit“/„full“ → bearbeiten. Kein Gast, Rolle
- * unbekannt oder keine geteilte Seite gefunden → bearbeiten (der Server entscheidet ohnehin, BSD-285), nach einem
- * Wechsel bei offener Seite nur lesen (changeGuestRoles).
+ * unbekannt oder keine geteilte Seite gefunden → bearbeiten (der Server entscheidet ohnehin, BSD-285).
  */
 export function guestMayEdit(pageID: string, parentOf: (id: string) => string | undefined): boolean {
   const role = guestRole(pageID, parentOf);
