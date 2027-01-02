@@ -61,6 +61,8 @@ export function EditingBar({ onCancel }: { onCancel: () => void }) {
 export const SaveSkillDialog = guarded("SaveSkillDialog", SaveSkillDialogContent);
 function SaveSkillDialogContent({ draft, onClose, onSave }: { draft: SkillDraft | undefined; onClose: () => void; onSave: (d: SkillDraft) => Promise<void> }) {
   const [value, setValue] = useState<SkillDraft>({ name: "", description: "", body: "" });
+  const [needed, setNeeded] = useState(!!draft);
+  if (draft && !needed) setNeeded(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const saving = useRef(false);
@@ -74,6 +76,9 @@ function SaveSkillDialogContent({ draft, onClose, onSave }: { draft: SkillDraft 
       .then(onClose, (e: unknown) => setError(e instanceof Error ? e.message : String(e)))
       .finally(() => { saving.current = false; setBusy(false); });
   };
+  // Erst beim ersten Entwurf bauen: Kopf und Feld holen sich beim Einhängen den Fokus, auch wenn der Dialog zu ist. In WebKit
+  // verlor das Chatfeld ihn dadurch manchmal, kaum dass das Panel offen war.
+  if (!needed) return null;
   return (
     <BasedDialog open={!!draft} onClose={onClose} title="Save as skill" form busy={busy} onSubmit={submit} testID="chat-save-skill"
       actions={<><BasedButton variant="ghost" label="Cancel" disabled={busy} onClick={onClose} /><BasedButton variant="primary" label="Save skill" keys="Mod+Enter" busy={busy} onClick={submit} /></>}>
