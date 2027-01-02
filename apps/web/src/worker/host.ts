@@ -2065,12 +2065,17 @@ export class StoreHost {
 
   /**
    * Wartete die Rücknahme auf Speicher, kann ein anderes Fenster inzwischen in die Aufgabe geschrieben oder auf sie
-   * verwiesen haben. Das wartet noch hinter ihr. Was schon vorher auf sie zeigte (Gegenseite), zählt nicht.
+   * verwiesen haben. Das wartet noch hinter ihr. Ein unverändertes Feld, das sie schon nannte (Gegenseite), zählt nicht.
+   * Ein geändertes schon: `discarding` schriebe dasselbe Feld, und die Änderung des anderen Fensters passte nicht mehr.
+   * Andere Rücknahmen rechnen ihre Gegenseiten selbst neu.
    */
   private writtenMeanwhile(msg: RequestMessage, ids: readonly string[]): boolean {
     const names = (v: unknown): boolean => typeof v === "string" ? ids.some((id) => v.includes(id)) : typeof v === "object" && v !== null && Object.values(v).some(names);
-    return this.held.some((m) => m !== msg && m.type === "applyLocal" && m.upserts.some((r) => ids.includes(r.data.id)
-      || (names(r.data) && !names(m.expected?.find((e) => recordKey(e) === recordKey(r))?.data))));
+    const changed = (r: WireRecord, expected: readonly WireRecord[] = []): boolean => {
+      const now = r.data as unknown as Record<string, unknown>, before = expected.find((e) => recordKey(e) === recordKey(r))?.data as unknown as typeof now | undefined;
+      return Object.keys({ ...before, ...now }).some((k) => (names(now[k]) || names(before?.[k])) && JSON.stringify(now[k]) !== JSON.stringify(before?.[k]));
+    };
+    return this.held.some((m) => m !== msg && m.type === "applyLocal" && m.upserts.some((r) => ids.includes(r.data.id) || (!m.discards && changed(r, m.expected))));
   }
 
   /** Dazu die Gegenseiten, vom Stand hier aus: Das Fenster kann einen anderen haben. */

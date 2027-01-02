@@ -60,6 +60,26 @@ async function setup() {
       const before = worker.record(`block:${data.id}`);
       return host.handle({ type: "applyLocal", id: ++foreign, pageID: row, upserts: [{ kind: "block", data: { ...data, stamp: worker.clock.now() } }], deletions: [], ...(before ? { expected: [before] } : {}), ...extra });
     },
+    /** Ein echtes zweites Fenster am selben Worker. Seine Anfragen zählen weit weg von denen des ersten. */
+    window2: async () => {
+      const apart = 1_000_000, listening = new Map<unknown, (e: { data: Event }) => void>();
+      const second = new StoreClient({
+        postMessage: (m) => { const c = structuredClone({ ...m, id: m.id + apart }); setTimeout(() => toHost.forEach((f) => f({ data: c }))); },
+        addEventListener: (_t, f) => {
+          const own = ({ data }: { data: Event }) => { if (data.type !== "reply") f({ data }); else if (data.id > apart) f({ data: { ...data, id: data.id - apart } }); };
+          listening.set(f, own);
+          toClient.add(own);
+        },
+        removeEventListener: (_t, f) => toClient.delete(listening.get(f)!),
+      });
+      return { client: second, store: (await second.openPage(worker.databases.get(databaseID)!.blockID)).store };
+    },
+    /** Eine neue Unteraufgabe derselben Aufgabe, wie `draft`, aber mit Titel. */
+    subtask: (s: WorkspaceStore, title: string) => {
+      const id = addRow(s, databaseID, { values: { [properties.parent]: { relation: { _0: [parentRow] } } } })!;
+      s.setText(id, title);
+      return id;
+    },
     /** Was das Fenster jetzt noch schickt, kommt nicht mehr an. */
     sleep: () => { asleep = true; },
     /** Der nächste Start: ein neues Fenster am selben Worker. */
@@ -255,6 +275,67 @@ it.each([["sofort", false], ["Speicher voll", true]])("zwei leere Entwürfe unte
   await t.client.settled();
   expect([...t.here(t.worker), t.worker.blocks.has(other), JSON.stringify(t.worker.blocks.get(t.parentRow)).includes(other)]).toEqual([false, false, false, false, false]);
   if (full) expect(plainText(t.worker.blocks.get(t.parentRow)?.text)).toBe("Parent one");
+});
+
+type Setup = Awaited<ReturnType<typeof setup>>;
+const edited = (s: WorkspaceStore, id: string, change: (b: Block) => Partial<Block>) => s.transact("t", (tx) => { const b = s.blocks.get(id)!; tx.put({ kind: "block", data: { ...b, ...change(b) } }); });
+const field = (s: WorkspaceStore, id: string) => edited(s, id, (b) => ({ values: { ...b.values, FIELD: { number: { _0: 7 } } } }));
+const fieldOf = (s: WorkspaceStore, id: string) => s.blocks.get(id)?.values?.FIELD;
+const titles = (s: WorkspaceStore) => [...s.blocks.values()].map((b) => plainText(b.text));
+
+/** Das zweite Fenster ändert die übergeordnete Aufgabe, die den Entwurf schon vorher als Gegenseite nennt. */
+it.each<[string, number, (s: WorkspaceStore, t: Setup) => void, (s: WorkspaceStore, t: Setup) => void]>([
+  ["eine neue Unteraufgabe mit Titel", 1, (s, t) => void t.subtask(s, "Typed"), (s) => expect(titles(s)).toContain("Typed")],
+  ["eine neue Unteraufgabe mit Titel, zwei Entwürfe", 2, (s, t) => void t.subtask(s, "Typed"), (s) => expect(titles(s)).toContain("Typed")],
+  ["ein anderes Feld", 1, (s, t) => field(s, t.parentRow), (s, t) => expect(fieldOf(s, t.parentRow)).toEqual({ number: { _0: 7 } })],
+  ["ein anderes Feld, dann den Titel", 1, (s, t) => { field(s, t.parentRow); s.setText(t.parentRow, "Typed"); }, (s, t) => expect([fieldOf(s, t.parentRow), plainText(s.blocks.get(t.parentRow)?.text)]).toEqual([{ number: { _0: 7 } }, "Typed"])],
+  ["eine Erwähnung des Entwurfs im Titel", 1, (s, t) => edited(s, t.parentRow, () => ({ text: [{ t: "Typed " }, { t: "x", mention: { page: { _0: t.row } } }] } as unknown as Partial<Block>)), (s, t) => expect(JSON.stringify(s.blocks.get(t.parentRow)?.text)).toContain(t.row)],
+  ["ein anderes Feld, ohne den Verweis", 1, (s, t) => edited(s, t.parentRow, () => ({ values: { FIELD: { number: { _0: 7 } } } })), (s, t) => expect(fieldOf(s, t.parentRow)).toEqual({ number: { _0: 7 } })],
+])("schreibt ein zweites Fenster in die übergeordnete Aufgabe, während die Zurücknahme auf Speicher wartet, bleibt alles: %s", async (_, drafts, write, kept) => {
+  const t = await setup(), others = drafts > 1 ? [t.draft()] : [];
+  await t.client.settled();
+  const two = await t.window2();
+  t.disk(true);
+  for (const id of [t.row, ...others]) dropDraft(t.store, id);
+  await vi.waitFor(() => expect(t.worker.isReadOnly).toBe(true));
+  write(two.store, t);
+  await new Promise((done) => setTimeout(done, 20));
+  t.disk(false);
+  t.worker.retryWrites();
+  await t.client.settled();
+  await two.client.settled();
+  kept(t.worker, t);
+  expect([t.row, ...others].map((id) => t.worker.blocks.has(id))).toEqual([t.row, ...others].map(() => true));
+  await vi.waitFor(() => { kept(two.store, t); kept(t.store, t); });
+});
+
+it("schreibt das zweite Fenster nur den Titel der übergeordneten Aufgabe, gehen zwei wartende Entwürfe trotzdem", async () => {
+  const t = await setup(), other = t.draft();
+  await t.client.settled();
+  const two = await t.window2();
+  t.disk(true);
+  dropDraft(t.store, t.row);
+  dropDraft(t.store, other);
+  await vi.waitFor(() => expect(t.worker.isReadOnly).toBe(true));
+  two.store.setText(t.parentRow, "Typed");
+  await new Promise((done) => setTimeout(done, 20));
+  t.disk(false);
+  t.worker.retryWrites();
+  await t.client.settled();
+  await two.client.settled();
+  expect([...t.here(t.worker), t.worker.blocks.has(other), plainText(t.worker.blocks.get(t.parentRow)?.text)]).toEqual([false, false, false, false, "Typed"]);
+});
+
+it("fehlt der wartenden Nachricht der Ausgangsstand, zählt jeder Verweis, und die Aufgabe bleibt", async () => {
+  const t = await setup();
+  t.disk(true);
+  dropDraft(t.store, t.row);
+  await vi.waitFor(() => expect(t.worker.isReadOnly).toBe(true));
+  await t.second({ ...t.worker.blocks.get(t.parentRow)!, text: "Typed" }, { expected: undefined });
+  t.disk(false);
+  t.worker.retryWrites();
+  await t.client.settled();
+  expect([...t.here(t.worker), plainText(t.worker.blocks.get(t.parentRow)?.text)]).toEqual([true, true, true, "Typed"]);
 });
 
 /** Zwei Fenster schließen, beide Journale nehmen eine Aufgabe zurück; das eine hat in die des anderen geschrieben. */
