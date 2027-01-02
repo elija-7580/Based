@@ -8,6 +8,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MailScreen } from "./MailScreen.js";
+import { areaSlot } from "../shell/areaSidebar.js";
 import { MailStore, NEW_DRAFT } from "./store.js";
 
 const drawn = vi.hoisted(() => [] as string[]);
@@ -47,4 +48,22 @@ it("Zeiger und Entwurf zeichnen nicht die ganze Liste neu", async () => {
   expect(store.getState().drafts[NEW_DRAFT]?.text).toBe("abc");
   expect(drawn).toEqual([]);
   flushSync(() => root.unmount());
+}, 30_000);
+
+it("Einstellungen und Signatur stehen im Menü des Kontos, nicht als Zeilen in der Spalte", async () => {
+  const other = { ...account, id: "b", name: "Private", email: "ann@home.example" };
+  const store = new MailStore({ api: { ...api, accounts: async () => [{ ...account, unread: 3 }, other] } as unknown as MailApi });
+  const host = document.body.appendChild(document.createElement("main")), root = createRoot(host);
+  const slot = document.body.appendChild(document.createElement("div"));
+  flushSync(() => areaSlot.set(slot));
+  flushSync(() => root.render(<MailScreen onNavigate={() => undefined} store={store} />));
+  await vi.waitFor(() => expect(host.querySelectorAll("[data-testid=mail-row]")).toHaveLength(6));
+  await vi.waitFor(() => expect(slot.querySelectorAll("[data-testid=mail-account]")).toHaveLength(2));
+  expect(slot.textContent).not.toMatch(/Settings|Signature|Manage/);
+  const work = slot.querySelector<HTMLElement>("[data-testid=mail-account]")!;
+  flushSync(() => work.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })));
+  const entries = [...document.querySelectorAll<HTMLElement>(".nf-menu [role=menuitem]")];
+  expect(entries.map((e) => e.textContent)).toEqual(["Account settings", "Signature…"]);
+  flushSync(() => root.unmount());
+  flushSync(() => areaSlot.set(null));
 }, 30_000);

@@ -11,7 +11,7 @@ import { nativeRows, pageLead, useNativePart, type NativeChoice } from "./native
 
 const PAGE = 150;
 type Pick = { value: string; options: NativeChoice[]; pick: (id: string) => void };
-type Area = "library" | "customers" | "graph" | "meetings" | "templates" | "apps";
+type Area = "library" | "customers" | "drive" | "graph" | "meetings" | "templates" | "apps";
 
 export interface NativeLibraryProps {
   items: readonly LibraryItem[]; loading: boolean; failed?: string | undefined; detail: string; filtered: boolean; searching: boolean; readOnly: boolean;
@@ -23,8 +23,8 @@ export interface NativeLibraryProps {
 
 /** Die Geschwister der Library, dieselben wie in components/LibraryTabs.tsx. */
 export const libraryAreas = (): NativeChoice[] => [
-  { id: "library", label: "Pages" }, ...(commandVisible("customers") ? [{ id: "customers", label: "People" }] : []), ...(commandVisible("templates") ? [{ id: "templates", label: "Templates" }] : []), ...(featureVisible("graph") ? [{ id: "graph", label: "Graph" }] : []),
-  ...(commandVisible("apps") ? [{ id: "apps", label: "Apps" }] : []),
+  { id: "library", label: "Pages" }, ...(commandVisible("customers") ? [{ id: "customers", label: "People" }] : []), ...(commandVisible("drive") ? [{ id: "drive", label: "Drive" }] : []),
+  ...(commandVisible("apps") ? [{ id: "apps", label: "Apps" }] : []), ...(commandVisible("templates") ? [{ id: "templates", label: "Templates" }] : []), ...(featureVisible("graph") ? [{ id: "graph", label: "Graph" }] : []),
   ...(featureVisible("meetings") && !commandVisible("calls") ? [{ id: "meetings", label: "Meetings" }] : []),
 ];
 
@@ -57,7 +57,7 @@ export function NativeLibrary(p: NativeLibraryProps) {
     ])) }],
     ...(p.searching ? { searching: true as const } : {}), ...(p.items.length > limit ? { more: true as const } : {}),
     ...(p.failed ? { empty: { title: "Couldn't load the library", text: p.failed, symbol: "exclamationmark.triangle" } } : p.items.length ? {}
-      : { empty: p.filtered ? { title: "Nothing matches", text: "Try a different search or clear the filters.", button: "Clear search and filters" } : { title: "Nothing here yet", text: "Pages, databases and rows you create show up here.", symbol: "books.vertical" } }),
+      : { empty: p.filtered ? { title: "Nothing matches", text: "Try a different search or clear the filters.", button: "Clear search and filters" } : { title: "Nothing here yet", text: "Pages and databases you create show up here.", symbol: "books.vertical" } }),
   }, {
     ...rows.on,
     view: (id: string) => { setLimit(PAGE); p.type.pick(id); },

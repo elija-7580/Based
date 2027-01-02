@@ -15,6 +15,7 @@ import type { AgentData, ProjectData, Rec, RunApproval, RunData, ScheduleData } 
 import type { AgentSnapshot, TaskView } from "../agents/store.js";
 import { resultLine } from "../agents/resultLine.js";
 import { isFinished, waitsForUser, requestTitle, type TaskData } from "../agents/task.js";
+import { scheduleInWords } from "../inbox/suggestions.js";
 import { FRAME_SPAN_MS, type Frame } from "./arc.js";
 import type { DueItem } from "./due.js";
 
@@ -241,7 +242,8 @@ export interface RingCard {
 export type NeedsYou =
   | { kind: "approval"; id: string; runID: string; callID: string; title: string; tool: string; args?: unknown; expected?: RunApproval; projectID?: string; taskID?: string }
   | { kind: "task"; id: string; taskID: string; card: TaskCardView; projectName?: string }
-  | { kind: "stale"; id: string; runID: string; title: string; taskID?: string };
+  /** `tool`: was der Lauf fragte, bevor er endete. */
+  | { kind: "stale"; id: string; runID: string; title: string; taskID?: string; tool?: string; args?: unknown };
 
 export interface Approval {
   runID: string;
@@ -387,7 +389,8 @@ export function homeModel(i: HomeInput): HomeModel {
     if (isRunFinished(d.status)) continue;
     // Eine Idee, die auf ihr Transkript oder das Modell wartet, braucht niemanden: ihre Quittung im Eingang nennt den Grund.
     if (d.status === "needsYou" && !d.captureIdea && !i.approvals.some((a) => a.runID === r.id) && !(i.active ?? []).includes(r.id)) {
-      needsYou.push({ kind: "stale", id: "stale:" + r.id, runID: r.id, title: d.title || r.name, ...(d.taskID ? { taskID: d.taskID } : {}) });
+      needsYou.push({ kind: "stale", id: "stale:" + r.id, runID: r.id, title: d.title || r.name, ...(d.taskID ? { taskID: d.taskID } : {}),
+        ...(d.approval?.name ? { tool: d.approval.name, args: d.approval.arguments } : {}) });
     } else if (d.status === "queued" && !asking(r)) {
       const card = ringCard(r);
       const state = dependencyState(d, byID);
@@ -406,7 +409,7 @@ export function homeModel(i: HomeInput): HomeModel {
   const planned: ArcCard[] = [];
   for (const sc of s.schedules) {
     if (!sc.data.enabled || sc.data.nextAt === undefined) continue;
-    const c: ArcCard = { id: "schedule:" + sc.id, kind: "schedule", title: sc.name || sc.data.prompt, atMs: toMs(sc.data.nextAt), detail: sc.data.when, state: "planned" };
+    const c: ArcCard = { id: "schedule:" + sc.id, kind: "schedule", title: sc.name || sc.data.prompt, atMs: toMs(sc.data.nextAt), detail: scheduleInWords(sc.data.when), state: "planned" };
     if (sc.data.projectID) c.projectID = sc.data.projectID;
     if (sc.data.taskID) c.taskID = sc.data.taskID;
     planned.push(c);
@@ -596,7 +599,7 @@ export function runTimeline(runID: string, snapshot: AgentSnapshot, nowMs: numbe
     return { id: r.id, label: r.data.kind === "main" ? "Main agent" : r.data.title || r.name, bars: b ? [b] : [] };
   });
   if (sched && nextAt !== undefined) {
-    const b = bar("next:" + sched.id, nextAt, nextAt + pad, "planned", "next " + sched.data.when, from, to);
+    const b = bar("next:" + sched.id, nextAt, nextAt + pad, "planned", "Next: " + scheduleInWords(sched.data.when), from, to);
     if (b) lanes.push({ id: "schedule:" + sched.id, label: sched.name || "Schedule", bars: [b] });
   }
   return { fromMs: from, toMs: to, now: ((nowMs - from) / (to - from)) * 100, lanes };
@@ -624,7 +627,7 @@ export function projectTimeline(projectID: string, snapshot: AgentSnapshot, nowM
   for (const s of snapshot.schedules) {
     if (s.data.projectID !== projectID || !s.data.enabled || s.data.nextAt === undefined) continue;
     const at = toMs(s.data.nextAt);
-    const b = bar("schedule:" + s.id, at, at + DAY / 3, "planned", s.data.when, from, to);
+    const b = bar("schedule:" + s.id, at, at + DAY / 3, "planned", scheduleInWords(s.data.when), from, to);
     lanes.push({ id: "schedule:" + s.id, label: s.name || s.data.prompt, bars: b ? [b] : [] });
   }
   return { fromMs: from, toMs: to, now: ((nowMs - from) / (to - from)) * 100, lanes: lanes.slice(0, maxLanes) };

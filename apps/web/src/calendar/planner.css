@@ -10,6 +10,17 @@
 .cal-bar { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2) var(--space-4); }
 .cal-period { white-space:nowrap; }
 @container planner (width > 40rem) { .cal-bar > .trash-head { flex:1 1 40rem; flex-wrap:nowrap; justify-content:flex-start; gap:var(--space-3); } .cal-bar .cal-step { order:-1; } .cal-workbench .cal-bar .cal-heading.trash-title { flex-wrap:nowrap; } .cal-bar .cal-summary { flex-wrap:nowrap; white-space:nowrap; } }
+/* Steht der Zeitraum im Kopf der Fläche, reicht eine Zeile. Wird es eng und steht dort ein Hinweis („2 of 3 calendars“)
+   oder „Back to month“, weicht der freie Termin. Passt es auch dann nicht, bricht die Zeile um. */
+@container planner (width > 46rem) {
+  .cal-bar[data-headed] > .trash-head { flex:1 1 auto; }
+  .cal-bar[data-headed] .cal-heading { flex:0 1 auto; min-width:0; }
+  .cal-bar[data-headed] :is(.cal-step, .cal-controls, .cal-actions) { flex:none; flex-wrap:nowrap; }
+}
+@container planner (46rem < width <= 60rem) {
+  .cal-bar[data-headed] .cal-summary:has(> [data-testid="calendar-count"]:not([data-plain])) > [data-testid="calendar-free"],
+  .cal-bar[data-headed] .cal-summary > button + [data-testid="calendar-free"] { display:none; }
+}
 @container planner (max-width:40rem) { .cal-bar { display:contents; } }
 .cal-heading { flex:1; min-width:10rem; }
 .cal-heading h2 { margin:0; text-wrap:balance; }
@@ -126,10 +137,8 @@
   .cal-side { width:100%; border-left:0; box-shadow:none; padding-inline:0; }
   .cal-side .based-form { box-sizing:border-box; padding-inline:var(--space-1); }
   .cal-side .based-form > .based-dialog-footer { margin-inline:calc(-1 * var(--space-1)); padding-inline:var(--space-1); }
-  .cal-heading { flex-basis:100%; }
   .cal-toolbar { gap:var(--space-1); }
   .cal-actions { flex:1; justify-content:flex-end; }
-  .cal-controls { flex-direction:column; align-items:stretch; }
   .cal-list-item { grid-template-columns:auto 1fr; padding-inline:var(--space-1); }
   .cal-list-item > .t-meta { grid-column:2; }
 }
@@ -164,7 +173,7 @@
 }
 
 .cal-workbench .cal-heading.trash-title { flex-wrap:wrap; align-items:center; gap:var(--space-3); }
-@container planner (max-width:40rem) {
+@container planner (max-width:34rem) {
   [data-testid="calendar-screen"] .cal-workbench .cal-heading.trash-title { flex:1 1 100%; gap:0; }
   .cal-heading.trash-title h2 { width:100%; }
 }
@@ -206,7 +215,6 @@
 .cal-share-icon { display:none; }
 @container planner (max-width:40rem) {
   .cal-workbench { gap:var(--space-2); }
-  .cal-workbench .cal-controls { flex-direction:row; align-items:center; }
   .cal-share-label { display:none; }
   .cal-share-icon { display:inline-flex; }
   .cal-share-icon button { min-width:2.75rem; min-height:2.75rem; }
@@ -244,7 +252,7 @@
 }
 
 /* Quick Entry (BusyCal): eine Zeile unter der Leiste, darunter das Gelesene. Kein Fenster. */
-.cal-quick { display:grid; gap:var(--space-1); padding-block:var(--space-2); border-bottom:1px solid var(--line); }
+.cal-quick { display:grid; gap:var(--space-1); padding-block-start:var(--space-2); }
 .cal-quick-row { display:flex; align-items:center; gap:var(--space-2); }
 .cal-quick-row > :first-child { flex:1; min-width:0; }
 .cal-quick-preview { display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--space-1) var(--space-3); min-height:var(--type-ui-line,1.25rem); }
@@ -255,12 +263,12 @@
 .cal-due-task { display:flex; align-items:center; gap:var(--space-1); min-width:0; }
 .cal-due-task > :first-child { flex:1; min-width:0; overflow:hidden; }
 .cal-due-task label, .cal-due-task .t-desc { overflow:hidden; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
-/* Derselbe runde Abhak-Kreis wie in Agenda, Tasks und Datenbank. Überfälliges: nur Kreis und Datum rot, der Titel bleibt
-   lesbar (24. 12. 2026: 31 überfällige Titel in Rot färbten die ganze Liste). */
+/* Derselbe runde Abhak-Kreis wie in Agenda, Tasks und Datenbank. Überfälliges: Kreis und Datum kräftig in Tinte;
+   Rot bleibt Fehlern und dem Löschen (elements.md v13, Punkt 1). */
 .cal-due-task .astryx-checkbox-indicator { width:var(--space-4); height:var(--space-4); border-radius:var(--radius-pill); border-color:var(--ring); }
-.cal-due-task[data-overdue] .astryx-checkbox-indicator { border-color:var(--danger); }
+.cal-due-task[data-overdue] .astryx-checkbox-indicator { border-color:var(--ink); }
 .cal-due-task > .cal-due-date { flex:none; font-variant-numeric:tabular-nums; }
-.cal-due-task[data-overdue] > .cal-due-date { color:var(--danger); }
+.cal-due-task[data-overdue] > .cal-due-date { color:var(--ink); font-weight:var(--weight-medium,500); }
 .cal-due-task > button { flex:none; }
 /* Liste: Stelle der Tasten und gewählte Aufgaben wie bei den Terminen darunter. */
 .cal-due-task[data-selected] { outline:1px solid var(--ink); outline-offset:-1px; }
@@ -269,8 +277,14 @@
 .cal-whole .cal-due > .astryx-button { padding-inline:var(--space-1); }
 .cal-date .cal-due-task label, .cal-whole .cal-due-task label { -webkit-line-clamp:1; }
 /* In der schmalen Zelle zählt jeder Buchstabe: der Titel steht direkt am Kreis. */
-.cal-date .cal-due-task .astryx-checkbox-input > div { gap:0; }
+:is(.cal-date,.cal-whole) .cal-due-task .astryx-checkbox-input > div { gap:0; }
 /* Mehr Aufgaben, als in die Zeile passen: ein Knopf zeigt alle in der Liste. */
 .cal-due > button { justify-self:start; }
 .cal-list .cal-due { padding-block:var(--space-1); }
 .cal-set-name { display:grid; gap:var(--space-1); padding:var(--space-1) var(--space-2); }
+/* „Calendars and display“: links der Name, rechts die Wahl. Das Menü der Wahl liegt im DOM neben ihr, deshalb eine Klasse. */
+.cal-options { display:grid; gap:var(--space-2); min-width:0; overflow-wrap:anywhere; }
+.cal-options > h3:not(:first-child) { margin-top:var(--space-3); }
+.cal-options > button { justify-self:start; margin-top:var(--space-2); }
+.cal-option { display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); min-width:0; font-size:var(--type-ui-size); }
+.cal-option-value { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-1); min-width:0; }

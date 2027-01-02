@@ -19,7 +19,7 @@ export function LocalSyncAction({ busy, onConnect }: { busy: boolean; onConnect(
   const sharing = [local.tailnet && "Tailscale", local.icloud && "iCloud"].filter(Boolean).join(" and ");
   return (
     <Row label="Host on this Mac"
-      hint={`Sync this workspace with the local server${sharing ? " using your existing " + sharing + " settings" : ""}. Keep Based open while using it.`}>
+      hint={`Works while Based is open${sharing ? ", with your " + sharing + " settings" : ""}.`}>
       <BasedButton label={running ? "Sync on this Mac" : "Start & sync"} disabled={busy || local.status === "starting"} onClick={onConnect} />
     </Row>
   );
@@ -33,7 +33,7 @@ export function SyncAgentActions({ server, onModels }: { server: SyncConfig; onM
   if (!settingsPageVisible("ai-apps")) return null;
   const remote = serverTarget(server, local.url);
   return <>
-    <Row label="AI apps" hint={remote ? "Choose the commands each app can use on this server." : "Use the local server from Claude, Codex or Cursor."}>
+    <Row label="AI apps">
       <BasedButton label="Connect AI apps" onClick={() => setOpen(true)} />
       {ai && settingsPageVisible("agents") ? <BasedButton label="Models" variant="ghost" onClick={onModels} /> : null}
     </Row>

@@ -47,7 +47,6 @@ export function BrainComposerBar({ brain, onDecided, onUseLocal }: { brain: Brai
     <div className="brain-bar" data-testid="brain-bar">
       {showSkills ? (
         <div className="brain-chips" role="group" aria-label="Skills for this message" data-testid="skill-chips">
-          <span className="t-meta">Skills</span>
           {s.chips.map((c) => (
             <span key={c.id} className="brain-chip" data-testid="skill-chip" data-skill={c.name} title={c.description}>
               <DropdownMenu

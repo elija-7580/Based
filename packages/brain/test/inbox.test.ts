@@ -251,10 +251,12 @@ describe("Vorschläge („For you“)", () => {
     inbox.sync({ routineIdeas: ideas });
     const today = suggestionList(inbox.suggestions(), "today", clock.now);
     expect(today.map((s) => [s.data.kind, s.data.title])).toEqual([
-      ["entity", "Main agent is waiting for your approval"],
+      ["entity", "Clean up the wiki"],
       ["prompt", "Try again: Research competitors"],
       ["routine", "Morning briefing"],
     ]);
+    // Der Titel ist die Aufgabe, darunter steht, was der Agent will: zwei Freigaben sehen nie gleich aus.
+    expect(suggestionLine(today[0]!.data)).toBe("Wants to move a page to the Trash");
     expect(suggestionCounts(inbox.suggestions(), clock.now)).toEqual({ today: 3, toDo: 1, suggestions: 2, done: 0 });
     expect(suggestionSections(today).map((s) => [s.topic?.name, s.rows.length])).toEqual([[undefined, 2], ["Routines", 1]]);
     // Freigabe erteilt: der Vorschlag fällt weg, ohne in „Done“ zu stehen
@@ -380,7 +382,7 @@ describe("Vorschläge („For you“)", () => {
     clock.advance(40 * 86_400_000);
     inbox.sync();
     expect(routine("Prepare the weekly numbers", "Other words.").text).toContain("declined this routine before");
-    expect(call("list_suggestions").text).toContain("- Prepare the weekly numbers · Every Friday at 15:00");
+    expect(call("list_suggestions").text).toContain("- Prepare the weekly numbers · Fridays at 15:00");
   });
 
   // Dritte Durchsicht (25.12.2026, F1–F9)
@@ -491,8 +493,8 @@ describe("Vorschläge („For you“)", () => {
   });
 
   it("Freigabe in Worten: Zeitplan und Rechte der Routine", () => {
-    expect(["every 2d 08:00", "daily 07:30", "weekdays 18:00", "weekly mon,thu 09:00", "monthly 1 08:00", "every 2h", "every 5.5m", "hourly", "nonsense"].map(scheduleInWords)).toEqual([
-      "Every 2 days at 08:00", "Every day at 07:30", "Every weekday at 18:00", "Every Monday, Thursday at 09:00", "Every month on day 1 at 08:00", "Every 2 hours", "Every 5.5 minutes", "Every hour", "nonsense",
+    expect(["every 2d 08:00", "daily 07:30", "weekdays 18:00", "weekly mon,thu 09:00", "weekly sun,mon,wed 10:00", "monthly 1 08:00", "every 2h", "every 5.5m", "hourly", "2027-01-05 09:00", "nonsense"].map(scheduleInWords)).toEqual([
+      "Every 2 days at 08:00", "Daily at 07:30", "Weekdays at 18:00", "Mondays and Thursdays at 09:00", "Mondays, Wednesdays and Sundays at 10:00", "Monthly on day 1 at 08:00", "Every 2 hours", "Every 5.5 minutes", "Every hour", "Once on 5 Jan 2027 at 09:00", "nonsense",
     ]);
     // Die Sätze sagen nur, was die Regeln halten (permissions.ts)
     expect(routineRights({ permissions: { mode: "askEdits" }, perTaskEUR: 0.5 })).toEqual([

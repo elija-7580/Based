@@ -4,12 +4,6 @@
 .sidebar .synced { margin-top: 0; padding-block: var(--space-2); }
 /* Der Status gibt nach (kürzt mit …), die Icons bleiben immer ganz sichtbar – auch bei schmaler Seitenleiste. */
 .synced-text { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-/* BSD-308: Im ruhigen Zustand (On this device, Synced) steht in der Icon-Zeile nur der Punkt; der Text bleibt für
-   Screenreader und im Tooltip. Text erscheint, sobald etwas Aufmerksamkeit braucht (Not saved, Offline, Sync error,
-   Read-only, Syncing…, Opening…) oder Dateien hochgeladen werden. */
-.synced-row .synced:is([data-state="local"], [data-state="synced"]):not([data-assets]) .synced-text {
-  position: absolute; width: 1px; height: 1px; flex: none; clip: rect(0 0 0 0);
-}
 .synced-row .synced { min-height: var(--space-5); }
 .nav-icon { position: relative; color: var(--ink-2); }
 .nav-icon[aria-current="page"] { background: var(--accent-soft); color: var(--ink); }

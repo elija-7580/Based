@@ -40,7 +40,7 @@ export function AIRequestsSection({ client, state }: SettingsSectionProps) {
       {failed ?? (!snap ? (
         <Note testID="ai-requests-loading">Loading requests…</Note>
       ) : requests.length === 0 ? (
-        <Note testID="ai-requests-empty">When an AI app asks before it deletes or shares something, the request waits here.</Note>
+        <Note testID="ai-requests-empty">Nothing is waiting for you.</Note>
       ) : (
         <Lines gap={4} testID="ai-requests">
           {requests.map((r) => (

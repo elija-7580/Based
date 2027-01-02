@@ -86,7 +86,7 @@ for (const theme of ["light", "dark"] as const) {
     // eine unbekannte Person wird angelegt; dieselbe Beziehung entsteht kein zweites Mal
     await relations.getByRole("button", { name: "Add relationship" }).click();
     await page.getByTestId("customers-add-relation").getByLabel("Person").fill("Newt Scamander");
-    await expect(page.getByTestId("customers-relation-plan")).toContainText("isn't in Customers yet and will be added");
+    await expect(page.getByTestId("customers-relation-plan")).toContainText("isn't in People yet and will be added");
     await page.getByTestId("customers-add-relation").getByLabel("Person").press("Enter");
     await expect(page.getByTestId("customers-add-relation")).toHaveCount(0);
     await expect(relations.locator("li")).toHaveCount(2);
@@ -98,13 +98,15 @@ for (const theme of ["light", "dark"] as const) {
 
     // Rolle und In Kontakt bleiben
     const details = page.getByTestId("customer-details");
-    await details.getByTestId("customer-title").getByRole("button").click();
+    const add = async (name: string) => { await details.getByRole("button", { name: "Add detail" }).click(); await page.getByRole("menuitem", { name }).click(); };
+    await add("Job title");
     await details.getByRole("textbox", { name: "Job title" }).fill("Head of Sales");
     await page.keyboard.press("Enter");
     // Abnahme 22.12.2026: die Nummer steht oben bei Rolle, Firma und Adresse, ohne zu rollen.
     for (const [id, text] of [["title", "Head of Sales"], ["company", "Acme"], ["email", "jane.doe@acme.com"], ["phone", "+43 660 1000000"]] as const) await expect(page.getByTestId("customer-" + id)).toContainText(text);
     await expect(page.getByTestId("customer-phone")).toBeInViewport({ ratio: 1 });
     await expect(record(page).getByRole("button", { name: "Call Jane Doe" })).toBeVisible();
+    await add("Stay in touch");
     await details.getByTestId("customer-rhythm").getByRole("button").click();
     await page.getByRole("menuitem", { name: "Every week" }).click();
     await expect(page.getByTestId("customer-due")).toContainText("in 7 days");
@@ -117,7 +119,7 @@ for (const theme of ["light", "dark"] as const) {
     const timeline = page.getByTestId("customer-timeline");
     await expect(timeline.locator("li").first()).toContainText("In contact");
     await expect(timeline).toContainText("Reports to Lena Haddad");
-    await expect(timeline.locator("li").last()).toContainText("Added to Customers");
+    await expect(timeline.locator("li").last()).toContainText("Added to People");
     await fits(page, "customer-screen");
     await shots(page, "timeline", theme, browserName);
     await timeline.getByRole("link", { name: "Reports to Lena Haddad" }).click();
@@ -151,7 +153,7 @@ for (const theme of ["light", "dark"] as const) {
     const vcf = ["BEGIN:VCARD", "VERSION:3.0", "N:Doe;Jane;;;", "FN:Jane Doe", "ORG:Acme;", "TITLE:Head of Sales", "item1.EMAIL;type=INTERNET:jane@acme.com", "TEL;type=CELL:+43 660 1234567", "END:VCARD",
       "BEGIN:VCARD", "VERSION:3.0", "FN:Omar Haddad", "ORG:Initech", "END:VCARD", "BEGIN:VCARD", "VERSION:3.0", "NOTE:empty", "END:VCARD"].join("\r\n");
     await areaMore(page);
-    await expect(page.getByRole("menuitem", { name: /^Import people/ })).toContainText("vCard from iCloud or Google, a LinkedIn export");
+    await expect(page.getByRole("menuitem", { name: /^Import people/ })).toContainText("vCard, LinkedIn export or CSV");
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("menuitem", { name: /^Import people/ }).click();
     await (await chooser).setFiles({ name: "contacts.vcf", mimeType: "text/vcard", buffer: Buffer.from(vcf) });
@@ -363,7 +365,8 @@ test("Customers hat seine eigene Leiste: Listen, Follow-ups, Pipelines; auch auf
   await area.getByRole("button", { name: /^All people/ }).click();
   await expect(page).toHaveURL(/#customers-people$/);
   await expect(area.getByRole("button", { name: /^All people/ })).toHaveAttribute("aria-current", "page");
-  await expect(area.getByRole("button", { name: /^All people/ })).toContainText("1");
+  // Zahlen stehen nur, wo etwas zu tun ist
+  await expect(area.getByRole("button", { name: /^All people/ })).toHaveText("All people");
   await area.getByRole("button", { name: "Follow-ups" }).click();
   await expect(page).toHaveURL(/#customers-sales$/);
   await area.getByRole("button", { name: "Sales", exact: true }).click();
@@ -433,18 +436,18 @@ test("Companies grouped by the selected board, filtered and restored", async ({ 
   };
   await expect(rows.getByRole("heading")).toHaveCount(0);
   await choose("Acquisition");
-  await expect(rows.getByRole("heading")).toHaveText(["Demo · 1", "Unassigned · 1"]);
+  await expect(rows.getByRole("heading")).toHaveText(["Demo", "Unassigned"]);
   await choose("Support");
-  await expect(rows.getByRole("heading")).toHaveText(["Onboarding · 1", "Unassigned · 1"]);
+  await expect(rows.getByRole("heading")).toHaveText(["Onboarding", "Unassigned"]);
   await choose("Acquisition");
   await customers(page, { op: "saveDeal", rowID: deal.rowID, patch: { stage: "Intro" } });
-  await expect(rows.getByRole("heading")).toHaveText(["Intro · 1", "Unassigned · 1"]);
+  await expect(rows.getByRole("heading")).toHaveText(["Intro", "Unassigned"]);
   await page.getByPlaceholder("Search companies").fill("north");
-  await expect(rows.getByRole("heading")).toHaveText(["Intro · 1"]);
+  await expect(rows.getByRole("heading")).toHaveText(["Intro"]);
   await rows.getByRole("link", { name: "Northstar" }).click();
   await expect(record(page)).toBeVisible();
   await page.goBack();
-  await expect(rows.getByRole("heading")).toHaveText(["Intro · 1"]);
+  await expect(rows.getByRole("heading")).toHaveText(["Intro"]);
   await expect(page.getByPlaceholder("Search companies")).toHaveValue("north");
   await expect(rows.getByRole("link", { name: "Northstar" })).toBeFocused();
   await choose("No grouping");

@@ -9,6 +9,12 @@ import { isConversationTurn } from "./conversation.js";
 import type { TaskData } from "./task.js";
 import type { CalendarEvent } from "../calendar/ics.js";
 
+/** Ergebnis eines Laufs, für den es kein Modell gab (agentRunner.ts). Der Anfang bleibt: gespeicherte Läufe werden daran erkannt. */
+export const NO_MODEL_RESULT = "No model is set up. Settings → Models: sign in to a plan or add a key.";
+
+/** Fehlte nur das Modell? Ohne eines scheitert auch der nächste Versuch. */
+export const failedWithoutModel = (reason: string | undefined): boolean => reason?.startsWith("No model is set up.") === true;
+
 /** No automatic second attempt after a write, even if the remote acknowledgement never arrived. */
 export function retryBlock(d: RunData, task?: TaskData): string | undefined {
   if (d.pendingEffect) return "The external action has no confirmed result. Check the outcome before starting a new task.";

@@ -40,8 +40,8 @@ function HomePlainContent({ state, onNewPage, onQuickFind }: { state: ShellState
           <div className="trash-title"><h1 className="t-heading">Home</h1></div>
         </header>
         <p className="t-desc trash-hint">
-          {canChoose ? "Choose a page to open whenever you go Home. You can change it in Settings under Home & pages."
-            : readOnly ? "This workspace is read-only. There are no pages to choose from."
+          {canChoose ? "Choose the page Home opens."
+            : readOnly ? "This workspace is read-only and has no pages."
             : "Create a page, then choose Set as Home from its menu."}
         </p>
         <div className="home-plain-actions">

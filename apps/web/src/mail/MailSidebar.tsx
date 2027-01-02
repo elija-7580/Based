@@ -2,14 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Leiste des Mail-Bereichs in der Seitenleiste der Hülle (shell/areaSidebar.tsx): bei mehreren Konten „All inboxes“
-// und je Konto eine Zeile, darunter Inbox, Flagged, Drafts, Sent, Archive, Trash, unter „More“ die übrigen Ordner (mit „+“ für einen neuen) und
-// am Ende das Konto (hinzufügen, Einstellungen, Signatur). Ungelesene als schlichte Zahl. Liest nur den Speicher.
+// und je Konto eine Zeile, darunter Inbox, Flagged, Drafts, Sent, Archive, Trash, unter „More“ die übrigen Ordner (mit „+“ für einen neuen).
+// Einstellungen und Signatur stehen im Menü des Kontos (Rechtsklick, ⇧F10 oder ⋯ an seiner Zeile; bei einem Konto im Kopf der
+// Postfächer). Ungelesene als schlichte Zahl. Liest nur den Speicher.
 // Ist die Leiste nicht zu sehen (⌘\, schmales Fenster, nicht aktive Hälfte), zeigt `MailScreen` Reiter und Konto-Menü.
-import { memo } from "react";
-import { savedIDOf, savedView, type MailFolder, type MailSavedSearch } from "@based/brain/mail";
+import { memo, useState } from "react";
+import { savedIDOf, savedView, type MailAccount, type MailFolder, type MailSavedSearch } from "@based/brain/mail";
 import { BasedIconButton, BasedNavRow, type BasedNavRowDrop } from "@based/ui/astryx";
+import { showMenu } from "@based/ui/native";
 import { Icon, type IconName } from "../icons.js";
-import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
+import { AreaPlace, AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { confirmLeave } from "../shell/draftGuard.js";
 import { MacAccounts } from "./MacAccountsSection.js";
 import type { MailSelection, MailState, MailStore } from "./store.js";
@@ -90,15 +92,43 @@ export function openForm(store: MailStore, form: Parameters<MailStore["showForm"
 }
 
 /** Seit 13.12.2026 in shell/areaSidebar.tsx (gilt für alle Bereiche); hier weiter angeboten für bestehende Importe. */
-export { useAreaSidebarShown } from "../shell/areaSidebar.js";
+export { useAreaHead, useAreaSidebarShown } from "../shell/areaSidebar.js";
+
+const addAccount = (store: MailStore) => openForm(store, { accountDialog: { mode: "add" } });
+
+/** Alles, was zu einem Konto gehört, am Konto selbst: als ⋯ und beim Rechtsklick auf seine Zeile. `only`: das einzige Konto. */
+function useAccountMenu(store: MailStore, a: MailAccount, only: boolean) {
+  const [open, setOpen] = useState(false);
+  const show = (at: HTMLElement | { x: number; y: number }) => {
+    setOpen(true);
+    showMenu([
+      { label: "Account settings", icon: "settings", run: () => openForm(store, { accountDialog: { mode: "edit", id: a.id } }) },
+      { label: "Signature…", icon: "edit", run: () => openForm(store, { signatureDialog: a.id }) },
+      ...(only ? [{ separator: true as const }, { label: "Add account", icon: "plus", run: () => addAccount(store) }] : []),
+    ], at, { label: a.name, onClose: () => setOpen(false) });
+  };
+  const button = <BasedIconButton label={`Options for ${a.name}`} tooltip="Account options" icon={<Icon name="more" size={16} />} menu={{ expanded: open }} testID="mail-account-options" onClick={show} />;
+  return { open, show, button };
+}
+
+function AccountRow({ a, store, current, onClick }: { a: MailAccount; store: MailStore; current: boolean; onClick: () => void }) {
+  const menu = useAccountMenu(store, a, false);
+  return (
+    <div className="mail-account" data-open={menu.open ? "" : undefined} onContextMenu={(e) => { e.preventDefault(); menu.show({ x: e.clientX, y: e.clientY }); }}>
+      <BasedNavRow label={a.name} icon={<Icon name="agent" size={16} filled={false} />} count={a.unread} current={current} onClick={onClick} testID="mail-account" />
+      <span className="mail-account-more">{menu.button}</span>
+    </div>
+  );
+}
+
+const OnlyAccount = ({ a, store }: { a: MailAccount; store: MailStore }) => useAccountMenu(store, a, true).button;
 
 export const MailSidebar = memo(function MailSidebar({ s, store }: { s: MailState; store: MailStore }) {
   const sel = s.selection;
   const several = s.accounts.length > 1;
   const account = folderAccount(s);
   const others = account ? s.folders.filter((f) => f.accountId === account && (f.role === "other" || f.role === "junk")) : [];
-  const editable = sel.accountId ? s.accounts.filter((a) => a.id === sel.accountId) : s.accounts;
-  const named = editable.length > 1;
+  const only = several ? undefined : s.accounts[0];
   const icon = (name: IconName) => <Icon name={name} size={16} filled={false} />;
   // Ziehen in einen Ordner (wie in Apple Mail): Ziel ist eine Rolle (inbox, archive, trash, junk) oder der Pfad eines
   // eigenen Ordners. Ein eigener Ordner nimmt nur Mails seines Kontos; „Undo“ im Hinweis holt sie zurück.
@@ -120,19 +150,20 @@ export const MailSidebar = memo(function MailSidebar({ s, store }: { s: MailStat
     if (!accountDialog && signatureDialog === undefined && !mailboxDialog) { store.select(patch); return; }
     void confirmLeave().then((ok) => { if (ok) store.select(patch); });
   };
-  return (
+  return (<>
+    <AreaPlace name={viewLabel(s)} />
     <AreaSidebar label="Mail">
       {several ? (
         <div className="mail-accounts">
-          <AreaSection label="Accounts">
+          <AreaSection label="Accounts" action={<BasedIconButton label="Add account" icon={<Icon name="plus" size={16} />} onClick={() => addAccount(store)} testID="mail-add-account" />}>
             <BasedNavRow label="All inboxes" icon={icon("mail")} count={s.accounts.reduce((n, a) => n + a.unread, 0)} current={!sel.accountId} onClick={() => go({ accountId: undefined, view: "inbox" })} testID="mail-account-all" />
             {s.accounts.map((a) => (
-              <BasedNavRow key={a.id} label={a.name} icon={icon("agent")} count={a.unread} current={sel.accountId === a.id} onClick={() => go({ accountId: a.id, view: "inbox" })} testID="mail-account" />
+              <AccountRow key={a.id} a={a} store={store} current={sel.accountId === a.id} onClick={() => go({ accountId: a.id, view: "inbox" })} />
             ))}
           </AreaSection>
         </div>
       ) : null}
-      <AreaSection label={several ? s.accounts.find((a) => a.id === sel.accountId)?.name ?? "All accounts" : "Mailboxes"}>
+      <AreaSection label={several ? s.accounts.find((a) => a.id === sel.accountId)?.name ?? "All accounts" : only?.name || "Mailboxes"} action={only ? <OnlyAccount a={only} store={store} /> : undefined}>
         {MAIL_VIEWS.map((v) => (
           <BasedNavRow key={v.id} label={v.label} icon={icon(v.icon)} count={viewCount(s.folders, v.id, sel.accountId)} current={sel.view === v.id} onClick={() => go({ view: v.id })} testID={`mail-view-${v.id}`} drop={DROP_VIEWS.has(v.id) ? drop(v.id, v.label) : undefined} />
         ))}
@@ -156,11 +187,6 @@ export const MailSidebar = memo(function MailSidebar({ s, store }: { s: MailStat
         </AreaSection>
       ) : null}
       <MacAccounts store={store} />
-      <AreaSection label={several ? "Manage" : "Account"}>
-        <BasedNavRow label="Add account" icon={icon("plus")} onClick={() => openForm(store, { accountDialog: { mode: "add" } })} testID="mail-add-account" />
-        {editable.map((a) => <BasedNavRow key={`settings-${a.id}`} label={named ? `Settings: ${a.name}` : "Account settings"} icon={icon("settings")} onClick={() => openForm(store, { accountDialog: { mode: "edit", id: a.id } })} />)}
-        {editable.map((a) => <BasedNavRow key={`signature-${a.id}`} label={named ? `Signature: ${a.name}` : "Signature…"} icon={icon("edit")} onClick={() => openForm(store, { signatureDialog: a.id })} />)}
-      </AreaSection>
     </AreaSidebar>
-  );
+  </>);
 });

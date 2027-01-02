@@ -19,9 +19,6 @@ async function small(page: Page, where: string): Promise<string[]> {
       if (el.closest("[aria-hidden=true], [inert], .bx2-content, .ProseMirror, [contenteditable=true]")) continue;
       // Gruppenüberschriften („Private“, „Teamspaces“) sind laut elements.md Abschnitt 2 `meta`, auch wenn sie zuklappen.
       if (el.matches(".tree-header-label")) continue;
-      // Sync-Status unten in der Seitenleiste: Statusanzeige in `meta`, die nie gekürzt werden darf (BSD-308); offen als
-      // eigener Feinschliff-Eintrag.
-      if (el.matches("[data-testid=sync-status]")) continue;
       // Text, den man liest: das Element selbst (Feld) oder seine Textknoten
       const field = el.matches("input, textarea, select");
       const text = field ? ((el as HTMLInputElement).value || (el as HTMLInputElement).placeholder || "") : (el.innerText || "").trim();

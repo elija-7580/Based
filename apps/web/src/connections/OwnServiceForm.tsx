@@ -8,7 +8,7 @@ import { splitCommand } from "@based/brain/mcp";
 import { BasedButton, BasedCheck, BasedField, BasedSwitcher, BasedTextArea, useBasedShowMore } from "@based/ui/astryx";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { McpRuntime } from "../chat/mcp.js";
-import { ConnectionForm } from "./ConnectionForm.js";
+import { ConnectionForm, NeedsServer } from "./ConnectionForm.js";
 import { addOwnService, ownBlocked, ownHome, ownPlaces, ownPlacesVersion, placeHint, readVariables, subscribeOwnPlaces, updateOwnService, type OwnPlace } from "./ownServices.js";
 import { sharedAccounts, SharedRequestError, type OwnFound, type OwnSignIn } from "./shared.js";
 
@@ -46,7 +46,7 @@ function Found({ found }: { found: OwnFound }) {
       {found.described ? <>
         <ul className="conn-actions-list">{shown.map((a) => <li key={a.name}><span className="conn-action-name">{a.name}</span><span className="t-meta">{a.write ? "Changes data" : "Reads"}</span>{a.description ? <span className="t-desc">{a.description}</span> : null}</li>)}</ul>
         {toggle ? <span>{toggle}</span> : null}
-      </> : <span className="t-desc" data-testid="own-undescribed">This API has no description Based can read. Agents can still send requests to it if you tell them what to ask for. If the service has an OpenAPI file, enter its address instead.</span>}
+      </> : <span className="t-desc" data-testid="own-undescribed">No description found, so agents need to be told what to ask for. An OpenAPI file works better: enter its address instead.</span>}
     </div>
   );
 }
@@ -123,12 +123,12 @@ function Fields({ rt, c, home, onDone, onCancel }: { rt: McpRuntime; c?: Connect
       {canRun && !c ? <Choice label="What to connect"><BasedSwitcher label="What to connect" value={kind} disabled={busy} onChange={(v) => { changed(setKind)(v as "address" | "program"); }} items={[{ id: "address", label: "Address" }, { id: "program", label: "Program on this Mac" }]} /></Choice> : null}
       {kind === "address" ? <>
         <BasedField label="Address" value={address} onChange={changed(setAddress)} disabled={busy} inputMode="url" autoComplete="off" required placeholder="http://192.168.1.20:8080 or https://tasks.example.com" {...(c ? {} : { autoFocus: true })}
-          hint="The service itself, its OpenAPI file or its MCP address." />
+          hint="The service, its OpenAPI file or its MCP address." />
         {usable.length > 1 ? <Choice label="Reached from" hint={placeHint(place)}><BasedSwitcher label="Reached from" value={place.id} disabled={busy} onChange={(v) => changed(setChosen)(v as OwnPlace["id"])} items={usable.map((p) => ({ id: p.id, label: p.label }))} /></Choice>
-          : loopbackHost(host) && !place.computer ? <p className="t-desc" data-testid="own-localhost">Here, “{host}” is your Based server itself. For a service on your Mac, open Based on that Mac and add it there.</p> : null}
+          : loopbackHost(host) && !place.computer ? <p className="t-desc" data-testid="own-localhost">“{host}” is your Based server here. For a service on your Mac, add it in Based on that Mac.</p> : null}
         {askNetwork ? <BasedCheck label="Allow this address in your own network" checked={network} disabled={busy} onChange={changed(setNetwork)} description="Only for this service. Based contacts no other device in your network." /> : null}
         <Choice label="Sign-in"><BasedSwitcher label="Sign-in" value={signIn} disabled={busy} onChange={(v) => { changed(setSignIn)(v as SignInType); setLabel(v === saved?.signIn ? saved.label ?? "" : v === "header" ? "X-API-Key" : ""); setSecret(""); }} items={SIGN_INS} /></Choice>
-        {signIn === "header" ? <BasedField label="Header" value={label} onChange={changed(setLabel)} disabled={busy} autoComplete="off" required hint="The name the service expects, for example X-API-Key." /> : null}
+        {signIn === "header" ? <BasedField label="Header" value={label} onChange={changed(setLabel)} disabled={busy} autoComplete="off" required hint="For example X-API-Key." /> : null}
         {signIn === "basic" ? <BasedField label="Username" value={label} onChange={changed(setLabel)} disabled={busy} autoComplete="off" required /> : null}
         {signIn === "none" ? null : <BasedField label={signIn === "token" ? "Token" : signIn === "header" ? "Key" : "Password"} type="password" value={secret} onChange={changed(setSecret)} disabled={busy} autoComplete="off"
           {...(keeps ? { placeholder: "Saved. Enter a new one to replace it" } : { required: signIn !== "basic" })}
@@ -142,9 +142,9 @@ function Fields({ rt, c, home, onDone, onCancel }: { rt: McpRuntime; c?: Connect
       {found ? <>
         <Found found={found} />
         {c ? null : <BasedField label="Name" value={name} onChange={setName} disabled={busy} required />}
-        {found.service === "api" ? <Choice label="Access" hint={access === "read" ? "Chat and agents can only look things up." : "Every change waits for your okay."}><BasedSwitcher label="Access" value={access} disabled={busy} onChange={(v) => setAccess(v as "read" | "write")} items={[{ id: "write", label: "Read and change" }, { id: "read", label: "Read only" }]} /></Choice>
+        {found.service === "api" ? <Choice label="Access" hint={access === "read" ? "Nothing can be changed there." : "Every change waits for your okay."}><BasedSwitcher label="Access" value={access} disabled={busy} onChange={(v) => setAccess(v as "read" | "write")} items={[{ id: "write", label: "Read and change" }, { id: "read", label: "Read only" }]} /></Choice>
           : <p className="t-desc">Every change waits for your okay.</p>}
-        {c ? null : <BasedCheck label="Let agents use it" checked={agents} disabled={busy} onChange={setAgents} description="Also agents that work in the background. Without this, only chat can use it." />}
+        {c ? null : <BasedCheck label="Let agents use it" checked={agents} disabled={busy} onChange={setAgents} description="Also in the background. Off: chat only." />}
       </> : null}
     </ConnectionForm>
   );
@@ -158,6 +158,7 @@ function usePlaces() {
 export function OwnServiceForm({ rt, onDone, onCancel }: { rt: McpRuntime; onDone(message?: string): void; onCancel(): void }) {
   usePlaces();
   if (ownPlaces().length) return <Fields rt={rt} onDone={onDone} onCancel={onCancel} />;
+  if (!sharedAccounts().url()) return <NeedsServer onCancel={onCancel}><span data-testid="own-blocked">{ownBlocked()}</span></NeedsServer>;
   return <div className="conn-form"><p className="t-desc" data-testid="own-blocked">{ownBlocked()}</p><div className="conn-form-actions"><BasedButton label="Back" variant="ghost" onClick={onCancel} /></div></div>;
 }
 

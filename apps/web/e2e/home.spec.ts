@@ -3,6 +3,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { areaMore } from "./area-more.js";
+import { classicHome } from "./classic-home.js";
+
+// This spec is about the classic Home; Daily Home has its own (daily-home.spec.ts).
+test.beforeEach(({ context }) => classicHome(context));
 
 // Startseite als eine Liste (Elija 11.12.2026; vorher Zeitbogen, BSD-162/197/133) mit Auftragskarte am Composer, mit dem
 // Scripted-Planer (`__basedTasks.useRules()`, ohne Netz): frischer Workspace → Leerzustand; Senden → Karte durchläuft
@@ -36,6 +40,7 @@ test("Leerzustand → Senden → Karte durchläuft Zustände → landet; Undo; R
   // eigenes Profil: WebKit hat OPFS nur in einem dauerhaften Kontext
   const dir = mkdtempSync(join(tmpdir(), "based-home-"));
   const ctx = await playwright[browserName].launchPersistentContext(dir, { baseURL: baseURL! });
+  await classicHome(ctx);
   try {
     const page = ctx.pages()[0] ?? (await ctx.newPage());
     await open(page);
@@ -235,8 +240,8 @@ test("Work progress opens the matching row and respects the current view", async
     await dialog.getByRole("button", { name: "Done", exact: true }).click();
   };
   await show("Agents");
-  await expect(progress).toBeVisible();
-  await expect(first).toHaveCount(0);
+  // Nichts, was zählt: dann steht dort auch keine Null.
+  await expect(progress).toHaveCount(0);
   await show("All");
   await expect(first).toBeVisible();
 });
@@ -389,7 +394,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 1280, height: 820 });
     await open(page);
     // frischer Workspace: Datum ja, Überblick nein, Leerzustand mit dem nächsten Schritt
-    await expect(page.getByTestId("home-date")).toHaveText(new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }));
+    await expect(page.getByTestId("home-date")).toHaveText(new Date().toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "long" }));
     await expect(page.getByTestId("home-brief")).toHaveCount(0);
     await expect(page.getByTestId("home-empty")).toBeVisible();
     await expect(field(page)).toBeInViewport();
@@ -647,7 +652,7 @@ test("Home keeps the draft in the selected project across Meetings", async ({ pa
   const project = page.getByTestId("home-context");
   await project.getByRole("button").click();
   await page.getByRole("menuitem", { name: "Studio website" }).click();
-  await expect(page.getByTestId("request-context")).toContainText("Studio website · Default model");
+  await expect(page.getByTestId("request-context")).toContainText("Studio website");
   await expect(page.getByTestId("home-planner")).toHaveCount(0);
   await field(page).fill("Check the photos before publishing");
   await page.getByTestId("home-agenda").getByRole("button", { name: "Meetings" }).click();

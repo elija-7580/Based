@@ -13,7 +13,6 @@ test("Namen in der Leiste auch im kleinen Fenster und direkte Sprünge", async (
   await page.evaluate(() => localStorage.setItem("based.layout.v1", JSON.stringify({ railLabels: true })));
   await page.reload();
   const labels = page.getByTestId("rail").locator('[data-nav-id]:not([data-nav-id="search"], [data-nav-id="create"]) .rail-label');
-  await expect(page.getByTestId("sync-card")).toHaveAttribute("aria-label", /Stored/);
   await page.setViewportSize({ width: 900, height: 820 });
   for (const toggle of [false, true]) {
     if (toggle) await page.keyboard.press("ControlOrMeta+Backslash");
@@ -210,7 +209,7 @@ test("Ideenablage lädt das Sprachmodell nur nach Bestätigung", async ({ page }
   const search = dialog.getByPlaceholder("Filter pages");
   await search.fill("Test");
   finish();
-  await expect(dialog).toContainText("Ready for WAV");
+  await expect(dialog.getByText("Ready", { exact: true })).toBeVisible();
   await expect(search).toBeFocused();
   expect(writes).toEqual([{ action: "download", id: "whisper-base" }]);
 });

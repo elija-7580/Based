@@ -46,7 +46,6 @@ function WebModels({ config = aiConfig(), compact = false, initialKind }: { conf
   const [kind, setKind] = useState<ProviderKind | undefined>(initialKind);
   const active = config.activeModel();
   const selected = kind ?? (active?.program ? undefined : active?.kind);
-  const connected = (id: Plan) => config.providers().some(p => p.id === id && p.ready);
   useEffect(() => { if (!state.loaded) void config.load(); }, [config, state.loaded]);
   const permissions = PERMISSIONS.map((x) => ({ id: x.mode, label: x.name }));
   const permission = PERMISSIONS.find((x) => x.mode === state.settings.permission)?.desc;
@@ -55,7 +54,7 @@ function WebModels({ config = aiConfig(), compact = false, initialKind }: { conf
     options={PROVIDERS.map((x) => ({ id: x.kind, label: x.kind === "claude" ? "Claude subscription" : x.name,
       icon: <ModelLogo model={x.kind} fallback={<Icon name="model" size={16} />} />, ...(x.needsKey ? { description: "API key" } : {}) }))} />;
   const provider = selected === "claude" || selected === "chatgpt" ? <>
-    {config.codingClient() && <p className="t-desc">{config.executionLocation()}{connected(selected) && " · Connected"}</p>}
+    {config.codingClient() && <p className="t-desc">{config.executionLocation()}</p>}
     {selected === "claude" ? <ClaudePlanPanel config={config} on={state.settings.providers.claude.models.length > 0} /> :
       <ChatGPTPanel config={config} on={state.settings.providers.chatgpt.models.length > 0} />}
   </> : selected ? <ProviderEditor key={selected} config={config} kind={selected} /> : null;
@@ -63,14 +62,14 @@ function WebModels({ config = aiConfig(), compact = false, initialKind }: { conf
   if (!compact) return (
     <section className="ai-settings-page" aria-label="AI models" data-testid="ai-settings">
       <Group>
-        {usable ? <Row label="Chat model" hint="All chats on this device. Agents keep their own model.">
+        {usable ? <Row label="Chat model">
           <ModelPicker label="Chat model" testID="ai-active-model" config={config} />
         </Row> : null}
         <Row label="What Based may do alone" hint={permission}>
           <BasedPicker label="What Based may do alone" brief value={state.settings.permission} onChange={(v) => config.setPermission(v as PermissionMode)}
             options={PERMISSIONS.map((x) => ({ id: x.mode, label: x.name, description: x.desc }))} />
         </Row>
-        <Row label={usable ? "Accounts and keys" : "Connect a model"} hint={usable ? "Add another subscription, provider or key." : "Use a subscription you already pay for, or Ollama. No API key needed."}>
+        <Row label={usable ? "Accounts and keys" : "Connect a model"} hint={usable ? undefined : "No API key needed."}>
           <QuickModelSetup onChoose={setKind} />
         </Row>
         <div className="ai-settings ai-settings-provider">{picker}{provider}</div>
@@ -83,7 +82,7 @@ function WebModels({ config = aiConfig(), compact = false, initialKind }: { conf
     <section className="ai-settings" aria-label="AI models" data-testid="ai-settings">
       <div>
         <h2 className="t-heading">AI models</h2>
-        <p className="t-desc">{active ? "Your selection applies to all chats on this device. Agent settings stay separate." : "Choose a subscription or use Ollama. No API key needed."}</p>
+        {active ? null : <p className="t-desc">No API key needed.</p>}
       </div>
       {usable && <ModelPicker label="Chat model" testID="ai-active-model" config={config} />}
       <QuickModelSetup onChoose={setKind} />
@@ -163,7 +162,7 @@ function PlanPanel({ config, on, kind, sheet = false, onUse }: PlanPanelProps & 
   return (
     <div className="fields" data-testid={kind === "claude" ? "claude-plan-status" : "chatgpt-status"} data-state={state}>
       {!client ? <>
-        <p className="t-desc">Connect the Mac or server that uses your {name} account. Based will check it automatically.</p>
+        <p className="t-desc">Connect the Mac or server that uses your {name} account.</p>
         <div className="ai-actions">
           <BasedButton label="Open Sync & server" onClick={() => {
             onUse?.();
@@ -174,7 +173,7 @@ function PlanPanel({ config, on, kind, sheet = false, onUse }: PlanPanelProps & 
       </> : <>
         {canLogin && (kind === "chatgpt" ? <ChatGPTLogin target={client.opts} local={config.executionLocation() === "This Mac"} onReady={check} />
           : <ClaudeLogin target={client.opts} local={config.executionLocation() === "This Mac"} onReady={check} />)}
-        {(!canLogin || details) && <p className="t-desc" role="status">{status?.fix && !details
+        {(!canLogin || details) && !status?.ready && <p className="t-desc" role="status">{status?.fix && !details
           ? (!status.installed ? tool + " needs to be installed." : "login" in status && status.login === "apiKey"
             ? "Codex is using an API key. Switching accounts affects everyone using this server."
             : kind === "claude" && status && "signIn" in status && ownClaudeSignIn(status.signIn) ? "Sign in to Claude Code yourself, in a terminal on the connected computer."
@@ -184,14 +183,13 @@ function PlanPanel({ config, on, kind, sheet = false, onUse }: PlanPanelProps & 
           <BasedButton variant="ghost" label={canLogin ? "Manual setup" : "Show setup instructions"} onClick={() => setDetails(true)} />
         </div>}
         {status?.fix && details && <>
-          <p className="t-desc">Run this in Terminal on the connected computer, then return here.</p>
+          <p className="t-desc">Run this in Terminal on the connected computer.</p>
           <code className="ai-command">{status.fix}</code>
           <div className="ai-actions">
             <BasedButton label="Copy command" onClick={async () => setCopied(await copyText(status.fix!) ? "Copied" : "Select the command to copy it manually.")} />
             {copied && <span className="t-meta" role="status">{copied}</span>}
           </div>
         </>}
-        {status?.ready && <p className="t-desc">{tool} can use your workspace through Based’s MCP tools.</p>}
       </>}
       <div className="ai-actions">
         {status?.ready && (active ? <span className="t-meta" role="status">In use</span> :

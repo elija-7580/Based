@@ -31,7 +31,7 @@ export function CaptureTranscript({ client, data, onSetup }: {
   }, [client, data, page]);
 
   if (!page || !meeting || !host?.transcribeNow) return null;
-  if (meeting.hasTranscript) return <span className="t-desc" role="status">Transcript saved with the recording</span>;
+  if (meeting.hasTranscript) return <span className="t-desc" role="status">Transcript saved</span>;
   if (!host.hasTranscriber()) return <BasedButton label="Set up transcription" onClick={onSetup} />;
 
   const transcribe = async () => {
@@ -59,33 +59,32 @@ export function CaptureTranscript({ client, data, onSetup }: {
     <BasedButton label="Transcribe" busy={busy || state?.processing.includes(meeting.id)} onClick={() => setConfirm(true)} />
     {message ? <span className="t-desc" role="status">{message}</span> : null}
     {confirm ? <BasedConfirm open title="Transcribe this recording?" actionLabel="Transcribe"
-      description="Based will send this recording to your configured transcription service and save the transcript with the recording. Enabled Inbox summaries and meeting routines may process the transcript."
+      description="Based sends the recording to your transcription service. Inbox summaries and meeting routines you turned on may process the transcript."
       onClose={() => setConfirm(false)} onConfirm={transcribe} danger={false} busy={busy} /> : null}
   </>;
 }
 
-const stages = { saved: "Saved locally", synced: "Synced", transcribed: "Transcribed", filed: "Filed" };
-export function ideaLabel(data: NotificationData) {
-  const { state } = ideaProgress(data);
-  return state === "filed" || state === "transcribed" || state === "synced" ? stages[state] : stages.saved;
+/** Only what ended: saved, synced and transcribed are the normal way there and stay silent. */
+export function ideaLabel(data: NotificationData): string | undefined {
+  if (data.captureIdea?.status === "failed") return "Filing failed";
+  return ideaProgress(data).state === "filed" ? "Filed" : undefined;
 }
 
 /** What `GET /agents/v1/capture-ideas` reports: is a filing rule on, can the server develop ideas, since when. */
 export type IdeaRuleState = { enabled: boolean; available?: boolean; since?: number };
 
 /**
- * Why an idea the server has not picked up stays in Inbox (Abnahme Runde 2, A5): without this line the row only said
- * “Saved locally”, also when nothing would ever happen to it. `rule` is undefined while unknown.
+ * Why an idea the server has not picked up stays in Inbox (Abnahme Runde 2, A5). `rule` is undefined while unknown.
  */
 export function ideaHint(data: NotificationData, connected: boolean, rule: IdeaRuleState | undefined): { text: string; setup?: true } | undefined {
   const idea = data.captureIdea;
   if (data.kind !== "capture" || !idea || idea.runID || idea.status !== "waiting" || data.state === "done") return undefined;
-  if (!connected) return { text: "Ideas are developed and filed by your server. Connect one under Sync & server.", setup: true };
+  if (!connected) return { text: "Connect a server to file ideas automatically.", setup: true };
   if (!rule) return undefined;
-  if (!rule.enabled) return { text: "Automatic filing is off, so this stays in Inbox.", setup: true };
-  if (rule.available === false) return { text: "Automatic filing is on, but your server has no subscription connected.", setup: true };
-  if (rule.since !== undefined && Number.isFinite(data.at) && toMs(data.at) < rule.since) return { text: "Saved before idea filing was turned on, so it stays in Inbox." };
-  return { text: "Waiting for your server to develop it." };
+  if (!rule.enabled) return { text: "Automatic filing is off.", setup: true };
+  if (rule.available === false) return { text: "Your server has no subscription connected, so it can’t file this.", setup: true };
+  if (rule.since !== undefined && Number.isFinite(data.at) && toMs(data.at) < rule.since) return { text: "Saved before automatic filing was turned on, so it stays here." };
+  return { text: "Waiting for your server." };
 }
 
 // One request per server for rows opened in quick succession. Not longer: the rule may just have been set up.
@@ -149,13 +148,15 @@ export function IdeaStatus({ id, data, writable, revision, onFiling }: { id: str
       setBusy(false);
     }
   };
+  const line = [ideaLabel(data), progress.reason, actionable && requested && !busy ? (version ? "Requested." : "Retry requested.") : actionable ? message : "", hint?.text].filter(Boolean).join(" · ");
+  if (!line && !(writable && actionable)) return null;
   return <div className="inbox-idea">
-    <span role="status" className="t-desc">{ideaLabel(data)}{failed ? " · Filing failed" : ""}{progress.reason ? " · " + progress.reason : ""}{actionable && requested && !busy ? (version ? " · Requested." : " · Retry requested.") : actionable && message ? " · " + message : ""}{hint ? " · " + hint.text : ""}</span>
+    <span role="status" className="t-desc">{line}</span>
     {hint?.setup && onFiling ? <BasedButton label="Set up filing" onClick={onFiling} /> : null}
     {writable && actionable ? target ? <BasedButton label={action} busy={busy} disabled={requested} onClick={() => setChecking(target)} />
       : <span className="t-desc">Connect to the server to retry filing.</span> : null}
     {writable && actionable && checking && checking === target ? <BasedConfirm open title={version ? "Send the full transcript?" : "Retry filing this idea?"} actionLabel={action}
-      description={version ? "Your server will send the complete transcript to your configured subscription and file the result. The recording stays in Based." : "The server will process the original again using your filing rule and subscription."} danger={false}
+      description={version ? "Your server sends the complete transcript to your subscription and files the result. The recording stays in Based." : "Your server processes the original again with your filing rule and subscription."} danger={false}
       busy={busy} onConfirm={retry} onClose={() => setChecking(undefined)} /> : null}
   </div>;
 }

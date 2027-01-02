@@ -27,9 +27,11 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/");
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
     const wrong: string[] = [];
-    for (const [hash, name, withCount] of [["#library", "Library", true], ["#trash", "Trash", true], ["#graph", "Graph", true]] as const) {
+    for (const [hash, name, withCount] of [["#library", "Library", true], ["#trash", "Trash", false], ["#graph", "Graph", false]] as const) {
       await page.evaluate((h) => { location.hash = h; }, hash);
       await page.waitForTimeout(400);
+      // Die Anzahl steht erst da, wenn eine Suche sie zur Antwort macht.
+      if (withCount) { await page.getByRole("searchbox").first().fill("Based"); await expect(page.locator("[data-head-count]")).toContainText(" of "); }
       const h = await head(page);
       if (h.size !== "20px" || h.weight !== "650") wrong.push(`${name}: Titel ${h.size}/${h.weight}`);
       if (withCount) {

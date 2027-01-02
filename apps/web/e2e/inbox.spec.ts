@@ -61,9 +61,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(rows.first()).toBeVisible();
     await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(5);
     const n = await rows.count();
-    // die Leiste zählt die ungelesenen, der Kopf auch
-    await expect(railBtn).toHaveAttribute("aria-label", /^Inbox, \d+ for you$/);
-    await expect(page.getByTestId("notifications-count")).toContainText("unread");
+    // die Leiste zählt, was auf eine Antwort wartet (die Freigabe), nicht, was da ist; der Kopf zählt nichts
+    await expect(railBtn).toHaveAttribute("aria-label", /^Inbox, 1 /);
+    await expect(page.getByTestId("area-topbar")).not.toContainText("unread");
     // die zwei Läufe der Routine stehen in einer Zeile
     await expect(list.getByRole("button", { name: "Show 1 earlier notification" })).toBeVisible();
 
@@ -166,7 +166,6 @@ for (const theme of ["light", "dark"] as const) {
     await seed(page);
     const rows = screen.getByTestId("foryou-list").getByRole("button").filter({ has: page.locator("strong") });
     await expect(rows.first()).toBeVisible();
-    await expect(page.getByTestId("foryou-date")).not.toHaveText("");
     const lists = page.getByTestId("area-sidebar");
     for (const name of ["Today", "To do", "Suggestions", "Done"]) await expect(lists.getByRole("button", { name: new RegExp("^" + name) })).toBeVisible();
 
@@ -182,7 +181,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 1280, height: 820 });
 
     // Klick öffnet den Vorschlag als Dialog; dort erst wird gehandelt
-    const approval = screen.locator(".foryou-row", { hasText: "waiting for your approval" });
+    const approval = screen.locator(".foryou-row", { hasText: "Clean up the wiki" });
     await approval.click();
     const dialog = page.getByTestId("foryou-dialog");
     await expect(dialog).toBeVisible();
@@ -217,13 +216,13 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("foryou-dialog")).toHaveCount(0);
     await screen.focus();
     await page.keyboard.press("3");
-    await expect(screen.getByRole("heading", { level: 2, name: "Suggestions" })).toBeVisible();
+    await expect(page.getByTestId("foryou-list-suggestions")).toHaveAttribute("aria-current", "page");
     await page.keyboard.press("1");
-    await expect(screen.getByRole("heading", { level: 2, name: "Today" })).toBeVisible();
+    await expect(page.getByTestId("foryou-list-today")).toHaveAttribute("aria-current", "page");
 
     // Routinen-Vorschlag: „Turn on“ legt die Routine an
     await lists.getByRole("button", { name: /^Suggestions/ }).click();
-    await expect(screen.getByRole("heading", { level: 2, name: "Suggestions" })).toBeVisible();
+    await expect(page.getByTestId("foryou-list-suggestions")).toHaveAttribute("aria-current", "page");
     await screen.locator(".foryou-row", { hasText: "Weekly review" }).click();
     await page.getByTestId("foryou-dialog").getByRole("button", { name: "Turn on" }).click();
     await expect(page.getByTestId("foryou-toast")).toContainText("Routine turned on");
@@ -295,7 +294,7 @@ test("Eingang: eine Freigabe lässt sich mit Y beantworten, ohne den Eingang zu 
     await t.runtime.client.agents({ op: "assign", to: { agentID: "00000000-0000-4000-8000-0000000a6e17" }, task: "Write the newsletter" });
   });
   const row = page.getByTestId("notifications-list").getByRole("option", { name: /Write the newsletter/ });
-  await expect(row).toContainText("Main agent wants to create a page", { timeout: 15_000 });
+  await expect(row).toContainText("Wants to create a page", { timeout: 15_000 });
   // oben die Aufgabe, darunter was passiert ist
   const [title, detail] = await Promise.all([row.locator(".based-row-title").boundingBox(), row.locator(".based-row-desc").boundingBox()]);
   expect(detail!.y).toBeGreaterThanOrEqual(title!.y + title!.height - 2);
@@ -306,7 +305,7 @@ test("Eingang: eine Freigabe lässt sich mit Y beantworten, ohne den Eingang zu 
   // Neben der offenen Freigabe steht keine zweite Entscheidung; danach ist „Mark done“ wieder da.
   await expect(preview.getByRole("button", { name: /^Mark done/ })).toHaveCount(0);
   await page.keyboard.press("y");
-  await expect(row).toContainText("Main agent finished", { timeout: 15_000 });
+  await expect(row).toContainText("Sent.", { timeout: 15_000 });
   await expect(preview.getByTestId("run-approval")).toHaveCount(0);
   await expect(preview.getByRole("button", { name: /^Mark done/ })).toBeVisible();
   await expect(page).toHaveURL(/#notifications$/);
@@ -332,7 +331,7 @@ test("Inbox → Suggestions: Vorschläge im Eingang verwerfen und zurückholen",
   const screen = page.getByTestId("notifications-screen");
   await screen.getByRole("radio", { name: "Suggestions" }).click();
   const queue = page.getByTestId("inbox-suggestions");
-  const row = queue.locator(".foryou-row", { hasText: "waiting for your approval" });
+  const row = queue.locator(".foryou-row", { hasText: "Clean up the wiki" });
   await expect(row).toBeVisible();
   await expect(page).toHaveURL(/#notifications~suggestions$/);
   if (shots(browserName)) {

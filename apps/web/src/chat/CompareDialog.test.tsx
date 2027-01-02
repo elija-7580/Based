@@ -32,6 +32,7 @@ it("sends to a model that may be billed only after it was ticked", () => {
   try {
     for (const name of ["A", "B", "C"]) expect(d.box(new RegExp("^compatible/" + name))!.checked).toBe(false);
     expect(document.body.textContent).toContain("Billed separately.");
+    expect(document.body.textContent).toContain("also sets the model for what follows");
     d.send();
     d.tap(d.box(/^compatible\/A/)!);
     d.send();

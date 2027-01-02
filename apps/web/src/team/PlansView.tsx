@@ -259,8 +259,8 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan,
       <>
       {!readOnly && <ProjectWorkflows client={client} snap={snap} onNavigate={onNavigate} />}
       <BasedEmpty figure={<EmptyDesk area="projects" />} title="No plans yet" testID="team-plans-empty"
-        description="A plan splits a goal into steps for several agents, in waves. The main agent makes one when you ask for bigger work, or any agent with the create_plan tool."
-        {...(readOnly ? {} : { action: { label: "New plan", onClick: onNewPlan } })} /* die Kappe N trägt der Knopf im Kopf – eine Taste, eine Kappe */ secondary={{ label: "Ask the main agent", onClick: () => onNavigate({ name: "chat", id: "main" }) }} />
+        description="A plan splits a goal into steps for several agents."
+        {...(readOnly ? {} : { action: { label: "New plan", keys: ACTION_KEYS.create, onClick: onNewPlan } })} />
       <AreaKeys testID="team-keys" hints={[{ keys: "N", label: "new plan" }, { keys: TAB_KEYS, label: "switch tab" }]} />
       </>
     );
@@ -276,7 +276,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan,
           <li key={r.id} className="plan-row" role="option" aria-selected={i === keys.index} data-status={r.status} onClick={() => { setIndex(i); list.current?.focus(); }}>
             <StatusCircle state={circleOf(r.status)} />
             <span className="plan-row-name" title={r.name}>{r.name}</span>
-            <span className="t-desc plan-row-detail">{r.detail}</span>
+            <span className="t-desc plan-row-detail" {...(r.id === row?.id ? { "data-testid": "team-plan-status" } : {})}>{r.detail}</span>
             {r.needsYou ? <span className="t-meta plan-row-needs">{r.needsYou} need{r.needsYou === 1 ? "s" : ""} you</span> : null}
           </li>
         ))}
@@ -286,8 +286,8 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan,
         <section className="plan-detail" aria-label={row.name} data-testid="team-plan">
           <header className="plan-head">
             <span className="team-text">
-              <strong className="t-section" title={row.name}>{row.name}</strong>
-              <span className="t-desc" data-testid="team-plan-status">{row.detail}{row.goal ? ` · ${row.goal}` : ""}</span>
+              {/* Name und Stand stehen in der gewählten Zeile darüber. */}
+              <strong className="t-section" title={row.name}>{row.goal || row.name}</strong>
             </span>
             {filling || readOnly ? null : <span className="plan-actions">
               {canDelete ? <BasedButton label="Delete plan" variant="danger" keys="Mod+Backspace" onClick={() => setDeleting(row.id)} disabled={busy} /> : null}
@@ -313,7 +313,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan,
           ) : null}
           {project ? (
             <p className="t-meta plan-context" data-testid="team-plan-context" title={contextPages.join(", ")}>
-              Project {project.name}{contextPages.length ? ` · Context: ${contextPages.join(", ")}` : " · No context pages"}
+              Project {project.name}{contextPages.length ? ` · Context: ${contextPages.join(", ")}` : ""}
             </p>
           ) : null}
           {!readOnly && !filling && <ProjectWorkflows key={"workflow-" + plan.id} plan={plan} snap={snap} client={client} onNavigate={onNavigate} />}
@@ -348,7 +348,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan,
               {cols.map((c, ci) => (
                 <span key={c.wave} className="plan-wave-head" style={at({ x: layout.headers[ci]!.x })} data-testid="team-plan-wave">
                   <span className="plan-wave-title">Wave {c.wave}</span>
-                  <span className="t-meta">{c.done} of {c.tiles.length} · {euro(c.costEUR)}</span>
+                  <span className="t-meta">{c.done} of {c.tiles.length}{c.costEUR ? ` · ${euro(c.costEUR)}` : ""}</span>
                 </span>
               ))}
               {cols.map((c, ci) => c.tiles.map((t, ri) => {
@@ -361,11 +361,12 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan,
                   <>
                     <span className="plan-tile-title">{t.title}</span>
                     <span className="plan-tile-who t-desc">{t.agent}{t.role && t.role.toLowerCase() !== t.agent.toLowerCase() ? <span className="plan-tile-role"> · {cap(t.role)}</span> : null}</span>
-                    <span className="plan-tile-foot">
+                    {/* Im Entwurf ist noch kein Schritt dran: das sagt der Plan selbst. */}
+                    {t.tone === "draft" ? null : <span className="plan-tile-foot">
                       <StatusCircle state={circleOf(t.tone)} size={16} />
                       <span className="t-meta plan-tile-state">{label}{why}</span>
                       {t.costEUR ? <span className="t-meta plan-tile-cost">{euro(t.costEUR)}</span> : null}
-                    </span>
+                    </span>}
                   </>
                 );
                 const common = { className: "plan-tile", "data-tile": t.key, "data-tone": t.tone, style: at({ x: box.x, y: box.y }), title: tip, tabIndex: ci === focus.col && ri === focus.row ? 0 : -1, onFocus: () => setCursor({ col: ci, row: ri }) };

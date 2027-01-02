@@ -16,7 +16,7 @@ async function openCalendar(page: Page) {
   return page.getByTestId("calendar-screen");
 }
 // Vergleich in der Farbschreibweise des Browsers, auch im dunklen Thema.
-const calendarColor = (screen: Locator, token: "--danger" | "--ring") => screen.evaluate((el, name) => {
+const calendarColor = (screen: Locator, token: "--danger" | "--ring" | "--ink") => screen.evaluate((el, name) => {
   const sample = document.createElement("span");
   sample.style.color = `var(${name})`;
   el.append(sample);
@@ -52,18 +52,18 @@ for (const theme of ["light", "dark"] as const) {
     await expect(overdue).toHaveAttribute("data-overdue", "true");
     await expect(rent).toHaveCount(1);
     await expect(rent).not.toHaveAttribute("data-overdue", "true");
-    // 24.12.2026: Bei Überfälligem sind nur der runde Kreis und das Datum rot.
-    const red = await calendarColor(screen, "--danger");
+    // elements.md v13, Punkt 1: Rot heißt nur „fehlgeschlagen“ oder „löschen“. Überfälliges trägt Kreis und Datum in Tinte.
+    const ink = await calendarColor(screen, "--ink");
     const mark = await overdue.evaluate((el) => {
       const ring = getComputedStyle(el.querySelector(".astryx-checkbox-indicator")!), label = getComputedStyle(el.querySelector("label")!);
       return { round: parseFloat(ring.borderTopLeftRadius) >= parseFloat(ring.width) / 2, ring: ring.borderTopColor, label: label.color };
     });
     expect(mark.round).toBe(true);
-    expect(mark.label).not.toBe(mark.ring);
+    expect(mark.ring).not.toBe(await calendarColor(screen, "--danger"));
     expect(mark.label).toBe(await rent.evaluate((el) => getComputedStyle(el.querySelector("label")!).color));
-    expect(mark.ring).toBe(red);
+    expect(mark.ring).toBe(ink);
     const neutral = await calendarColor(screen, "--ring");
-    expect(neutral).not.toBe(red);
+    expect(neutral).not.toBe(ink);
     await expect(rent.locator(".astryx-checkbox-indicator")).toHaveCSS("border-top-color", neutral);
     await expect(overdue.locator("label")).toHaveCSS("font-weight", await rent.locator("label").evaluate((el) => getComputedStyle(el).fontWeight));
     // Erledigtes steht nicht im Kalender.
@@ -89,7 +89,7 @@ for (const theme of ["light", "dark"] as const) {
     await screen.locator(".cal-body").focus();
     await page.keyboard.press("m");
     await expect(screen.locator(".cal-date[data-today]").getByTestId("calendar-due-task").first()).toBeVisible();
-    await expect(overdue.locator(".astryx-checkbox-indicator")).toHaveCSS("border-top-color", red);
+    await expect(overdue.locator(".astryx-checkbox-indicator")).toHaveCSS("border-top-color", ink);
     await expect(overdue.locator("label")).toHaveCSS("color", mark.label);
     // Die Tageszahl bleibt über den Aufgaben stehen.
     await expect(screen.locator(".cal-date[data-today] > button").first()).toBeVisible();
@@ -98,9 +98,9 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("l");
     const listed = screen.getByTestId("calendar-agenda").getByTestId("calendar-due-task").filter({ hasText: "File the tax return" });
     await expect(listed).toBeVisible();
-    await expect(listed.locator(".cal-due-date")).toHaveText(/^\d{1,2} [A-Z][a-z]{2}$/);
-    await expect(listed.locator(".cal-due-date")).toHaveCSS("color", red);
-    await expect(listed.locator(".astryx-checkbox-indicator")).toHaveCSS("border-top-color", red);
+    await expect(listed.locator(".cal-due-date")).toHaveText(/^[A-Z][a-z]{2} \d{1,2}$/);
+    await expect(listed.locator(".cal-due-date")).toHaveCSS("color", ink);
+    await expect(listed.locator(".astryx-checkbox-indicator")).toHaveCSS("border-top-color", ink);
     await expect(listed.locator("label")).toHaveCSS("color", mark.label);
     // Abschaltbar unter „Calendars and display“.
     await page.getByTestId("area-topbar").getByRole("button", { name: /More/ }).click();

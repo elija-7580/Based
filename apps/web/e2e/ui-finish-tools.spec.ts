@@ -9,6 +9,10 @@ test("Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar", a
     await page.goto("/#" + hash);
     const search = page.getByRole("searchbox", { name: /^Search / });
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    // People, Meetings und Drive zeigen die Suche, sobald es etwas zu suchen gibt
+    if (hash === "customers") await page.evaluate(() => (globalThis as unknown as { __based: { client: { customers(q: object): Promise<unknown> } } }).__based.client.customers({ op: "createContact", name: "Anna Berger" }));
+    if (hash === "meetings") await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: object): Promise<unknown> } } }).__based.client.command({ op: "createMeetingPage" }));
+    if (hash === "drive") await page.getByTestId("drive-file-input").setInputFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
     await expect(search).toBeVisible();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const tools = page.getByRole("group", { name: / tools$/ }).filter({ has: search });
@@ -37,7 +41,7 @@ test("Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar", a
     }
     if (hash === "library") {
       const star = tools.getByRole("button", { name: "Favorites", exact: true });
-      await tools.getByRole("button", { name: /^In:/ }).focus();
+      await tools.getByRole("button", { name: /^Type:/ }).focus();
       await page.keyboard.press("ArrowRight");
       await expect(star).toBeFocused();
       await page.keyboard.press("Space");
@@ -46,15 +50,12 @@ test("Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar", a
       await expect(star).toHaveAttribute("aria-pressed", "false");
     }
     if (hash === "drive") {
-      const first = page.getByTestId("source-icloud");
-      const next = page.getByTestId("source-google");
-      await expect(first).toHaveCSS("border-top-width", "0px");
-      expect((await first.boundingBox())!.y).toBeGreaterThan((await search.boundingBox())!.y);
-      expect((await next.boundingBox())!.y).toBeGreaterThan((await first.boundingBox())!.y);
-      await page.setViewportSize({ width: 760, height: 600 });
-      const name = first.locator(".backlink-title"), detail = first.locator(".unlinked-snippet");
-      expect((await detail.boundingBox())!.y).toBeGreaterThan((await name.boundingBox())!.y);
-      await expect(first).toBeInViewport();
+      // Externe Ablagen stehen einmal: in der Spalte, im schmalen Fenster in der Auswahl; der Zugriff der AI im Menü
+      await page.setViewportSize({ width: 1280, height: 820 });
+      await expect(page.getByText("Google Drive", { exact: true })).toHaveCount(1);
+      await page.getByTestId("area-topbar").getByRole("button", { name: "More", exact: true }).click();
+      await page.getByRole("menuitem", { name: /^iCloud Drive access/ }).click();
+      await expect(page.getByRole("region", { name: "Storage access" })).toBeInViewport();
     }
   }
 });
@@ -81,8 +82,14 @@ test("Library und Drive zeigen nur den Filterwert und behalten den vollständige
     ["drive", "All types", "Name", "Images", "Size"],
   ] as const) {
     await page.goto("/#" + hash);
+    if (hash === "drive") {
+      // Im breiten Fenster sortieren die Spaltenköpfe, der Knopf kommt erst ohne Platz für sie
+      await page.setViewportSize({ width: 900, height: 820 });
+      await page.getByTestId("drive-file-input").setInputFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+    }
     const tools = page.getByRole("group", { name: / tools$/ }).filter({ has: page.getByRole("searchbox") });
-    if (hash === "library") await expect(tools.getByRole("button", { name: "In: Anywhere" })).toHaveText("Anywhere");
+    // Nur ein Ort: Es gibt nichts zu wählen.
+    if (hash === "library") { await expect(tools.getByRole("button", { name: /^Type:/ })).toBeVisible(); await expect(tools.getByRole("button", { name: /^In:/ })).toHaveCount(0); }
     for (const [label, value, next] of [["Type", type, nextType], ["Sort", sort, nextSort]] as const) {
       const picker = tools.getByRole("button", { name: label + ": " + value, exact: true });
       await expect(picker).toHaveText(value);

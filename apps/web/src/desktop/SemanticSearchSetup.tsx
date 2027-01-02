@@ -64,7 +64,7 @@ export function SemanticSearchSetup({ onOpenSync }: { onOpenSync?: (() => void) 
   const hint = waiting ? "The server accepted this. Waiting for its status…" : brainHint(step, found?.status, { local: found?.server.local ?? false, desktop });
   return (
     <Lines gap={0} testID="semantic-search">
-    <Row label="Search by meaning" hint={problem ? `${hint} ${problem}` : hint}>
+    <Row label="Search by meaning" hint={[hint, problem].filter(Boolean).join(" ")}>
       {step === "no-server" && onOpenSync ? <BasedButton label="Open Sync & server" variant="ghost" onClick={onOpenSync} /> : null}
       {step === "off" && !waiting ? <BasedButton label="Turn on" busy={busy} onClick={() => act("download")} /> : null}
       {step === "error" && !waiting ? <BasedButton label="Try again" busy={busy} onClick={() => act("download")} /> : null}

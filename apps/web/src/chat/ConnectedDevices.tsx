@@ -8,6 +8,12 @@ import { syncConfig } from "../shell/storage.js";
 import { connectStations, type Connection } from "./stations.js";
 
 const agentLabel = (id: string) => id === "chat" ? "Personal chat" : id === MAIN_AGENT_ID ? "Main agent" : id;
+/** Was Agenten auf dem Gerät dürfen; was leer ist, fehlt statt „None“. */
+function access(s: StationStatus): string[] {
+  const lists = ([["Sites", s.origins], ["Apps", s.apps], ["Folders", s.folders], ["Commands", s.commands]] as const)
+    .flatMap(([label, list]) => (list.length ? [`${label} · ${list.join(", ")}`] : []));
+  return [...(lists.length ? lists : ["No sites, apps, folders or commands"]), `Images to model · ${s.vision ? "Allowed" : "Off"}`];
+}
 
 export function ConnectedDevices() {
   const [open, show] = useState(false);
@@ -132,7 +138,7 @@ export function Controls({ device, agent, connection }: { device: string; agent:
   return <>
     {error && <p role="alert" className="t-desc">{error}</p>}
     {!status && !error && <p role="status">Connecting…</p>}
-    {status && <p className="t-desc" role="status">{status.stopped ? "Stopped until the station restarts" : "Connected"} · {status.platform}</p>}
+    {status && <p className="t-desc" role="status">{status.stopped ? "Stopped until the station restarts · " : ""}{status.platform}</p>}
     {status && !status.stopped && <>
       {!selected && session && <p className="t-desc" role="status">{status.sessions.length ? "This session ended. Choose another one to go on." : "This session ended."}</p>}
       {(selected || session) && status.sessions.length > 0 && <section className="chat-contexts">
@@ -160,9 +166,10 @@ export function Controls({ device, agent, connection }: { device: string; agent:
           </section>
         </>}
       </>}
-      <p className="t-desc">Sites · {status.origins.join(", ") || "None"}<br />Apps · {status.apps.join(", ") || "None"}<br />
-        Folders · {status.folders.join(", ") || "None"}<br />Commands · {status.commands.join(", ") || "None"}<br />
-        Images to model · {status.vision ? "Allowed" : "Off"}</p>
+      <section aria-label="Agents may use">
+        <strong className="t-label">Agents may use</strong>
+        {access(status).map(line => <p className="t-desc" key={line}>{line}</p>)}
+      </section>
       <section className="chat-contexts">
         {confirm ? <BasedAsk label="Stop until restart" onCancel={() => ask(false)}
           onConfirm={() => { ask(false); render(undefined); void act({ op: "stop" }); }} />

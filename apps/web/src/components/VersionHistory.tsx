@@ -161,7 +161,7 @@ export function VersionHistory({ client, pageID, current, onClose, onRestored }:
         <section className="vh-main">
           <header className="vh-head">
             <BasedIconButton label="Close" tooltip="Close (Esc)" icon={<Icon name="close" size={18} />} disabled={busy} onClick={close} />
-            <strong className="vh-when">{version ? `${dayLabel(when(version))}, ${time(when(version))}` : "Version history"}</strong>
+            <strong className="vh-when">{version ? `${dayLabel(when(version))}, ${time(when(version))}` : null}</strong>
             {isLatest ? <span className="t-desc">Latest</span> : null}
             <span className="spacer" />
             {version && changed > 0 ? <span className="t-desc vh-changed"><span className="vh-dot" aria-hidden="true" />{changed} {changed === 1 ? "block differs" : "blocks differ"} from now</span> : null}
@@ -171,7 +171,7 @@ export function VersionHistory({ client, pageID, current, onClose, onRestored }:
             {list && versions.length === 0 ? (
               <div className="vh-empty">
                 <strong>No versions yet</strong>
-                <p className="t-desc">Versions are saved while you edit – after a pause, at least every 10 minutes, and when you open the page.</p>
+                <p className="t-desc">They are saved on their own while you edit.</p>
               </div>
             ) : null}
             {blocks?.missing.length ? <p className="vh-error" role="alert">This version is incomplete: {blocks.missing.length} stored {blocks.missing.length === 1 ? "block is" : "blocks are"} missing.</p> : null}
@@ -210,7 +210,7 @@ export function VersionHistory({ client, pageID, current, onClose, onRestored }:
             {confirm ? (
               <div className="vh-confirm" role="alertdialog" aria-label="Restore this version?">
                 <strong>Restore this version?</strong>
-                <p className="t-desc">The page goes back to how it was. The current state is kept as a version, and Undo reverts the restore.</p>
+                <p className="t-desc">The current state is kept as a version, and you can undo this.</p>
                 <div className="vh-actions">
                   <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => setAsked(undefined)} />
                   <BasedButton label="Restore" variant="primary" busy={busy} disabled={!ready} onClick={() => void restore()} />
@@ -218,8 +218,6 @@ export function VersionHistory({ client, pageID, current, onClose, onRestored }:
               </div>
             ) : (
               <div className="vh-actions">
-                {/* Zählt die Liste darüber, nicht alle Versionen des Workspaces */}
-                {list && versions.length ? <span className="t-desc" title="Unchanged blocks are stored once and shared between versions.">{versions.length} {versions.length === 1 ? "version" : "versions"}</span> : null}
                 <span className="spacer" />
                 <BasedButton label="Restore" variant="primary" disabled={!version || !ready || (isLatest && changed === 0)} onClick={() => setAsked(selected)} />
               </div>

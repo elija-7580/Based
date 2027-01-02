@@ -48,14 +48,14 @@ function PrivateSearch({ threads, now, snap, onNavigate }: Parameters<typeof Loc
   return <section className="talk-task" aria-label="Private Beeper sources"><Lines>
     <BasedButton label={expanded ? "Back to Beeper updates" : "Search Beeper locally"} onClick={() => setExpanded(!expanded)} />
     {expanded && <>
-      <Note>Only chats allowed in this tab. History may be incomplete. No model or provider receives your search.</Note>
+      <Note>Searches only the chats you allowed here. Nothing goes to a model.</Note>
       <BasedField label="Person, project or message" type="search" value={query} onChange={value => { setQuery(value); setTarget(""); }} />
       <BasedPicker label="Period" value={period} options={[{ id: "all", label: "All loaded history" }, { id: "today", label: "Today" }, { id: "week", label: "Past 7 days" }]} onChange={setPeriod} />
       {ambiguous && <BasedPicker label="Which account and chat?" value={chosen ? target : ""} onChange={setTarget}
         options={[{ id: "", label: "Choose one" }, ...sources.map(t => ({ id: threadKey(t.chat), label: label(t.chat) + " · " + t.chat.id }))]} />}
       {!matches.length && <Note>No matching messages.</Note>}
     </>}
-    {sources.some(t => dateConflict(rows.filter(r => r.thread === t).map(r => r.message))) && <Note>Different dates appear in this conversation. Confirm which one applies.</Note>}
+    {sources.some(t => dateConflict(rows.filter(r => r.thread === t).map(r => r.message))) && <Note>This conversation names different dates.</Note>}
     {(expanded ? rows : rows.slice(0, 4)).map(({ thread, message, reason }) => <Lines key={JSON.stringify([threadKey(thread.chat), message.id])}>
       <BasedLinkRow label={label(thread.chat)} meta={reason ?? "Beeper"} icon={<Icon name="chat" size={16} />}
         snippet={byline(message) + " · " + (message.text ?? "No text").slice(0, 160)} onClick={() => open(thread, message)} />

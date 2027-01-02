@@ -22,7 +22,7 @@ export function BackupStatusRow({ server }: { server: SyncConfig }) {
     return () => { live = false; window.removeEventListener("focus", load); };
   }, [server.url, server.token]);
   if (!reports) return null;
-  if (!reports.length) return <div data-testid="backup-status"><Row label="Backups" hint="This server does not report its backups here. The server guide explains how to turn that on." /></div>;
+  if (!reports.length) return <div data-testid="backup-status"><Row label="Backups" hint="Not reported by this server. The server guide explains how to turn that on." /></div>;
   return <div data-testid="backup-status">
     {reports.map((b) => {
       const { text, problem } = backupText(b);

@@ -76,8 +76,7 @@ test("Sales: Personen, Mail und Aufgaben folgen der gewählten Firma", async ({ 
 
 stored("Leere App: Bausteine hinzufügen, ziehen, mit Tasten ordnen, ⌘Z, Neuladen", async ({ page }) => {
   const errors = await start(page);
-  await page.getByRole("button", { name: "New app" }).click();
-  await page.getByRole("menuitem", { name: /Blank app/ }).click();
+  await page.getByTestId("apps-start").getByRole("button", { name: /Blank app/ }).click();
   const add = page.getByTestId("app-add");
   for (const name of ["Mail", "Tasks"]) {
     await add.getByRole("button", { name }).click();

@@ -143,7 +143,7 @@ test("Verbundener Ordner: die Wahl der Agenten kommt an, auch wenn die Liste inz
   const save = vi.spyOn(ls, "setCloudFolders").mockResolvedValue();
   vi.spyOn(ls, "availableCloudFolders").mockResolvedValue({ roots: [] });
   view = mountView(<CloudFoldersGroup client={{ agentSnapshot: async () => ({ agents: [] }) } as unknown as StoreClient} />);
-  view.press("Server agents · 0");
+  view.press("Server agents…");
   await vi.waitFor(() => document.querySelector<HTMLElement>('dialog [role="checkbox"], dialog input[type="checkbox"]')!.click());
   set({ cloudFolders: folders() });
   await vi.waitFor(() => view.press("Save and restart"));

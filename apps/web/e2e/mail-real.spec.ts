@@ -65,12 +65,12 @@ test("Mail mit Tasten gegen echten IMAP/SMTP: Leiste und Kopf fangen keine Taste
   const rows = page.getByTestId("mail-row");
   await expect(rows.first()).toBeVisible({ timeout: 30_000 });
 
-  // Kopf und Leiste nennen dieselbe Zahl Ungelesener – auch wenn erst 50 Zeilen geladen sind.
-  const count = page.getByTestId("mail-unread-count");
+  // Navigation und Spalte nennen dieselbe Zahl Ungelesener – auch wenn erst 50 Zeilen geladen sind.
+  const count = page.getByRole("button", { name: /^Mail, \d+ unread$/ }).first();
   await expect(count).toBeVisible();
   // Der erste Abgleich kann noch laufen: Dann wachsen beide Zahlen, bis alles da ist.
   await expect(async () => {
-    const unread = /\d+/.exec(await count.innerText())![0];
+    const unread = /\d+/.exec((await count.getAttribute("aria-label")) ?? (await count.innerText()))![0];
     expect(/\d+/.exec(await page.getByTestId("mail-view-inbox").innerText())?.[0]).toBe(unread);
   }).toPass({ timeout: 20_000 });
 
@@ -187,13 +187,12 @@ test("Ohne rollende Woche beginnt die Wochenansicht am eingestellten Wochenbegin
   await page.getByLabel("Calendar view").getByText("Week", { exact: true }).click();
   const days = page.locator(".cal-hours");
   await expect(days).toHaveCount(7);
-  // Das Etikett ist en-GB mit Wochentag, Tag, Monat, Jahr (CalendarGrid: longDate). Das Komma nach dem Wochentag hängt
-  // von den Sprachdaten des Browsers ab: Chromium schreibt „Monday, 21 December 2026“, WebKit „Monday 21 December 2026“.
-  await expect(days.first()).toHaveAttribute("aria-label", /^Monday,? 21 December 2026$/);
-  await expect(days.last()).toHaveAttribute("aria-label", /^Sunday,? 27 December 2026$/);
+  // Das Etikett ist en-US mit Wochentag, Monat, Tag, Jahr (CalendarGrid: longDate).
+  await expect(days.first()).toHaveAttribute("aria-label", "Monday, December 21, 2026");
+  await expect(days.last()).toHaveAttribute("aria-label", "Sunday, December 27, 2026");
   // Mit rollender Woche (Vorgabe) beginnt die Ansicht am heutigen Tag.
   await page.evaluate(() => localStorage.setItem("based.calendar.rolling", "true"));
   await page.reload();
   await page.getByLabel("Calendar view").getByText("Week", { exact: true }).click();
-  await expect(days.first()).toHaveAttribute("aria-label", /^Wednesday,? 23 December 2026$/);
+  await expect(days.first()).toHaveAttribute("aria-label", "Wednesday, December 23, 2026");
 });

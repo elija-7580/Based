@@ -6,6 +6,7 @@
 // Ablegen; Verschieben durch Ziehen auf einen Ordner oder „Move to…“; ein Klick öffnet die Datei in der Ansicht
 // (FileView.tsx). Alles liegt als Records im Workspace (synct wie Seiten), die Bytes im Dateispeicher des Syncs –
 // demselben wie für Bilder und Anhänge in Seiten. Gerechnet wird in ./model.ts und @based/core; eigener Code.
+import { LibraryTabs } from "../components/LibraryTabs.js";
 import { EmptyDesk } from "../screens/Desk.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { useRowWindow } from "../shell/rowWindow.js";
@@ -19,7 +20,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExt
 import { part } from "../shell/part.js";
 import { flushSync } from "react-dom";
 import { useListPreference } from "../shell/batchSelection.js";
-import { ActivePane } from "../shell/areaSidebar.js";
+import { ActivePane, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { mcpRuntime } from "../chat/mcp.js";
 import { aiSetting } from "../shell/ai.js";
 import { Icon } from "../icons.js";
@@ -97,6 +98,7 @@ function useGoogleDrive(client: StoreClient, onOpen: (() => void) | undefined): 
 
 function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { client: StoreClient; snap: DriveSnapshot | undefined; route: DriveRoute; onNavigate: (r: Route) => void; google?: ReturnType<typeof useGoogleDrive>; onLibrary?: (() => void) | undefined }) {
   const phone = useIsPhone();
+  const sideShown = useAreaSidebarShown();
   const tab: DriveTab = route.folder ? "drive" : (route.view ?? "drive");
   // Suche und Typ bleiben stehen, wenn man eine Datei öffnet und zurückkommt.
   const [query, setQuery] = useListPreference("drive.search");
@@ -145,9 +147,12 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
     list.current?.querySelector<HTMLElement>(`[data-drive-row="${CSS.escape(id)}"] a.drive-open`)?.focus();
   };
   const inTrash = tab === "trash";
+  const searchable = !listing || !listing.empty || listing.filtered;
   // „Neu… → File“ aus der Hülle (shell/createIntent.ts): Dateiauswahl wie „Upload files“.
   // Ein Ordner, den es nicht mehr gibt, nimmt nichts an: sonst landete alles ohne Rückfrage oben in „My Drive“ (E9-012).
   const closed = inTrash || !!listing?.missing;
+  // Solange der leere Bereich „Upload files“ selbst anbietet, steht es nicht noch einmal im Kopf.
+  const offered = !closed && tab === "drive" && !!listing?.empty && !listing.filtered && !newFolder;
   useCreateIntent("file", () => picker.current?.click(), !closed);
   const folderID = tab === "drive" ? route.folder : undefined;
 
@@ -346,6 +351,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
       case "End": if (links) { done(); focusAt(links - 1); } return;
       case "Escape": if (picked.length) { done(); setSelected(new Set()); } else if (up()) done(); return;
       case "h": if (up()) done(); return;
+      case "n": if (offered && !e.repeat) { done(); picker.current?.click(); } return;
       case "N": if (!closed) { done(); setEditing({ kind: "folder" }); } return;
       case "1": case "2": case "3": case "4": {
         done();
@@ -433,29 +439,34 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
       <AreaKeys testID="drive-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: ACTION_KEYS.create, label: "upload" }, { keys: "Shift+N", label: "new folder" }, ...(inTrash ? [{ keys: "R", label: "restore" }] : [{ keys: ACTION_KEYS.edit, label: "rename" }]), { keys: ACTION_KEYS.search, label: "search" }, { keys: ACTION_KEYS.more, label: "actions" }]} />
       <DriveSidebar snap={snap} route={route} onNavigate={onNavigate} onLibrary={onLibrary} google={google} {...(closed ? {} : { onNewFolder: () => setEditing({ kind: "folder" }) })} />
       <div className="column drive-column">
-        <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="drive-count">{listing ? [rows.length || !hitFiles.length ? countLabel(rows.length) : "", hitFiles.length ? `${hitFiles.length === 1 ? "1 document" : `${hitFiles.length.toLocaleString("en-US")} documents`} by content` : ""].filter(Boolean).join(" · ") : ""}</p>}
-          main={closed ? undefined : { label: "Upload files", onClick: () => picker.current?.click() }}
+        <AreaActions count={<p className={listing?.filtered ? "t-meta area-count" : "sr-only"} role="status" data-head-count="" data-testid="drive-count">{listing ? [rows.length || listing.filtered && !hitFiles.length ? countLabel(rows.length) : "", hitFiles.length ? `${hitFiles.length === 1 ? "1 document" : `${hitFiles.length.toLocaleString("en-US")} documents`} by content` : ""].filter(Boolean).join(" · ") : ""}</p>}
+          main={closed || offered ? undefined : { label: "Upload files", onClick: () => picker.current?.click() }}
           more={inTrash ? undefined : [
-            ...(closed ? [] : [{ label: "New folder…", description: "Also with ⇧N", onSelect: () => setEditing({ kind: "folder" as const }) }]),
+            ...(closed ? [] : [{ label: "New folder…", keys: "Shift+N", onSelect: () => setEditing({ kind: "folder" as const }) }]),
             // Am Telefon gibt es keine Seitenleiste: Ohne diese Zeilen kam man an Gelöschtes nicht mehr heran.
             ...(phone ? [{}, ...(["recent", "starred", "trash"] as const).filter((v) => v !== tab).map((v) => ({ label: { recent: "Recent", starred: "Starred", trash: "Trash" }[v], onSelect: () => onNavigate({ name: "drive", view: v }) }))] : []),
-            ...(tab !== "drive" || route.folder || isGuest() ? [] : [{}, { label: "iCloud Drive access…", description: "Mac folders agents may use", onSelect: () => setSources("icloud" as const) },
-              { label: "Google Drive access…", description: "Folders and permissions for agents", onSelect: () => setSources("google" as const) },
-              { label: "Review changed files…", description: "Set up a recurring agent task", onSelect: () => setSources("automate" as const) }]),
+            ...(tab !== "drive" || route.folder || isGuest() ? [] : [{}, { label: "iCloud Drive access…", onSelect: () => setSources("icloud" as const) },
+              { label: "Google Drive access…", onSelect: () => setSources("google" as const) },
+              { label: "Review changed files…", onSelect: () => setSources("automate" as const) }]),
           ]}>
           {/* Gefiltert sieht man nicht, was alles verschwände: dann gibt es den Knopf nicht (wie im Papierkorb der Seiten). */}
           {inTrash && rows.length > 0 && !listing?.filtered ? <BasedButton label="Empty Trash" variant="danger" onClick={() => setConfirm({ ids: order, all: true })} /> : null}
         </AreaActions>
-        <BasedToolbar label="Files tools" className="based-tools based-tools-filters drive-bar">
+        {sideShown ? null : <LibraryTabs value="drive" onNavigate={(to) => { if (to !== "drive") onNavigate({ name: to }); }} />}
+        {/* Ohne Dateien gibt es nichts zu suchen und zu ordnen. */}
+        {searchable || !sideShown ? <BasedToolbar label="Files tools" className="based-tools based-tools-filters drive-bar">
           <StoragePicker route={route} onNavigate={onNavigate} google={google} />
+          {searchable ? <>
           <BasedPicker label="Type" brief options={[...KIND_FILTERS]} value={kind} defaultValue="all" onChange={setKind} testID="drive-kind" />
-          <BasedPicker label="Sort" brief options={[...SORTS]} value={sort.by} defaultValue={defaultOrder(tab).by} testID="drive-sort"
-            onChange={(v) => setSort({ by: v as DriveSort, desc: v === "modified" || v === "size" })} />
+          {/* Breit sortieren die Spaltenköpfe (drive.css). */}
+          <span className="drive-sort"><BasedPicker label="Sort" brief options={[...SORTS]} value={sort.by} defaultValue={defaultOrder(tab).by} testID="drive-sort"
+            onChange={(v) => setSort({ by: v as DriveSort, desc: v === "modified" || v === "size" })} /></span>
           <span className="based-tools-search drive-search">
             <BasedField label={route.folder && listing?.path.length ? `Search in ${listing.path[listing.path.length - 1]!.name}` : "Search Drive"} labelHidden type="search"
               placeholder={route.folder && listing?.path.length ? `Search in ${listing.path[listing.path.length - 1]!.name}` : "Search Drive"} value={query} onChange={setQuery} />
           </span>
-        </BasedToolbar>
+          </> : null}
+        </BasedToolbar> : null}
         {tab === "drive" && !route.folder && !isGuest() && <DriveSources panel={sources} show={setSources} client={client} navigate={onNavigate} google={google} />}
 
         {tab === "drive" && listing && listing.path.length > 0 ? (
@@ -493,16 +504,15 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
           </div>
         ) : null}
 
-        {inTrash && rows.length > 0 ? <p className="t-desc drive-hint">Items stay in the Trash until you delete them forever.</p> : null}
-
         {!listing ? (
           <div className="screen-loading" role="status" aria-label="Loading" />
         ) : listing.empty && listing.filtered && matches > 0 && !newFolder ? null : listing.empty && !newFolder ? (
           // Gleicher Leerzustand wie in jedem Bereich (BasedEmpty, 14.12.2026), statt einer eigenen Fläche.
           <BasedEmpty testID="drive-empty" {...(tab === "drive" && !listing.filtered && !listing.missing ? { figure: <EmptyDesk area="drive" /> } : {})} icon={<Icon name={inTrash ? "trash" : tab === "starred" ? "star" : listing.filtered ? "search" : "drive"} />}
-            title={listing.empty.title} description={listing.empty.text}
+            // Am Telefon zieht niemand Dateien herein.
+            title={listing.empty.title} {...(listing.empty.text && !(phone && offered) ? { description: listing.empty.text } : {})}
             {...(listing.missing ? { action: { label: "Back to Drive", onClick: () => onNavigate({ name: "drive" }) } }
-              : listing.filtered ? { action: { label: "Clear search and filter", onClick: () => { setQuery(""); setKind("all"); } } }
+              : listing.filtered ? { action: { label: query.trim() && kind !== "all" ? "Clear search and filter" : query.trim() ? "Clear search" : "Clear filter", onClick: () => { setQuery(""); setKind("all"); } } }
               : tab === "drive" ? { action: { label: "Upload files", keys: ACTION_KEYS.create, onClick: () => picker.current?.click() } } : {})} />
         ) : (
           <div className="group drive-table" role="table" aria-label={inTrash ? "Files in Trash" : "Files"} aria-rowcount={rows.length + 1} data-location={listing.showLocation ? "" : undefined}>
@@ -629,7 +639,7 @@ function Row({ row, at, showLocation, inTrash, selected, dropping, onClick, onMe
       {showLocation ? <span className="drive-c-location t-desc" role="cell" title={row.location || "My Drive"}>{row.location || "My Drive"}</span> : null}
       <span className="drive-c-kind t-desc" role="cell">{KIND_LABEL[row.kind]}</span>
       <span className="drive-c-size t-desc" role="cell">{row.size}</span>
-      <time className="drive-c-modified t-desc" role="cell" dateTime={when.toISOString()} title={when.toLocaleString("en-GB")}>{relative(when)}</time>
+      <time className="drive-c-modified t-desc" role="cell" dateTime={when.toISOString()} title={when.toLocaleDateString("en-US", { dateStyle: "medium" }) + ", " + when.toLocaleTimeString("en-GB")}>{relative(when)}</time>
       <span className="drive-c-actions" role="cell">
         {inTrash
           ? <BasedIconButton label={`Restore ${it.name}`} tooltip="Restore" icon={<Icon name="restore" />} onClick={() => onRestore(it)} />

@@ -8,6 +8,7 @@ import { markUnanswered, noReply, OpenOperations, unanswered, withOperation } fr
 import { syncConfig } from "../shell/storage.js";
 import { joinTarget } from "../shell/join.js";
 import { isGuest } from "../shell/guest.js";
+import { routeToHash } from "../shell/router.js";
 import type { SyncConfig } from "../worker/protocol.js";
 import { availableSlots, choose, NO_CHOICE, refit, type Choice, type Slot } from "./availability.js";
 import { clock } from "./planner.js";
@@ -21,7 +22,7 @@ interface Options { onClose(): void; events: readonly Slot[]; fromMs: number; in
   /** Fehlt nur, was jemand selbst angehalten hat: „“Team” is“ und der Weg zurück. */
   paused?: { names: string; resume(): void } | undefined }
 // Tag und Uhrzeit wie im Kalender daneben, nicht in der Schreibweise des Geräts (Befund 63: „From: 09:00“ über „09:00 AM“).
-const day = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
+const day = new Intl.DateTimeFormat("en-US", { weekday: "short", day: "numeric", month: "short" });
 const hours = Array.from({ length: 24 }, (_, n) => ({ id: String(n), label: String(n).padStart(2, "0") + ":00" }));
 const durations = [15, 30, 45, 60, 90, 120].map((n) => ({ id: String(n), label: n + " min" }));
 
@@ -174,13 +175,13 @@ function BookingForm({ server, events, fromMs, incomplete, paused, onClose }: Op
     finally { setBusy(false); }
   };
   const canCreate = !!title.trim() && !incomplete && !!selected.length && selected.length <= 256 && !busy;
-  const none = "No free times this week. Adjust your hours or choose a later week.";
+  const none = "No free times this week in these hours.";
   const gone = lost ? lost === 1 ? "1 chosen time no longer fits. Choose another one." : lost + " chosen times no longer fit. Choose others." : "";
-  const unsure = paused ? paused.names + " paused, so events there are unknown. Resume to create a link, or review copied times yourself." : "Some calendars could not be checked. Review copied times yourself. Refresh the calendar before creating a link.";
-  const offline = "Connect your workspace in Sync & server to create a booking link. You can still copy times as text.";
-  const open = "Anyone with the link can see your title and available times and book in Based. Based and CalDAV are checked again at booking. Calendar subscriptions reflect the current snapshot. No email is sent.";
-  const setup = configured === false ? "To create a booking link, turn on the public share gate on your Based server and set its HTTPS address (BASED_SHARE_URL)." : "Checking booking access…";
-  const madeNote = created ? `${created.singleUse ? "One booking" : "Multiple bookings"} · Ends ${day.format(created.expiresMs)} at ${clock(created.expiresMs)}. Copy the link before closing. You can revoke access under Manage links.` : "";
+  const unsure = paused ? paused.names + " paused, so times may clash. Resume to create a link." : "Some calendars could not be checked, so times may clash. Refresh the calendar to create a link.";
+  const offline = "Booking links need your Based server.";
+  const open = "Anyone with the link sees the title and free times and can book. No email is sent. Events from calendar subscriptions can be out of date.";
+  const setup = configured === false ? "Booking links need the public share gate and its HTTPS address (BASED_SHARE_URL) on your Based server." : "Checking booking access…";
+  const madeNote = created ? `${created.singleUse ? "One booking" : "Multiple bookings"} · Ends ${day.format(created.expiresMs)} at ${clock(created.expiresMs)}. Copy the link now, it is not shown again.` : "";
   const linkText = (link: Link) => `${link.singleUse && link.bookings ? "Booked" : "Until " + day.format(link.expiresMs)} · ${link.bookings} booked`;
 
   const native = nativeScreens();
@@ -260,7 +261,8 @@ function BookingForm({ server, events, fromMs, incomplete, paused, onClose }: Op
       {incomplete ? <span className="t-desc" role="alert">{unsure}</span> : null}
       {incomplete && paused ? <BasedButton label="Resume" onClick={paused.resume} /> : null}
       {selected.length > 256 ? <span role="alert">Narrow your selection to 256 times or fewer.</span> : null}
-      {!server ? <span className="t-desc">{offline}</span>
+      {!server ? <div className="booking-offline"><span className="t-desc">{offline}</span>
+        {isGuest() ? null : <BasedButton label="Open Sync & server" variant="ghost" onClick={() => { onClose(); window.location.hash = routeToHash({ name: "settings", page: "sync" }); }} />}</div>
         : configured ? <>
           <BasedField label="Public meeting title" value={title} onChange={setTitle} />
           <BasedCheck label="Close after the first booking" checked={singleUse} onChange={setSingleUse} />
@@ -272,6 +274,7 @@ function BookingForm({ server, events, fromMs, incomplete, paused, onClose }: Op
       {links.map((link) => <div key={link.id} className="booking-options">
         <span>{link.title} · {linkText(link)}</span>
         {revoke === link.id ? <>
+          <span className="t-desc">Nobody can book through it any more. Booked meetings stay.</span>
           <BasedButton label="Cancel" variant="ghost" onClick={() => setRevoke(undefined)} />
           <BasedButton label="Revoke link" variant="danger" disabled={busy} onClick={() => void remove(link.id)} />
         </> : <BasedButton label="Revoke" variant="ghost" onClick={() => setRevoke(link.id)} />}

@@ -51,7 +51,7 @@ for (const theme of ["light", "dark"] as const) {
     // Taste 7 öffnet den Reiter; leer erklärt er, woher Pläne kommen
     await page.locator("body").press("7");
     await expect(page.getByTestId("team-tab-plans")).toHaveAttribute("aria-current", /.+/);
-    await expect(page.getByTestId("team-plans-empty")).toContainText("create_plan");
+    await expect(page.getByTestId("team-plans-empty")).toContainText("A plan splits a goal into steps");
     await expect(page.getByTestId("team-keys")).toContainText("switch tab");
     await shots(page, "empty", theme, browserName);
 
@@ -69,7 +69,6 @@ for (const theme of ["light", "dark"] as const) {
 
     const list = page.getByTestId("team-plan-list");
     await expect(list.getByRole("option")).toHaveCount(2);
-    await expect(page.getByTestId("team-tab-plans")).toContainText("2");
     // Neueste oben; die Auswahl bleibt beim zuerst gewählten Plan, auch wenn ein neuer darüber erscheint. j/k wechseln
     await list.focus();
     await expect(list.getByRole("option").first()).toContainText("Launch post");
@@ -88,7 +87,9 @@ for (const theme of ["light", "dark"] as const) {
     // Rolle gleich dem Namen des Agenten steht nur einmal
     await expect(graph.locator('.plan-tile[data-tile="a"] .plan-tile-who')).toHaveText("Researcher");
     await expect(graph.locator('.plan-tile[data-tile="d"]')).toContainText("Reviewer");
-    await expect(graph.locator(".plan-tile").first()).toContainText("Not started");
+    // Im Entwurf ist jeder Schritt offen: sichtbar steht es nur im Stand des Plans, die Kachel nennt es beim Vorlesen
+    await expect(graph.locator(".plan-tile").first()).not.toContainText("Not started");
+    await expect(graph.locator(".plan-tile").first()).toHaveAccessibleName(/Not started/);
     await expect(page.getByTestId("team-plan-edges").locator(".plan-edge")).toHaveCount(3);
     await expect(page.getByTestId("team-plan-status")).toContainText("Draft · 0 of 4 done · €0.00 of €5.00");
     // Pfeile beginnen am rechten Rand des Vorgängers und enden am linken Rand des Schritts

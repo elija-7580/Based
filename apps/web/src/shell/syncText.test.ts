@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, vi } from "vitest";
 import { SYNCED_BUT_INCOMPLETE, syncedButWaiting } from "@based/sync";
-import { connectionRefused, NO_BASED_SERVER, syncText, TOKEN_REFUSED } from "./syncText.js";
+import { connectionRefused, NO_BASED_SERVER, syncConcern, syncText, TOKEN_REFUSED } from "./syncText.js";
 
 test("der Zustand steht einmal da und ohne Protokolltext", () => {
   expect(syncText({ state: "synced", detail: "Synced · live (protocol v3) · 4 changes" })).toBe("Synced");
@@ -20,6 +20,23 @@ test("der Zustand steht einmal da und ohne Protokolltext", () => {
   // Sätze, die der Worker schon für Menschen schreibt, und „nur im Speicher“ bleiben stehen
   expect(syncText({ state: "error", detail: "The server can't save changes. Check its free disk space." })).toContain("free disk space");
   expect(syncText({ state: "offline", detail: "Failed to fetch · In memory only" })).toContain("In memory only");
+});
+
+test("am Fuß der Leiste steht nur, was nicht stimmt oder Arbeit kosten kann", () => {
+  for (const state of ["local", "synced", "syncing", "starting"] as const) expect(syncConcern({ state }), state).toBeUndefined();
+  expect(syncConcern({ state: "memory" })).toBe("Not saved");
+  expect(syncConcern({ state: "offline" })).toBe("Offline");
+  expect(syncConcern({ state: "error", detail: "HTTP 500 on sync/v2/push" })).toBe("Sync error");
+  expect(syncConcern({ state: "synced", detail: `Synced · live (protocol v3) · ${syncedButWaiting(2)}` })).toBe("Sync incomplete");
+  expect(syncConcern({ state: "local", storageWarnings: ["Chats are not saved."] })).toBe("Storage warning");
+  expect(syncConcern({ state: "synced", clockSkew: 400 })).toBe("Check clock");
+  // Beim Gast liegt nie etwas auf dem Gerät: das ist kein Fehler. Kein Netz schon.
+  expect(syncConcern({ state: "memory" }, true)).toBeUndefined();
+  expect(syncConcern({ state: "offline" }, true)).toBe("Offline");
+  // Ohne Leitung wartet Geschriebenes nur in diesem Fenster. Während es unterwegs ist, bleibt es still.
+  expect(syncConcern({ state: "memory", sync: "offline", unsent: true }, true)).toBe("Not sent yet");
+  expect(syncConcern({ state: "memory", sync: "syncing", unsent: true }, true)).toBeUndefined();
+  expect(syncConcern({ state: "memory", sync: "offline" }, true)).toBeUndefined();
 });
 
 test("nur eine klare Ablehnung verhindert das Verbinden, ein Server ohne Antwort nicht", async () => {

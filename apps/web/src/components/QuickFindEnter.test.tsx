@@ -208,7 +208,7 @@ it("ohne frühe Treffer hält eine Funktion die Auswahl nicht fest: Die gefunden
   } finally { await t.done(); }
 });
 
-it("sagt über frühen Treffern, dass der Seitentext noch durchsucht wird, aber nicht für einen Augenblick", async () => {
+it("sagt unter frühen Treffern, dass der Seitentext noch durchsucht wird, aber nicht für einen Augenblick", async () => {
   vi.useFakeTimers();
   const t = await progressive();
   const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -217,9 +217,11 @@ it("sagt über frühen Treffern, dass der Seitentext noch durchsucht wird, aber 
     await later(100);
     expect(t.text()).not.toContain("Searching page text");
     await later(200);
-    expect(t.text()).toContain("Best matches · Searching page text…");
+    // Ganz unten: Über den Treffern schöbe der Satz die Zeile unter dem Zeiger weg.
+    expect(t.host.querySelector('[role="listbox"]')!.lastElementChild!.textContent).toBe("Searching page text…");
+    expect(t.host.querySelector('[data-testid="qf-head"]')).toBeNull();
     await t.send(1, [earlyPage, contentPage]);
-    expect(t.text()).toContain("Best matches");
+    expect(t.text()).toContain(contentPage.title);
     expect(t.text()).not.toContain("Searching page text");
   } finally { await t.done(); vi.useRealTimers(); }
 });

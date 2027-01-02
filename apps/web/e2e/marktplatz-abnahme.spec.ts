@@ -43,23 +43,31 @@ test("Suche „Google“: sechs Einträge, die sagen, was sie verbinden; der Lin
   await search(page).fill("google");
   await expect(offers(page)).toHaveCount(6);
   expect(await names(page)).toEqual(["Gmail", "Google Calendar", "Google Contacts", "Google Workspace tools", "Google calendar link", "Google Gemini"]);
-  // Eine Gruppe „Google“ mit einem Satz, welche Anmeldung was abdeckt – nicht zehn einzelne Zeilen.
+  // Eine Gruppe „Google“ – nicht zehn einzelne Zeilen.
   const family = page.getByTestId("connections-provider");
   await expect(family).toHaveCount(1);
   await expect(family).toHaveAttribute("data-provider", "google");
   await expect(family.getByTestId("connection-offer")).toHaveCount(5);
-  await expect(family.getByTestId("provider-note")).toContainText("Gmail can include Calendar, Contacts and Workspace tools in one sign-in");
-  // Jede Zeile nennt, wo sie wirkt und ob sie schreibt.
-  const facts = (name: string) => offers(page).and(page.getByRole("listitem", { name, exact: true })).getByTestId("connection-how");
-  await expect(facts("Gmail")).toContainText("Works in Mail");
-  await expect(facts("Google Contacts")).toContainText("Works in People");
-  await expect(facts("Google Workspace tools")).toContainText("Works in Chat, agents and Drive");
-  await expect(facts("Google calendar link")).toContainText("Works in Calendar and Home");
-  await expect(facts("Google calendar link")).toContainText("Read only");
+  // Ruhe: die Karten tragen nur eine Zeile. Wo ein Angebot wirkt, ob es schreibt und welche Anmeldung was abdeckt,
+  // steht am offenen Angebot, vor der Anmeldung.
+  await expect(family.getByTestId("provider-note")).toHaveCount(0);
+  await expect(family.getByTestId("connection-how")).toHaveCount(0);
+  await expect(family.getByRole("listitem", { name: "Google calendar link", exact: true })).toContainText("cannot change them");
+  const facts = async (name: string, ...want: string[]) => {
+    await page.getByRole("button", { name: `Connect ${name}`, exact: true }).click();
+    const card = offers(page).and(page.getByRole("listitem", { name, exact: true }));
+    for (const text of want) await expect(card.getByTestId("connection-how")).toContainText(text);
+    // Der reine Lese-Link braucht keine Google-Anmeldung, also auch den Satz dazu nicht.
+    if (name !== "Google calendar link") await expect(card.getByTestId("provider-note")).toContainText("Gmail can include Calendar, Contacts and Workspace tools in one sign-in");
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toHaveCount(0);
+  };
+  await facts("Gmail", "Works in Mail");
+  await facts("Google Contacts", "Works in People");
+  await facts("Google Workspace tools", "Works in Chat, agents and Drive");
+  await facts("Google calendar link", "Works in Calendar and Home", "Read only");
   // „Google Calendar“ heißt nur der Eintrag, der wirklich liest und schreibt (mit der Google-Anmeldung) – nie der Link.
-  await expect(facts("Google Calendar")).toContainText("Works in Calendar and Home");
-  await expect(facts("Google Calendar")).toContainText("Read and write");
-  await expect(facts("Google Calendar")).toContainText("Sign in with Google");
+  await facts("Google Calendar", "Works in Calendar and Home", "Read and write", "Sign in with Google");
 
   // Im Dialog steht derselbe Satz, bevor man etwas einträgt.
   await page.getByRole("button", { name: "Connect Google calendar link" }).click();
@@ -107,7 +115,7 @@ test("Kalender-Link: Fehler als Satz, danach steht da, wo er wirkt; Zeile gewäh
   await link.fill("https://calendar.google.com/calendar/ical/x/basic.ics");
   await dialog(page).getByRole("button", { name: "Connect calendar" }).click();
   await expect(dialog(page)).toHaveCount(0);
-  await expect(toast(page)).toHaveText("Connected Work. It now works in Calendar and Home. Manage or remove it in its row.");
+  await expect(toast(page)).toHaveText("Connected Work. It now works in Calendar and Home.");
   // Die neue Zeile ist gewählt und sagt, dass sie nur liest; ihr Menü trennt die Verbindung.
   const row = page.getByTestId("connection").and(page.getByRole("listitem", { name: "Work", exact: true }));
   await expect(row).toHaveAttribute("aria-current", "true");
@@ -119,10 +127,11 @@ test("Kalender-Link: Fehler als Satz, danach steht da, wo er wirkt; Zeile gewäh
   const offer = page.locator('[data-row="add:calendar:google"]');
   await expect(offer.getByTestId("offer-state")).toHaveText("Connected · calendar.google.com");
   await expect(offer.getByRole("button", { name: "Connect another Google calendar link" })).toHaveText("Add another");
-  // In schmalen Fenstern bleibt „Connected“; womit, steht im Tooltip (der Zweck des Angebots wird nicht gequetscht).
-  await page.setViewportSize(SIZES[1]!);
-  await expect(offer.locator(".conn-state-detail")).toBeHidden();
-  await expect(offer.getByTestId("offer-state")).toHaveAttribute("data-tip", "calendar.google.com");
+  // Zu sehen ist das an der geschlossenen Karte nur am Knopf; offen steht es da, bevor man sich ein zweites Mal anmeldet.
+  await expect(offer.getByTestId("offer-state")).toHaveClass("sr-only");
+  await offer.getByRole("button", { name: "Connect another Google calendar link" }).click();
+  await expect(offer.getByTestId("offer-state")).toHaveClass("conn-state");
+  await page.keyboard.press("Escape");
   // Die anderen Link-Angebote gelten nicht als verbunden.
   await expect(page.locator('[data-row="add:calendar:icloud"]').getByTestId("offer-state")).toHaveCount(0);
 });
@@ -270,17 +279,15 @@ for (const theme of ["light", "dark"] as const) {
       const root = page.getByTestId("connections");
       expect(await root.evaluate((el) => el.scrollWidth - el.clientWidth), `${size.width}`).toBeLessThanOrEqual(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${size.width}`).toBeLessThanOrEqual(1);
-      // Jeder Knopf einer Zeile liegt im Fenster und in seiner Zeile; der Satz zum Zweck bricht um, statt abzuschneiden.
+      // Jeder Knopf einer Zeile liegt im Fenster und in seiner Zeile.
       for (const row of await offers(page).all()) {
         const box = (await row.boundingBox())!;
         const button = (await row.getByRole("button").boundingBox())!;
         expect(button.x + button.width, `${size.width}`).toBeLessThanOrEqual(box.x + box.width + 1);
         expect(button.x + button.width, `${size.width}`).toBeLessThanOrEqual(size.width);
         expect(button.height).toBeGreaterThanOrEqual(24);
-        const facts = row.getByTestId("connection-how");
-        // Modelle nennen keinen Ort: sie wirken überall, wo man ein Modell wählt.
-        if ((await row.getAttribute("aria-label")) === "Google Gemini") { await expect(facts).toHaveCount(0); continue; }
-        expect(await facts.evaluate((el) => el.scrollWidth - el.clientWidth), `${size.width} facts`).toBeLessThanOrEqual(1);
+        // Der Zweck passt in eine Zeile, ohne dass etwas abgeschnitten wird.
+        expect(await row.locator(".conn-purpose").evaluate((el) => el.scrollWidth - el.clientWidth), `${size.width} ${await row.getAttribute("aria-label")}`).toBeLessThanOrEqual(1);
       }
       await search(page).fill("");
     }
@@ -331,7 +338,7 @@ test.describe("gegen den echten Server mit nachgestelltem IMAP, SMTP und CalDAV"
     // ── Kalenderkonto (CalDAV) ────────────────────────────────────────────────────────────────────────────────────
     await page.getByRole("button", { name: "Connect Other calendar account" }).click();
     const d = dialog(page);
-    await expect(d).toContainText("you can add and change events");
+    await expect(d).toContainText("Inviting guests and deleting events always ask you first.");
     await d.getByLabel("Server address").fill(stack.caldav);
     await d.getByLabel("User name").fill(stack.user);
     await d.getByLabel("Password").fill("wrong");
@@ -346,7 +353,7 @@ test.describe("gegen den echten Server mit nachgestelltem IMAP, SMTP und CalDAV"
     await d.getByLabel("Server address").fill(stack.caldav);
     await d.getByRole("button", { name: "Connect calendar" }).click();
     await expect(d).toHaveCount(0, { timeout: 20_000 });
-    await expect(toast(page)).toContainText("It now works in Calendar and Home. Manage or remove it in its row.");
+    await expect(toast(page)).toContainText("It now works in Calendar and Home.");
     await expect(page.getByTestId("connection").first()).toHaveAttribute("aria-current", "true");
     await expect(page.locator('[data-row="add:caldav:other"]').getByTestId("offer-state")).toContainText("Connected");
 
@@ -369,7 +376,7 @@ test.describe("gegen den echten Server mit nachgestelltem IMAP, SMTP und CalDAV"
     await ports.nth(0).fill(String(stack.imap));
     await d.getByRole("button", { name: "Connect", exact: true }).click();
     await expect(d).toHaveCount(0, { timeout: 30_000 });
-    await expect(toast(page)).toContainText(`Connected ${stack.user}. It now works in Mail. Manage or remove it in its row.`);
+    await expect(toast(page)).toContainText(`Connected ${stack.user}. It now works in Mail.`);
     // Ein Login, eine Zeile: Mail und Kalender stehen zusammen, und beide Angebote gelten als verbunden.
     const account = page.getByTestId("connection").filter({ hasText: "Mail and Calendar" });
     await expect(account).toHaveCount(1);

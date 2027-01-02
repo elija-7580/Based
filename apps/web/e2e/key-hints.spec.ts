@@ -104,8 +104,7 @@ async function seedRuns(page: Page) {
 async function prepareTeam(page: Page) {
   await seedRuns(page);
   // Die Kopfzeile erhält die Freigabe mit dem nächsten Snapshot. Sie gehört schon zur ersten Messung.
-  // Die Gruppe in der Liste heißt genauso und steht rund 0,4 s früher da: nur der Knopf im Kopf zählt.
-  await expect(page.locator("[data-area-actions]").getByRole("button", { name: "Needs you 1", exact: true })).toBeVisible();
+  await expect(page.getByTestId("team-tab-runs")).toContainText("1");
 }
 
 interface Area {
@@ -138,7 +137,7 @@ const AREAS: Area[] = [
     // Fokus im Mailtext: ein Klick in den Text der Nachricht
     await page.getByTestId("mail-text").first().click({ position: { x: 8, y: 8 } });
   } },
-  { name: "tasks", hash: "tasks" },
+  { name: "tasks", hash: "tasks", prepare: async (page) => { await expect(page.locator(".panel").getByRole("grid").first()).toBeVisible(); } },
   { name: "agents", hash: "team", prepare: prepareTeam },
   { name: "runs", hash: "team-runs", prepare: prepareTeam },
   { name: "projects", hash: "team-projects" },
@@ -189,7 +188,9 @@ for (const area of AREAS) {
       // Ruhezustand: der Knopf sieht aus wie einer ohne Taste
       expect(await buttonCaps(page)).toEqual([]);
       await expect(page.getByTestId("shortcut-hud")).toHaveCount(0);
-      const before = await controlRects(page);
+      // Erst messen, wenn die Fläche fertig geladen ist und steht
+      let before = await controlRects(page);
+      await expect.poll(async () => { const was = before; await page.waitForTimeout(400); before = await controlRects(page); return was.join() === before.join(); }).toBe(true);
       const tag = `${area.name}-${theme}-${width}`;
       if (shotDir && browserName === "chromium") await page.screenshot({ path: `${shotDir}/${tag}-rest.png` });
 

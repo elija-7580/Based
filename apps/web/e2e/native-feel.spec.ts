@@ -63,12 +63,12 @@ test("Library: Klick auf die Zeile öffnet, mit Auswahl wählt er weiter aus", a
   const rows = page.locator(".lib-list .lib-row[data-object]");
   await expect(rows.first()).toBeVisible();
   await rows.nth(1).getByRole("checkbox").check();
-  await rows.nth(2).locator(".lib-kind").click();
+  await rows.nth(2).locator(".lib-date").click();
   await expect(page.getByTestId("library-selected")).toContainText("2 selected");
   await rows.nth(1).getByRole("checkbox").uncheck();
   await rows.nth(2).getByRole("checkbox").uncheck();
   const id = await rows.first().getAttribute("data-id");
-  await rows.first().locator(".lib-kind").click();
+  await rows.first().locator(".lib-date").click();
   await expect.poll(() => page.evaluate(() => location.hash)).toBe(`#page-${id}`);
 });
 

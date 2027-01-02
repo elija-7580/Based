@@ -19,7 +19,7 @@ const artifacts = [
 function ReviewNote({ proof, outdated }: { proof: NonNullable<Criterion["receipt"]>; outdated: boolean }) {
   return <section aria-label="Review note">
     <strong>{outdated ? "Previous version · " : ""}{labels[proof.verdict]}</strong>
-    <p className="t-desc">{new Date(proof.checkedAt).toLocaleString()} · Run {proof.runID} · Output {proof.version}</p>
+    <p className="t-desc" title={`Run ${proof.runID} · Output ${proof.version}`}>{new Date(proof.checkedAt).toLocaleString()}</p>
     {proof.revision && <p className="t-desc">{proof.artifact === "commit" ? "Commit" : "Document"} · {proof.revision}</p>}
     <p>{proof.note}</p>
   </section>;
@@ -67,7 +67,7 @@ function ManualReview({ item, client, close, record }: {
       </>}
     </>}>
     <section className="manual-check-detail">
-      <p className="t-desc">Personal review in this tab only. Reloading clears it. No automated test runs and no approval is granted.</p>
+      <p className="t-desc">Your own check, kept in this tab. Reloading clears it. It grants no approval.</p>
       {proof && <ReviewNote proof={proof} outdated={item.status === "stale"} />}
       {item.previous.length > 0 && <>
         <BasedButton label={history ? "Hide earlier checks" : "Show earlier checks"} variant="ghost" onClick={() => setHistory(!history)} />
@@ -75,15 +75,14 @@ function ManualReview({ item, client, close, record }: {
           <ReviewNote key={index} proof={entry} outdated={!!entry.outdated || entry.version !== item.version} />)}
       </>}
       {item.version ? <>
-        <p className="t-desc">Current output · {item.version}</p>
-        <p>{item.result}</p>
+        <p title={`Output ${item.version}`}>{item.result}</p>
         <BasedPicker label="Reviewed" value={artifact} options={artifacts}
           onChange={id => { setArtifact(id as ManualCheck["artifact"]); selectPage(""); setPage(undefined); setRevision(""); }} />
         {artifact === "page" && <>
           <BasedPicker label="Written page" value={selected} options={[{ id: "", label: "Choose a page" },
             ...(written?.pages ?? []).map(p => ({ id: p.pageID, label: p.label || p.pageID }))]}
             onChange={id => { selectPage(id); setPage(undefined); setRevision(""); }} />
-          <p className="t-desc">{written && !written.pages.length ? "No written pages available." : revision || "Select the page you reviewed."}</p>
+          {written && !written.pages.length ? <p className="t-desc">No written pages available.</p> : revision ? <p className="t-desc">{revision}</p> : null}
         </>}
         {(artifact === "commit" || artifact === "document") && <BasedField label={artifact === "commit" ? "Full Git commit ID" : "Document and revision ID"}
           value={revision} onChange={setRevision} hint="Entered manually. Based cannot detect external changes." />}
@@ -109,7 +108,7 @@ export function AcceptanceChecks({ client, planID, runID }: { client: StoreClien
     return count ? [count + " " + ({ confirmed: "confirmed", failed: "failed", stale: "outdated", unchecked: "unchecked" })[status]] : [];
   }).join(" · ");
   return <section className="manual-checks" aria-label="Manual checks" data-testid="manual-checks">
-    <BasedLinkRow label="Manual checks · this tab" meta={summary} expanded={open} onClick={() => setOpen(!open)} />
+    <BasedLinkRow label="Manual checks" meta={summary} expanded={open} onClick={() => setOpen(!open)} />
     {open && items.map(item => <BasedLinkRow key={item.id} label={item.title} snippet={runID ? undefined : item.step}
       meta={labels[item.status]} onClick={() => setShown(item)} />)}
     {current && shown && (current.version !== shown.version || current.receipt !== shown.receipt ?

@@ -15,6 +15,9 @@ export interface AnalyticsRow { key: string; name: string; runs: number; done: n
 /** Was Verlauf und Rangliste zeigen. */
 export type Metric = "runs" | "cost" | "tokens" | "time";
 export const METRICS: readonly { id: Metric; label: string }[] = [{ id: "runs", label: "Runs" }, { id: "cost", label: "Cost" }, { id: "tokens", label: "Tokens" }, { id: "time", label: "Run time" }];
+/** Größen, zu denen es im Zeitraum etwas zu zeigen gibt. „Runs“ und die gewählte stehen immer da. */
+export const analyticsMetrics = (a: Pick<Analytics, "costEUR" | "tokens" | "runMs">, chosen: Metric) =>
+  METRICS.filter((m) => m.id === "runs" || m.id === chosen || (m.id === "cost" ? a.costEUR : m.id === "tokens" ? a.tokens : a.runMs) > 0);
 export const PERIODS: readonly { id: string; label: string; days: number }[] = [{ id: "7", label: "7 days", days: 7 }, { id: "14", label: "14 days", days: 14 }, { id: "30", label: "30 days", days: 30 }, { id: "90", label: "90 days", days: 90 }];
 /** Warum ein Lauf scheiterte – grob, aus dem Ergebnistext gelesen. */
 export type FailureClass = "auth" | "rateLimit" | "timeout" | "budget" | "credits" | "provider" | "declined" | "interrupted" | "other";

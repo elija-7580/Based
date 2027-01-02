@@ -187,7 +187,7 @@ test("BSD-449: gewählter Backup-Ordner – Backup landet dort, fehlender Ordner
       await patch({ status: "running", enabled: true, url, token: TOKEN, backupDir: chosen });
     };
     await open();
-    await expect(page.getByText(`${chosen} — chosen by you`)).toBeVisible();
+    await expect(page.getByText(`${chosen}. Backups pause while its drive isn't connected.`)).toBeVisible();
     await expect(page.getByRole("button", { name: "Use standard folder" })).toBeVisible();
     await page.getByRole("button", { name: "Back up now" }).click();
     await expect(page.getByTestId("backup-message")).toHaveText(/Backed up\.|Nothing changed/);

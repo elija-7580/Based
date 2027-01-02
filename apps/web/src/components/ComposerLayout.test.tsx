@@ -23,7 +23,7 @@ it.each([false, true])("shows a real project on both layouts and avoids an empty
   try {
     expect(view.host.textContent).toBe("");
     view.render(<ChatScope history={history} snap={store.snapshot()} />);
-    expect(view.host.textContent).toBe(phone ? "" : "General chat");
+    expect(view.host.textContent).toBe("");
     expect(view.host.querySelector("button")).toBeNull();
     const project = store.createProject("Garden party");
     view.render(<ChatScope history={history} snap={store.snapshot()} projectID={project.id} />);

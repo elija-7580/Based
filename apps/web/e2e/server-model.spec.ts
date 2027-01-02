@@ -85,7 +85,7 @@ for (const provider of ["chatgpt", "claude"] as const) {
           if (!restart) await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+j`);
           const panel = page.getByTestId("chat-panel");
           await expect(panel).toBeVisible();
-          await expect(panel.getByTestId("chat-model")).toHaveText(provider === "claude" ? "Claude" : "ChatGPT · Standard");
+          await expect(panel.getByTestId("chat-model")).toHaveText(provider === "claude" ? "Claude" : "ChatGPT", { useInnerText: true });
           // Im Panel steht der kurze Name; dass es das Abo ist, sagt das Menü
           await panel.getByRole("button", { name: /^Model:/ }).click();
           await expect(panel.getByRole("option", { selected: true }).first()).toHaveAccessibleName(/Subscription/);

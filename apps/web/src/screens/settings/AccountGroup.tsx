@@ -170,14 +170,14 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
     return <>
       {kept}
       <Row label="Access" hint={hasAccount
-        ? "This device was signed out or its key was revoked. Sign in again to keep syncing. Pages stored here stay."
-        : hasAccount === false ? "The server no longer accepts this device. Disconnect, then connect again with a new pairing link or the server token. Pages stored here stay."
+        ? "This device was signed out. Pages stored here stay."
+        : hasAccount === false ? "The server no longer accepts this device. Disconnect, then connect with a new link or the server token. Pages stored here stay."
         : "The server no longer accepts this device. Pages stored here stay."}>
         {hasAccount ? <span data-testid="account-sign-in-again"><BasedButton label="Sign in again…" variant="primary" onClick={() => { setLogin(info?.login ?? ""); open("again"); }} /></span> : null}
       </Row>
       {setup.dialogs}
       {step === "again" && !setup.now ? (
-        <BasedDialog open form busy={busy} onClose={close} onSubmit={submit} title="Sign in again" subtitle="This device gets a new key. Nothing stored here is lost." testID="account-dialog"
+        <BasedDialog open form busy={busy} onClose={close} onSubmit={submit} title="Sign in again" subtitle="Nothing stored here is lost." testID="account-dialog"
           actions={<>
             <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
             {browser.waiting ? null : <BasedButton label="Sign in" variant="primary" busy={busy || browser.busy} disabled={second.missing} onClick={submit} keys="Mod+Enter" />}
@@ -196,22 +196,22 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
   if (!info || (!info.configured && !info.manage)) return <>{kept}</>;
   const few = info.configured && info.recoveryCodes < 3;
   const dialog = step && step !== "signout" && step !== "still-in" && step !== "again" ? {
-    create: { title: "Create your Based account", subtitle: "The account lives on your server. Nothing is sent anywhere else.", action: "Create account" },
-    signin: { title: "Sign in on this device", subtitle: `Enter the password for ${info.login ?? "your account"}. This device gets its own key in place of the token.`, action: "Sign in" },
+    create: { title: "Create your Based account", subtitle: "The account lives only on your server.", action: "Create account" },
+    signin: { title: "Sign in on this device", subtitle: `Enter the password for ${info.login ?? "your account"}.`, action: "Sign in" },
     password: { title: "Change password", subtitle: "", action: "Change password" },
-    codes: { title: "New recovery codes", subtitle: "Your old codes stop working. Enter your password to continue.", action: "Create codes" },
-    "token-off": { title: "Turn off the server token?", subtitle: "Devices and apps that still use the server token lose access until you sign them in. Agents on the server keep working. Enter your password to continue.", action: "Turn off" },
-    "token-on": { title: "Allow the server token again?", subtitle: "Anyone with the server token can open this server from anywhere. Enter your password to continue.", action: "Allow" },
+    codes: { title: "New recovery codes", subtitle: "Your old codes stop working.", action: "Create codes" },
+    "token-off": { title: "Turn off the server token?", subtitle: "Devices and apps that still use the token lose access until you sign them in. Agents on the server keep working.", action: "Turn off" },
+    "token-on": { title: "Allow the server token again?", subtitle: "Anyone with the token can then open this server from anywhere.", action: "Allow" },
   }[step] : undefined;
 
   return <>
     {kept}
     {!info.configured ? (
-      <Row label="Based account" hint="Sign in with email and password instead of the server token.">
+      <Row label="Based account">
         <BasedButton label="Create account…" onClick={() => { setLogin(""); open("create"); }} />
       </Row>
     ) : info.session ? (
-      <Row label="Based account" hint={`${info.login}${info.admin ? " · Admin" : ""} · signed in on this device${security.two?.enabled ? " · two-step sign-in on" : security.due ? ` · two-step sign-in: ${security.due.text.toLowerCase().replace(/ by (\w)/, (_, c: string) => " by " + c.toUpperCase())}` : ""}${few && !info.admin ? ` · ${info.recoveryCodes} recovery ${info.recoveryCodes === 1 ? "code" : "codes"} left` : ""}`}>
+      <Row label="Based account" hint={`${info.login}${info.admin ? " · Admin" : ""}${security.two?.enabled ? " · two-step sign-in on" : security.due ? ` · two-step sign-in: ${security.due.text.toLowerCase().replace(/ by (\w)/, (_, c: string) => " by " + c.toUpperCase())}` : ""}${few && !info.admin ? ` · ${info.recoveryCodes} recovery ${info.recoveryCodes === 1 ? "code" : "codes"} left` : ""}`}>
         <BasedMenu label="Manage" align="end" items={[
           ...(security.company?.only ? [] : [{ label: "Change password…", onSelect: () => open("password") }]),
           // Wiederherstellungs-Codes gehören zum Konto des Besitzers; ein Admin bekommt bei Bedarf einen Code vom Besitzer.
@@ -223,14 +223,14 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
         ]} />
       </Row>
     ) : (
-      <Row label="Based account" hint={`${info.login} · ${server.token.startsWith("bdo_") ? "this device is paired" : "this device still uses a token"}`}>
+      <Row label="Based account" hint={`${info.login} · ${server.token.startsWith("bdo_") ? "not signed in on this device" : "this device still uses the server token"}`}>
         <BasedButton label="Sign in…" onClick={() => open("signin")} />
       </Row>
     )}
     {info.configured && info.session && !info.admin ? (
       // Kein Schalter: der Schritt fragt das Passwort ab, ein Knopf sagt das ehrlicher.
       <Row label="Server token from other devices"
-        hint={info.tokenRemote ? `Allowed: the server token still opens this server from anywhere${security.two?.enabled ? ", without your code" : ""}. Turn it off once all your devices are signed in.` : "Off: only signed-in and paired devices get in. Agents on the server keep working."}>
+        hint={info.tokenRemote ? `The token opens this server from anywhere${security.two?.enabled ? ", without your code" : ""}. Turn it off once all your devices are signed in.` : undefined}>
         <BasedButton label={info.tokenRemote ? "Turn off…" : "Allow…"} disabled={busy} onClick={() => open(info.tokenRemote ? "token-off" : "token-on")} />
       </Row>
     ) : null}
@@ -243,13 +243,13 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
           {browser.waiting ? null : <BasedButton label={dialog.action} variant={step === "token-off" ? "danger" : "primary"} busy={busy || browser.busy} disabled={second.missing} onClick={submit} keys="Mod+Enter" />}
         </>}>
         {browser.waiting ? browser.panel() : <>
-        {step === "create" ? <BasedField label="Email" type="email" inputMode="email" autoComplete="username" autoFocus value={login} onChange={setLogin} disabled={busy} hint="Your sign-in name. Based sends no mail to it." /> : null}
+        {step === "create" ? <BasedField label="Email" type="email" inputMode="email" autoComplete="username" autoFocus value={login} onChange={setLogin} disabled={busy} hint="Your sign-in name." /> : null}
         {step !== "create" ? <BasedField label={step === "password" ? "Current password" : "Password"} type="password" autoComplete="current-password" autoFocus value={current} onChange={setCurrent} disabled={busy} onEnter={step === "password" ? undefined : submit} /> : null}
         {step === "create" || step === "password" ? <>
           <BasedField label={step === "password" ? "New password" : "Password"} type="password" autoComplete="new-password" value={password} onChange={setPassword} disabled={busy} hint="At least 12 characters." />
           <BasedField label="Repeat password" type="password" autoComplete="new-password" value={repeat} onChange={setRepeat} disabled={busy} onEnter={submit} />
         </> : null}
-        {step === "password" ? <BasedCheck label="Sign out my other devices" description="Ends every other sign-in, including paired devices and connected apps. Pair or connect them again afterwards." checked={others} onChange={setOthers} disabled={busy} /> : null}
+        {step === "password" ? <BasedCheck label="Sign out my other devices" description="Including paired devices and connected apps." checked={others} onChange={setOthers} disabled={busy} /> : null}
         {second.field({ disabled: busy, onEnter: submit })}
         {viaCompany}
         </>}
@@ -260,7 +260,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
     {deleting && info.login ? <DeleteAccount server={server} login={info.login} role={info.admin ? "admin" : "owner"} companyOnly={security.company?.only === true} onClose={() => setDeleting(false)} onDeleted={onSignedOut} /> : null}
 
     <BasedConfirm open={step === "signout"} title="Sign out on this device?" actionLabel="Sign out" busy={busy}
-      description="This device loses access to the server and stops syncing. Pages already stored here stay."
+      description="This device stops syncing. Pages stored here stay."
       onClose={close}
       onConfirm={leave} />
     {step === "still-in" ? <SignOutFailed error={error} onClose={close} onRetry={() => { setStep(undefined); leave(); }} /> : null}

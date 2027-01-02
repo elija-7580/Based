@@ -3,7 +3,7 @@
 //
 // „KI überall“ (Elijá, 11.12.2026): der Chat weiß, was gerade offen oder ausgewählt ist. Jeder Bereich meldet hier,
 // was der Mensch vor sich hat; der Chat hängt es an die nächste Nachricht (System-Prompt), und über dem Composer steht
-// es als Pille „Looking at …“, die sich für diesen Stand abwählen lässt. Rein, ohne DOM und ohne den Chat-Code:
+// es als Pille („Page “Garden”“), die sich für diesen Stand abwählen lässt. Rein, ohne DOM und ohne den Chat-Code:
 // Bereiche importieren nur diese Datei.
 //
 // Zwei Ebenen: der Bereich aus der Route (`setRouteContext`, setzt App.tsx) und darüber die Auswahl im Bereich
@@ -128,7 +128,7 @@ export function setViewDetail(source: string, context: ViewContext | undefined) 
 
 /**
  * Für einen Screen, der weiß, was genau offen ist (die Mail mit Betreff, die Person, der Call): meldet es, solange er
- * steht, und nimmt es beim Verlassen zurück. `label` ist der Text der Zeile „Looking at“, `prompt` der Satz fürs Modell.
+ * steht, und nimmt es beim Verlassen zurück. `label` ist der Text der Pille, `prompt` der Satz fürs Modell.
  */
 export function useViewDetail(source: string, key: string | undefined, label: string, prompt: string) {
   useEffect(() => {
