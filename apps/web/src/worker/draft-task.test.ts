@@ -218,6 +218,9 @@ it.each<[string, (row: string, t: Awaited<ReturnType<typeof setup>>) => Block]>(
   ["in den leeren Absatz", (row) => ({ ...text("BODY", row) })],
   ["in einen neuen Absatz", (row) => text("NEW", row)],
   ["den Titel", (row, t) => ({ ...t.worker.blocks.get(row)!, text: "From the other window" })],
+  ["unter den leeren Absatz", () => text("NEW", "BODY")],
+  ["eine Erwähnung auf eine andere Seite", (row, t) => ({ ...text("NEW", t.parentRow), text: [{ t: "From the other window" }, { t: "x", mention: { page: { _0: row } } }] }) as unknown as Block],
+  ["einen Link auf eine andere Seite", (row, t) => ({ ...text("NEW", t.parentRow), text: [{ t: "From the other window", link: `based://page/${row}` }] }) as unknown as Block],
 ])("schreibt ein anderes Fenster %s, während die Zurücknahme auf Speicher wartet, bleiben Aufgabe und Text", async (_, write) => {
   const t = await setup();
   t.disk(true);
@@ -229,8 +232,62 @@ it.each<[string, (row: string, t: Awaited<ReturnType<typeof setup>>) => Block]>(
   t.worker.retryWrites();
   await t.client.settled();
   expect(t.here(t.worker)).toEqual([true, true, true]);
-  expect(plainText(t.worker.blocks.get(typed.id)?.text)).toBe("From the other window");
-  await vi.waitFor(() => expect([...t.here(t.store), plainText(t.store.blocks.get(typed.id)?.text)]).toEqual([true, true, true, "From the other window"]));
+  expect(plainText(t.worker.blocks.get(typed.id)?.text)).toContain("From the other window");
+  expect(t.worker.blocks.has(typed.parent.slice(2)) || typed.parent.startsWith("d:")).toBe(true);
+  await vi.waitFor(() => expect(t.here(t.store)).toEqual([true, true, true]));
+  // Was unter einer anderen Zeile steht, hat dieses Fenster nicht geladen.
+  if (typed.parent !== "b:" + t.parentRow) await vi.waitFor(() => expect(plainText(t.store.blocks.get(typed.id)?.text)).toBe("From the other window"));
+});
+
+it.each([["sofort", false], ["Speicher voll", true]])("zwei leere Entwürfe unter derselben Aufgabe gehen beide, %s", async (_, full) => {
+  const t = await setup(), other = t.draft();
+  await t.client.settled();
+  t.disk(full);
+  dropDraft(t.store, t.row);
+  dropDraft(t.store, other);
+  if (full) {
+    await vi.waitFor(() => expect(t.worker.isReadOnly).toBe(true));
+    // Auch der Titel der übergeordneten Aufgabe nennt beide nur, weil sie dort schon standen
+    await t.second({ ...t.worker.blocks.get(t.parentRow)!, text: "Parent one" });
+    t.disk(false);
+    t.worker.retryWrites();
+  }
+  await t.client.settled();
+  expect([...t.here(t.worker), t.worker.blocks.has(other), JSON.stringify(t.worker.blocks.get(t.parentRow)).includes(other)]).toEqual([false, false, false, false, false]);
+  if (full) expect(plainText(t.worker.blocks.get(t.parentRow)?.text)).toBe("Parent one");
+});
+
+/** Zwei Fenster schließen, beide Journale nehmen eine Aufgabe zurück; das eine hat in die des anderen geschrieben. */
+it.each([
+  ["das schreibende zuletzt", "a", "b", false, true], ["das schreibende zuerst", "b", "a", false, true],
+  ["Abbruch nach jedem Schritt", "a", "b", true, true], ["Journal ohne `versions`", "a", "b", false, false],
+])("schließen beide Fenster und nehmen beide eine Aufgabe zurück, bleibt der Text: %s", async (_, mine, theirs, crashing, versioned) => {
+  const t = await setup(), storage = memory(), other = t.draft();
+  await t.client.settled();
+  const before = t.worker.record(`block:${t.body}`)!, draft = t.worker.record(`block:${other}`)!;
+  const typed = { kind: "block", data: { ...(before.data as Block), text: "From the other window", stamp: t.worker.clock.now() } } as WireRecord;
+  await new Promise((done) => setTimeout(done, 5));
+  t.sleep();
+  t.store.setText(t.parentRow, "Parent one");
+  dropDraft(t.store, t.row);
+  t.store.setText(t.parentRow, "Parent one two");
+  t.client.journalUnsaved(storage, JOURNAL_PREFIX + mine);
+  const edits = [{ expected: [draft], upserts: [], deletions: [`block:${other}`], seen: [], discards: other }, { expected: [before], upserts: [`block:${t.body}`], deletions: [], seen: [] }];
+  storage.setItem(JOURNAL_PREFIX + theirs, JSON.stringify({ v: 1, at: Date.now(), upserts: [typed], edits }));
+  if (!versioned) {
+    const saved = JSON.parse(storage.getItem(JOURNAL_PREFIX + mine)!) as { edits: { versions?: string[] }[] };
+    storage.setItem(JOURNAL_PREFIX + mine, JSON.stringify({ ...saved, edits: saved.edits.map(({ versions: _v, ...e }) => e) }));
+  }
+  for (let round = 0; storage.length && round < 20; round++) {
+    const next = t.reopen(), ask = next.request.bind(next);
+    let n = 0;
+    // Das Fenster ging zu, nachdem eine Änderung ankam und bevor die nächste hinausging.
+    if (crashing) next.request = ((r: never) => (++n > 1 ? Promise.reject(new Error("closed")) : ask(r))) as never;
+    await next.replayJournal(storage).catch(() => undefined);
+  }
+  expect(storage.length).toBe(0);
+  expect([...t.here(t.worker), plainText(t.worker.blocks.get(t.body)?.text), t.worker.blocks.has(other), plainText(t.worker.blocks.get(t.parentRow)?.text)]).toEqual([true, true, true, "From the other window", false, "Parent one two"]);
+  expect([...t.worker.blocks.values()].filter((b) => plainText(b.text).startsWith("Recovered"))).toEqual([]);
 });
 
 it("schließen beide Fenster bei vollem Speicher, geht der Text des zweiten beim nächsten Start nicht verloren", async () => {

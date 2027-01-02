@@ -144,6 +144,21 @@ export interface JournalStorage {
 export const JOURNAL_PREFIX = workspaceKey("based.unsavedJournal.");
 const JOURNAL_MAX_CHARS = 2_000_000;
 
+/** Ein Journal (`journalUnsaved`), auch das einer älteren Version ohne `edits`. Kaputtes ist leer. */
+function readJournal(storage: JournalStorage, key: string): { at: number | undefined; edits: UnsavedEdit[] } {
+  try {
+    const v = JSON.parse(storage.getItem(key) ?? "null") as { v?: unknown; at?: unknown; upserts?: unknown; edits?: unknown } | null;
+    const at = typeof v?.at === "number" ? v.at : undefined;
+    if (v?.v !== 1 || !Array.isArray(v.upserts)) return { at, edits: [] };
+    const upserts = v.upserts as WireRecord[];
+    return { at, edits: Array.isArray(v.edits)
+      ? unpackEdits(upserts, v.edits as Parameters<typeof unpackEdits>[1])
+      : upserts.length ? [{ expected: [], upserts, deletions: [], seen: [] }] : [] };
+  } catch {
+    return { at: undefined, edits: [] };
+  }
+}
+
 export class StoreClient {
   private nextID = 1;
   private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; t0: number; away: number; req: Request }>();
@@ -218,29 +233,20 @@ export class StoreClient {
     let n = 0;
     const keys: string[] = [];
     try { for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k?.startsWith(JOURNAL_PREFIX)) keys.push(k); } } catch { return 0; }
-    // Zurückgenommene Aufgaben zuletzt: Erst dann steht da, was ein anderes Fenster in sie geschrieben hat.
-    const discards = new Set(keys.filter((k) => { try { return storage.getItem(k)?.includes('"discards":'); } catch { return false; } }));
-    for (const k of keys.sort((a, b) => Number(discards.has(a)) - Number(discards.has(b)) || (a < b ? -1 : 1))) {
-      let left: UnsavedEdit[] = [], at: number | undefined;
-      try {
-        const v = JSON.parse(storage.getItem(k) ?? "null") as { v?: unknown; at?: unknown; upserts?: unknown; edits?: unknown } | null;
-        if (typeof v?.at === "number") at = v.at;
-        if (v?.v === 1 && Array.isArray(v.upserts)) {
-          const upserts = v.upserts as WireRecord[];
-          left = Array.isArray(v.edits)
-            ? unpackEdits(upserts, v.edits as Parameters<typeof unpackEdits>[1])
-            : upserts.length ? [{ expected: [], upserts, deletions: [], seen: [] }] : [];
-        }
-      } catch { /* kaputt: verwerfen */ }
-      while (left.length) {
-        const { seen, versions, expected, upserts, deletions, discards } = left[0]!;
+    const journals = new Map(keys.sort().map((k) => [k, readJournal(storage, k)] as const));
+    // Zurückgenommene Aufgaben zuletzt, über alle Journale: Erst dann steht da, was ein anderes Fenster in sie geschrieben hat.
+    for (const discarding of [false, true]) for (const [k, { at, edits }] of journals) {
+      let left = edits;
+      for (const edit of edits.filter((e) => !!e.discards === discarding)) {
+        const { seen, versions, expected, upserts, deletions, discards } = edit;
         // Scheitert es (auch: der Store-Tab hat inzwischen keinen dauerhaften Speicher), bleibt der Rest für den nächsten Start.
         await this.request({ type: "applyLocal", pageID: "", upserts, deletions, lww: true, ...(discards ? { discards } : {}), ...(seen.length || expected.length ? { expected, seen, ...(versions ? { versions } : {}), ...(at !== undefined && deletions.length ? { at } : {}) } : {}) });
         n += upserts.length + deletions.length;
-        left = left.slice(1);
+        left = left.filter((e) => e !== edit);
         if (left.length) try { storage.setItem(k, JSON.stringify({ v: 1, at: at ?? Date.now(), ...packEdits(left) })); } catch { /* bleibt vollständig; zweimal nachholen schadet nicht */ }
       }
-      try { storage.removeItem(k); } catch { /* gesperrt */ }
+      journals.set(k, { at, edits: left });
+      if (!left.length) try { storage.removeItem(k); } catch { /* gesperrt */ }
     }
     return n;
   }

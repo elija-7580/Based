@@ -2060,8 +2060,17 @@ export class StoreHost {
   /** Nimmt die Bearbeitung die Zeile selbst zurück, steht hier noch nichts in ihr, und zeigt nichts auf sie? Absätze allein gehen erst nach ihr. */
   private discardable(msg: Extract<RequestMessage, { type: "applyLocal" }>, rowID: string): boolean {
     return msg.deletions.includes(`block:${rowID}`) && emptyInside(this.store, rowID) && !pointedAt(this.store, rowID)
-      // Wartete sie auf Speicher, kann ein anderes Fenster inzwischen hineingeschrieben haben. Das wartet noch hinter ihr.
-      && !this.held.some((m) => m !== msg && m.type === "applyLocal" && JSON.stringify(m.upserts).includes(rowID));
+      && !this.writtenMeanwhile(msg, [rowID, ...this.store.children("b:" + rowID)]);
+  }
+
+  /**
+   * Wartete die Rücknahme auf Speicher, kann ein anderes Fenster inzwischen in die Aufgabe geschrieben oder auf sie
+   * verwiesen haben. Das wartet noch hinter ihr. Was schon vorher auf sie zeigte (Gegenseite), zählt nicht.
+   */
+  private writtenMeanwhile(msg: RequestMessage, ids: readonly string[]): boolean {
+    const names = (v: unknown): boolean => typeof v === "string" ? ids.some((id) => v.includes(id)) : typeof v === "object" && v !== null && Object.values(v).some(names);
+    return this.held.some((m) => m !== msg && m.type === "applyLocal" && m.upserts.some((r) => ids.includes(r.data.id)
+      || (names(r.data) && !names(m.expected?.find((e) => recordKey(e) === recordKey(r))?.data))));
   }
 
   /** Dazu die Gegenseiten, vom Stand hier aus: Das Fenster kann einen anderen haben. */
