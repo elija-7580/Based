@@ -112,11 +112,11 @@ test("two quick presses reload once, and the last check can still stop it", asyn
 });
 
 test("“Try again” on the error page takes the same way, and stays while the server is away", async () => {
-  let html: string | undefined;
-  const host = { fetchIndex: async () => html, reload } as unknown as ChunkReloadHost;
+  let online = false;
+  const host = { fetchIndex: async () => (online ? "<html>" : undefined), reload } as unknown as ChunkReloadHost;
   guard({ confirm: async () => false });
   await tryAgain(host);
-  html = "<html>";
+  online = true;
   await tryAgain(host);
   expect(order).toEqual([]);
   guard();
