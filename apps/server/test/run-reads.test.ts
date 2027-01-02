@@ -88,9 +88,15 @@ it("tells at the run why an older app does not get it", async () => {
 it("says at the run that mail and calendar are off, once, and says nothing at any other", async () => {
   const s = await setup([]), chats = new ChatStore(s.app.sync.store);
   const notices = (run: string) => chats.load(s.server.run(run)!.data.chatID!).flatMap(e => e.type === "notice" ? [e.text] : []);
-  const { row } = await guestTask(s.app), shared = s.server.createRun({ ...RUN, taskRowID: row, instructions: from(row, TEXT) }).id, own = s.server.createRun({ ...RUN }).id;
+  const { row } = await guestTask(s.app);
+  // One at a time: the scheduler has two places, and three runs of the same moment have no fixed order.
+  const shared = s.server.createRun({ ...RUN, taskRowID: row, instructions: from(row, TEXT) }).id;
   expect(await s.finish(shared)).toMatchObject({ status: "done" });
+  const own = s.server.createRun({ ...RUN }).id;
   expect(await s.finish(own)).toMatchObject({ status: "done" });
+  const anonymous = s.server.createRun({ ...RUN }).id;
+  s.app.sync.persistence.db.run("INSERT INTO server_run_source(id, account) VALUES (?, 'unknown')", [anonymous]);
+  expect(await s.finish(anonymous)).toMatchObject({ status: "done" });
   expect(notices(shared)).toEqual([CONNECTIONS_OFF]);
   expect(notices(own)).toEqual([]);
 });
