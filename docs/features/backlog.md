@@ -377,6 +377,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#617](https://github.com/elija-7580/Based/issues/617) Based Notes 1.0.0 veröffentlichen | [desktop.md](../../docs/desktop.md) | Entscheidung | 1.0.0 wurde veröffentlicht. Neuere App-Builds sind für interne Verteilung vorgesehen. (#891, #892) Die verbleibende Mac-Abnahme am passenden Build durchführen. Öffentliche Downloads bleiben eine eigene Entscheidung. |
 | [#625](https://github.com/elija-7580/Based/issues/625) Chat öffnet nach dem Schließen der Einstellungen manchmal nicht mit ⌘J | [chat-early.spec.ts](../../apps/web/e2e/chat-early.spec.ts) | Teilnachweis | Esc greift ab dem ersten Bild der Einstellungen. Die Tests prüfen den ersten Tastendruck und sofortiges ⌘J mit geladenem und zurückgehaltenem Chat-Modul samt Fokus im Eingabefeld. |
 | [#649](https://github.com/elija-7580/Based/issues/649) Based für Windows und Linux | [platforms.md](../../docs/platforms.md) | Praxisnachweis offen | Pakete für beide Systeme bauen und Installation sowie Update prüfen. |
+| [#1025](https://github.com/elija-7580/Based/issues/1025) Mac-App: eigenen Server aus der App aktualisieren | [server-update.spec.ts](../../apps/web/e2e/server-update.spec.ts) | Praxisnachweis offen | Pakete mit BASED_SERVER_PACKAGES freigeben, dann ein Update mit der gebauten Mac-App an einem echten Server durchführen, auch mit Ruhezustand. |
 
 ## iPhone und iPad
 

@@ -23,7 +23,7 @@ import { DeleteTeamspaceDialog, MemberAccount, MoveDialog, TeamspaceDialog } fro
 import type { TeamspaceEdit } from "./TeamspaceDialog.js";
 import { routeToHash, type Route } from "../shell/router.js";
 import { clockSkewText } from "../screens/settings/clockSkew.js";
-import { SYNC_LABEL, syncConcern, syncText } from "../shell/syncText.js";
+import { serverRestarting, SYNC_LABEL, syncConcern, syncText } from "../shell/syncText.js";
 import { openPageWindow } from "../desktop.js";
 import { asNewTabs, asSplit } from "../shell/newTabIntent.js";
 import { download } from "../shell/download.js";
@@ -703,7 +703,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   const statusText = [concern, files].filter(Boolean).join(" · ");
   const statusData = { "data-testid": "sync-status", "data-state": status.state, "data-sync": status.sync ?? status.state, "data-assets": files || undefined };
   const syncLines = statusText ? syncDetails(status, syncConfig.get()?.url, isGuest()) : [];
-  const dot = <span className={"dot" + (concern && status.state !== "offline" ? " error-dot" : "")} aria-hidden="true" />;
+  const dot = <span className={"dot" + (concern && status.state !== "offline" && !serverRestarting(status) ? " error-dot" : "")} aria-hidden="true" />;
   const syncStatus = !statusText ? <span className="sr-only" {...statusData}>{guest && status.state === "memory" ? guestLabel : SYNC_LABEL[status.state]}</span> : (
     // Ein Gast hat keine Einstellungen: der Stand steht nur da (die Karte daneben nennt den Server).
     <div {...statusData} className={guest ? "synced t-meta" : "synced"} aria-describedby="sync-card" aria-label={`Sync status: ${statusText}`} role={guest ? "note" : "group"} tabIndex={guest ? 0 : undefined}>
