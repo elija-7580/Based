@@ -189,7 +189,7 @@ async function prompt(p) {
 
 async function handle(m) {
   switch (m.method) {
-    case "initialize": return { protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: { image: process.env.FAKE_IMAGES === "1" } }, authMethods: [], agentInfo: { name: "fake" } };
+    case "initialize": return { protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: { image: process.env.FAKE_IMAGES === "1" } }, authMethods: [], agentInfo: JSON.parse(process.env.FAKE_AGENT_INFO ?? '{"name":"fake"}') };
     case "session/new": {
       const id = `s${sessions.size + 1}`;
       sessions.set(id, { cwd: m.params.cwd, mcp: m.params.mcpServers });

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { said } from "../src/index.js";
 import { addRow, ensureWorkspaceTasks, MemoryPersistence, objectLink, WorkspaceStore } from "@based/core";
 import { expect, it } from "vitest";
 import { AgentStore, fromMs, MAIN_AGENT_ID } from "../src/index.js";
@@ -52,7 +53,7 @@ it("includes relevant user turns and Notion references only within scope, withou
   const source = "notion:12345678-1234-4234-8234-123456789012";
   store.transact("Link", tx => putRecord(store, tx, OBJECT_LINK_TYPE, objectLinkID(id, source), "",
     { v: 1, a: { type: "notion", id: source }, b: { type: "task", id } }));
-  const turn = agents.say("I'll send " + objectLink({ type: "task", id }));
+  const turn = agents.say(said("I'll send " + objectLink({ type: "task", id })));
   agents.updateRun(turn.id, { status: "done" });
   const status = agents.say("What matters today?");
   agents.updateRun(status.id, { status: "done" });

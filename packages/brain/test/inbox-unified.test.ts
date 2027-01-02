@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Gemeinsamer Eingang (docs/architecture/inbox-contract.md): ein InboxItem je Ereignis, Deduplizierung über Quell-IDs,
 // gelesen/erledigt/archiviert getrennt, und vor allem: erledigt entscheidet nie über eine Freigabe.
+import { EMPTY, fixed } from "../src/index.js";
 import { addRow, agentPerson, createPage, createTaskTracker, trashPages, MemoryPersistence, pv, setValue, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import { changePageComment, commentOwner, pageDiscussion, type CommentViewer, postPageComment, addTaskComment, AgentStore, domain, fromMs, InboxStore, MAIN_AGENT_ID, replyFromRun, TaskRowAgents } from "../src/index.js";
@@ -93,7 +94,7 @@ describe("Freigaben", () => {
     const a = setup(), b = setup();
     const r = a.agents.assign({ agentID: MAIN_AGENT_ID }, "X");
     a.agents.updateRun(r.id, { status: "needsYou", approval: { callID: "c9", name: "send_mail", arguments: {} } });
-    b.agents.createRun({ ...a.agents.run(r.id)!.data }, r.id);
+    b.agents.createRun({ ...a.agents.run(r.id)!.data, instructions: fixed`X`, system: EMPTY }, r.id);
     a.inbox.sync();
     b.inbox.sync();
     expect(list(a).items.map((x) => [x.id, x.sources.notificationIDs])).toEqual(list(b).items.map((x) => [x.id, x.sources.notificationIDs]));

@@ -22,6 +22,8 @@ export interface BookingSources {
   shareURL?: string | undefined;
   /** Protokoll: jeder angelegte oder entfernte Link, auch die von Agenten. */
   audit?: AuditLog | undefined;
+  /** Hält fest, dass Name und Adresse, die `work` schreibt, von dem Menschen kommen, der bucht (run-access.ts). */
+  fromVisitor?: (<T>(work: () => T) => T) | undefined;
   providers?: {
     accounts(): string[];
     busy(fromMs: number, toMs: number, zone: string): Promise<Slot[]>;
@@ -47,7 +49,7 @@ function free(slot: Slot, busy: (Slot & { free?: boolean })[]) {
   return !busy.some((event) => !event.free && event.startMs < slot.endMs && slot.startMs < event.endMs);
 }
 
-export function registerBookingRoutes(router: Router, { db, store, providers, shareURL, audit, now = Date.now }: BookingSources) {
+export function registerBookingRoutes(router: Router, { db, store, providers, shareURL, audit, fromVisitor = work => work(), now = Date.now }: BookingSources) {
   const base = shareGateURL(shareURL);
   db.exec(`CREATE TABLE IF NOT EXISTS booking_links (
     id TEXT PRIMARY KEY, hash TEXT UNIQUE NOT NULL, offer TEXT NOT NULL, expires INTEGER NOT NULL
@@ -224,9 +226,9 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
     db.run("INSERT INTO booking_claims(link,start,receipt) VALUES(?,?,?)", [id, slot.startMs, "pending"]);
     let event: string;
     try {
-      event = changeWorkspaceEvent(store, { kind: "create", outside: true, fields: {
+      event = fromVisitor(() => changeWorkspaceEvent(store, { kind: "create", outside: true, fields: {
         title: offer.title + " · " + name + " (" + email + ")", allDay: false, zone: offer.zone, ...slot,
-      } });
+      } }));
     } catch {
       db.run("DELETE FROM booking_claims WHERE link=? AND start=?", [id, slot.startMs]);
       return unavailable();
