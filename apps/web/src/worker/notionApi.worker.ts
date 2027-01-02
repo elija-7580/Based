@@ -12,6 +12,7 @@ declare const self: DedicatedWorkerGlobalScope;
 
 const waiting = new Map<number, { resolve: (r: NotionResponse) => void; reject: (e: Error) => void }>();
 let nextID = 1;
+let answer: ((ok: boolean) => void) | undefined;
 
 /** HTTP über den Hauptthread. */
 const proxy: NotionTransport = {
@@ -35,8 +36,9 @@ self.addEventListener("message", (e: MessageEvent<NotionWorkerRequest>) => {
     else w.resolve({ status: m.status ?? 0, headers: m.headers ?? {}, body: m.body ?? new Uint8Array(0) });
     return;
   }
+  if (m.type === "confirm") { answer?.(true); answer = undefined; return; }
   const post = (ev: NotionWorkerEvent, transfer: Transferable[] = []) => self.postMessage(ev, transfer);
-  const imp = new NotionWorkspaceImport(m.token, proxy, { options: m.options, ...(m.baseURL ? { client: { baseURL: m.baseURL, ...(m.requestsPerSecond !== undefined ? { requestsPerSecond: m.requestsPerSecond } : {}) } } : {}) });
+  const imp = new NotionWorkspaceImport(m.token, proxy, { options: m.options, confirm: (preview) => new Promise((resolve) => { answer = resolve; post({ type: "preview", preview }); }), ...(m.baseURL ? { client: { baseURL: m.baseURL, ...(m.requestsPerSecond !== undefined ? { requestsPerSecond: m.requestsPerSecond } : {}) } } : {}) });
   let last = -1, lastMessage = "";
   imp.onProgress = (fraction, message) => {
     if (fraction - last < 0.005 && message === lastMessage) return;

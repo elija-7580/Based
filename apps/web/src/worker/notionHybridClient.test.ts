@@ -41,6 +41,47 @@ it("vergessen, während die Frage noch läuft: die späte Antwort holt den Lauf 
   expect(m.getStatus().k).toBe("idle");
 });
 
+// #898: Vorschau vor dem Schreiben.
+const preview = { source: "export", roots: ["Home"], rootCount: 1, pages: 1, rows: 0, databases: 0, atLeast: false, limits: [] };
+function waiting(state?: object) {
+  let toMain!: (e: { data: object }) => void;
+  let discarded = 0;
+  const s = storage(state), sent: { type: string; ok?: boolean }[] = [];
+  const worker = { addEventListener: (t: string, f: typeof toMain) => { if (t === "message") toMain = f; }, postMessage: (m: { type: string }) => void sent.push(m), terminate: () => undefined };
+  const client = { importRun: () => ({ discard: async () => { discarded += 1; return 0; } }), hybridPending: async () => [] };
+  const m = new HybridImportManager(() => s.kv as never);
+  m.start({ client, transport: {}, token: "t", mode: "full", make: () => worker } as never);
+  toMain({ data: { type: "preview", preview } });
+  return { m, s, sent, event: (data: object) => toMain({ data }), discarded: () => discarded };
+}
+const report = (phase: string, cancelled: boolean) => ({ type: "done", diagnostic: "", report: { remaining: 0, waitingForZip: 0, cancelled, state: { version: 1, phase } } });
+
+it("Vorschau: der Lauf wartet, und „Start import“ gibt ihn frei", () => {
+  const w = waiting();
+  expect(w.m.getStatus()).toMatchObject({ k: "running", preview, structureReady: false });
+  w.m.confirm(true);
+  expect(w.sent.at(-1)).toEqual({ type: "confirm", ok: true });
+  expect(w.m.getStatus().preview).toBeUndefined();
+  expect(w.m.getStatus().k).toBe("running");
+});
+
+it("Vorschau abgelehnt: kein Bericht, abgelegte Dateien weg, der frühere Stand bleibt", () => {
+  const w = waiting(saved), before = w.s.map.get(HYBRID_STATE_KEY);
+  w.m.confirm(false);
+  expect(w.sent.at(-1)).toEqual({ type: "confirm", ok: false });
+  w.event(report("structure", true));
+  expect(w.m.getStatus()).toMatchObject({ k: "idle", structureReady: false });
+  expect(w.discarded()).toBe(1);
+  expect(w.s.map.get(HYBRID_STATE_KEY)).toBe(before);
+});
+
+it("nach der Struktur angehalten: der Bericht bleibt", () => {
+  const w = waiting();
+  w.m.confirm(true);
+  w.event(report("done", true));
+  expect(w.m.getStatus().k).toBe("done");
+});
+
 it("der Stand gehört seinem Workspace: im anderen gibt es weder Bericht noch Zeitmarke", () => {
   const s = storage(), done = { ...saved, phase: "done", watermark: "2026-12-01T00:00:00.000Z" };
   let toMain!: (e: { data: object }) => void;
@@ -58,4 +99,18 @@ it("alter Stand ohne Workspace: nur übernommen, wenn es auf dem Gerät keinen z
   const alone = old(), several = old([["w3-based.device", '"c"']]);
   expect(new HybridImportManager(() => alone.kv as never, 1).savedState()).toEqual(saved);
   for (const slot of [1, 2, 3] as const) expect(new HybridImportManager(() => several.kv as never, slot).savedState()).toBeUndefined();
+});
+
+it("voller Speicher: der Lauf sagt es, und „Continue“ kennt den Stand in dieser Sitzung weiter", () => {
+  const s = storage({ ...saved, zipName: "Old.zip" });
+  let toMain!: (e: { data: object }) => void;
+  const worker = { addEventListener: (t: string, f: typeof toMain) => { if (t === "message") toMain = f; }, postMessage: () => undefined, terminate: () => undefined };
+  const m = new HybridImportManager(() => ({ ...s.kv, setItem: () => { throw new Error("QuotaExceededError"); } }) as never, 1);
+  m.start({ client: { importRun: () => ({}), hybridPending: async () => [] }, transport: {}, token: "t", mode: "full", make: () => worker } as never);
+  const now = { ...saved, zipName: "New.zip" };
+  toMain({ data: { type: "rpc", id: 1, method: "saveState", arg: now } });
+  expect(m.getStatus()).toMatchObject({ k: "running", unsaved: true });
+  toMain({ data: { type: "done", diagnostic: "", report: { remaining: 2, waitingForZip: 0, cancelled: true, state: now } } });
+  expect(m.getStatus()).toMatchObject({ k: "paused", unsaved: true });
+  expect(m.savedState()).toEqual(now);
 });

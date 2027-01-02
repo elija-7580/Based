@@ -473,6 +473,7 @@ export class StoreHost {
         case "importAsset": reply(await this.importAsset(msg.run, msg.bytes, msg.name, msg.mime)); break;
         case "hybridStructure": reply(this.hybridStructure(await transfer(), msg.wire, msg.parent, msg.assets)); break;
         case "hybridPending": reply(this.f.hybridPending(this.store)); break;
+        case "importPlaces": { const { resolveImportPlaces } = await transfer(); reply(msg.places.map((p) => resolveImportPlaces(this.store, p))); break; }
         case "hybridContent": reply(this.hybridContent(await transfer(), msg.batch, msg.assets)); break;
         case "discardImport": reply(await this.discardImport(msg.run)); break;
         case "exportTemplate": reply(await (await transfer()).exportTemplate(this.store, msg.template, this.exportAssets())); break;

@@ -58,7 +58,7 @@ test("Hybrid-Import: Struktur zuerst, gesperrte Platzhalterseite, Fortsetzen nac
   // Mit Export gibt es keine Link-Liste: importiert wird alles Geteilte.
   await expect(dialog.getByLabel("Notion links")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Import with export" }).click();
-  await expect(page.getByTestId("hybrid-running")).toBeVisible();
+  await page.getByTestId("notion-preview").getByRole("button", { name: "Start import" }).click({ timeout: 60_000 });
 
   // Struktur steht, 9 von 10 Seiten kommen sofort aus dem ZIP, eine wartet auf die (angehaltene) API.
   await expect(page.getByTestId("hybrid-running")).toHaveAttribute("data-phase", "content", { timeout: 60_000 });
@@ -144,6 +144,7 @@ test("Hybrid-Import: einzeln geladene Teil-ZIPs zusammen wählen", async ({ page
   await dialog.getByTestId("hybrid-zip").setInputFiles([part(2, files.slice(half)), part(1, files.slice(0, half))]);
   await expect(dialog.locator(".hybrid-zip-name")).toHaveText("Export-elija-Part-1.zip + 1 more");
   await dialog.getByRole("button", { name: "Import with export" }).click();
+  await page.getByTestId("notion-preview").getByRole("button", { name: "Start import" }).click({ timeout: 60_000 });
   await expect(page.getByTestId("hybrid-summary")).toContainText("Imported 6 pages, 4 rows, 2 databases.", { timeout: 60_000 });
   await expect(page.getByTestId("hybrid-report")).not.toContainText("in Notion but not in the export");
   // Inhalt kam aus den Teilen, nicht über die API.
@@ -194,6 +195,7 @@ test("Hybrid-Import: offene Kommentare, erst ohne Leserecht, dann fortgesetzt", 
   await dialog.getByRole("checkbox", { name: "Open comments" }).scrollIntoViewIfNeeded();
   await shot("options");
   await dialog.getByRole("button", { name: "Import with export" }).click();
+  await page.getByTestId("notion-preview").getByRole("button", { name: "Start import" }).click({ timeout: 60_000 });
   await expect(page.getByTestId("hybrid-summary")).toBeVisible({ timeout: 60_000 });
   const note = page.getByTestId("notion-comments");
   await expect(note).toHaveAttribute("data-state", "blocked", { timeout: 30_000 });

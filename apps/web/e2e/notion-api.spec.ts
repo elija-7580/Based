@@ -31,7 +31,8 @@ async function fakeNotion(page: Page, api: Api, seen: { auth: Set<string>; count
       fail[key]! -= 1;
       return json(429, { code: "rate_limited", message: "slow down" }, { "retry-after": "0" });
     }
-    const r = api.routes[key];
+    // Woran Based nach der Vorschau erkennt, ob sich in Notion etwas geändert hat (#898).
+    const r = api.routes[key] ?? (key === "POST search" ? { object: "list", results: [], has_more: false, next_cursor: null } : undefined);
     return r !== undefined ? json(200, r) : json(404, { object: "error", code: "object_not_found", message: `Could not find ${key}` });
   });
   await page.route("https://files.example.com/**", (route) => {
@@ -74,6 +75,11 @@ test("Notion-API-Import: Token prüfen, importieren mit Fortschritt, Struktur un
   await dialog.getByLabel("Notion links").fill(input.targets[0]!);
   await dialog.getByRole("button", { name: "Import 1 link" }).click();
   await expect(page.getByTestId("notion-progress")).toBeVisible();
+  const preview = page.getByTestId("notion-preview");
+  await expect(preview).toContainText("At least 1 page", { timeout: 60_000 });
+  await expect(preview).toContainText("Project Hub");
+  await expect(page.getByRole("treeitem", { name: "Project Hub", exact: true })).toHaveCount(0);
+  await preview.getByRole("button", { name: "Start import" }).click();
 
   const summary = page.getByTestId("import-summary");
   await expect(summary).toHaveText("Imported 2 pages, 2 databases, 3 rows, 1 attached file.", { timeout: 60_000 });
@@ -101,6 +107,7 @@ test("Notion-API-Import: Token prüfen, importieren mit Fortschritt, Struktur un
   await expect(again.getByLabel("Integration token")).toHaveAttribute("placeholder", /Saved on this device/);
   await again.getByLabel("Notion links").fill(input.targets[0]!);
   await again.getByRole("button", { name: "Import 1 link" }).click();
+  await page.getByTestId("notion-preview").getByRole("button", { name: "Start import" }).click({ timeout: 60_000 });
   await expect(summary).toBeVisible({ timeout: 60_000 });
   await page.getByRole("dialog", { name: "Import" }).getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("treeitem", { name: "Project Hub", exact: true })).toHaveCount(1);
@@ -150,6 +157,7 @@ test("Notion-API-Import: offene Kommentare als eigene Phase (#900)", async ({ pa
   await wanted.check();
   await expect(dialog.getByRole("checkbox", { name: "Also comments on text passages" })).not.toBeChecked();
   await dialog.getByRole("button", { name: "Import 1 link" }).click();
+  await page.getByTestId("notion-preview").getByRole("button", { name: "Start import" }).click({ timeout: 60_000 });
   await expect(page.getByTestId("import-summary")).toHaveText("Imported 2 pages, 2 databases, 3 rows, 1 attached file.", { timeout: 60_000 });
   const note = page.getByTestId("notion-comments");
   await expect(note).toHaveAttribute("data-state", "done", { timeout: 30_000 });

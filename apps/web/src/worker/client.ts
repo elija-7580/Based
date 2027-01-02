@@ -26,7 +26,7 @@ import type { AgentSnapshot, ChatInfo, ChatMeta, StoredChatEvent, ToolResult } f
 import type { LiveText } from "@based/sync";
 import type { AgentAction } from "./agents.js";
 import type { DriveAction } from "./drive.js";
-import type { DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, JSONValue, SearchFilters, SearchSort } from "@based/core";
+import type { DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, ImportPlace, JSONValue, ResolvedPlace, SearchFilters, SearchSort } from "@based/core";
 import type { WorkspaceStore } from "@based/core";
 import type { ChatDeleted, ChatLoaded, ToolCatalog } from "./chat.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, LinkObjectsResult, PageRecords, RelationCandidates, Request, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
@@ -732,6 +732,11 @@ export class StoreClient {
   /** Ein Import dieses Fensters: Dateien vorab ablegen, dann schreiben oder verwerfen. */
   importRun(): ImportRun {
     return new ImportRun((req) => this.request(req));
+  }
+
+  /** #898: Ziele der Zeilen eines Importberichts. */
+  importPlaces(places: ImportPlace[][]): Promise<ResolvedPlace[][]> {
+    return this.request<ResolvedPlace[][]>({ type: "importPlaces", places });
   }
 
   hybridPending(): Promise<HybridPendingPage[]> {

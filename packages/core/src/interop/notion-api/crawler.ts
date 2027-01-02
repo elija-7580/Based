@@ -5,6 +5,7 @@ import type { JSONValue } from "../../json.js";
 import type { LazyAsset } from "../builder.js";
 import { notionUUID } from "../importids.js";
 import { NotionAPIError, nextCursor, unreadableAnswer, type NotionClient } from "./client.js";
+import type { ImportPlace } from "../import-places.js";
 
 export interface NotionImportOptions {
   /** Inhalt der Datenbankzeilen holen (eine Anfrage je Zeile). */
@@ -63,11 +64,13 @@ export interface NotionSnapshot {
   files: Map<string, NotionFile>;
   users: Map<string, string>;
   warnings: string[];
+  /** Ziele zu Zeilen aus `warnings`. */
+  places: Map<string, ImportPlace[]>;
 }
 
 export const emptySnapshot = (): NotionSnapshot => ({
   roots: [], pages: new Map(), children: new Map(), databases: new Map(), dataSources: new Map(), views: new Map(), rows: new Map(), templates: new Map(),
-  propertyItems: new Map(), files: new Map(), users: new Map(), warnings: [],
+  propertyItems: new Map(), files: new Map(), users: new Map(), warnings: [], places: new Map(),
 });
 
 /** Kennungen aller genannten Vorlagen. Sie sind weder Zeilen noch lose Seiten. */
@@ -174,17 +177,30 @@ export class NotionCrawler {
   /** So viele Dateien stehen vorn in der Schlange. */
   private downloads = 0;
   private readonly seen = new Set<string>();
+  /** Datei → Seiten und Blöcke, die sie zeigen. */
+  private readonly fileUsers = new Map<string, string[]>();
+  /** Seiteninhalt und Dateien, solange eine Vorschau offen ist. */
+  private held: Job[] | undefined;
   private done = 0;
   private readonly viewOrders = new Map<string, string[]>();
 
   constructor(private readonly client: NotionClient, private readonly options: NotionImportOptions = defaultNotionImportOptions()) {}
 
   /** Holt die Ziele (leer = alles, was mit der Integration geteilt ist). */
-  async crawl(targets: readonly string[]): Promise<NotionSnapshot> {
+  async crawl(targets: readonly string[], preview?: (snap: NotionSnapshot, atLeast: boolean) => Promise<void>): Promise<NotionSnapshot> {
+    if (preview) this.held = [];
     this.enqueue({ k: "users" });
     if (targets.length === 0) this.enqueue({ k: "search" });
     else for (const id of targets) this.enqueue({ k: "resolve", id });
     await this.drain();
+    if (preview && this.held) {
+      const held = this.held;
+      this.held = undefined;
+      // Erst der Inhalt zeigt Unterseiten, die niemand genannt hat.
+      await preview(this.snap, (targets.length > 0 && this.options.subpages && held.some((j) => j.k === "children")) || this.client.capped.size > 0);
+      for (const j of held) this.queueUp(j);
+      await this.drain();
+    }
     for (const what of this.client.capped) this.snap.warnings.push(`Notion stopped listing “${what}” at its limit; there is more that wasn't read.`);
     this.finishRows();
     return this.snap;
@@ -286,6 +302,11 @@ export class NotionCrawler {
     const k = jobKey(job);
     if (this.seen.has(k)) return;
     this.seen.add(k);
+    if (this.held && (job.k === "children" || job.k === "download")) this.held.push(job);
+    else this.queueUp(job);
+  }
+
+  private queueUp(job: Job) {
     // Dateien zuerst: ihre signierten Adressen laufen nach einer Stunde ab, die Struktur kann länger dauern.
     if (job.k === "download") this.queue.splice(this.downloads++, 0, job);
     else this.queue.push(job);
@@ -420,7 +441,12 @@ export class NotionCrawler {
             if (e instanceof NotionAPIError || !(await this.online())) throw e;
             return c.download(job.url, job.name).catch((again: unknown) => { if (again instanceof NotionAPIError) throw again; return undefined; });
           });
-          if (!f) { o.warnings.push(`${describeJob(job)}: Its server couldn't be reached.`); break; }
+          if (!f) {
+            const text = `${describeJob(job)}: Its server couldn't be reached.`;
+            o.warnings.push(text);
+            this.snap.places.set(text, this.placesOf(job));
+            break;
+          }
           o.files.push([notionFileKey(job.url), this.options.spill ? { name: f.name, lazy: this.options.spill(f.data) } : f]);
           break;
         }
@@ -433,9 +459,22 @@ export class NotionCrawler {
         o.warnings.push(`Template “${job.name || "Untitled"}” of “${sourceName(job.source)}” couldn't be read and was left out.${job.isDefault ? " It is the default template in Notion." : ""}`);
         return o;
       }
-      o.warnings.push(`${describeJob(job)}: ${e instanceof Error ? e.message : String(e)}`);
+      const text = `${describeJob(job)}: ${e instanceof Error ? e.message : String(e)}`;
+      o.warnings.push(text);
+      this.snap.places.set(text, this.placesOf(job));
     }
     return o;
+  }
+
+  private placesOf(job: Job): ImportPlace[] {
+    switch (job.k) {
+      case "download": return (this.fileUsers.get(notionFileKey(job.url)) ?? []).map((id) => ({ kind: "block", id, title: "" }));
+      case "page": case "children": return [{ kind: "block", id: job.id, title: notionTitle(this.snap.pages.get(job.id) ?? null) }];
+      case "propertyItem": return [{ kind: "block", id: job.page, title: notionTitle(this.snap.pages.get(job.page) ?? null) }];
+      case "database": case "dataSource": case "rows": case "views": case "templates":
+        return [{ kind: "database", id: job.id, title: notionTitle(this.snap.databases.get(job.id) ?? this.snap.dataSources.get(job.id) ?? null) || "Database" }];
+      default: return [];
+    }
   }
 
   /** Ein Link kann auf eine Seite, eine Datenbank oder eine Datenquelle zeigen. */
@@ -538,21 +577,21 @@ export class NotionCrawler {
     else if (at(b, "has_children") === true) o.next.push({ k: "children", id });
     const body = at(b, type);
     const url = jstr(at(body, "file", "url"));
-    if (["image", "video", "audio", "file", "pdf"].includes(type) && at(body, "type") === "file" && url) this.download(url, jstr(at(body, "name")), o);
-    if (type === "callout") { const icon = at(body, "icon"); if (icon !== undefined) this.fileOfIcon(icon, o); }
+    if (["image", "video", "audio", "file", "pdf"].includes(type) && at(body, "type") === "file" && url) this.download(url, jstr(at(body, "name")), o, id);
+    if (type === "callout") { const icon = at(body, "icon"); if (icon !== undefined) this.fileOfIcon(icon, o, id); }
   }
 
   private filesOfPage(p: JSONValue, o: Outcome) {
-    const icon = at(p, "icon");
-    if (icon !== undefined) this.fileOfIcon(icon, o);
+    const icon = at(p, "icon"), id = nid(at(p, "id"));
+    if (icon !== undefined) this.fileOfIcon(icon, o, id);
     const cover = at(p, "cover");
     const cu = jstr(at(cover, "file", "url"));
-    if (at(cover, "type") === "file" && cu) this.download(cu, undefined, o);
+    if (at(cover, "type") === "file" && cu) this.download(cu, undefined, o, id);
     for (const v of Object.values(jobj(at(p, "properties")) ?? {})) {
       if (at(v, "type") !== "files") continue;
       for (const f of jarr(at(v, "files"))) {
         const u = jstr(at(f, "file", "url"));
-        if (at(f, "type") === "file" && u) this.download(u, jstr(at(f, "name")), o);
+        if (at(f, "type") === "file" && u) this.download(u, jstr(at(f, "name")), o, id);
       }
     }
   }
@@ -567,15 +606,18 @@ export class NotionCrawler {
     }
   }
 
-  private fileOfIcon(icon: JSONValue, o: Outcome) {
+  private fileOfIcon(icon: JSONValue, o: Outcome, user: string | undefined) {
     const fu = jstr(at(icon, "file", "url"));
-    if (at(icon, "type") === "file" && fu) this.download(fu, undefined, o);
+    if (at(icon, "type") === "file" && fu) this.download(fu, undefined, o, user);
     const cu = jstr(at(icon, "custom_emoji", "url"));
-    if (at(icon, "type") === "custom_emoji" && cu) this.download(cu, undefined, o);
+    if (at(icon, "type") === "custom_emoji" && cu) this.download(cu, undefined, o, user);
   }
 
-  private download(url: string, name: string | undefined, o: Outcome) {
-    if (this.options.downloadFiles) o.next.push({ k: "download", url, name });
+  private download(url: string, name: string | undefined, o: Outcome, user: string | undefined) {
+    if (!this.options.downloadFiles) return;
+    const key = notionFileKey(url);
+    if (user !== undefined) this.fileUsers.set(key, [...(this.fileUsers.get(key) ?? []), user]);
+    o.next.push({ k: "download", url, name });
   }
 
   /** Suche: Wurzeln sind Objekte, deren Elternteil nicht zum geteilten Bestand gehört. */

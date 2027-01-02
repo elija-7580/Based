@@ -15,6 +15,7 @@ import { printHTML } from "../shell/print.js";
 import { plainError } from "../worker/diskFull.js";
 import type { StoreClient } from "../worker/client.js";
 import { CommentsStatusNote } from "./NotionComments.js";
+import { ImportReportLines } from "./ImportReportLines.js";
 import { CopyReport, NotionImport } from "./NotionImport.js";
 import { ImportCancelledError, prepareInWorker, readFiles, type PreparingImport } from "../worker/importClient.js";
 import { useBackStep } from "../shell/backSteps.js";
@@ -151,7 +152,7 @@ function ImportDialogContent({ client, onClose, onOpenPage, onDone, onImported, 
         </>
       ) : null}
       {phase.k === "notion" ? (
-        <NotionImport client={client} onBack={() => setPhase({ k: "pick" })} onBusy={setNotionBusy} onClose={onClose}
+        <NotionImport client={client} onBack={() => setPhase({ k: "pick" })} onBusy={setNotionBusy} onClose={onClose} onOpenPage={onOpenPage}
           onDone={(summary, report) => setPhase({ k: "done", summary, report })} />
       ) : null}
       {busy && phase.k !== "notion" ? (
@@ -165,7 +166,7 @@ function ImportDialogContent({ client, onClose, onOpenPage, onDone, onImported, 
           </div>
         </>
       ) : null}
-      {phase.k === "done" ? <ImportReport comments={phase.report ? <CommentsStatusNote client={client} /> : null} summary={phase.summary} report={phase.report} onClose={onClose} onDone={onDone} onMore={() => setPhase({ k: "pick" })} onOpenPage={onOpenPage} /> : null}
+      {phase.k === "done" ? <ImportReport client={client} comments={phase.report ? <CommentsStatusNote client={client} /> : null} summary={phase.summary} report={phase.report} onClose={onClose} onDone={onDone} onMore={() => setPhase({ k: "pick" })} onOpenPage={onOpenPage} /> : null}
     </Dialog>
   );
 }
@@ -188,21 +189,12 @@ export const IMPORT_SOURCES: readonly { app: string; how: string }[] = [
   { app: "Based", how: "A Based archive from Settings → Import & export → Export workspace." },
 ];
 
-function ImportReport({ comments, summary, report, onClose, onDone, onMore, onOpenPage }: { comments?: ReactNode; summary: ImportSummary; report?: string | undefined; onClose: () => void; onDone?: (() => void) | undefined; onMore: () => void; onOpenPage?: ((id: string) => void) | undefined }) {
-  const shown = summary.warnings.slice(0, 50);
+function ImportReport({ client, comments, summary, report, onClose, onDone, onMore, onOpenPage }: { client: StoreClient; comments?: ReactNode; summary: ImportSummary; report?: string | undefined; onClose: () => void; onDone?: (() => void) | undefined; onMore: () => void; onOpenPage?: ((id: string) => void) | undefined }) {
   const first = summary.rootIDs[0];
   return (
     <>
       <p role="status" data-testid="import-summary">{summaryLine(summary)}</p>
-      {shown.length ? (
-        <div className="dialog-report">
-          <div className="t-meta">Skipped and notes</div>
-          <ul className="t-desc">
-            {shown.map((w, i) => <li key={i}>{w}</li>)}
-            {summary.warnings.length > shown.length ? <li>and {summary.warnings.length - shown.length} more</li> : null}
-          </ul>
-        </div>
-      ) : null}
+      <ImportReportLines client={client} title="Skipped and notes" lines={summary.warnings.map((text) => ({ text, places: summary.places?.[text] ?? [] }))} onOpen={onOpenPage ? (id) => { onClose(); onOpenPage(id); } : undefined} />
       {comments}
       <div className="dialog-actions">
         {report ? <CopyReport report={report} /> : null}
