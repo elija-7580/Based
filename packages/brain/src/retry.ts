@@ -99,7 +99,7 @@ function toAIError(e: unknown): unknown {
   return e;
 }
 
-export type FetchLike = (input: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<Response>;
+export type FetchLike = (input: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal; redirect?: "error" }) => Promise<Response>;
 
 async function failureFrom(r: Response): Promise<HTTPFailure> {
   let after: number | undefined;
@@ -127,6 +127,8 @@ export async function streamSSE<T, R>(opts: {
   body: unknown;
   policy: RetryPolicy;
   signal?: AbortSignal | undefined;
+  /** Nicht umleiten lassen: Ein Bild geht nur an die Adresse, der jemand zugestimmt hat. */
+  stay?: boolean | undefined;
   makeState: () => T;
   handle: (state: T, e: SSEEvent) => boolean;
   /** Validate stream completion inside the same retry boundary as reader errors. */
@@ -139,7 +141,7 @@ export async function streamSSE<T, R>(opts: {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream", ...opts.headers },
       body: JSON.stringify(opts.body),
-      ...(signal ? { signal } : {}),
+      ...(signal ? { signal } : {}), ...(opts.stay ? { redirect: "error" as const } : {}),
     };
     const r = await opts.fetch(opts.url, init);
     if (r.status < 200 || r.status >= 300) throw await failureFrom(r);

@@ -46,6 +46,10 @@
 .wb-selbar::-webkit-scrollbar { display: none; }
 .wb-selbar > * { flex: none; }
 .wb-selbar [aria-pressed="true"] { background: var(--selected); }
+/* Lasso-Menü: Worte statt Zeichen, unter der Auswahl. */
+.wb-lasso-menu { transform: translateX(-50%); max-width: calc(100% - var(--space-4) * 2); overflow-x: auto; scrollbar-width: none; }
+.wb-lasso-menu::-webkit-scrollbar { display: none; }
+.wb-lasso-menu > * { flex: none; }
 .wb-selbar-label {
   padding-inline: var(--space-2) var(--space-1); color: var(--muted);
   font-size: var(--type-meta-size); line-height: var(--type-meta-leading); font-weight: var(--type-meta-weight);

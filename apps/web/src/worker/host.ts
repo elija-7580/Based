@@ -44,6 +44,7 @@ import {
   renameWorkspace,
   setWorkspaceIcon,
   restorePages,
+  stepBoardPage,
   type SearchIndex,
   setFavorite,
   subtree,
@@ -106,7 +107,8 @@ import type { domain, localModels } from "@based/brain";
 import { nextMessage } from "./nextMessage.js";
 import { type ImportedAssets, BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, type MeetingListItem, type StoreInfo } from "./protocol.js";
 import { keepCopy, stillValid } from "./unsaved.js";
-import type { UnsavedEdit } from "./unsavedEdits.js";
+import { EditSetAside, REFUSED, type UnsavedEdit } from "./unsavedEdits.js";
+import { setAside } from "./aside.js";
 import { ApartText, type SavedEdit, sameText, withEdit } from "./apart.js";
 import { diskFull, plainError } from "./diskFull.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords, TemplateSource } from "./protocol.js";
@@ -377,7 +379,7 @@ export class StoreHost {
   /** Eine Anfrage der UI. Antworten gehen als `reply` mit derselben ID zurück. */
   async handle(msg: RequestMessage): Promise<void> {
     const reply = (result: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: true, result });
-    const fail = (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: plainError(e) });
+    const fail = (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: plainError(e), ...(e instanceof EditSetAside ? { aside: e.aside } : {}) });
     // Antwort außerhalb der Schlange: Warten auf Dateien, Netz oder ein Modell hält keine andere Anfrage auf.
     const later = (result: Promise<unknown>) => void result.then(reply, fail).then(() => { if (!this.stopped) this.flush(); });
     // Lange Arbeit: Was in eine Zeitscheibe passt, ist sofort beantwortet; der Rest läuft in Stücken neben den Anfragen.
@@ -934,6 +936,9 @@ export class StoreHost {
         if (store.isReadOnly || !isUntouchedPage(store, c.id)) return false;
         // Kein Undo-Schritt: ⌘Z nimmt weiter das Letzte zurück, das jemand selbst getan hat.
         return store.atomic("Move to Trash", () => trashPages(store, this.brain.guardDelete([c.id]).allowed).length > 0, { undoable: false });
+      case "boardPage":
+        if (c.step.do === "trash" && !this.brain.guardDelete([c.id]).allowed.length) return "kept";
+        return stepBoardPage(store, c.id, c.step);
       case "restoreUntouched": return isClearedPage(store, c.id) ? restorePages(store, [c.id]) : undefined;
       case "restore": return restorePages(store, c.ids);
       case "deleteForever": { const ids = this.guardDelete(c.trashedOnly ? c.ids.filter((id) => store.blocks.get(id)?.trashedAt !== undefined) : c.ids, true); return this.deleteForever(ids); }
@@ -2191,6 +2196,9 @@ export class StoreHost {
   private deleted = new Map<RecordKeyString, WireRecord>();
   private lastKnown(key: RecordKeyString) { return this.store.record(key) ?? this.deleted.get(key); }
 
+  /** Je Fenster und Record die Seite mit dem, was dort abgelehnt wurde (aside.ts). */
+  private readonly asides = new Map<string, string>();
+
   private writeNow(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     msg = this.takenOver(msg);
     const back = new Set(msg.restored?.map(recordKey));
@@ -2207,9 +2215,12 @@ export class StoreHost {
       return !both;
     });
     if (conflict) {
-      const message = "Changed in another window. This edit wasn’t saved. Copy your changes before reopening.";
-      this.opts.post({ type: "notice", message });
-      throw new Error(message);
+      // Was ein Gast auf oberster Ebene anlegt, nimmt der Server nicht an: Für ihn gibt es keine eigene Seite.
+      const safe = msg.aside !== undefined && this.ws?.persistent && !this.store.userID?.startsWith("g-");
+      const aside = safe ? setAside(this.store, this.asides, msg.aside!, msg.expected?.[0], msg.upserts[0]) : undefined;
+      if (aside) throw new EditSetAside(aside);
+      this.opts.post({ type: "notice", message: REFUSED });
+      throw new Error(REFUSED);
     }
     if (!msg.lww && !msg.derived) {
       // Neuer als der Stand hier, sonst nähme kein Fenster (und beim Abgleich kein Gerät) das Ergebnis an: Zusammengeführtes
@@ -2267,7 +2278,7 @@ export class StoreHost {
         if (!(msg.type === "liveTextSent" ? this.noteSent(msg) : this.edit(msg))) return all;
         answer = { type: "reply", id: msg.id, ok: true, result: true };
       } catch (e) {
-        answer = { type: "reply", id: msg.id, ok: false, error: plainError(e) };
+        answer = { type: "reply", id: msg.id, ok: false, error: plainError(e), ...(e instanceof EditSetAside ? { aside: e.aside } : {}) };
         all = false;
       }
       this.held.shift();

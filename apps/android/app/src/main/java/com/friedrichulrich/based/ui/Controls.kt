@@ -31,7 +31,7 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun ControlRow(content: @Composable RowScope.() -> Unit) =
-    Row(Modifier.fillMaxWidth().padding(start = Margin, end = Margin - 6.dp, bottom = 10.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+    Row(Modifier.fillMaxWidth().padding(start = Margin, end = Margin - 6.dp, bottom = 10.dp).heightIn(min = Finger), verticalAlignment = Alignment.CenterVertically, content = content)
 
 /** The one line of controls: what is shown on the left, search and what changes the view on the right. No screen has a second
  *  one; tabs lie in the same menu as the views. */

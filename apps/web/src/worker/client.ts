@@ -31,7 +31,7 @@ import type { WorkspaceStore } from "@based/core";
 import type { ChatDeleted, ChatLoaded, ToolCatalog } from "./chat.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, LinkObjectsResult, PageRecords, RelationCandidates, Request, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
 
-import { packEdits, unpackEdits, writtenOnly, unsavedEdits, type UnsavedEdit } from "./unsavedEdits.js";
+import { EditSetAside, packEdits, unpackEdits, writtenOnly, unsavedEdits, type UnsavedEdit } from "./unsavedEdits.js";
 
 export interface ShellState {
   ready: boolean;
@@ -356,7 +356,7 @@ export class StoreClient {
         if (ev.ok && p.req.type === "agents" && (receiptWrites.has(p.req.action.op) || p.req.action.op === "calendarTasks") && ev.result == null) {
           p.reject(new Error("An older Based window is managing this workspace. Save your work, close the other Based windows and reload."));
         } else if (ev.ok) p.resolve(ev.result);
-        else p.reject(ev.cancelled ? new RequestCancelled() : new Error(ev.error));
+        else p.reject(ev.cancelled ? new RequestCancelled() : ev.aside ? new EditSetAside(ev.aside) : new Error(ev.error));
         this.checkSettled();
         return;
       }
