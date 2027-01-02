@@ -90,7 +90,15 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose, onOpenPa
   // Solange nur die Struktur fehlt, bleibt der Dialog offen; danach läuft der Import ohne ihn weiter.
   useEffect(() => onBusy(busy || (hybridRunning && !hybrid.structureReady)), [busy, hybridRunning, hybrid.structureReady, onBusy]);
   useEffect(() => { if (hybrid.k === "idle") void hybridImport.restore(client); }, [client, hybrid.k]);
+  useEffect(() => () => hybridImport.seen(), []);
   const earlier = hybridImport.savedState();
+  const [needsFull, setNeedsFull] = useState(false);
+  useEffect(() => {
+    let current = true;
+    // Ohne Antwort fehlt nur der Hinweis.
+    if (hybrid.k === "idle") void hybridImport.needsFullImport(client).then((needs) => { if (current) setNeedsFull(needs); }, () => undefined);
+    return () => { current = false; };
+  }, [client, hybrid.k]);
 
   const base = notionBaseURL();
   const currentToken = async () => token.trim() || (saved ? (await notionToken.get()) ?? "" : "");
@@ -218,11 +226,13 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose, onOpenPa
           </p>
           <button type="button" className="btn" disabled={(!token.trim() && !saved) || (hybrid.waitingForZip > 0 && !zip)} onClick={() => void startHybrid("resume")}>Continue</button>
         </div>
-      ) : earlier?.watermark !== undefined && earlier.phase === "done" ? (
+      ) : earlier?.watermark !== undefined && earlier.phase !== "content" ? (
         <div className="hybrid-note" data-testid="hybrid-update">
-          <p className="t-desc"><strong>Already imported.</strong> Fetch what changed in Notion since {shortDate(earlier.watermark)} — pages you edited in Based stay as they are.</p>
+          <p className="t-desc">{hybrid.updateStopped ? <span role="status">Update stopped. Nothing was changed. </span> : null}<strong>Already imported.</strong> Fetch what changed in Notion since {shortDate(earlier.watermark)} — pages you edited in Based stay as they are.</p>
           <button type="button" className="btn" disabled={!token.trim() && !saved} onClick={() => void startHybrid("delta")}>Update from Notion</button>
         </div>
+      ) : needsFull ? (
+        <div className="hybrid-note" data-testid="hybrid-again"><p className="t-desc"><strong>Already imported.</strong> Based no longer knows when this workspace was last updated. Do one full import with your Notion export to get “Update from Notion” back. Nothing is duplicated, and what you changed in Based stays.</p></div>
       ) : null}
       <CommentsStatusNote client={client} token={token} />
       {hybrid.k === "error" ? (

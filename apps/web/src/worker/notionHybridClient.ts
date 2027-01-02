@@ -63,6 +63,8 @@ export interface HybridStatus {
   errorKind?: HybridErrorKind;
   /** Der Stand passte nicht aufs Gerät: Nach einem Neustart fehlen Bericht und Zeitmarke. */
   unsaved?: true;
+  /** „Update from Notion“ wurde angehalten, bevor etwas geschrieben war. */
+  updateStopped?: true;
 }
 
 export interface HybridStart {
@@ -108,6 +110,13 @@ export class HybridImportManager {
       const s = raw ? (JSON.parse(raw) as HybridImportState) : undefined;
       return s && s.version === 1 ? s : undefined;
     } catch { return undefined; }
+  }
+
+  /** Hier liegt Importiertes, aber sein Stand ging mit der Trennung der Workspaces verloren: Ein Abgleich braucht erst wieder einen vollen Import. */
+  async needsFullImport(client: StoreClient): Promise<boolean> {
+    if (this.unsaved || !this.stored.unclaimed) return false;
+    const found = await client.agents<{ pageIDs: string[]; rows: number }>({ op: "notionComments", call: { k: "pages" } });
+    return found.pageIDs.length + found.rows > 0;
   }
 
   private saveState(s: HybridImportState) {
@@ -222,7 +231,7 @@ export class HybridImportManager {
           if (r.cancelled && r.state.phase === "structure") {
             this.files = undefined;
             void files.discard().catch(() => undefined);
-            end({ k: "idle", structureReady: false, remaining: 0, waitingForZip: 0 });
+            end({ k: "idle", structureReady: false, remaining: 0, waitingForZip: 0, ...(r.state.mode === "delta" ? { updateStopped: true } : {}) });
             break;
           }
           const left = r.remaining > 0;
@@ -259,6 +268,11 @@ export class HybridImportManager {
   /** Eine geöffnete Seite vorziehen. */
   prioritize(pageID: string) {
     if (this.running) this.worker?.postMessage({ type: "prioritize", pageID });
+  }
+
+  /** Die Meldung zum angehaltenen Abgleich ist gelesen. */
+  seen() {
+    if (this.status.updateStopped) this.set({ k: "idle", structureReady: false, remaining: 0, waitingForZip: 0 });
   }
 
   /** Den Abschluss- oder Fehlerhinweis wegklicken. */

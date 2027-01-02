@@ -22,7 +22,9 @@ export function NotionPreview({ preview: p, source, onAnswer }: { preview: Previ
       <dl className="import-facts t-desc">
         {facts.map((f) => <div key={f.name}><dt>{f.name}</dt><dd>{f.value}</dd></div>)}
       </dl>
-      {p.atLeast ? <p className="t-desc">There can be more: sub-pages and databases inside a page are only found while importing.</p> : null}
+      {p.subpages ? <p className="t-desc">There can be more: sub-pages and databases inside a page are only found while importing.</p> : null}
+      {p.capped ? <p className="t-desc">Notion stopped listing at its limit. {p.source === "export" ? "Pages it didn’t list are only imported if they’re in your export, without views and relations." : "Pages it didn’t list are only imported if they’re inside a page that was found."}</p> : null}
+      {p.files ? <p className="t-desc">Files haven’t been checked yet. The report will list any that can’t be copied.</p> : null}
       <p className="t-desc">Pages that are already in Based are updated. What you changed in Based stays.</p>
       {p.limits.length > 0 ? (
         <div className="dialog-report">

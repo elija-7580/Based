@@ -101,7 +101,16 @@ die Warteschlange zum Hochladen; Symbole, Titelbilder und Dateien aus Spalten h�
 Inhalt und Dateien betrifft (nicht lesbare Blöcke, fehlende oder zu große Dateien), nennt deshalb nur der Bericht.
 
 Scheitert ein Lauf vor der Bestätigung, zeigt der Dialog den Fehler und den Bericht dieses Laufs; der Stand eines früheren Imports
-bleibt. Der Stand liegt je Workspace auf dem Gerät. Passt er dort nicht mehr hin, sagt es der Dialog.
+bleibt. Das gilt auch für „Update from Notion“: Scheitert es oder wird es abgebrochen, bevor etwas geschrieben ist, bleibt der fertige
+Stand, und der Knopf ist weiter da.
+
+Der Stand liegt je Workspace auf dem Gerät. Passt er dort nicht mehr hin, sagt es der Dialog. Stände aus der Zeit davor nennen keinen
+Workspace. Gab es auf dem Gerät nur einen, übernimmt Based den Stand. Gab es mehrere, bleibt er unbenutzt: Der Dialog sagt dann,
+dass ein voller Import mit dem Notion-Export nötig ist, bevor „Update from Notion“ wieder erscheint. Er legt nichts doppelt an, und
+lokale Änderungen bleiben.
+
+Kürzt Notion eine Liste, kommen nicht genannte Seiten nur noch mit, wenn sie in einer gefundenen Seite stecken (API) oder im Export
+liegen (Hybrid, ohne Ansichten und Relationen). Ob sich Dateien kopieren lassen, prüft Based erst beim Import.
 
 Nach der Bestätigung gilt die gelesene Struktur weiter. Based fragt dafür vorher und nachher einmal nach den zuletzt bearbeiteten
 Objekten. Hat sich etwas geändert, nennt Notion sie nicht oder stand die Vorschau über 30 Minuten offen (Notions Dateiadressen laufen

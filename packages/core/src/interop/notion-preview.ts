@@ -17,9 +17,18 @@ export interface NotionPreview {
   databases: number;
   /** Mindestzahlen: Unterseiten zeigen sich erst im Seiteninhalt, oder Notion hat seine Liste gekürzt. */
   atLeast: boolean;
+  /** Mindestzahl, weil Unterseiten erst der Inhalt zeigt: sie kommen noch dazu. */
+  subpages?: boolean;
+  /** Mindestzahl, weil Notion seine Liste gekürzt hat: Was fehlt, liest Based nicht. */
+  capped?: boolean;
+  /** Dateien kommen mit, sind aber noch nicht geprüft. */
+  files?: boolean;
   /** Was nach jetzigem Stand anders ankommt. */
   limits: string[];
 }
+
+export type PreviewScope = Required<Pick<NotionPreview, "subpages" | "capped" | "files">>;
+export const scopeFacts = (s: PreviewScope) => ({ ...s, atLeast: s.subpages || s.capped });
 
 /** `false`: nicht importieren. */
 export type ConfirmNotionPreview = (p: NotionPreview) => Promise<boolean>;
@@ -61,7 +70,7 @@ export async function watchSource(client: NotionClient, now: () => number): Prom
 }
 
 /** Zahlen und oberste Titel aus einem Stand ohne Seiteninhalt. */
-export function previewOfSnapshot(snap: NotionSnapshot, source: "everything" | "links", atLeast: boolean, limits: readonly string[]): NotionPreview {
+export function previewOfSnapshot(snap: NotionSnapshot, source: "everything" | "links", scope: PreviewScope, limits: readonly string[]): NotionPreview {
   const templates = templateIDs(snap), rows = new Set([...snap.rows.values()].flat().filter((id) => !templates.has(id)));
   // Was in einem Block einer Seite steckt, rückt beim Lesen des Inhalts dorthin. Oben steht es nur, wenn es selbst gewählt ist.
   const tops = snap.roots.map((r) => ("page" in r ? snap.pages.get(r.page) : snap.databases.get(r.database)) ?? null)
@@ -70,7 +79,7 @@ export function previewOfSnapshot(snap: NotionSnapshot, source: "everything" | "
   return {
     source, roots: titles.slice(0, MAX_ROOTS), rootCount: titles.length,
     pages: [...snap.pages.keys()].filter((id) => !rows.has(id) && !templates.has(id)).length, rows: rows.size, databases: snap.dataSources.size,
-    atLeast, limits: [...limits],
+    ...scopeFacts(scope), limits: [...limits],
   };
 }
 

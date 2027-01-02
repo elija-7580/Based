@@ -16,7 +16,7 @@ import { addLinkedViews, fetchApiPageContent, readZipPageContent, type HybridPag
 import { LinkedDatabases } from "./linked.js";
 import { HybridImportError, type NotionExportIndex } from "./export-index.js";
 import type { ImportPlace, ImportPlaces, ImportReportLine } from "../import-places.js";
-import { previewRoots, SOURCE_CHANGED, watchSource, type ConfirmNotionPreview, type NotionPreview } from "../notion-preview.js";
+import { previewRoots, scopeFacts, SOURCE_CHANGED, watchSource, type ConfirmNotionPreview, type NotionPreview, type PreviewScope } from "../notion-preview.js";
 import { crawlHybridStructure, type HybridStructure, type HybridDeviation, type HybridDeviationKind } from "./structure.js";
 
 export type HybridMode = "full" | "resume" | "delta";
@@ -173,9 +173,10 @@ export class HybridNotionImport {
         throw new HybridImportError("needsZip", "The fast import needs the Notion HTML export (ZIP). Without it, use the API-only import.");
       }
     }
-    // Bis zur Bestätigung bleibt auch der frühere Stand, wie er war.
+    // Bis etwas geschrieben ist, bleibt auch der frühere Stand, wie er war: bei einem Abgleich immer, sonst bis zur Bestätigung.
     this.asks = this.options.confirm !== undefined && this.state.phase === "structure" && this.state.mode === "full";
-    if (!this.asks) await this.target.saveState(this.state);
+    this.keepsPrevious = this.asks || (this.state.phase === "structure" && this.state.mode === "delta");
+    if (!this.keepsPrevious) await this.target.saveState(this.state);
     let cancelled = false;
     try {
       if (this.state.phase === "structure") await this.structure();
@@ -184,10 +185,10 @@ export class HybridNotionImport {
       if (left.length === 0) { this.state.phase = "done"; this.state.finishedAt = this.now().toISOString(); }
     } catch (e) {
       if (e instanceof ImportCancelled || (e instanceof NotionAPIError && e.kind === "cancelled")) cancelled = true;
-      else { this.state.requests = this.client.requestCount + this.baseRequests; if (!this.asks) await this.target.saveState(this.state).catch(() => undefined); throw e; }
+      else { this.state.requests = this.client.requestCount + this.baseRequests; if (!this.keepsPrevious) await this.target.saveState(this.state).catch(() => undefined); throw e; }
     }
     this.state.requests = this.client.requestCount + this.baseRequests;
-    if (!this.asks) await this.target.saveState(this.state);
+    if (!this.keepsPrevious) await this.target.saveState(this.state);
     const left = await this.target.pending();
     return { state: this.state, remaining: left.length, waitingForZip: this.index === undefined ? left.filter((p) => p.source === "zip").length : 0, cancelled };
   }
@@ -198,6 +199,7 @@ export class HybridNotionImport {
   private baseRequests = 0;
   /** Die Vorschau ist noch nicht bestätigt. */
   private asks = false;
+  private keepsPrevious = false;
 
   /** Abweichungen in den Stand; der Stand bleibt klein (der Bericht nennt die Gesamtzahl je Art trotzdem nicht falsch: ab der Grenze steht es dabei). */
   private note(list: readonly HybridDeviation[]) {
@@ -228,12 +230,13 @@ export class HybridNotionImport {
       ...(delta && s.watermark !== undefined ? { editedSince: s.watermark } : {}),
       onProgress: (done, total, message) => this.onProgress?.({ phase: "structure", fraction: Math.min(0.95, done / Math.max(total, 1)), message, done: 0, total: 0 }),
     });
-    let structure = await read();
+    let structure: HybridStructure | undefined = await read();
     this.checkCancel();
-    if (source && !(await this.options.confirm!(previewOfStructure(structure, this.client.capped.size > 0)))) throw new ImportCancelled();
+    if (source && !(await this.options.confirm!(previewOfStructure(structure, { subpages: false, capped: this.client.capped.size > 0, files: this.options.downloadFiles !== false })))) throw new ImportCancelled();
     this.checkCancel();
     if (source && (await source.changed())) {
       s.nextWatermark = new Date(this.now().getTime() - WATERMARK_OVERLAP_MS).toISOString();
+      structure = undefined; // samt ihren Dateien: sonst liegen beide Fassungen zugleich im Speicher
       structure = await read();
       s.warnings.push(SOURCE_CHANGED);
       this.checkCancel();
@@ -243,6 +246,7 @@ export class HybridNotionImport {
     if (this.assets) { structure.builder.resolveAssets(this.assets); structure.zipOnly?.resolveAssets(this.assets); }
     this.onProgress?.({ phase: "structure", fraction: 0.97, message: "Adding pages and databases…", done: 0, total: 0 });
     const r = await this.target.commitStructure(hybridStructureToWire(structure));
+    this.keepsPrevious = false;
     s.totals.pages = structure.stats.pages; s.totals.rows = structure.stats.rows; s.totals.databases = structure.stats.databases;
     s.totals.content = r.pending;
     s.done.conflicts += r.deviations.filter(d => d.kind === "conflict").length;
@@ -386,8 +390,8 @@ const LABEL: Record<HybridDeviationKind, (n: number) => string> = {
 /** Was sich auf ein Objekt bezieht, vor den allgemeinen Hinweisen. */
 const concreteFirst = (texts: readonly string[], concrete: (text: string) => boolean) => [...texts.filter(concrete), ...texts.filter((t) => !concrete(t))];
 
-function previewOfStructure({ stats, builder, deviations, rootTitles }: HybridStructure, atLeast: boolean): NotionPreview {
-  return { source: "export", ...previewRoots(rootTitles), pages: stats.pages, rows: stats.rows, databases: stats.databases, atLeast, limits: [...hybridDeviationWarnings(deviations), ...concreteFirst(builder.report().warnings, (text) => builder.places.has(text))] };
+function previewOfStructure({ stats, builder, deviations, rootTitles }: HybridStructure, scope: PreviewScope): NotionPreview {
+  return { source: "export", ...previewRoots(rootTitles), pages: stats.pages, rows: stats.rows, databases: stats.databases, ...scopeFacts(scope), limits: [...hybridDeviationWarnings(deviations), ...concreteFirst(builder.report().warnings, (text) => builder.places.has(text))] };
 }
 
 /** Abweichungen als Warnzeilen: je Art eine Zeile mit Anzahl und den ersten Titeln. */

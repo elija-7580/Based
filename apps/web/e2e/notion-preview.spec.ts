@@ -4,6 +4,7 @@
 // #898: Vorschau vor dem Schreiben (API und Hybrid), Abbrechen ohne Records, Bericht mit Zielen, zweiter Import ohne
 // Duplikate und mit geschützten lokalen Änderungen. Notion ist die Fixture-Welt des Kern-Tests mit einer Ansicht, die Based
 // nicht kennt, einer Schaltfläche, Relationen, einem Bild und einer Datei, die Notion nicht mehr hergibt.
+import { randomBytes } from "node:crypto";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { blockEditor } from "./editor-helpers.js";
 import { test as stored } from "./replay/fixture.js"; // WebKit braucht für OPFS ein dauerhaftes Profil (BSD-416).
@@ -24,6 +25,8 @@ function lossyWorld(): World {
 
 async function open(page: Page, world: World) {
   const transport = world.transport();
+  // Eigene Bytes je Aufruf: Based legt gleiche Inhalte nur einmal ab, und WebKit teilt OPFS je Port über alle Profile und Läufe.
+  const png = Buffer.concat([PNG, randomBytes(8)]);
   await page.route("http://notion.test/**", async (route: Route) => {
     const req = route.request();
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
@@ -32,7 +35,7 @@ async function open(page: Page, world: World) {
     return route.fulfill({ status: r.status, headers: { ...CORS, "content-type": "application/json" }, body: Buffer.from(r.body).toString("utf8") });
   });
   await page.route("https://files.example.com/**", (route) => route.request().url().endsWith("here.png")
-    ? route.fulfill({ status: 200, headers: { ...CORS, "content-type": "image/png" }, body: PNG }) : route.fulfill({ status: 404, headers: CORS }));
+    ? route.fulfill({ status: 200, headers: { ...CORS, "content-type": "image/png" }, body: png }) : route.fulfill({ status: 404, headers: CORS }));
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
@@ -157,7 +160,16 @@ test("Hybrid mit ungültigem Token: der Bericht gehört zu diesem Lauf, erst ohn
   await expect(page.getByTestId("hybrid-summary")).toBeVisible({ timeout: 60_000 });
   await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
   await refused();
-  await expect(page.getByTestId("hybrid-update")).toBeVisible();
+  const update = page.getByTestId("hybrid-update").getByRole("button", { name: "Update from Notion" });
+  // „Update from Notion“ selbst scheitert am Token: der fertige Stand bleibt, der Knopf auch nach dem Neuladen.
+  await page.getByLabel("Integration token").fill("ntn_wrong");
+  await update.click();
+  await expect(stopped).toContainText("token", { timeout: 30_000 });
+  await expect(update).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem("based:notion-hybrid:v2") ?? "{}") as { phase?: string }).phase)).toBe("done");
+  // Auf dem Handy steht der Knopf unter dem Text, nicht neben einer schmalen Spalte.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect.poll(async () => (await page.getByTestId("hybrid-update").locator("p").boundingBox())?.width ?? 0).toBeGreaterThan(200);
 });
 
 /** Abgelegte Dateien (OPFS) aller Importe auf diesem Gerät. */

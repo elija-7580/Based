@@ -31,7 +31,7 @@ export function CommentsStatusNote({ client, token }: { client: StoreClient; tok
     await notionComments.start({ client, token: t, transport: await notionTransport(), baseURL: notionBaseURL(), requestsPerSecond: notionTestRate() });
   };
   if (status.k === "running") return <div className="hybrid-note" data-testid="notion-comments" data-state="running">
-    <p className="t-desc" role="status"><strong>Reading comments.</strong> {s ? `${done.toLocaleString("en-US")} of ${s.total.toLocaleString("en-US")} pages checked.` : ""} You can close this and keep working.</p>
+    <p className="t-desc" role="status"><strong>Reading comments.</strong> {s ? `${done.toLocaleString("en-US")} of ${s.total.toLocaleString("en-US")} pages checked.` : ""} {status.unsaved ? "You can close this, but keep Based open until it’s done: There’s no room on this device to remember what’s left." : "You can close this and keep working."}</p>
     <BasedButton label="Pause" variant="ghost" onClick={() => notionComments.pause()} />
   </div>;
   return <div className="dialog-report" role={status.k === "error" ? "alert" : "status"} data-testid="notion-comments" data-state={status.k}>

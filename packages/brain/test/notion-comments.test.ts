@@ -7,7 +7,7 @@ import {
   HybridNotionImport, MemoryHybridState, MemoryPersistence, NotionClient, notionCommentsReport, NotionWorkspaceImport, openNotionExport, runNotionComments, storeHybridTarget, trashPages, WorkspaceStore,
   type NotionCommentsState, type NotionCommentScope,
 } from "@based/core";
-import { AgentStore, changePageComment, commentOwner, InboxStore, pageDiscussion, postPageComment, storeCommentsTarget } from "../src/index.js";
+import { AgentStore, changePageComment, commentPages, commentOwner, InboxStore, pageDiscussion, postPageComment, storeCommentsTarget } from "../src/index.js";
 import { IDS, smallWorld, uid, type World } from "../../core/test/fixtures/hybrid-world.js";
 
 const nap = { requestsPerSecond: 0, sleep: async () => {} };
@@ -123,6 +123,18 @@ describe("Notion-Kommentare", () => {
     expect(left).toBeGreaterThan(0);
     expect(s.missingPages).toBe(left);
     expect(notionCommentsReport(s).join("\n")).toMatch(new RegExp(`${left} pages? .*no longer in this workspace`));
+  });
+
+  it("neu begonnen: gelöschte und unbekannte Seiten zählt der Bericht auch dann", async () => {
+    const w = talkWorld(), { store, run } = await imported(w);
+    const all = await run();
+    trashPages(store, [IDS.HOME]);
+    const gone = all.total - commentPages(store, [...w.pages.keys()]).pageIDs.length;
+    expect(gone).toBeGreaterThan(0);
+    const s = await run();
+    expect(s.missingPages).toBe(gone);
+    w.page(uid(1, 77), "Never imported", { body: [] });
+    expect(commentPages(store, [uid(1, 77), IDS.HOME, IDS.T1]).missing).toEqual([uid(1, 77), IDS.HOME]);
   });
 
   it("Based gewinnt: Gelöschtes kommt nicht zurück, Erledigtes bleibt erledigt, eigene Antworten bleiben", async () => {

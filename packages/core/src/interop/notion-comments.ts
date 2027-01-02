@@ -63,7 +63,7 @@ export interface NotionCommentsState {
 
 export interface NotionCommentsTarget {
   /** Welche der Seiten Diskussionen haben können; `rows` zählt die Datenbankzeilen darunter. */
-  pages(ids: readonly string[] | undefined): Promise<{ pageIDs: string[]; rows: number }>;
+  pages(ids: readonly string[] | undefined): Promise<{ pageIDs: string[]; rows: number; /** Gefragt oder früher importiert, aber nicht (mehr) da. */ missing?: string[] }>;
   /** `undefined`: nicht (mehr) da. */
   page(id: string, withBlocks: boolean): Promise<CommentPage | undefined>;
   write(pageID: string, comments: readonly NotionComment[]): Promise<CommentsWritten>;
@@ -139,7 +139,7 @@ export async function runNotionComments(client: NotionClient, target: NotionComm
   let s: NotionCommentsState;
   if (opts.start) {
     const found = await target.pages(opts.start.pageIDs);
-    s = newState(opts.start.scope, found.pageIDs, found.rows);
+    s = { ...newState(opts.start.scope, found.pageIDs, found.rows), missingPages: found.missing?.length ?? 0 };
   } else {
     const saved = await target.load();
     if (saved === undefined) throw new Error("There are no Notion comments to continue with.");

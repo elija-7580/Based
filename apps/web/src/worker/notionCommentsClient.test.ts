@@ -28,6 +28,7 @@ function world(opts: { status?: number; gone?: string[] } = {}) {
   const client = {
     agents: (a: Extract<AgentAction, { op: "notionComments" }>) => {
       const c = a.call;
+      if (c.k === "pages" && opts.gone && c.ids) return Promise.resolve({ pageIDs: c.ids.filter((x) => !opts.gone!.includes(x)), rows: 0, missing: c.ids.filter((x) => opts.gone!.includes(x)) });
       if (c.k === "pages") return Promise.resolve({ pageIDs: c.ids ?? [P(8), P(9)], rows: 0 });
       if (c.k === "page" && opts.gone?.includes(c.id)) return Promise.resolve(undefined);
       if (c.k === "page") return Promise.resolve({ title: "Page", blockIDs: [], unknownBlocks: 0 });
@@ -160,4 +161,13 @@ it("voller Speicher: Der Lauf geht weiter und sagt, dass er einen Neustart nicht
   const roomy = new NotionCommentsManager(() => w.kv);
   await roomy.start({ ...w.run, begin: { scope: "pages", pageIDs: [P(1)] } });
   expect(roomy.getStatus().unsaved).toBeUndefined();
+});
+
+it("neuer Import nimmt offene Seiten mit: eine inzwischen gelöschte zählt genau einmal", async () => {
+  const gone: string[] = [], opts: { status?: number; gone: string[] } = { status: 403, gone }, w = world(opts), m = new NotionCommentsManager(() => w.kv);
+  await m.start({ ...w.run, begin: { scope: "pages", pageIDs: [P(1), P(2)] } });
+  delete opts.status;
+  gone.push(P(2));
+  await m.start({ ...w.run, begin: { scope: "pages", pageIDs: [P(2), P(3)] } });
+  expect(m.getStatus()).toMatchObject({ k: "done", state: { missingPages: 1, added: 2 } });
 });

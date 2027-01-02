@@ -27,7 +27,7 @@ it("nennt Quelle, Umfang, Ziel und Abweichungen; beide Antworten kommen an", () 
 });
 
 it("unsichere Zahlen stehen als Mindestangabe da", () => {
-  view = mountView(<NotionPreview preview={{ ...base, source: "links", atLeast: true, limits: [] }} source="1 link" onAnswer={() => undefined} />);
+  view = mountView(<NotionPreview preview={{ ...base, source: "links", atLeast: true, subpages: true, limits: [] }} source="1 link" onAnswer={() => undefined} />);
   expect(text()).toContain("At least 1,200 pages");
   expect(text()).toContain("only found while importing");
 });
@@ -50,4 +50,23 @@ it("Bericht: Ziele öffnen, fehlende mit Grund, und ohne Antwort des Stores blei
   await settle();
   expect(text()).toContain("A view differs.");
   expect(document.querySelector("a")).toBeNull();
+});
+
+it("von Notion gekürzt: Was fehlt, wird nicht gelesen; beim Export zählt, was darin liegt", () => {
+  for (const [source, says] of [["everything", "only imported if they’re inside a page that was found"], ["export", "only imported if they’re in your export"]] as const) {
+    view = mountView(<NotionPreview preview={{ ...base, source, atLeast: true, capped: true }} source="Notion" onAnswer={() => undefined} />);
+    expect(text()).toContain("At least");
+    expect(text()).toContain(says);
+    expect(text()).not.toContain("only found while importing");
+    view.close();
+  }
+  view = undefined;
+});
+
+it("sagt, dass Dateien noch nicht geprüft sind, aber nur, wenn sie mitkommen", () => {
+  view = mountView(<NotionPreview preview={{ ...base, files: true }} source="Export.zip" onAnswer={() => undefined} />);
+  expect(text()).toContain("Files haven’t been checked yet");
+  view.close();
+  view = mountView(<NotionPreview preview={{ ...base, files: false }} source="Export.zip" onAnswer={() => undefined} />);
+  expect(text()).not.toContain("Files");
 });
