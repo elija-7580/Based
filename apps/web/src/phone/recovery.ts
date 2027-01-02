@@ -56,5 +56,6 @@ export async function forgetVoice(note: Note) {
   const device = key();
   if (!note.file) return;
   await discardRecording(note.id);
-  if (device && (await staged())?.id === note.id) await drafts.delete(device);
+  // In one step: in between, another window may have put its own recording into the slot.
+  if (device) await drafts.deleteIf(device, slot => (slot as Partial<Slot>).id === note.id);
 }
