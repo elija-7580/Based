@@ -227,6 +227,20 @@ test("Quick Find: die Auswahl bleibt beim Blättern mit den Pfeiltasten sichtbar
   expect(await visible()).toBe(true);
 });
 
+test("Quick Find: bei vielen Treffern rollt nur die Trefferliste, nie der Dialog mit Suchfeld und Filtern", async ({ page }) => {
+  await ready(page);
+  await based(page, `await b.client.command({ op: "seed", count: 30, prefix: "Zebra" });`);
+  await page.keyboard.press("ControlOrMeta+k");
+  const qf = page.getByRole("dialog", { name: "Quick Find" });
+  await qf.getByRole("combobox", { name: "Search pages" }).fill("zebra");
+  const list = qf.getByRole("listbox", { name: "Results" });
+  await expect(list.getByRole("option")).toHaveCount(30);
+  // Ragt etwas aus der Liste in den Dialog, lässt er sich per Programm rollen: Suchfeld weg, offene Auswahlliste zu.
+  const rolled = (box: Element) => { box.scrollTop = 200; return box.scrollTop; };
+  expect(await list.evaluate(rolled)).toBe(200);
+  expect(await page.locator(".quick-find").evaluate(rolled)).toBe(0);
+});
+
 test("Zurück/Vor: Maustasten 4/5, Tastatur außerhalb von Text, Wischen mit Hinweis", async ({ page }) => {
   await ready(page);
   await based(page, `b.history.navigate({ name: "library" }); b.history.navigate({ name: "trash" });`);
