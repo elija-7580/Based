@@ -4,7 +4,7 @@
 
 [Funktionskatalog](README.md) · [Prüfprotokoll](pflege.md) · [Heute offen auf GitHub](https://github.com/elija-7580/Based/issues?q=is%3Aissue%20is%3Aopen)
 
-[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **212 offen, 28 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
+[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **213 offen, 28 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
 
 ## Reihenfolge
 
@@ -62,6 +62,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#642](https://github.com/elija-7580/Based/issues/642) „Verlinkt von“ an jedem Objekt zeigen | [Backlinks.tsx](../../apps/web/src/components/Backlinks.tsx) | Teilnachweis | Rückverweise auch für Aufgaben, Personen, Mails und Dateien prüfen. |
 | [#657](https://github.com/elija-7580/Based/issues/657) Formelblock mit LaTeX | [history-katex.spec.ts](../../apps/web/e2e/history-katex.spec.ts) | Geschlossen | Block- und Inline-Gleichungen sind im Editor verfügbar. Die Offline-Prüfung mit KaTeX einschließlich Bearbeitung bestand am 31.12. in Chromium und WebKit. (apps/web/e2e/history-katex.spec.ts:73) |
 | [#677](https://github.com/elija-7580/Based/issues/677) Einfache Tabelle in eine Datenbank umwandeln | [simple-table.spec.ts](../../apps/web/e2e/simple-table.spec.ts) | Geschlossen | „Turn into database“ im Blockmenü. Kopfzeile, Formatierung, Links, Erwähnungen, leere Zellen, doppelte Namen und Undo am 1.1.2027 im Kern sowie in Chromium und WebKit geprüft. Mac und iPhone am Gerät offen. |
+| [#1021](https://github.com/elija-7580/Based/issues/1021) „Assign to agent…“ steht doppelt da und lässt sich nicht schließen, wenn die Seite dabei in den Papierkorb kommt | [chat-project.spec.ts](../../apps/web/e2e/chat-project.spec.ts) | Teilnachweis | Ein offener Auftrag schließt beim Verschieben in den Papierkorb. Nach Restore lässt sich ein neuer Auftrag öffnen und abbrechen. |
 
 ## Zusammenarbeit
 
@@ -77,7 +78,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#644](https://github.com/elija-7580/Based/issues/644) Datenbanken aus Feeds und anderen Quellen füllen | [database-create.spec.ts](../../apps/web/e2e/database-create.spec.ts) | Zielablauf unbelegt | Denselben Feed zweimal einlesen und doppelte Zeilen ausschließen. |
 | [#645](https://github.com/elija-7580/Based/issues/645) Persönliche Ansichten in geteilten Datenbanken | [database-views.spec.ts](../../apps/web/e2e/database-views.spec.ts) | Teilnachweis | Zwei Nutzer mit unabhängigen Filtern in derselben Datenbank prüfen. |
 | [#666](https://github.com/elija-7580/Based/issues/666) Karten als Stapel durchgehen | [database-views.spec.ts](../../apps/web/e2e/database-views.spec.ts) | Zielablauf unbelegt | Karten einer Datenbank nacheinander durchgehen und an derselben Stelle fortsetzen. |
-| [#980](https://github.com/elija-7580/Based/issues/980) „Lock database“ verhindert das Umbenennen auf der Vollseite nicht | [PageView.tsx](../../apps/web/src/screens/PageView.tsx) | Entscheidung offen | Klären, ob die Sperre auch den Namen schützt, dann alle Wege zum Umbenennen angleichen. |
+| [#980](https://github.com/elija-7580/Based/issues/980) „Lock database“ verhindert das Umbenennen auf der Vollseite nicht | [database-lock.spec.ts](../../apps/web/e2e/database-lock.spec.ts) | Teilnachweis | Der Name gehört zur Sperre. Vollseite, eingebettete Ansicht, Seitenleiste, Worker und Telefonbrücke prüfen Sperren und Entsperren. Gerätetest offen. |
 | [#959](https://github.com/elija-7580/Based/issues/959) Unterzeilen: Undo und frühere Löschung des Spaltenpaars bei zwei Geräten | [sub-items-sync.test.ts](../../packages/sync/test/sub-items-sync.test.ts) | Teilstand | Gleichzeitiges Einschalten ergibt ein Paar. Undo auf einem Gerät und eine nur einem Gerät bekannte Löschung sind nachgestellt und offen. |
 | [#902](https://github.com/elija-7580/Based/issues/902) Datenbank-Performance · Erstaufruf, Wiederaufruf und Zellbearbeitung getrennt messen | [database-perf.spec.ts](../../apps/web/e2e/database-perf.spec.ts) | Zielablauf unbelegt | Erstaufruf, Wiederaufruf und Zellbearbeitung je Tabellengröße messen. Ergänzt #628. |
 
@@ -93,7 +94,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | Issue | Prüfpfad | Stand | Nächster Schritt oder Ergebnis |
 |---|---|---|---|
 | [#592](https://github.com/elija-7580/Based/issues/592) App-Baukasten: Telefon, große Listen und echte Daten | [apps.test.ts](../../packages/brain/test/apps.test.ts) | Praxisnachweis offen | Eine selbst gebaute App mit langer Liste am Telefon bedienen. |
-| [#593](https://github.com/elija-7580/Based/issues/593) Diagramme: Tausendertrennzeichen und negative Werte | [chart.ts](../../packages/database-ui/src/logic/chart.ts) | Teilnachweis | Positive und negative Werte mit Tausendergruppen in beiden Sprachformaten prüfen. |
+| [#593](https://github.com/elija-7580/Based/issues/593) Diagramme: Tausendertrennzeichen und negative Werte | [logic.test.ts](../../packages/database-ui/src/logic.test.ts) | Teilnachweis | Standardformat gruppiert positive und negative Werte. Jahreszahlen auf der x-Achse, eigene Formate und Tabellenzellen bleiben erhalten. |
 | [#827](https://github.com/elija-7580/Based/issues/827) P2 · Eigene Apps mit Rechtsklick verwalten und aus der Seitenleiste entfernen | [apps.spec.ts](../../apps/web/e2e/apps.spec.ts) | Teilstand | Kontextmenü und umkehrbares Ausblenden je Gerät sind integriert. (#829) Am Mac Ctrl-Klick, Tastatur und Menü bei gleichnamigen Apps prüfen. Ausblenden, Löschen und Erhalt der Datenbanken getrennt nachweisen. |
 
 ## Suche und Bibliothek
@@ -220,7 +221,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#826](https://github.com/elija-7580/Based/issues/826) P1 · Chat-Kontext nach Quellen und Verlauf aufschlüsseln und im Gespräch lesbar halten | [contextReading.test.ts](../../apps/web/src/chat/contextReading.test.ts) | Teilstand | Der Kontext unterscheidet Text aus Nachrichten, Dokumenten und Werkzeugen. Unbekannte Tokenanteile bleiben offen. Live-Modell und tatsächlich berechneten Verbrauch abgleichen. |
 | [#841](https://github.com/elija-7580/Based/issues/841) P1 · Im Chat Daten vergleichen und kurze Formulare direkt in der Antwort ausfüllen | [chat-artifacts.spec.ts](../../apps/web/e2e/chat-artifacts.spec.ts) | Teilstand | Vor dem Versand wird die Formularversion geprüft. Neue Antwortblöcke übernehmen weder Eingaben noch Sortierzustand. Live-Modell, Screenreader und beide Themes visuell prüfen. |
 | [#938](https://github.com/elija-7580/Based/issues/938) Belegstellen einer Antwort direkt im Chat mit den Originalzeilen vergleichen | [citedText.test.tsx](../../apps/web/src/brain/citedText.test.tsx) | Zielablauf unbelegt | Vorschau der Originalstelle im Gespräch bauen, zuerst für Seiten, dann für Tabellen und Dateien. |
-| [#996](https://github.com/elija-7580/Based/issues/996) HTML-Karte zeigt „HTML“ statt des Titels, wenn der Kopfbereich sehr lang ist | [visibleHtml.ts](../../apps/web/src/shell/visibleHtml.ts) | Konkreter Befund | Grenze anheben, Laufzeit mit kaputtem HTML neu messen und langen Data-URI vor dem Titel testen. |
+| [#996](https://github.com/elija-7580/Based/issues/996) HTML-Karte zeigt „HTML“ statt des Titels, wenn der Kopfbereich sehr lang ist | [pageThings.test.ts](../../apps/web/src/mobile/pageThings.test.ts) | Teilnachweis | Test mit langem Data-URI vor dem Titel und später erster Überschrift. Auch bei unvollständigen Tags wird der Rest nur einmal durchsucht. |
 
 ## Briefing
 
@@ -374,7 +375,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#606](https://github.com/elija-7580/Based/issues/606) Mac-App nach dem nächsten Bau am echten Mac prüfen | [mac-review.spec.ts](../../apps/web/e2e/mac-review.spec.ts) | Praxisnachweis offen | Druck, Systemdialoge und lokale Integrationen am gebauten Mac-Client nachweisen. |
 | [#608](https://github.com/elija-7580/Based/issues/608) Einstellungen: sichtbare Backticks im Text zum Terminal-Befehl | [LocalServerSection.tsx](../../apps/web/src/desktop/LocalServerSection.tsx) | Konkreter Befund | Backticks sind in LocalServerSection.tsx vorhanden. Gerenderte Beschreibung prüfen. |
 | [#617](https://github.com/elija-7580/Based/issues/617) Based Notes 1.0.0 veröffentlichen | [desktop.md](../../docs/desktop.md) | Entscheidung | 1.0.0 wurde veröffentlicht. Neuere App-Builds sind für interne Verteilung vorgesehen. (#891, #892) Die verbleibende Mac-Abnahme am passenden Build durchführen. Öffentliche Downloads bleiben eine eigene Entscheidung. |
-| [#625](https://github.com/elija-7580/Based/issues/625) Chat öffnet nach dem Schließen der Einstellungen manchmal nicht mit ⌘J | [server-model.spec.ts](../../apps/web/e2e/server-model.spec.ts) | Teilnachweis | Esc und unmittelbar danach ⌘J in beiden Browsern wiederholen. |
+| [#625](https://github.com/elija-7580/Based/issues/625) Chat öffnet nach dem Schließen der Einstellungen manchmal nicht mit ⌘J | [chat-early.spec.ts](../../apps/web/e2e/chat-early.spec.ts) | Teilnachweis | Esc und sofort ⌘J mit geladenem und zurückgehaltenem Chat-Modul. Der Test prüft auch den Fokus im Eingabefeld. |
 | [#649](https://github.com/elija-7580/Based/issues/649) Based für Windows und Linux | [platforms.md](../../docs/platforms.md) | Praxisnachweis offen | Pakete für beide Systeme bauen und Installation sowie Update prüfen. |
 
 ## iPhone und iPad
