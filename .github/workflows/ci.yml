@@ -336,6 +336,8 @@ jobs:
         timeout-minutes: 35
         env:
           BASED_E2E_DIST: "1"
+          # Profile der Browser im Arbeitsspeicher: Stockt die Platte des Runners, wird WebKit sonst nicht rechtzeitig fertig.
+          TMPDIR: /dev/shm
           BASED_THEME_SPLIT: "${{ github.event_name == 'pull_request' && '1' || '' }}"
         run: |
           set -o pipefail
@@ -449,7 +451,7 @@ jobs:
         run: bash ci/playwright-install.sh ${{ inputs.browser }}
       - name: Fälle wiederholen
         timeout-minutes: 30
-        env: { ONLY: "${{ inputs.only }}", TITLE: "${{ inputs.title }}", TIMES: "${{ inputs.times }}", BROWSER: "${{ inputs.browser }}" }
+        env: { ONLY: "${{ inputs.only }}", TITLE: "${{ inputs.title }}", TIMES: "${{ inputs.times }}", BROWSER: "${{ inputs.browser }}", TMPDIR: /dev/shm }
         run: CI=1 pnpm --filter @based/web exec playwright test "$ONLY" --project="$BROWSER" --grep "$TITLE" --repeat-each="$TIMES" --retries=0
       - name: Was beim Fehler auf der Seite stand
         if: failure()

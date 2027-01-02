@@ -52,6 +52,9 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
 }
 const row = (page: Page, name: string) => page.getByTestId("connections").getByRole("listitem", { name });
 const manage = async (page: Page, name: string, item: string) => { await row(page, name).getByRole("button", { name: "Manage" }).click(); await page.getByRole("menuitem", { name: item }).click(); };
+/** Das Formular schließt erst nach dem letzten Abgleich, etwas nach dem neuen Stand der Zeile. Vorher zählt das Foto ein Formular,
+ *  das gerade verschwindet, und der nächste Klick geht ins Leere, weil die Zeile zwischen Drücken und Loslassen schrumpft. */
+const closed = (page: Page) => expect(page.getByTestId("connection-dialog")).toHaveCount(0);
 const pick = (page: Page, name: string) => page.getByTestId("connection-dialog").getByRole("radio", { name, exact: true }).click();
 
 for (const theme of ["light", "dark"] as const) {
@@ -76,6 +79,7 @@ for (const theme of ["light", "dark"] as const) {
     await form.getByRole("button", { name: "Connect", exact: true }).click();
     await expect(row(page, "Garden").getByTestId("connection-state")).toHaveText("Connected");
     await expect(row(page, "Garden").getByTestId("connection-detail")).toHaveText(`${new URL(at.garden).host} · 7 tools · all devices`);
+    await closed(page);
     await shots(page, "verbunden", theme, browserName);
     expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain("garden-key");
     expect((await ask({ call: "list_plants" })).seen).toEqual(["GET /plants garden-key-1234"]);
@@ -86,11 +90,13 @@ for (const theme of ["light", "dark"] as const) {
     await shots(page, "bearbeiten", theme, browserName);
     await form.getByRole("textbox", { name: /^Name/ }).fill("Greenhouse");
     await form.getByRole("button", { name: "Save", exact: true }).click();
+    await closed(page);
     await manage(page, "Greenhouse", "Edit…");
     await form.getByRole("button", { name: "Check", exact: true }).click();
     await pick(page, "Read only");
     await form.getByRole("button", { name: "Save", exact: true }).click();
     await expect(row(page, "Greenhouse").getByTestId("connection-detail")).toContainText("4 tools");
+    await closed(page);
     await manage(page, "Greenhouse", "Remove");
     await page.getByRole("button", { name: "Remove", exact: true }).click();
     await expect(row(page, "Greenhouse")).toHaveCount(0);
