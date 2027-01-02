@@ -104,7 +104,8 @@ async function seedRuns(page: Page) {
 async function prepareTeam(page: Page) {
   await seedRuns(page);
   // Die Kopfzeile erhält die Freigabe mit dem nächsten Snapshot. Sie gehört schon zur ersten Messung.
-  await expect(page.getByRole("button", { name: "Needs you 1", exact: true })).toBeVisible();
+  // Die Gruppe in der Liste heißt genauso und steht rund 0,4 s früher da: nur der Knopf im Kopf zählt.
+  await expect(page.locator("[data-area-actions]").getByRole("button", { name: "Needs you 1", exact: true })).toBeVisible();
 }
 
 interface Area {
