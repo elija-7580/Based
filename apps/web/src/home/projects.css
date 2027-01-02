@@ -43,6 +43,3 @@ html:not([data-phone]) .portfolio-next > .portfolio-sub:first-child { margin-blo
 .project-page-more > [data-empty], .project-page-connected:not(:has(.connected-group, form, .based-inline-form)) { flex: 0 1 auto; }
 .project-page-more > [data-empty], .project-page-more > :not([data-empty]) + .project-page-connected:not(:has(.connected-group)), .project-page-connected:first-child:not(:has(.connected-group)) { margin-inline-start: calc(-1 * var(--space-3)); }
 .project-page-connected:not(:has(.connected-group)) .connected-head > .t-section { display: none; }
-
-/* Das Eingabefeld endet über dem Reiter „Ask about this project“: sonst läge „Set up a model“ darunter. */
-html[data-agent-button]:not([data-phone]) .project-page-dock { padding-block-end: var(--agent-reserve); }

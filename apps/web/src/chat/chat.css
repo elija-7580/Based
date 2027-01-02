@@ -330,27 +330,6 @@ html[data-phone] .chat-view :is(.chat-activity, .chat-actions, .chat-latest) but
 .talk-offer { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .talk-offer p { max-width: 34rem; margin: 0 0 var(--space-2); }
 .talk-offer span { display: flex; gap: var(--space-2); }
-/* Was rollt und bis unter ihn reicht, endet über ihm: Der Rand unten nimmt dem Rollbereich den Platz, Fläche und Linien
-   laufen weiter. So liegt auch mitten in einer Liste nie ein Knopf unter ihm. Was in .content liegt und eine klebende
-   Fußzeile hat (Seite im Kalender), bekommt keinen eigenen Abstand: Er höbe die Fußzeile an, und darunter schauten Zeilen
-   hervor. Die Summenzeile einer Tabelle rückt deshalb mit der ganzen Tabelle hoch. Auf Home hält .home-side schon Platz
-   für das Feld darunter (overview.css). */
-html[data-agent-button] { --agent-reserve: calc(var(--control-lg) + var(--space-3)); }
-html[data-agent-button] .content { padding-bottom: var(--agent-reserve); }
-html[data-agent-button] :is(.panel:has(> .content:not([data-fill], .cal-planner, .portfolio)), .content.portfolio, .home-beside, .inbox-list, .inbox-preview, .foryou-main, .mail-fill, .mail-reader-scroll, .lib-list, .tpl-list, .agents-col, .gx-side,
-  .drive-file-side, .project-page-scroll) { border-bottom: var(--agent-reserve) solid transparent; }
-html[data-agent-button] :is(.home-beside, .inbox-list, .inbox-preview, .foryou-main, .mail-fill, .mail-reader-scroll, .lib-list, .agents-col, .gx-side, .drive-file-side, .project-page-scroll) { padding-bottom: var(--space-5); }
-html[data-agent-button] .page-database :is(.dbui-scroll:not(:has(.dbui-tfoot)), .dbui-board-scroll) { padding-bottom: calc(var(--control-md) + var(--space-6)); }
-/* Die angeheftete Tastenleiste steht selbst am Fuß und deckt den Inhalt dahinter ab. */
-html[data-agent-button][data-pin-area-keys] .panel:has(> .area-keys:not(:empty)) { border-bottom: 0; }
-/* „Assign task“ am Fuß des Projekts: Hinweis und Knöpfe stehen über ihm. */
-html[data-agent-button] .project-page-dock { padding-bottom: calc(var(--agent-reserve) + var(--space-2)); }
-/* In den Einstellungen stehen Werte rechts am Rand, also genau dort, wo er sitzt: Die Seite endet über ihm. */
-html[data-agent-button]:not([data-phone]) .settings-screen .astryx-layout-content { height: calc(100% - var(--agent-reserve)); }
-/* In Coding liegt „Send“ rechts unten: Das Eingabefeld endet über ihm. */
-html[data-agent-button] .coding { padding-bottom: var(--agent-reserve); }
-html[data-agent-button] .page-database .dbui-scroll:has(.dbui-tfoot) { margin-bottom: var(--agent-reserve); }
-@container home (max-width: 38rem) { html[data-agent-button]:not([data-phone]) .home .home-bottom { padding-bottom: calc(var(--control-md) + var(--space-2)); } }
 @media print { .agent-tab { display: none; } }
 
 /* Leerer Chat: Figur und Satz stehen gleich über dem Feld, in das man schreibt, statt weit oben im Weißen. */

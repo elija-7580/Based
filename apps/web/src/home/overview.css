@@ -177,8 +177,6 @@ html:not([data-phone]) .home .home-main { container: agenda / inline-size; }
   html:not([data-phone]) .home .home-list [data-source] .based-fit { flex-wrap: wrap; height: auto; padding-block: var(--space-1); line-height: var(--space-5); }
   html:not([data-phone]) .home .home-list [data-source] :is(.based-row-title, .based-row-desc) { flex: 0 0 100%; max-width: 100%; }
 }
-/* Die letzte Zeile lässt sich über den Reiter des Hauptagenten rollen (chat.css); in einer Spalte hält das Eingabefeld den Platz. */
-html[data-agent-button]:not([data-phone]) .home .home-main > .home-list { padding-bottom: calc(var(--control-md) + var(--space-6)); scroll-padding-block-end: calc(var(--control-md) + var(--space-6)); }
 @container home (max-width: 60rem) {
   /* Schmal: die Suche steht ohnehin in der Leiste. */
   html:not([data-phone]) .home .home-search { display: none; }
@@ -200,7 +198,6 @@ html[data-agent-button]:not([data-phone]) .home .home-main > .home-list { paddin
   html:not([data-phone]) .home .home-main { order: 1; border: 0; border-top: 1px solid var(--line); padding: var(--space-3) var(--space-4) 0; }
   html:not([data-phone]) .home :is(.home-main, .home-main > .home-list, .home-side, .home-idle) { overflow: visible; flex: none; }
   html:not([data-phone]) .home .home-bottom { grid-row: 2; }
-  html[data-agent-button]:not([data-phone]) .home .home-main > .home-list { padding-bottom: 0; scroll-padding-block-end: 0; }
 }
 @container home (min-width: 84rem) {
   html:not([data-phone]) .home .home-inner { --home-day: 24rem; }

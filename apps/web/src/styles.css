@@ -299,7 +299,6 @@ html:not([data-shell="desktop"], [data-phone]) {
 /* Tastenleiste des Bereichs (shell/AreaFootKeys.tsx, 15.12.2026): fest am Fuß der Fläche, in jedem Bereich an derselben
    Stelle und auf der Titelkante. Bei langem Inhalt bleibt sie stehen (sticky), der Inhalt rollt darunter weg. */
 .panel > .area-keys { position: sticky; bottom: 0; z-index: 1; flex: none; margin-top: auto; padding: var(--space-2) var(--space-6); background: var(--bg); border-top: 1px solid var(--line); }
-html[data-agent-button] .panel > .area-keys { padding-inline-end: calc(var(--space-6) + 14rem); }
 .panel > .area-keys:empty,
 :root:not([data-pin-area-keys], [data-show-keys]) .panel > .area-keys,
 :root:not([data-pin-area-keys]) .panel[data-pane]:not([data-active]) > .area-keys { display: none; }

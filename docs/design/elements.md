@@ -45,10 +45,14 @@ höchstens **eine** Zeile mit Umschalter, Filter und Suche.
 Seite, die sonst keinen Knopf in der Kopfzeile hat. `primary` (Blau) trägt nur die eine Entscheidung: „Allow“, „Send“,
 der Abschluss eines Dialogs; sie steht rechts, die Absage links daneben. Wer nur weiterführt („Open run“), ist nie blau. Selten Gebrauchtes ist `ghost` oder steht im Menü.
 In Ruhe steht an keinem Knopf eine Taste (Elijá, 24. 12. 2026); sie erscheint, solange ⌘ gehalten wird, nie als Zeile am Ende einer Liste. Kein Knopf schwebt allein
-im Inhalt: er gehört in die Kopfzeile oder an die Überschrift seines Abschnitts. Eine Ausnahme ist das Zeichen des Hauptagenten (Entwurf 2, 2. 1. 2027). Es steht unten mittig in der aktiven
-Arbeitsfläche. Auf Home gehört es zum vorhandenen Feld. Sonst stehen „Ask“ und höchstens ein Angebot für die offene Ansicht
-daneben. Beim Schreiben und Abwärtsrollen bleibt das Zeichen allein. Der Hintergrund ist `surface-card`, mit `radius-xl`
-und `shadow-float`. Listen lassen Platz dafür. Im Kontextmenü und im Gespräch lässt es sich dauerhaft ausblenden.
+im Inhalt: er gehört in die Kopfzeile oder an die Überschrift seines Abschnitts. Eine Ausnahme ist das Zeichen des Hauptagenten (Entwurf 2, 2. 1. 2027). Auf Home gehört es zum vorhandenen
+Feld. In den übrigen Ansichten sucht es am unteren Rand der aktiven Fläche einen freien Platz. Es weicht Werkzeugen, Zeilen,
+Eingaben und Hinweisen aus. Dafür verändert sich weder die Höhe noch die Breite der Arbeitsfläche. An engen Stellen bleibt
+nur das Zeichen. Seine Aktionen sind dann im Kontextmenü erreichbar. Sonst stehen „Ask“ und höchstens ein passendes Angebot
+daneben. Beim Schreiben und Abwärtsrollen bleibt das Zeichen allein. Beim Annähern öffnen sich die Aktionen zur freien Seite,
+ohne das Klickziel zu verschieben. Bei reduzierter Bewegung wechselt der Ort direkt.
+Der Hintergrund ist `surface-card`, mit `radius-xl` und `shadow-float`. Im Kontextmenü und im Gespräch lässt sich das Zeichen
+dauerhaft ausblenden.
 Auf Home wächst das Feld am Fuß zum Gespräch. Der Bereich darüber bleibt separat scrollbar und die Tagesliste bedienbar.
 Bei einer offenen Entscheidung, einem Termin oder einer Frist zeigt das Zeichen den Anlass. Details erscheinen erst auf Klick.
 Längere Arbeit kann ins Seitenpanel oder in die Vollansicht wechseln.

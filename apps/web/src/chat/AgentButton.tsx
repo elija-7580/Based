@@ -5,7 +5,7 @@
 // zugreifen und der hat einfach den kompletten Kontext von dem, wo du grad hinschaust“). Ein Reiter am unteren Rand, der in
 // Worten sagt, worum es geht: „Ask about this project“, „Main agent is working“, „Main agent needs you“. Kein rundes Zeichen
 // mit Gesicht (Elijá: „nicht so kopiert von Notion“). Er öffnet das Gespräch neben dem, was offen ist (viewContext.ts).
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { ASK_SETTLE_MS, BasedAgentMark, BasedButton, BasedIconButton, type AgentShape } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
@@ -33,7 +33,7 @@ interface Props {
   onDock: () => void;
 }
 
-export function AgentButton({ client, route, onOpen, onTalk, onDock }: Props) {
+export const AgentButton = memo(function AgentButton({ client, route, onOpen, onTalk, onDock }: Props) {
   const snap = useShell(client, s => s.agents);
   const runs = snap?.runs;
   const now = useNow(30_000);
@@ -70,11 +70,11 @@ export function AgentButton({ client, route, onOpen, onTalk, onDock }: Props) {
   const ref = useNodePosition(route.name !== "home", route);
   useNearNode(ref, route.name !== "home", setQuiet);
   const offer = writable ? nodeOffer(key) : undefined;
-  const show = !active && !sending && !completed && !reminder && !error && !home && !quiet;
+  const show = !active && !sending && !completed && !reminder && !error && !home;
   const readyAt = useRef(0);
   const guarded = useRef(false);
   useLayoutEffect(() => { setQuiet(false); setHover(undefined); setError(""); }, [key, route]);
-  useLayoutEffect(() => { readyAt.current = performance.now() + ASK_SETTLE_MS; }, [show, view]);
+  useLayoutEffect(() => { readyAt.current = performance.now() + ASK_SETTLE_MS; }, [show, view, quiet]);
   const id = completed?.id ?? active?.job?.id ?? message;
   const returning = reminder?.note.id ?? completed?.id ?? (needs ? id ?? unread : undefined);
   const [resting, setResting] = useState<string>();
@@ -123,34 +123,40 @@ export function AgentButton({ client, route, onOpen, onTalk, onDock }: Props) {
   };
   const stop = state === "running" && active?.state === "running" && writable ? active.job.stop : undefined;
   if (route.name === "home" && !home) return null;
-  const later = reminder && <BasedButton label="Later" variant="ghost" onClick={() => {
+  const postpone = () => {
+    if (!reminder) return;
     const at = Date.now();
     remindLater(client, reminder.note, at);
     setDelayed(at);
-  }} />;
+  };
+  const later = reminder && <BasedButton label="Later" variant="ghost" onClick={postpone} />;
   const detail = <BasedButton label={status} variant="ghost" onClick={open} />;
   const node = <div ref={ref} className="agent-tab" data-state={state} data-home={home ? "" : undefined}
-    data-quiet={brief || (!show && !status && !home) ? "" : undefined} onPointerEnter={wake}
+    data-quiet={brief || (show && quiet) ? "" : undefined} onPointerEnter={wake}
     onPointerLeave={() => { setInside(false); setHover(undefined); }}
     onFocus={() => { setQuiet(false); wake(); }} onBlur={() => setInside(false)}
     onContextMenu={e => {
       e.preventDefault();
-      showMenu([
+      const menu = showMenu([
         { label: "Open main conversation", run: open },
+        ...(show && offer ? [{ label: offer.label, icon: offer.icon, run: () => { guarded.current = false; void run(); } }] : []),
+        ...(reminder ? [{ label: "Later", run: postpone }] : []),
+        ...(stop && !error ? [{ label: "Stop", icon: "stop", run: () => void run(stop) }] : []),
         ...(writable ? [{ label: "Talk to the main agent", icon: "mic", hint: keyLabel("Space", true), run: onTalk }] : []),
         { label: "Open as side panel", run: onDock },
         { label: "Hide main agent", run: () => showAgentNode.set(false) },
       ], e.currentTarget, { label: "Main agent" });
+      menu.el.dataset.agentMenu = "";
     }}>
     {!home && <span className="agent-plate" />}
     <BasedIconButton label={label} tooltip={status || label} testID="agent-button" onClick={open}
       icon={<BasedAgentMark shape={shape} working={state === "running"} beat={id} />} />
-    {!home && status && !brief && <>
+    {!home && status && <div className="agent-actions">
       {detail}
       {later ?? (stop && !error ? <BasedIconButton label="Stop" disabled={sending} icon={<Icon name="stop" size={16} />} onClick={() => void run(stop)} />
         : <BasedButton label={state === "needs" ? "Review" : "Open"} variant="ghost" onClick={open} />)}
-    </>}
-    {show && <div className="agent-options">
+    </div>}
+    {show && <div className="agent-actions agent-options">
       <span onPointerEnter={() => setHover("home")} onPointerLeave={() => setHover(undefined)}>
         <BasedButton label={key?.startsWith("text:") ? "Ask about this" : "Ask"} variant="ghost" icon={<Icon name="chat" size={16} />} onClick={open} />
       </span>
@@ -169,4 +175,4 @@ export function AgentButton({ client, route, onOpen, onTalk, onDock }: Props) {
       {detail}{later}
     </span>, hint)}
   </>;
-}
+});

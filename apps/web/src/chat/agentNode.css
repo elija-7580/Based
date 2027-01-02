@@ -2,19 +2,28 @@
  * SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 
 .agent-tab {
-  position: fixed; z-index: 15; bottom: var(--space-2); left: var(--node-x, 50%); translate: -50% 0;
+  position: fixed; z-index: 15; top: var(--node-y, auto); left: var(--node-x, 50%); bottom: var(--space-2);
+  width: max-content; height: max-content;
   display: flex; padding: var(--space-1); align-items: center; isolation: isolate; max-width: calc(var(--node-room, 100vw) - var(--space-3));
   gap: var(--space-1); white-space: nowrap; border-radius: var(--radius-xl);
 }
+.agent-tab[data-reverse] { translate: -100% 0; flex-direction: row-reverse; }
+.agent-tab[data-reverse] .agent-plate { transform-origin: right; }
+.agent-actions { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.agent-tab[data-quiet] .agent-actions,
+.agent-tab[data-compact] .agent-actions {
+  position: absolute; visibility: hidden; pointer-events: none; width: max-content;
+}
 .agent-plate {
+  transform-origin: left;
   position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
   background: var(--surface-card); box-shadow: inset 0 0 0 1px var(--line), var(--shadow-float);
 }
 .agent-tab button:has(.based-agent-mark) { padding: 0; background: none; border: 0; }
-.agent-options, .agent-options > span { display: flex; align-items: center; }
+.agent-options > span { display: flex; align-items: center; }
 .agent-options > span + span::before { content: ""; height: var(--space-4); width: 1px; background: var(--line); }
-.agent-tab[data-state] > button:nth-of-type(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.agent-tab[data-state="needs"] > button:last-of-type { background: var(--desk-sun); color: var(--board-note-ink); }
+.agent-tab[data-state] .agent-actions > button:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.agent-tab[data-state="needs"] .agent-actions > button:last-child { background: var(--desk-sun); color: var(--board-note-ink); }
 .agent-tab[data-state="reminder"] .based-agent-mark:not([data-shape="ask"]),
 .agent-tab[data-state="new"] .based-agent-mark { background: var(--button); color: var(--button-ink); }
 .agent-tab[data-quiet] .agent-plate { opacity: .76; }
@@ -22,11 +31,11 @@
   .agent-tab .based-agent-mark { transition: scale var(--duration-fast) var(--ease-out), background-color var(--duration) var(--ease-out); }
   .agent-tab[data-near] .based-agent-mark, .agent-tab button:hover .based-agent-mark { scale: 1.04; }
   .agent-tab button:active .based-agent-mark { scale: .91; }
-  .agent-options, .agent-tab[data-state] > button, .chat-dock[data-floating][data-node] {
+  .agent-actions, .chat-dock[data-floating][data-node] {
     transition: opacity var(--duration-fast) var(--ease-out), transform var(--duration-page) var(--ease-page);
   }
   @starting-style {
-    .agent-options, .agent-tab[data-state] > button { opacity: 0; transform: translateY(var(--space-1)); }
+    .agent-actions { opacity: 0; transform: translateY(var(--space-1)); }
     .chat-dock[data-floating][data-node] { opacity: 0; transform: translateY(var(--space-2)) scale(.97); }
   }
 }
@@ -69,10 +78,6 @@ html:not([data-phone]) .home .composer-field:has(.home-agent-slot:not(:empty)) {
 .chat-dock[data-floating][data-node] .talk-first { min-height: 0; }
 .chat-dock[data-floating][data-node] .chat-view { border-radius: inherit; }
 .chat-dock[data-floating][data-node] .chat-composer { overflow-y: auto; max-height: 65%; }
-html[data-agent-button] :is(.app-notice, .keys-hud, .based-toast, .wb-tools) {
-  bottom: calc(var(--node-height, var(--agent-reserve)) + var(--space-4));
-}
-html[data-agent-button][data-pin-area-keys] .panel > .area-keys { padding: var(--space-2) var(--space-6) var(--agent-reserve); }
 @media (max-width: 40rem) {
   .agent-options > span + span { display: none; }
   .chat-dock[data-floating][data-node] { width: calc(100vw - var(--space-4)) !important; left: 50%; }

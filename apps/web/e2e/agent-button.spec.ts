@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expectAgentClear } from "./agent-geometry.js";
 import { expect, test as base, type Page } from "@playwright/test";
 import { inWorkspace } from "./persistent-workspace.js";
 import { seedRows } from "./editor-helpers.js";
@@ -18,6 +19,7 @@ const test = base.extend({
 
 // Der Hauptagent unten rechts auf jeder Seite (Elijá, 28.12.2026: „da rechts unten kann man immer überall auf Agents
 // zugreifen und der hat einfach den kompletten Kontext von dem, wo du grad hinschaust“). Fotos: BASED_SCREENSHOTS=1.
+// It now lives inside the existing Home field and uses a free edge elsewhere.
 
 const AREAS = ["home", "tasks", "team", "mail", "calendar", "library", "notifications", "drive", "connections"];
 const button = (page: Page) => page.getByTestId("agent-button");
@@ -63,7 +65,7 @@ const shot = async (page: Page, name: string, browserName: string) => {
 };
 
 for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
-  test(`Der Hauptagent sitzt im Home-Feld oder mittig im aktiven Bereich und verdeckt keinen Knopf (${width} × ${height})`, async ({ page, browserName }) => {
+  test(`Der Hauptagent sitzt im Home-Feld oder weicht Bedienelementen aus und verdeckt keinen Knopf (${width} × ${height})`, async ({ page, browserName }) => {
     await classicHome(page);
     await page.setViewportSize({ width, height });
     await open(page, "home");
@@ -78,9 +80,13 @@ for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) 
       } else {
         await expect.poll(() => page.locator(".agent-tab").evaluate(el => {
           const pane = document.querySelector(".main .panel[data-active], .main .panel:not([data-pane])") ?? document.querySelector("main")!;
-          const r = el.getBoundingClientRect(), p = pane.getBoundingClientRect();
-          return Math.abs(r.x + r.width / 2 - p.x - p.width / 2) + Math.max(0, innerHeight - r.bottom - 16);
-        }), { message: area }).toBeLessThan(1);
+          const r = el.getBoundingClientRect();
+          return [pane, document.querySelector(".sidebar")].some(container => {
+            const p = container?.getBoundingClientRect();
+            return !!p && r.left >= p.left && r.right <= p.right && r.top >= p.top && r.bottom <= p.bottom;
+          }) && el.getAnimations().every(animation => animation.playState !== "running");
+        }), { message: area }).toBe(true);
+        await expect(button(page)).toBeInViewport({ ratio: 1 });
       }
       await shot(page, `${area}-${width}`, browserName);
       await neverCovers(page, area);
@@ -94,7 +100,7 @@ for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) 
   });
 }
 
-test("Auch mit vollen Listen verdeckt er keinen Knopf, und „Assign task“ steht über ihm", async ({ page }) => {
+test("Auch mit vollen Listen verdeckt er keinen Knopf und lässt „Assign task“ frei", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 900, height: 600 });
   await open(page, "home");
@@ -159,7 +165,7 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
-test("Tabelle mit Summenzeile: sie bleibt am Ende der Tabelle und über dem Hauptagenten", async ({ page, browserName }) => {
+test("Tabelle mit Summenzeile: sie bleibt am Ende der Tabelle und der Hauptagent weicht aus", async ({ page, browserName }) => {
   await page.setViewportSize({ width: 900, height: 600 });
   await open(page, "home");
   await page.keyboard.press("ControlOrMeta+n");
@@ -171,16 +177,21 @@ test("Tabelle mit Summenzeile: sie bleibt am Ende der Tabelle und über dem Haup
   const table = page.locator(".page-database .dbui-scroll").first(), foot = table.locator(".dbui-tfoot");
   await expect(foot).toBeVisible();
   await table.evaluate((el) => { el.scrollTop = 0; });
-  const [t, f, tab] = [(await table.boundingBox())!, (await foot.boundingBox())!, (await page.locator(".agent-tab").boundingBox())!];
+  const [t, f] = [(await table.boundingBox())!, (await foot.boundingBox())!];
   expect(await table.evaluate((el) => el.scrollHeight - el.clientHeight), "Tabelle rollt").toBeGreaterThan(0);
   expect(Math.abs(t.y + t.height - f.y - f.height)).toBeLessThanOrEqual(1);
-  expect(f.y + f.height).toBeLessThanOrEqual(tab.y);
+  await expectAgentClear(foot);
   await shot(page, "table-900", browserName);
+  const height = await table.evaluate(el => el.clientHeight);
+  await button(page).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Hide main agent" }).click();
+  await expect(button(page)).toHaveCount(0);
+  expect(await table.evaluate(el => el.clientHeight)).toBe(height);
 });
 
 // Werte stehen in den Einstellungen rechts am Rand. Welche Zeile unten liegt, hängt vom Inhalt ab („p50 282 ms“ bei Hängern).
 for (const [width, height] of [[1280, 820], [900, 600]] as const) {
-  test(`Einstellungen enden über dem Hauptagenten (${width} × ${height})`, async ({ page, browserName }) => {
+  test(`Der Hauptagent lässt die letzte Einstellung frei (${width} × ${height})`, async ({ page, browserName }) => {
     await page.setViewportSize({ width, height });
     await open(page, "prefs-diagnostics");
     await expect(button(page)).toBeVisible();
@@ -190,10 +201,12 @@ for (const [width, height] of [[1280, 820], [900, 600]] as const) {
       const ends = () => page.evaluate(() => {
         const scroller = document.querySelector(".settings-page")!.closest(".astryx-layout-content")!, last = document.querySelector(".settings-page")!.lastElementChild!;
         scroller.scrollTop = scroller.scrollHeight;
-        const tab = document.querySelector(".agent-tab")!.getBoundingClientRect().top;
-        return { page: scroller.getBoundingClientRect().bottom <= tab, last: last.getBoundingClientRect().bottom <= tab };
+        const tab = document.querySelector(".agent-tab")!.getBoundingClientRect(), end = last.getBoundingClientRect();
+        return end.bottom <= scroller.getBoundingClientRect().bottom + 1 &&
+          (end.right <= tab.left || tab.right <= end.left || end.bottom <= tab.top || tab.bottom <= end.top);
       });
-      await expect.poll(ends, { message: area }).toEqual({ page: true, last: true });
+      await expect.poll(ends, { message: area }).toBe(true);
+      await neverCovers(page, area);
       await shot(page, `${area}-${width}`, browserName);
     }
   });
@@ -332,7 +345,7 @@ test("Hide persists, settings restore the node, reduced motion keeps the calenda
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await expect(tab).toHaveCount(0);
   await page.evaluate(() => { location.hash = "prefs-agent-work"; });
-  await page.getByRole("switch", { name: "Show the main agent at the bottom" }).click();
+  await page.getByRole("switch", { name: "Show the main agent in the workspace" }).click();
   await expect(button(page)).toBeVisible();
   const reminders = page.getByRole("switch", { name: "Show reminders on the agent" });
   await expect(reminders).toBeChecked();
@@ -468,9 +481,14 @@ test("Quiet mode reverses on approach and the same input stays focused while typ
   });
   expect(await scroll).toBe(true);
   await expect(tab).toHaveAttribute("data-quiet");
-  await button(page).hover();
+  await expect.poll(() => tab.evaluate(el => el.getAnimations().some(a => a.playState === "running"))).toBe(false);
+  const dot = (await button(page).boundingBox())!;
+  const point = { x: dot.x + dot.width / 2, y: dot.y + dot.height / 2 };
+  await page.mouse.move(point.x, point.y);
   await expect(offer).toBeVisible();
-  await button(page).click();
+  // Don't let a locator aim again after the mark has unfolded.
+  expect(await button(page).evaluate((b, p) => b.contains(document.elementFromPoint(p.x, p.y)), point)).toBe(true);
+  await page.mouse.click(point.x, point.y);
   const dock = page.getByTestId("chat-dock");
   await expect(dock).toHaveAttribute("data-node");
   const field = dock.getByRole("textbox", { name: "Message the main agent" });

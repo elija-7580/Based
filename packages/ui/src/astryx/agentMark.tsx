@@ -17,6 +17,12 @@ const shapes = {
 } as const;
 export type AgentShape = keyof typeof shapes;
 
+/** A built stylesheet can express the same token as 350ms or .35s. Web Animations needs milliseconds. */
+export function agentDuration(style: Pick<CSSStyleDeclaration, "getPropertyValue">): number {
+  const value = style.getPropertyValue("--duration-page").trim();
+  return (parseFloat(value) || 0) * (value.endsWith("ms") ? 1 : 1000);
+}
+
 export function BasedAgentMark({ shape, working, beat }: { shape: AgentShape; working?: boolean; beat?: string | undefined }) {
   const ref = useRef<HTMLSpanElement>(null);
   const last = useRef(-Infinity);
@@ -26,7 +32,7 @@ export function BasedAgentMark({ shape, working, beat }: { shape: AgentShape; wo
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
     if (reduce.matches) return;
     last.current = performance.now();
-    const duration = parseFloat(getComputedStyle(el).getPropertyValue("--duration-page"));
+    const duration = agentDuration(getComputedStyle(el));
     const wave = Array.from(el.children, (line, i) => line.animate(
       [{ translate: "0 0" }, { translate: "0 -12%" }, { translate: "0 8%" }, { translate: "0 0" }],
       { duration, delay: i * duration / 6 }));

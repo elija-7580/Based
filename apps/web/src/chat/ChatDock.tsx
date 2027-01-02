@@ -9,6 +9,7 @@ import { part } from "../shell/part.js";
 import { sameRoute, type History, type Route } from "../shell/router.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import type { StoreClient } from "../worker/client.js";
+import { useShell } from "../shell/shellState.js";
 import { showAgentNode } from "../shell/storage.js";
 import { isGuest } from "../shell/guest.js";
 import { askToTalk, isTalkKey } from "./talkKey.js";
@@ -50,10 +51,11 @@ function write(key: string, v: string) {
 
 /** `list`: warum noch keine Chats dastehen. Ohne steht fest, welche es gibt. */
 function useChats(client: StoreClient): { chats: readonly ChatInfo[]; list: ChatListState | undefined } {
-  const state = useSyncExternalStore(client.subscribe, client.getState);
+  const ready = useShell(client, s => s.ready);
+  const chats = useShell(client, s => s.chats);
   const [failed, setFailed] = useState(false);
   const { attempt, retry } = useRetry();
-  const missing = state.ready && !state.chats;
+  const missing = ready && !chats;
   useEffect(() => { if (missing) restoreLastChat(chatController(client)); }, [client, missing]);
   useEffect(() => {
     if (!missing) return;
@@ -62,10 +64,11 @@ function useChats(client: StoreClient): { chats: readonly ChatInfo[]; list: Chat
     client.chatList().catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [client, missing, attempt]);
-  useEffect(() => { if (state.chats) chatController(client).follow(state.chats); }, [client, state.chats]);
-  return { chats: state.chats ?? NONE, list: state.chats ? undefined : { ...(failed ? { retry } : {}) } };
+  useEffect(() => { if (chats) chatController(client).follow(chats); }, [client, chats]);
+  return { chats: chats ?? NONE, list: chats ? undefined : { ...(failed ? { retry } : {}) } };
 }
 const NONE: readonly ChatInfo[] = [];
+const openMainPanel = () => openChatPanel(true);
 
 /** Button and shortcut must dock exactly what is visible, including aliases for Main agent turns. */
 function dockChat(client: StoreClient, history: History, route: Route) {
@@ -220,16 +223,6 @@ function ChatDockContent({ client, history, route, homePage }: { client: StoreCl
     write(WIDTH_KEY, String(v));
   };
 
-  // Listen lassen am Ende Platz für den Knopf zum Hauptagenten (chat.css): Die letzte Zeile lässt sich darüber hinaus rollen.
-  // Der Platz bleibt auch neben dem offenen Chat. Ginge er in dem Moment weg, in dem das Panel aufgeht, spränge der Inhalt,
-  // und eine Tabelle würde zugleich höher und schmaler: Safari meldet dann „ResizeObserver loop“.
-  useLayoutEffect(() => {
-    if (onPage || phone || !visible || route.name === "home") return;
-    const root = document.documentElement;
-    root.dataset.agentButton = "";
-    return () => { delete root.dataset.agentButton; };
-  }, [onPage, phone, visible, route.name]);
-
   // Karten der Hülle stehen links vom offenen Panel statt über dem Eingabefeld (`.shell-cards`, styles.css).
   useLayoutEffect(() => {
     if (!open || onPage || phone || node) return;
@@ -240,7 +233,7 @@ function ChatDockContent({ client, history, route, homePage }: { client: StoreCl
 
   if (onPage || phone) return null;
   // Geschlossen steht an seiner Stelle der Knopf zum Hauptagenten, auf jeder Seite (Elijá, 28.12.2026).
-  if (!open) return visible ? <AgentButton client={client} route={route} onOpen={openNode} onTalk={talk} onDock={() => openChatPanel(true)} /> : null;
+  if (!open) return visible ? <AgentButton client={client} route={route} onOpen={openNode} onTalk={talk} onDock={openMainPanel} /> : null;
   const dock = (
     <aside ref={anchor} className="chat-dock" style={node ? undefined : { width: shown }} data-testid="chat-dock" data-node={node ? "" : undefined} data-home={inline ? "" : undefined} data-floating={floating || undefined}>
       {!node && <div
@@ -272,7 +265,7 @@ function ChatDockContent({ client, history, route, homePage }: { client: StoreCl
       {/* Kommt die Ansicht nicht an, bleiben Panel, ⌘J und „Close“. */}
       <ViewBoundary area="Chat" close={() => setOpenSaved(false)}>
         <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading chat" />}>
-          <ChatView client={client} controller={controller} chats={chats} list={list} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="panel" history={history} panelTarget={target} focusRun={node?.run} reminderID={node?.reminder} onDock={node ? () => openChatPanel(true) : undefined} quiet={!asked} onClose={() => setOpenSaved(false)} onToggleMode={expand} />
+          <ChatView client={client} controller={controller} chats={chats} list={list} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="panel" history={history} panelTarget={target} focusRun={node?.run} reminderID={node?.reminder} onDock={node ? openMainPanel : undefined} quiet={!asked} onClose={() => setOpenSaved(false)} onToggleMode={expand} />
         </Suspense>
       </ViewBoundary>
     </aside>

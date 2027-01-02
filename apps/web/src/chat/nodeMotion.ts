@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { agentDuration } from "@based/ui/astryx";
 import { useLayoutEffect, useRef } from "react";
+import { followFreeSpace } from "./nodeSpace.js";
 
 const calm = "(prefers-reduced-motion: reduce)";
 // Unit step of a damped spring, sampled once. The browser only composites transforms.
@@ -11,7 +13,7 @@ const spring = Array.from({ length: 24 }, (_, i) => {
 
 function grow(plate: HTMLElement, from: number, to: number) {
   if (!plate.animate || !from || !to || document.hidden || matchMedia(calm).matches) return;
-  const duration = parseFloat(getComputedStyle(plate).getPropertyValue("--duration-page"));
+  const duration = agentDuration(getComputedStyle(plate));
   plate.getAnimations().forEach(a => a.cancel());
   plate.animate(spring.map(t => ({ transform: `scaleX(${1 + (from / to - 1) * (1 - t)})` })), { duration });
 }
@@ -24,6 +26,9 @@ export function useNodePosition(enabled: boolean, route: object, expanded = fals
     if (!enabled || !el) return;
     const pane = document.querySelector<HTMLElement>(".main .panel[data-active], .main .panel:not([data-pane])") ?? document.querySelector("main");
     if (!pane) return;
+    if (!expanded && typeof ResizeObserver !== "undefined" && typeof IntersectionObserver !== "undefined") {
+      return followFreeSpace(el, pane, matchMedia(calm));
+    }
     const align = () => {
       const r = pane.getBoundingClientRect();
       if (!r.width) return;
@@ -36,10 +41,10 @@ export function useNodePosition(enabled: boolean, route: object, expanded = fals
     observer.observe(pane);
     window.addEventListener("resize", align);
     return () => { observer.disconnect(); window.removeEventListener("resize", align); };
-  }, [enabled, route]);
+  }, [enabled, route, expanded]);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!enabled || !el || typeof ResizeObserver === "undefined") return;
+    if (!enabled || !el || expanded || typeof ResizeObserver === "undefined") return;
     let width = el.offsetWidth;
     const plate = el.querySelector<HTMLElement>(".agent-plate");
     const observer = new ResizeObserver(() => {
@@ -49,7 +54,6 @@ export function useNodePosition(enabled: boolean, route: object, expanded = fals
         grow(plate, width * scale, next);
         width = next;
       }
-      if (expanded) document.documentElement.style.setProperty("--node-height", el.offsetHeight + "px");
     });
     observer.observe(el);
     const reduce = matchMedia(calm);
@@ -59,7 +63,6 @@ export function useNodePosition(enabled: boolean, route: object, expanded = fals
     reduce.addEventListener("change", stop);
     document.addEventListener("visibilitychange", stop);
     return () => {
-      if (expanded) document.documentElement.style.removeProperty("--node-height");
       observer.disconnect();
       reduce.removeEventListener("change", stop);
       document.removeEventListener("visibilitychange", stop);
@@ -68,7 +71,7 @@ export function useNodePosition(enabled: boolean, route: object, expanded = fals
   return ref;
 }
 
-/** Nothing is read on a mouse move far from the node. Only the little drawing follows the pointer. */
+/** Only the little drawing follows the pointer. Distant movement never measures layout. */
 export function useNearNode(ref: React.RefObject<HTMLElement | null>, enabled: boolean, quiet: (value: boolean) => void) {
   useLayoutEffect(() => {
     const el = ref.current;
@@ -94,7 +97,9 @@ export function useNearNode(ref: React.RefObject<HTMLElement | null>, enabled: b
       el.style.setProperty("--node-look", `translate(${offset}px, ${Math.max(-2, Math.min(2, dy / 30))}px)`);
     };
     const move = (event: PointerEvent) => {
-      if (event.pointerType === "touch" || (!near && event.clientY < window.innerHeight - 160)) return;
+      if (event.pointerType === "touch") return;
+      const top = parseFloat(el.style.getPropertyValue("--node-y"));
+      if (!near && Math.abs(event.clientY - (Number.isFinite(top) ? top + 20 : window.innerHeight)) > 140) return;
       x = event.clientX; y = event.clientY;
       if (!frame) frame = requestAnimationFrame(follow);
     };
@@ -116,7 +121,9 @@ export function useNearNode(ref: React.RefObject<HTMLElement | null>, enabled: b
     const inputEvents = ["wheel", "pointerdown", "touchmove", "keydown"];
     for (const type of inputEvents) document.addEventListener(type, reading, { passive: true, capture: true });
     document.addEventListener("scroll", scroll, true);
-    document.addEventListener("input", typing, true);
+    // Let React commit the field value first. Updating the node during capture can restore
+    // the previous value before the controlled field receives its input event.
+    document.addEventListener("input", typing);
     document.documentElement.addEventListener("pointerleave", reset);
     reduced?.addEventListener("change", reset);
     return () => {
@@ -125,7 +132,7 @@ export function useNearNode(ref: React.RefObject<HTMLElement | null>, enabled: b
       document.removeEventListener("pointermove", move);
       for (const type of inputEvents) document.removeEventListener(type, reading, true);
       document.removeEventListener("scroll", scroll, true);
-      document.removeEventListener("input", typing, true);
+      document.removeEventListener("input", typing);
       document.documentElement.removeEventListener("pointerleave", reset);
       reduced?.removeEventListener("change", reset);
     };

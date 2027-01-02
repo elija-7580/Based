@@ -111,8 +111,8 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
           <BasedPicker label="What the main agent may do alone" brief value={main.permissions.mode} onChange={(v) => void save({ mode: v as PermissionMode })}
             options={PERMISSIONS.map((p) => ({ id: p.mode, label: p.name, description: p.desc }))} />
         </Row>
-        {!phone && <Row label="Show the main agent at the bottom">
-          <Switch label="Show the main agent at the bottom" isLabelHidden value={node} onChange={showAgentNode.set} />
+        {!phone && <Row label="Show the main agent in the workspace">
+          <Switch label="Show the main agent in the workspace" isLabelHidden value={node} onChange={showAgentNode.set} />
         </Row>}
         {!phone && node && <Row label="Show reminders on the agent" hint="Uses your Inbox for decisions, deadlines and upcoming events. Nothing is sent to a model.">
           <Switch label="Show reminders on the agent" isLabelHidden value={reminders} onChange={showAgentReminders.set} />

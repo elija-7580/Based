@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expectAgentClear } from "./agent-geometry.js";
 import { areaMore } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
 import { installMailFake } from "./mail-fake.js";
@@ -32,6 +33,7 @@ test("Mail zeigt nur die Tasten des aktuellen Schritts und √∂ffnet nach E die n√
   const feedback = page.getByTestId("mail-toast");
   await expect(feedback).toBeVisible();
   const toast = (await feedback.boundingBox())!;
+  await expectAgentClear(feedback);
   expect(toast.y + toast.height).toBeLessThan((await reader.boundingBox())!.y);
   expect(toast.x + toast.width).toBeLessThan((await page.getByTestId("mail-reader").boundingBox())!.x);
   const side = (await page.locator(".sidebar .tree:visible").first().boundingBox())!;
