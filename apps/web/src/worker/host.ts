@@ -109,7 +109,7 @@ import { type ImportedAssets, BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, typ
 import { keepCopy, stillValid } from "./unsaved.js";
 import { EditSetAside, REFUSED, type UnsavedEdit } from "./unsavedEdits.js";
 import { setAside } from "./aside.js";
-import { ApartText, type SavedEdit, sameText, withEdit } from "./apart.js";
+import { ApartText, type SavedEdit, withTaken } from "./apart.js";
 import { diskFull, plainError } from "./diskFull.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, RelationCandidates, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords, TemplateSource } from "./protocol.js";
 
@@ -2068,9 +2068,7 @@ export class StoreHost {
     if (edits.length === 0 || !msg.expected) return msg;
     return { ...msg, expected: msg.expected.map((r): WireRecord => {
       if (r.kind !== "block") return r;
-      let text = r.data.text;
-      const now = this.store.blocks.get(r.data.id)?.text;
-      for (const e of edits) if (e.id === r.data.id && sameText(withEdit(e, now), now)) text = withEdit(e, text);
+      const text = withTaken(edits.filter((e) => e.id === r.data.id), this.store.blocks.get(r.data.id)?.text, r.data.text);
       const { text: _, ...rest } = r.data;
       return { kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord;
     }) };

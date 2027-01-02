@@ -299,6 +299,11 @@ export function arrivedText(known: RichText | undefined, sent: RichText | undefi
   return toRichText(normalize(pieces.filter((_, i) => inKnown[i]! >= 0 || inTheirs[i]! >= 0).flat()));
 }
 
+/** Steht jedes Zeichen von `text` in dieser Reihenfolge auch in `now`? */
+export function keepsAll(text: RichText | undefined, now: RichText | undefined): boolean {
+  return alignTextUnits(units(text), units(now)).every((i) => i >= 0);
+}
+
 /** Die Stelle im Baum: Elternteil und Sortierschlüssel gehören zusammen. */
 const PLACE = ["parent", "sk"] as const;
 const OWN = new Set(["stamp", "updatedAt", "updatedBy", ...PLACE]);

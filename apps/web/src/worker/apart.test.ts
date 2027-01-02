@@ -237,3 +237,12 @@ it("Astra E18-003: Überschriebenes liegt auf dem Gerät, bis es übernommen ist
   expect(store.blocks.get("x")?.text).toBe("one two three");
   expect(saved).toEqual([]);
 });
+
+// #781: Steht im Fenster Eigenes mit denselben Buchstaben, belegt das nicht, dass die Änderung schon darin ist.
+it.each([
+  ["milk", "milk bread", "milk butter", "milk butter bread"],
+  ["Einkauf", "Einkauf morgen", "Einkauf heute", "Einkauf heute morgen"],
+  ["one two", "one !two", "1one !two", "1one !!two"],
+])("gleiche Buchstaben gelten nicht als angekommen: %s, Agent „%s“, Fenster „%s“", (before, after, doc, want) => {
+  expect(withEdit({ before, after }, doc)).toBe(want);
+});

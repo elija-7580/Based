@@ -102,6 +102,31 @@ it("steht im Record nur ein Teil dessen, was über Yjs schon da war, steht diese
   expect([plainText(ws.store.blocks.get("x")?.text), plainText(store.blocks.get("x")?.text)]).toEqual(["milkABcd", "milkABcd"]);
 });
 
+// #781: Ist die Platte des Servers voll, steht Bestätigtes nur in seinem Speicher, und seine Records kennen es nicht.
+it.each([
+  ["genau der Stand davor", ["milk 1tea"], "milk 1tea", "milk !3 1tea"],
+  ["daneben schrieb jemand weiter", ["milk 1tea"], "2milk 1tea", "2milk !3 1tea"],
+  ["ein gelöschtes Wort", ["milk 1tea jam"], "2milk 1tea jam", "2milk !3 1tea"],
+])("fehlt Bestätigtes in den Records des Servers, gilt es nicht als dort gelöscht (%s)", async (_, sent, record, want) => {
+  const app = await startApp();
+  cleanup.push(() => app.close());
+  const store = app.sync.store, page = createPage(store, { title: "Liste" }), now = store.now();
+  store.transact("t", (tx) => tx.put({ kind: "block", data: { id: "x", type: "text", parent: "b:" + page, sk: "a0", text: "milk tea", createdAt: now, updatedAt: now } as Block }));
+  const ws = openWorkspace(openNodeDatabase(":memory:"), { node: "AAAA0001" });
+  const sync = new SyncClient(ws.store, ws.persistence, { baseURL: app.url, token: TOKEN });
+  await sync.syncOnce();
+  for (const text of [...sent, "milk ! 1tea"]) {
+    ws.store.setText("x", text);
+    ws.persistence.sentLive([["x", text]], true);
+  }
+  store.setText("x", record);
+  ws.store.setText("x", "milk !3 1tea");
+  ws.persistence.sentLive(["milk tea", ...sent, "milk ! 1tea"].map((text) => ["x", text] as const), false);
+  await sync.syncOnce();
+  await sync.syncOnce();
+  expect([ws.store, store].map((s) => plainText(s.blocks.get("x")?.text))).toEqual([want, want]);
+});
+
 for (const { name, from, record, here, sent, want } of [
   { name: "Der Text gilt nicht als dort gelöscht", from: "milk", record: "apples and pears and milk", here: "apples and pears and milk tea", sent: ["milk", "milk tea"], want: "apples and pears and milk tea" },
   { name: "Was davon doch ankam, steht nicht doppelt da", from: "milk", record: "milk tea bread", here: "milk with lots of soda tea", sent: ["milk"], want: "milk with lots of soda tea bread" },

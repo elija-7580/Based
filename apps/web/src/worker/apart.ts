@@ -4,7 +4,7 @@
 // Text, den dieses Gerät an Yjs vorbei ändert, während eine Seite mit Echtzeit-Text offen ist: Agenten, Rückgängig aus
 // dem Worker, ein Fenster ohne Verbindung. Das Fenster leitet seinen Text aus dem Y.Doc ab und schriebe den alten Stand
 // darüber. Deshalb schreibt genau ein verbundenes Fenster die Änderung noch einmal, als wäre sie dort getippt.
-import { mergeConcurrentText, runsOf, toRichText, type RecordKeyString, type RichText, type StoreChange, type WorkspaceStore } from "@based/core";
+import { keepsAll, mergeConcurrentText, runsOf, toRichText, type RecordKeyString, type RichText, type StoreChange, type WorkspaceStore } from "@based/core";
 import { APART_TAKE_MS, type ApartEdit } from "./protocol.js";
 
 /** Stand des Sync: Nummer der letzten Änderung eines Blocks, und bis wohin alles gesendet ist. */
@@ -30,6 +30,17 @@ export const sameText = (a: RichText | undefined, b: RichText | undefined) => JS
 export function withEdit(edit: Pick<ApartEdit, "before" | "after">, text: RichText | undefined): RichText | undefined {
   const both = mergeConcurrentText(edit.before, edit.after, text);
   return sameText(both, text) ? text : both === "" ? undefined : both;
+}
+
+/**
+ * `text` (Fenster) mit den übernommenen Änderungen, die in `now` (Worker) noch stehen: der gemeinsame Ausgangsstand. Steht
+ * alles, was das Fenster damit hat, der Reihe nach auch im Worker, ist es das Ganze, selbst wenn dort inzwischen jemand
+ * direkt daneben weitergeschrieben hat (#781). Verloren geht so nichts: Der Worker hat jedes dieser Zeichen. Fehlt dort
+ * etwas, zählt nur, was ein zweites Anwenden nicht ändert: lieber doppelt als verloren.
+ */
+export function withTaken(edits: readonly Pick<ApartEdit, "before" | "after">[], now: RichText | undefined, text: RichText | undefined): RichText | undefined {
+  const all = (those: typeof edits) => those.reduce((t, e) => withEdit(e, t), text), ours = all(edits);
+  return keepsAll(ours, now) ? ours : all(edits.filter((e) => sameText(withEdit(e, now), now)));
 }
 
 /** Eine überschriebene Änderung, wie sie auf dem Gerät liegt. */
