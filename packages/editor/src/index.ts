@@ -48,7 +48,7 @@ export { HANDWRITING_PROMPT, HANDWRITING_SYSTEM, parseReading, type HandwritingR
 export { renderInkPicture } from "./handwriting/picture.js";
 export type { PenWritingHost } from "./handwriting/penWriting.js";
 export { InkReading, type ReadingState } from "./handwriting/reading.js";
-export { boardSelectionActions, type BoardAsk, type BoardSelectionAction } from "./whiteboard/LassoMenu.js";
+export { boardSelectionActions, type BoardAsk, type BoardSelectionAction, type StepBoardPage } from "./whiteboard/LassoMenu.js";
 export { boardInks, connectorOps, farOf, namedTheme, PDF_SOURCE, shapeOps, shellFonts, type BoardFar, type BoardOp, type BoardWords } from "./whiteboard/ops.js";
 export { readBoardTheme, type BoardTheme } from "./whiteboard/render.js";
 export { boardTaskAt, boardTextHeight } from "./whiteboard/markdown.js";

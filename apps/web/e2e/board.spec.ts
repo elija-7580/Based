@@ -766,6 +766,35 @@ test("Handschrift: Modell steht da, „Read“ schickt ein Bild der Auswahl, „
   await expect(panel).toBeVisible();
 });
 
+// Die Seite geht mit ⌘Z in den Papierkorb: Sonst läge beim nächsten Öffnen ihre große Karte neben dem Zettel.
+test("Lasso: ⌘Z nach „Turn into page“ räumt die Seite weg, ⇧⌘Z holt sie wieder", async ({ page }) => {
+  await fresh(page);
+  const board = await newBoard(page);
+  const c = await center(page);
+  const trash = page.getByRole("button", { name: /^Trash/ });
+  await board.focus();
+  await page.keyboard.press("n");
+  await page.mouse.click(c.x, c.y);
+  await page.keyboard.type("Offsite plan");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("l");
+  await stroke(page, [[c.x - 200, c.y - 170], [c.x + 200, c.y - 170], [c.x + 200, c.y + 170], [c.x - 200, c.y + 170], [c.x - 200, c.y - 170]]);
+  await page.getByTestId("board-lasso-menu").getByRole("button", { name: "Turn into page" }).click();
+  await expect(board.locator(".wb-live")).toHaveText("Turned into the page “Offsite plan”");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(trash).toHaveAccessibleName("Trash, 1 page");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(trash).toHaveAccessibleName("Trash");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(trash).toHaveAccessibleName("Trash, 1 page");
+  // Weggehen und wiederkommen: nur der Zettel (WebKit in Playwright speichert nichts über ein Neuladen hinweg).
+  await page.getByRole("treeitem", { name: /Welcome to Based/ }).first().click();
+  await expect(board).toHaveCount(0);
+  await page.getByRole("treeitem", { name: /Untitled board/ }).first().click();
+  await expect(board).toHaveAttribute("data-objects", "1");
+  await expect(page.locator(".wb-notice, [data-testid=board-notice]")).toHaveCount(0);
+});
+
 // Elija 17.11.: Text-Werkzeug – klicken und tippen; Auswahl umfärben; Rechtsklick nur mit Board-Einträgen.
 test("Text-Werkzeug: klicken und tippen legt Text an; T und einfach lostippen auch", async ({ page }) => {
   await fresh(page);

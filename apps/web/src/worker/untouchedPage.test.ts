@@ -3,7 +3,7 @@
 //
 // Weggeräumt wird nur, woran wirklich niemand etwas getan hat; alles andere bleibt liegen.
 import { postPageComment } from "@based/brain";
-import { keyBetween, type Block, type WorkspaceStore } from "@based/core";
+import { keyBetween, type Block, type BoardPageStep, type WorkspaceStore } from "@based/core";
 import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it } from "vitest";
@@ -83,5 +83,39 @@ describe("trashUntouched", () => {
     const id = w.database();
     expect(w.clear(id)).toBe(false);
     expect(w.trashed(id)).toBe(false);
+  });
+});
+
+describe("boardPage: die Seite aus „Turn into page“", () => {
+  const step = (w: Awaited<ReturnType<typeof setup>>, id: string, what: BoardPageStep) => w.host.command({ op: "boardPage", id, step: what }) as string;
+  async function made() {
+    const w = await setup(), id = w.page();
+    child(w.store, "b:" + id, { text: "Two days" });
+    return { w, id, line: w.store.children("b:" + id)[0]!, stamp: step(w, id, { do: "stamp" }) };
+  }
+  it("räumt sie weg und holt sie zurück, ohne Undo-Schritt", async () => {
+    const { w, id, stamp } = await made();
+    w.host.command({ op: "rename", id: w.page(), title: "Other" });
+    step(w, id, { do: "trash", stamp });
+    expect(w.trashed(id)).toBe(true);
+    const back = step(w, id, { do: "restore" });
+    expect(w.trashed(id)).toBe(false);
+    step(w, id, { do: "trash", stamp: back });
+    expect(w.trashed(id)).toBe(true);
+    expect(w.host.command({ op: "undo" })).toBe("Rename");
+  });
+  it("lässt sie stehen, sobald jemand etwas darin geschrieben hat, auch eine Ebene tiefer", async () => {
+    for (const touch of [
+      (m: Awaited<ReturnType<typeof made>>) => m.w.store.transact("t", (tx) => tx.update(m.line, (b) => { b.text = "Three days"; })),
+      (m: Awaited<ReturnType<typeof made>>) => child(m.w.store, "b:" + m.line),
+      (m: Awaited<ReturnType<typeof made>>) => m.w.host.command({ op: "rename", id: m.id, title: "Plan" }),
+      (m: Awaited<ReturnType<typeof made>>) => { expect(postPageComment(m.w.store, m.id, { author: "owner", name: "Owner" }, "Look here")).toBeTruthy(); },
+    ]) {
+      const m = await made();
+      await new Promise((r) => setTimeout(r, 5));
+      touch(m);
+      expect(step(m.w, m.id, { do: "trash", stamp: m.stamp })).toBe("kept");
+      expect(m.w.trashed(m.id)).toBe(false);
+    }
   });
 });
