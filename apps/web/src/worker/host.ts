@@ -2,6 +2,7 @@
 // als Transaktionen aus und schickt der UI nur, was sie braucht: Seitenleisten-Struktur (nur bei Strukturänderungen),
 // Titel (nur geänderte), Status und die Records offener Seiten. Ohne Worker-Globals, damit er in Node testbar ist
 // (die Worker-Datei `store.worker.ts` verbindet ihn nur mit `self`).
+import { EMPTY } from "@based/brain";
 import type { Outline } from "@based/core";
 import { APP_TYPE, listApps } from "@based/brain/apps/model";
 import {
@@ -109,6 +110,7 @@ import { type ImportedAssets, BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, typ
 import { keepCopy, stillValid } from "./unsaved.js";
 import { EditSetAside, REFUSED, type UnsavedEdit } from "./unsavedEdits.js";
 import { setAside } from "./aside.js";
+import { KeptDrafts } from "./keptDrafts.js";
 import { ApartText, type SavedEdit, sameText, withEdit } from "./apart.js";
 import { diskFull, plainError } from "./diskFull.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, RelationCandidates, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords, TemplateSource } from "./protocol.js";
@@ -492,7 +494,7 @@ export class StoreHost {
           if (msg.action.op === "contextPack" && this.memoryEmbeddingsAllowed) {
             // Do not block edits or Revoke behind inference.
             void this.agents.agents.rankedContextPack(msg.action.id, (q, ids) => this.brain.rankFacts(q, ids))
-              .then(reply, () => reply(""));
+              .then(reply, () => reply(EMPTY));
           } else reply(await this.agents.handle(msg.action));
           break;
         case "drive": reply(this.drive.handle(msg.action)); break;
@@ -2111,6 +2113,8 @@ export class StoreHost {
     return true;
   }
 
+  private readonly keptDrafts = new KeptDrafts();
+
   /** `false`: nicht gespeichert, weil die Datei kein Schreiben annimmt. Der Store ist dann unverändert. */
   private edit(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     if (this.store.isReadOnly) return false;
@@ -2118,6 +2122,7 @@ export class StoreHost {
     if (msg.discards && this.store.blocks.has(msg.discards) && (!msg.lww || this.ws?.persistent)) {
       if (this.discardable(msg, msg.discards)) return this.write(this.discarding(msg, msg.discards));
       // Ganz oder gar nicht: Ginge nur das Löschen nicht, verlöre die andere Zeile trotzdem ihren Verweis.
+      this.keptDrafts.remember(this.store, msg, msg.discards);
       if (this.openPages.has(msg.pageID)) for (const key of [...msg.upserts.map(recordKey), ...msg.deletions]) this.notePageChange(msg.pageID, key, true);
       this.scheduleFlush();
       return true;
@@ -2200,12 +2205,18 @@ export class StoreHost {
     if (msg.restored) msg = { ...msg, expected: [...(msg.expected ?? []), ...msg.restored.filter((r) => this.lastKnown(recordKey(r)))] };
     // Validate the entire edit before committing any of its records.
     const merged = new Map<RecordKeyString, WireRecord>();
+    let detached: Block | undefined;
     const conflict = msg.expected?.some(before => {
       const key = recordKey(before), now = back.has(key) ? this.lastKnown(key) : this.store.record(key);
       if (WorkspaceStore.sameContent(now, before)) return false;
       // Ein anderes Fenster (oder der Sync) war schneller: beide Änderungen behalten, wo sie sich nicht überschneiden
       const ours = msg.upserts.find(r => recordKey(r) === key);
-      const both = now && ours ? mergeBlockEdit(before, ours, now, singleRelations(this.store, ours.data.id)) ?? this.mergeSameSpot(before, ours, now, msg.live) : undefined;
+      const replace = (property: string, draft: string, next: string) => {
+        if (detached || now?.kind !== "block") return false;
+        detached = this.keptDrafts.detach(this.store, msg, now.data, property, draft, next);
+        return !!detached;
+      };
+      const both = now && ours ? mergeBlockEdit(before, ours, now, singleRelations(this.store, ours.data.id), replace) ?? this.mergeSameSpot(before, ours, now, msg.live) : undefined;
       if (both) merged.set(key, both);
       return !both;
     });
@@ -2238,6 +2249,7 @@ export class StoreHost {
         }
         return [{ ...(both ?? r), data: { ...(both ?? r).data, stamp: this.store.clock.now() } } as WireRecord];
       });
+      if (detached) upserts.push({ kind: "block", data: { ...detached, updatedAt: this.store.now(), stamp: this.store.clock.now() } });
       const last = msg.deletions.flatMap((key) => this.store.record(key) ?? []);
       this.applyLocal(upserts, msg.deletions, false, msg.live);
       if (this.store.isReadOnly) return false;

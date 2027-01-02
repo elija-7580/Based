@@ -3,7 +3,7 @@
 // Coding an einer Aufgabe: der Lauf folgt der Sitzung, das Ergebnis kommt erst nach dem Einreichen in die Aufgabe.
 import { addOption, addRow, createTaskTracker, MemoryPersistence, pv, setValue, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { AgentStore, codingBrief, codingTask, followCodingRun, fromMs, handInCodingRun, startCodingRun, TaskRowAgents, type CodingRunSession } from "../src/index.js";
+import { AgentStore, briefText, codingBrief, codingTask, followCodingRun, fromMs, handInCodingRun, startCodingRun, TaskRowAgents, type CodingRunSession } from "../src/index.js";
 
 function setup() {
   let t = fromMs(Date.UTC(2026, 11, 28, 8));
@@ -42,13 +42,13 @@ describe("Coding an einer Aufgabe", () => {
 
   it("in einem anderen Programm meldet der Agent sein Ergebnis selbst, wenn er mit Based verbunden ist", () => {
     const { agents, row } = setup();
-    const before = codingBrief(agents, { runID: "run-9", rowID: row, elsewhere: true, instructions: "Keep it small" });
+    const before = briefText(codingBrief(agents, { runID: "run-9", rowID: row, elsewhere: true, instructions: "Keep it small" }));
     expect(agents.runs()).toHaveLength(0);
     expect(before).toContain("run-9");
     expect(before).toContain("update_run");
     const { brief } = startCodingRun(agents, { runID: "run-9", rowID: row, agentName: "Codex", coding: { session: "t1", folder: "/code/app", host: "herdr" }, instructions: "Keep it small" });
     expect(brief).toBe(before);
-    expect(codingBrief(agents, { runID: "run-9", rowID: row })).not.toContain("update_run");
+    expect(briefText(codingBrief(agents, { runID: "run-9", rowID: row }))).not.toContain("update_run");
     expect(() => codingBrief(agents, { runID: "x", rowID: "nope" })).toThrow("no longer exists");
     expect(agents.run("run-9")!.data.coding).toEqual({ session: "t1", folder: "/code/app", host: "herdr" });
   });

@@ -7,6 +7,7 @@
 //
 // Trotzdem gilt der Text als fremd (`foreign`): Weitergeleitetes haben andere geschrieben. Jede Änderung fragt also nach.
 // Based antwortet im Gespräch, nie von selbst per Mail.
+import { outside } from "@based/brain";
 import { createHash } from "node:crypto";
 import type { AgentStore } from "@based/brain";
 import { AGENT_MAIL_CHARS, agentAddresses, type MailMessage } from "@based/brain/mail";
@@ -107,7 +108,7 @@ export class AgentAddress {
         if (this.stopped) return;
         // Inzwischen ausgeschaltet: dann nicht mehr.
         if (!db.all("SELECT 1 FROM mail_to_agent WHERE key = ? AND state = 'waiting'", [key]).length) continue;
-        this.agents().say(messageText(m), { id: runID(key), context: context(m), foreign: true, via: "mail" });
+        this.agents().say(outside(messageText(m)), { id: runID(key), context: outside(context(m)), foreign: true, via: "mail" });
         db.run("UPDATE mail_to_agent SET state = 'done' WHERE key = ?", [key]);
       } catch {
         const attempts = Number(r.attempts) + 1;

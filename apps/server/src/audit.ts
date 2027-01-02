@@ -36,8 +36,12 @@ export const AUDIT_ACTIONS = {
 export type AuditCategory = keyof typeof AUDIT_ACTIONS;
 export type AuditAction = (typeof AUDIT_ACTIONS)[AuditCategory][number];
 
-/** Wer gehandelt hat. `account` = Kennung des Mitglieds-Kontos, wenn es eines ist (auch bei dessen Geräten). */
-export interface AuditActor { kind: "owner" | "admin" | "member" | "guest" | "link" | "device" | "app" | "token" | "server" | "unknown"; id?: string | undefined; label: string; account?: string | undefined }
+/**
+ * Wer gehandelt hat. `account` = Kennung des Mitglieds-Kontos, wenn es eines ist (auch bei dessen Geräten). `sources`:
+ * wessen Text ein Lauf verarbeitet, der gerade schreibt. `asked`: in wessen Auftrag er es tut, leer für den Besitzer
+ * (run-access.ts). Beides steht nie im Protokoll.
+ */
+export interface AuditActor { kind: "owner" | "admin" | "member" | "guest" | "link" | "device" | "app" | "token" | "server" | "unknown"; id?: string | undefined; label: string; account?: string | undefined; sources?: readonly string[]; asked?: readonly string[] }
 export interface AuditTarget { kind: "account" | "device" | "app" | "page" | "link" | "person" | "run" | "connection" | "backup"; id?: string | undefined; label?: string | undefined }
 export type AuditDetail = Record<string, string | number | boolean | undefined>;
 export interface AuditEntry { seq: number; at: number; action: string; actor: { kind: string; id?: string; label: string }; target?: { kind: string; id?: string; label?: string }; detail?: Record<string, string | number | boolean> }
@@ -130,6 +134,12 @@ export class AuditLog {
   async within<T>(actor: () => AuditActor, run: () => Promise<T> | T): Promise<T> {
     const scope: Scope = { actor, open: true };
     try { return await this.scope.run(scope, run); } finally { scope.open = false; }
+  }
+
+  /** Wie `within`, für Arbeit ohne `await`. */
+  during<T>(actor: () => AuditActor, run: () => T): T {
+    const scope: Scope = { actor, open: true };
+    try { return this.scope.run(scope, run); } finally { scope.open = false; }
   }
 
   /** Wer gerade anfragt. Vor einem Schritt holen, der das Gerät des Aufrufers entfernt. */
