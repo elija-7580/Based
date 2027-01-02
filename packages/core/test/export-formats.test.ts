@@ -1,6 +1,6 @@
 // BSD-260 Teil 5: Markdown mit YAML-Frontmatter (Obsidian & Co.) und Seite als JSON. Standard-Markdown bleibt
 // unverändert (Swift-Fixtures); Frontmatter nur auf Wunsch.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { exportPageJSON, ImportFiles, importNotionItems, MarkdownExporter, MemoryPersistence, planWorkspaceExport, splitFrontmatter, WorkspaceStore, yamlList } from "../src/index.js";
 
 const enc = new TextEncoder();
@@ -53,5 +53,24 @@ describe("Export: Frontmatter und JSON", () => {
     const db = JSON.parse(exportPageJSON(s, dbBlock.id).json);
     expect(db.rows).toEqual([{ id: row.id, title: "Trip: Lisbon", properties: expect.objectContaining({ Tags: ["travel", "2023"] }) }]);
     expect(() => exportPageJSON(s, "nope")).toThrow();
+  });
+});
+
+describe("Export: ein Datum ohne Uhrzeit bleibt derselbe Kalendertag", () => {
+  const old = process.env.TZ;
+  afterEach(() => { process.env.TZ = old; });
+
+  it.each(["Europe/Vienna", "America/New_York", "UTC"])("JSON und Frontmatter (%s)", (tz) => {
+    process.env.TZ = tz;
+    const s = store();
+    const csv = "Name,Due,Trip\nTax,2026-11-18,2026-11-18 → 2026-11-20\nRent,2026-12-01,2026-12-01 → 2026-12-02\n";
+    importNotionItems(s, [{ files: new ImportFiles([["Tasks.csv", enc.encode(csv)]]), path: "Tasks.csv" }]);
+    const db = [...s.databases.values()][0]!;
+    const row = s.children("d:" + db.id).map((id) => s.blocks.get(id)!).find((b) => b.text !== undefined && JSON.stringify(b.text).includes("Tax"))!;
+    expect(db.properties.filter((p) => p.type === "date").map((p) => p.name)).toEqual(["Due", "Trip"]);
+    expect(exportPageJSON(s, row.id).value.properties).toEqual({
+      Due: { start: "2026-11-18", includeTime: false }, Trip: { start: "2026-11-18", end: "2026-11-20", includeTime: false },
+    });
+    expect(new MarkdownExporter(s, { frontmatter: true }).export(row.id)).toMatch(/^Due: 2026-11-18$/m);
   });
 });

@@ -667,6 +667,22 @@ export function deleteBlocks(store: WorkspaceStore, ids: readonly string[]): Foc
   return page ? at(page, 0) : undefined;
 }
 
+/**
+ * ⌫ in der leeren ersten Zeile einer Seite (die Schreibmarke geht in den Titel): nur die Zeile geht weg, was unter ihr
+ * eingerückt ist, rückt an ihre Stelle. Eine Zeile mit Text bleibt.
+ */
+export function removeEmptyLine(store: WorkspaceStore, blockId: string): void {
+  const b = store.blocks.get(blockId);
+  if (!b || !isTextBlock(b) || runsLength(textOf(b)) > 0) return;
+  store.transact("Delete block", (tx) => {
+    const kids = liveChildren(store, b.id);
+    if (kids.length > 0) place(store, tx, kids, b.parent, { kind: "after", id: b.id });
+    const list = columnListOf(store, b.id);
+    store.deleteBlocksIn(tx, [b.id]);
+    if (list) tidyColumns(store, tx, [list]);
+  });
+}
+
 /** Blöcke duplizieren (⌘D): die Kopien kommen als Gruppe hinter den letzten Block, mit allem darin (neue IDs). */
 export function duplicateBlocks(store: WorkspaceStore, ids: readonly string[]): Focus | undefined {
   const roots = topLevel(store, ids);

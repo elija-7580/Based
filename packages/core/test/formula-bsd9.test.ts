@@ -2,6 +2,7 @@
 // Filter-Operatoren nach Ergebnistyp.
 import { afterEach, describe, expect, it } from "vitest";
 import { Formula, filterOps, QueryEngine, values, type Value } from "../src/index.js";
+import { localDay, resolveDate, stampDay } from "../src/model/calendar-day.js";
 
 const ev = (src: string, props: Record<string, Value> = {}) =>
   Formula.evaluate(src, { prop: (n) => props[n] ?? { t: "empty" }, now: 800_000_000, personEmail: (id) => `${id}@example.com`, personName: (id) => `Name ${id}` });
@@ -108,6 +109,19 @@ describe("Tage über die Zeitumstellung", () => {
     expect(days(at("2027-03-29T09:00:00"), at("2027-03-27T09:00:00"))).toEqual({ t: "number", v: 2 });
     expect(days(at("2027-03-29T08:59:00"), at("2027-03-27T09:00:00"))).toEqual({ t: "number", v: 1 });
     expect(days(at("2027-03-27T09:00:00"), at("2027-03-29T08:59:00"))).toEqual({ t: "number", v: -1 });
+  });
+  it.each(["Europe/Vienna", "America/New_York", "UTC"])("dateAdd und dateSubtract verschieben den gespeicherten Kalendertag mit (%s)", (tz) => {
+    process.env.TZ = tz;
+    const shown = (src: string, a: string) => {
+      const v = ev(src, { A: { t: "date", v: stampDay(values.parseDate(a)!) } });
+      if (v.t !== "date") throw new Error(`no date: ${v.t}`);
+      const r = resolveDate(v.v);
+      return r.includeTime ? values.toJSDate(r.start).toISOString() : [r.start, r.end].flatMap((t) => (t === undefined ? [] : [localDay(t)])).join(" → ");
+    };
+    expect(shown(`dateAdd(prop("A"), 7, "days")`, "2026-11-18")).toBe("2026-11-25");
+    expect(shown(`dateSubtract(prop("A"), 1, "months")`, "2026-11-18")).toBe("2026-10-18");
+    expect(shown(`dateAdd(prop("A"), 1, "weeks")`, "2026-11-18 → 2026-11-20")).toBe("2026-11-25 → 2026-11-27");
+    expect(shown(`dateAdd(prop("A"), 3, "hours")`, "2026-11-18")).toBe(new Date(2026, 10, 18, 3).toISOString());
   });
   it("„Date range“ unter einer Spalte", () => {
     process.env.TZ = "Europe/Vienna";

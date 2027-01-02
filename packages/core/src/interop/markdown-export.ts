@@ -1,4 +1,5 @@
 // Seiten → Markdown, Datenbanken → CSV (Swift Interop/MarkdownExport.swift).
+import { localDay } from "../model/calendar-day.js";
 import type { Block, BlockProps, Database, DatabaseView, PropertySchema } from "../model/records.js";
 import { speakerName, timecode, transcriptParagraphs } from "../model/meeting.js";
 import { cellText, contentBlocks, QueryEngine, rowsOf, titleOf, titleProperty } from "../query/engine.js";
@@ -57,8 +58,8 @@ export function yamlScalar(v: string | number | boolean): string {
 }
 
 const isoDate = (swiftSeconds: number, withTime: boolean) => {
-  const d = new Date(swiftSeconds * 1000 + 978_307_200_000).toISOString();
-  return withTime ? d.replace(/\.\d{3}Z$/, "Z") : d.slice(0, 10);
+  if (!withTime) return localDay(swiftSeconds); // Kalendertag wie angezeigt, nicht der Tag in UTC
+  return new Date(swiftSeconds * 1000 + 978_307_200_000).toISOString().replace(/\.\d{3}Z$/, "Z");
 };
 
 export class MarkdownExporter {
