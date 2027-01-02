@@ -705,14 +705,18 @@ Compose. Aufbau, Maße, Farben, Zeichen und Figuren sind die der iPhone-App. Abw
 - Seitlich wischen wechselt auf dem ersten Schirm eines Tabs zum Tab daneben, der Schirm folgt dem Finger (Elija, 28. 12. 2026). Das gilt auch auf den Zeilen, ihre Aktionen stehen dort im Menü beim Halten; überall sonst wischen die Zeilen wie bisher. Was selbst quer rollt, geht vor. Am ersten und letzten Tab geschieht nichts, „Gestures“ aus schaltet es ab.
 - Menüs, Blätter und Rückfragen sind die von Material 3 in den Farben von Based, ohne deren Schatten und Tönungen.
 - Schrift ist die des Systems und folgt der eingestellten Schriftgröße.
+- Datenbank umbenennen: Tipp auf den Titel oder „Rename…“ im Menü der Seite, beides öffnet das halbe Blatt „Rename database“. Ohne Namen steht „Untitled“ nur als Platzhalter im Feld. Hat inzwischen jemand anders umbenannt, gilt dieser Name: Das Blatt bleibt mit dem Getippten offen und nennt ihn. Ebenso, wenn die Datenbank inzwischen gesperrt oder der Speicher voll ist. „/table“ legt am Telefon eine Datenbank an, die als Tabelle steht; sonst stehen Tabellen dort als Liste.
 - Vibration nutzt die vordefinierten Muster des Geräts, mit denselben Bedeutungen (`Haptics.kt`).
 - Zeilen und Karten verschiebt das Menü der Zeile.
+- Was man antippt, ist mindestens 48 × 48 dp groß (`Finger` in `Pieces.kt`), am iPhone 44 pt. Gezeichnet bleibt es in den Maßen des iPhones: Kapseln 38 dp hoch, mehrere nebeneinander ohne Lücke zwischen den Zielen. Die Zeichen im Kopf wachsen bis 125 % der Schrift mit, darüber nicht, sonst passt das letzte nicht mehr daneben (#682). Ausnahme sind die Tage eines Monats: Sie teilen sich die Breite. In den Blättern sind sie ab 360 dp Breite 48 dp breit, in der Karte einer Liste oder des Kalenders mit ihrem Rand von 16 dp dort 45 dp; hoch sind sie immer 48 dp.
+- Die Woche beginnt überall am selben Tag, in der Datumsauswahl wie im Kalender: wie in den Einstellungen gewählt, sonst nach der Region.
 - Seiten mit Text sind ein einziges Textfeld von Android (`PageField.kt`). Regeln und Befehle bleiben im Web, das Feld meldet nur, was sich geändert hat. Die Leiste steht über der Tastatur, „Turn into“ und „Color“ an ihrer Stelle.
 - Schreibmarken der anderen (`PagePeers.kt`): Maße, Farben und Zeiten wie am iPhone. Sie liegen über dem Text und nehmen keinen Tipp an.
 - Der Platz unter Leisten kommt aus der Hülle (`--safe-top` und so weiter in `styles.css`), nie direkt aus `env()`.
 - Karten auf Seiten: Dateien und PDFs öffnet die App, die Android dafür hat, Bilder ein eigener Betrachter. Was man mit Tabellen tun kann, steht an der Stelle der Tastatur statt in einem Menü.
   Mit „Color“ öffnet sich dort die nächste Stufe, der Pfeil oben führt zurück. Bilder in Antworten zeigt derselbe Betrachter groß.
 - Die Karte einer Datenbank zeichnet Based selbst aus den Umrissen der Länder (`land.txt`, ohne Straßen). Kein Kartendienst sieht den Ausschnitt.
+- Was es danach nicht mehr gibt, heißt in Rückfragen „Delete forever“ und ist kein blauer Knopf. Passen die Knöpfe bei großer Schrift nicht nebeneinander, stehen sie untereinander, „Deny“ zuerst. Beim Präsentieren eines Whiteboards ist nur der Rahmen zu sehen und für den Vorleser da, wie am iPhone. TalkBack erreicht darin alle Objekte, und die Folie bleibt beim Antippen stehen.
 - Whiteboards und Graph haben am Rand keinen Gummizug. Im Graph hält man eine Seite und zieht sie weiter, um sie beiseite zu legen; das gilt, solange der Graph offen ist.
 - Den QR-Code zum Verbinden liest das Web, der erste Start tritt so lange beiseite.
 - Beim Diktieren endet Android nach jedem Satz und fängt für Based gleich wieder an; nach zehn Sekunden Stille hört es auf, am iPhone nach dreißig.

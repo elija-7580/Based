@@ -17,7 +17,7 @@ vi.mock("../editorSlot.js", () => ({ editorClient: () => client }));
 const { NativeList } = await import("./NativeList.js");
 
 const shell = window as unknown as { basedShell?: unknown; webkit?: unknown };
-let root: Root, sent: { form?: NativeQuestions } | null | undefined;
+let root: Root, sent: { form?: NativeQuestions; renames?: true } | null | undefined;
 beforeEach(() => {
   sent = undefined;
   shell.basedShell = { screens: true };
@@ -51,4 +51,20 @@ it("mit Speicher ist sie sofort sicher, auch offline", async () => {
   now({ state: "offline", persistent: true });
   draw(1);
   await vi.waitFor(() => expect(done()).toBe("Response submitted"));
+});
+
+// #682: Der Titel einer Datenbank ist der einzige Ort, an dem man ihren Namen sucht.
+it("ein Tipp auf den Titel benennt um, aber nicht in einem Widget und nicht ohne Schreibrecht", () => {
+  const rename = vi.fn();
+  const show = (frame: object, list: object = {}) => flushSync(() => root.render(<NativeList frame={{ page: "p", title: "Plants", ...frame }} list={{ ...base, layout: "list", ...list }} />));
+  const on = () => (window as unknown as { basedScreens: { act(part: string, name: string, ...rest: unknown[]): unknown } }).basedScreens.act("list", "rename");
+  now({ state: "offline", persistent: true });
+  show({ onRename: rename });
+  expect(sent?.renames).toBe(true);
+  on();
+  expect(rename).toHaveBeenCalledOnce();
+  show({ onRename: rename }, { within: { id: "w", title: "Widget", back: "Plants", onBack: none } });
+  expect(sent?.renames).toBeUndefined();
+  show({});
+  expect(sent?.renames).toBeUndefined();
 });
