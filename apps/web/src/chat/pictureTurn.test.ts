@@ -13,7 +13,7 @@ const { pictureModel, pictureTurn } = await import("./pictureTurn.js");
 const pick = (kind: string, model: string, more: object = {}) => ({ ref: `${kind}/${model}`, kind, model, usable: true, ...more }) as unknown as ModelChoice;
 const config = (active: ModelChoice | undefined, models: ModelChoice[] = [], more: object = {}) => ({
   activeModel: () => active, models: () => [...(active ? [active] : []), ...models], isLocal: (c: ModelChoice) => c.kind === "ollama", addressOf: () => "",
-  needsApproval: () => false, needsDeviceModel: () => false, serverModel: () => undefined, serverReachable: () => false, planModels: () => undefined, planModel: () => undefined, ...more,
+  needsApproval: () => false, needsDeviceModel: () => false, serverModel: () => undefined, serverReachable: () => false, planModels: () => undefined, planModel: () => undefined, providers: () => [], ...more,
 }) as unknown as AiConfig;
 const SEES = pick("openai", "gpt-4.1");
 

@@ -12,7 +12,7 @@ import { chatgptStatus, claudePlanStatus, CodingError, toolCatalog, type ChatGPT
 import { desktopChannel, type WorkspaceStore } from "@based/core";
 import { claudeLoggedIn, which } from "@based/brain/acp-node";
 import { allowedFolder } from "./agent-hosts.js";
-import { accountStatus } from "./runtime-account-routes.js";
+import { accountStatus, claudeSubscription } from "./runtime-account-routes.js";
 import { CliChecks } from "./cli-checks.js";
 
 /** Rechner, auf dem die Agenten laufen: Home (CLI-Verlauf, Logins), Umgebung, freigegebene Variablen je Agent. */
@@ -75,6 +75,23 @@ export async function claudeStatusOf(coding: CodingSessions, host: CodingHost): 
   return status;
 }
 
+/** Variables that can send a Claude session to another account or service. The account report runs without them. */
+const OTHER_BILLING = /^(ANTHROPIC|CLAUDE_CODE)_/;
+
+/**
+ * `claudeStatusOf` plus the proof of a subscription. It changes nothing about who may start a session. Without a clear
+ * report within `waitMs` the proof is missing; the report goes on and counts for the next question.
+ */
+export async function claudePlanOf(coding: CodingSessions, host: CodingHost, waitMs?: number): Promise<ClaudePlanStatus> {
+  const status = await claudeStatusOf(coding, host);
+  if (!status.ready || Object.entries(approvedValues(host, "claude")).some(([name, value]) => value && OTHER_BILLING.test(name))) return status;
+  const proof = claudeSubscription(coding).catch(() => false);
+  let timer: NodeJS.Timeout | undefined;
+  const late = waitMs === undefined ? [] : [new Promise<false>((done) => { timer = setTimeout(() => done(false), waitMs); })];
+  const proven = await Promise.race([proof, ...late]).finally(() => clearTimeout(timer));
+  return proven ? { ...status, subscription: true } : status;
+}
+
 /** `CodexChatBackend` direkt über die Sitzungen dieses Prozesses (was die App über /coding per HTTP tut). */
 export function localPlanBackend(
   coding: CodingSessions, host: CodingHost, store: WorkspaceStore, req: AgentEngineRequest, projectID: string | undefined,
@@ -112,7 +129,7 @@ export function localPlanBackend(
   };
   return {
     chatgpt: () => chatgptStatusOf(coding, host),
-    claude: () => claudeStatusOf(coding, host),
+    claude: () => claudePlanOf(coding, host),
     accountStatus: id=>accountStatus(coding,id),
     create: async (i) => coding.create({ account: i.account, agentId: i.agent, cwd: sessionFolder(i.cwd), mode: i.mode, effort: i.effort, model: i.model, thinking: i.thinking, purpose: i.purpose, connections: i.connections }),
     session: async (id) => need(id),

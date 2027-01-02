@@ -342,7 +342,7 @@ describe("AiConfig", () => {
     await expect(cfg.provider(cfg.activeModel()!)).rejects.toThrow(/Claude Code/);
     const calls: string[] = [];
     const e = await cfg.engine(cfg.activeModel()!, { fetch: (async (u: string) => { calls.push(u); return new Response(""); }) as typeof fetch });
-    expect(e.label).toBe("Claude plan (Claude Code)");
+    expect(e.label).toBe("Claude Code");
     expect(calls).toEqual([]);
     // Low/Auto/High wählt nur unter API-Modellen
     cfg.setCompute("auto");

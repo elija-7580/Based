@@ -156,6 +156,30 @@ describe("Agenten auf dem Server mit Abo", () => {
     expect(requests).toHaveLength(2);
   });
 
+  it.each([
+    ["auf diesem Rechner", "http://127.0.0.1:11434/v1", 200],
+    ["auf einem anderen Rechner", "https://ollama.example.test/v1", 403],
+    ["in einem anderen Container", "http://ollama:11434/v1", 403],
+  ])("Ollama %s: Das Budget des Workspace entfällt nur an einer Adresse dieses Rechners", async (_place, address, answer) => {
+    const requests: string[] = [];
+    const app = await startApp({
+      nowMillis: () => 1_800_000_000_000, scheduleEvery: false,
+      agentModels: store => new ServerAgents(store, {
+        env: { BASED_OLLAMA_URL: address, BASED_AGENT_MODEL: "ollama/mock" },
+        fetch: async (_url, init) => {
+          requests.push(String(init.body));
+          return new Response('data: {"choices":[{"delta":{"content":"Hi"}}]}\n\ndata: [DONE]\n\n', { headers: { "Content-Type": "text/event-stream" } });
+        },
+      }),
+    });
+    apps.push(app);
+    const ask = () => post(app.url + "/agents/v1/model", { ref: "ollama/mock", messages: [{ role: "user", content: "Hello" }], tools: [], maxTokens: 10 });
+    expect((await ask()).status).toBe(200);
+    app.sync.agentPolicy.set({ v: 1, execution: { monthlyBudgetEUR: 1 } });
+    expect((await ask()).status).toBe(answer);
+    expect(requests).toHaveLength(answer === 200 ? 2 : 1);
+  });
+
   it("der Hinweis für den Prompt-Cache kommt aus der App beim Anbieter an; Unsinn darin stört nicht", async () => {
     const requests: string[] = [];
     const app = await startApp({
@@ -235,7 +259,7 @@ describe("Agenten auf dem Server mit Abo", () => {
     expect(await app.scheduler.cycle()).toBe(1);
     await waitFor(() => runsOf(app).some((r) => r.data.status === "done" || r.data.status === "failed"));
     const run = runsOf(app)[0]!;
-    expect(run.data).toMatchObject({ status: "done", result: "Hi there", model: "Claude plan (Claude Code)" });
+    expect(run.data).toMatchObject({ status: "done", result: "Hi there", model: "Claude Code" });
     await waitFor(() => coding.list().every((s) => s.state === "closed"));
   });
 
@@ -273,7 +297,8 @@ describe("Agenten auf dem Server mit Abo", () => {
     const list = r.body!.providers as ServerProviderStatus[];
     expect(r.body!.executes).toBe(true);
     expect(list.find((p) => p.id === "claude")).toMatchObject({ kind: "plan", ready: false, fix: "claude", isDefault: false });
-    expect(list.find((p) => p.id === "chatgpt")).toMatchObject({ kind: "plan", ready: true, isDefault: true });
+    expect(list.find((p) => p.id === "chatgpt")).toMatchObject({ kind: "plan", ready: true, isDefault: true, subscription: true });
+    expect(list.find((p) => p.id === "claude")).not.toHaveProperty("subscription");
     expect(list.filter((p) => p.kind === "key").map((p) => p.id)).toEqual(["anthropic", "openai", "google", "mistral", "xai", "deepseek", "groq", "openrouter", "ollama", "compatible"]);
     expect(list.filter((p) => p.kind === "key").every((p) => !p.ready)).toBe(true);
     expect(JSON.stringify(r.body)).not.toMatch(/sk-/);
@@ -308,11 +333,13 @@ describe("Agenten auf dem Server mit Abo", () => {
     agents.createRun({ kind: "schedule", status: "queued", agentID: MAIN_AGENT_ID, title: "X", instructions: "hello", model: "goose/auto" });
     await app.scheduler.cycle();
     await waitFor(() => runsOf(app).every((x) => x.data.status === "done" || x.data.status === "failed"));
-    expect(runsOf(app).find((r) => r.name === "G")!.data).toMatchObject({ status: "done", result: "Hi there", model: "gemini (your plan)" });
+    expect(runsOf(app).find((r) => r.name === "G")!.data).toMatchObject({ status: "done", result: "Hi there", model: "gemini" });
     expect(runsOf(app).find((r) => r.name === "X")!.data).toMatchObject({ status: "failed" });
     expect(runsOf(app).find((r) => r.name === "X")!.data.result).toContain("not installed");
     const list = (await get(`${app.url}/agents/v1/providers`)).body!.providers as ServerProviderStatus[];
     expect(list.find((p) => p.id === "gemini")).toMatchObject({ kind: "plan", ready: true });
+    // Based sieht bei diesen Programmen kein Konto, also auch kein Abo.
+    expect(list.find((p) => p.id === "gemini")).not.toHaveProperty("subscription");
     expect(list.find((p) => p.id === "goose")).toMatchObject({ kind: "plan", ready: false });
   });
 
@@ -344,6 +371,22 @@ describe("Agenten auf dem Server mit Abo", () => {
       model: "claude-opus-5-6", access: "api", contextTokens: 1000000, version: MODEL_CATALOG.version,
       estimate: { input: 4, output: 20, cachedInput: 0.2, currency: "USD", unit: "millionTokens" },
     })]);
+    // Ollama gilt nur an einer Adresse dieses Rechners als lokal, der Name des Anbieters belegt nichts.
+    const ollama = async (address: string, model = "llama") =>
+      (await new ServerAgents(store, { env: { BASED_OLLAMA_URL: address, BASED_AGENT_MODEL: "ollama/" + model } }).status()).find((p) => p.id === "ollama")!;
+    expect(await ollama("http://127.0.0.1:11434/v1")).toMatchObject({ ready: true, local: true, details: [{ model: "llama", access: "local" }] });
+    for (const address of ["https://ollama.example.test/v1", "http://ollama:11434/v1"]) {
+      const row = await ollama(address);
+      expect(row, address).toMatchObject({ ready: true, details: [{ model: "llama", access: "api", estimate: null }] });
+      expect(row, address).not.toHaveProperty("local");
+    }
+    // Ein Cloud-Modell von Ollama rechnet auch hinter der lokalen Adresse woanders.
+    expect(await ollama("http://127.0.0.1:11434/v1", "llama:120b-cloud")).toMatchObject({ local: true, details: [{ access: "api", estimate: null }] });
+    // Hinter einem kompatiblen Server kann auch lokal ein bezahlter Dienst stehen.
+    const compatible = new ServerAgents(store, { env: { BASED_COMPATIBLE_URL: "http://127.0.0.1:1234/v1", BASED_AGENT_MODEL: "compatible/llama" } });
+    const own = (await compatible.status()).find((p) => p.id === "compatible")!;
+    expect(own).toMatchObject({ ready: true, details: [{ access: "api", estimate: null }] });
+    expect(own).not.toHaveProperty("local");
     // Standard über einen anderen Anbieter
     const b = new ServerAgents(store, { env: { BASED_OPENAI_API_KEY: "k", BASED_AGENT_MODEL: "openai/gpt-y" } });
     expect(await label(b, {})).toContain("gpt-y");

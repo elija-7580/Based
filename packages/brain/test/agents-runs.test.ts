@@ -590,14 +590,14 @@ describe("Kostengrundlage am Lauf (#844)", () => {
     const text = () => new WorkspaceTools(store).callSync("get_run", { run_id: id }).text;
     agents.updateRun(id, { addUsage: { ...call, costUSD: 0, costBasis: "local" } });
     expect(agents.run(id)?.data.usage.costBasis).toBe("local");
-    expect(text()).toMatch(/Usage: .* · Local\n/);
+    expect(text()).toMatch(/Usage: .* · Local$/m);
     agents.updateRun(id, { addUsage: { ...call, costBasis: "api" } });
     expect(agents.run(id)?.data.usage.costBasis).toBe("api");
     expect(text()).not.toMatch(/Usage: .* · (Local|API price unknown)/);
     agents.updateRun(id, { addUsage: { ...call, costBasis: "unknown" } });
     agents.updateRun(id, { addUsage: { ...call, costBasis: "api" } });
     expect(agents.run(id)?.data.usage).toMatchObject({ inputTokens: 40, costBasis: "unknown" });
-    expect(text()).toMatch(/Usage: .* · API price unknown\n/);
+    expect(text()).toMatch(/Usage: .* · API price unknown$/m);
   });
 
   it("ein älterer Lauf ohne Angabe wird nicht nachträglich bewertet", () => {
@@ -614,7 +614,7 @@ describe("Kostengrundlage am Lauf (#844)", () => {
 });
 
 describe("Automatisch gebundener Plan (#794)", () => {
-  const queued = (agents: AgentStore, patch: Partial<RunData> = {}) =>
+  const queued = (agents: AgentStore, patch: Pick<RunData, "model" | "modelRef"> = {}) =>
     agents.createRun({ kind: "schedule", status: "queued", agentID: MAIN_AGENT_ID, title: "Report", ...patch }).id;
 
   it("bindet nur Läufe ohne Auswahl und ersetzt keine feste Auswahl", () => {

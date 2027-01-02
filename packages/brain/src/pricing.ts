@@ -24,34 +24,39 @@ export type CostBasis = (typeof COST_BASES)[number];
 const cataloguePrice = (model: string): Price | undefined =>
   MODEL_CATALOG.entries.find(e => e.access === "api" && e.provider + "/" + e.model === model)?.estimate ?? undefined;
 
-/** Preisklasse aus dem Modellnamen (Anbieter-Präfix erlaubt, z. B. „ollama/llama3“). */
+/** Apple's model runs on the device itself. Every other provider can also be reached at a remote address. */
+function onDevice(model: string): boolean {
+  const ref = model.toLowerCase(), slash = ref.indexOf("/");
+  return slash < 0 ? ref.includes("on-device") : ref.slice(0, slash) === "apple";
+}
+
+/** Ollama passes models with this tag on to its own cloud, even from an address on this computer. */
+const CLOUD_TAG = /[:-]cloud$/i;
+
+/** Runs without a price per token. Needs the provider's own statement (`AIProvider.local`), a provider name is no proof. */
+export const runsLocally = (model: string, local: boolean | undefined): boolean =>
+  onDevice(model) || (local === true && !CLOUD_TAG.test(model));
+
+/** Preisklasse aus dem Modellnamen (Anbieter-Präfix erlaubt, z. B. „ollama/llama3“). Nur eine Schätzung, kein Beleg. */
 export function priceFor(model: string): Price {
   const exact = cataloguePrice(model);
   if (exact) return { ...exact };
+  // Neither a model name nor a provider name proves that a call costs nothing.
+  if (onDevice(model)) return PRICE_CLASSES.free;
   const ref = model.toLowerCase();
-  const slash = ref.indexOf("/");
-  const provider = slash < 0 ? undefined : ref.slice(0, slash);
-  const m = ref.slice(slash + 1);
-  // A remote model name is not evidence of local execution. Subscription use has no per-token API charge.
-  if (provider === "ollama" || provider === "apple" || provider === "claude" || provider === "chatgpt"
-    || (!provider && m.includes("on-device"))) return PRICE_CLASSES.free;
+  const m = ref.slice(ref.indexOf("/") + 1);
   if (["haiku", "mini", "flash", "nano", "small"].some((s) => m.includes(s))) return PRICE_CLASSES.small;
   if (["opus", "gpt-5", "-pro", "ultra"].some((s) => m.includes(s))) return PRICE_CLASSES.strong;
   return PRICE_CLASSES.balanced;
 }
 
 /**
- * The cost basis of one call. `local` is what the provider knows about its own address: true for the user's own server,
- * false for a remote one, absent when nobody checked. A model name alone never proves an API price.
+ * The cost basis of one model call. `local` is the provider's own statement, see `AIProvider.local`. Names prove
+ * neither a price nor free use. Only a checked login proves a subscription, so `CodexChatEngine` states that one.
  */
 export function costBasis(model: string, local?: boolean): CostBasis {
-  if (local) return "local";
-  if (cataloguePrice(model)) return "api";
-  const ref = model.toLowerCase(), slash = ref.indexOf("/");
-  const provider = slash < 0 ? undefined : ref.slice(0, slash);
-  if (provider === "claude" || provider === "chatgpt") return "subscription";
-  const onDevice = provider === "ollama" || provider === "apple" || (!provider && ref.includes("on-device"));
-  return onDevice && local === undefined ? "local" : "unknown";
+  if (runsLocally(model, local)) return "local";
+  return cataloguePrice(model) ? "api" : "unknown";
 }
 
 export interface CountedUsage {
@@ -107,9 +112,9 @@ export const costNote = (basis: CostBasis | undefined): string | undefined => ba
 const CACHE_WRITE = 1.25;
 const CACHE_READ = 0.1;
 
-/** `local`: the provider's own statement about its address, see `costBasis`. The user's own server has no price per token. */
+/** `local`: the provider's own statement, see `AIProvider.local`. Without it the amount stays a guess above zero, also in budgets. */
 export function estimateCost(model: string, usage: Usage, local?: boolean): number {
-  if (local) return 0;
+  if (runsLocally(model, local)) return 0;
   const p = priceFor(model);
   // The provider must report cache hits as part of the total input count.
   const read = usage.cacheReadTokens ?? 0, write = usage.cacheWriteTokens ?? 0;

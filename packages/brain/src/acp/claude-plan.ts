@@ -24,6 +24,8 @@ export interface ClaudePlanStatus {
   cwd: string | undefined;
   /** `terminal`: Based bietet hier keine eigene Anmeldung an, der Nutzer meldet Claude Code selbst an (`fix`). Fehlt bei älteren Servern. */
   signIn?: "terminal";
+  /** Claude Code's own account report names a claude.ai plan. Absent: no proof. `loggedIn` only says that a login exists. */
+  subscription?: true;
 }
 
 /** Modellnamen des Anbieters „Claude plan“: Claude Code wählt das Modell des Abos selbst. */
@@ -42,7 +44,7 @@ export function claudePlanStatus(input: { agentEnabled: boolean; path: string | 
   return { ...base, ready: true, summary: `Logged in through Claude Code${version ? ` (${version})` : ""}.`, fix: undefined };
 }
 
-/** Der Claude-Abo-Agent für `CodexChatEngine` (`plan`). */
+/** Der Claude-Agent für `CodexChatEngine` (`plan`). Sein Name sagt nichts über die Abrechnung, das belegt erst der Status. */
 export function claudePlanAgent(backend: CodexChatBackend & { claude(): Promise<ClaudePlanStatus> }): PlanAgent {
-  return { name: "Claude Code", label: "Claude plan (Claude Code)", subscription: true, status: () => backend.claude() };
+  return { name: "Claude Code", label: "Claude Code", status: () => backend.claude() };
 }

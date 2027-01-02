@@ -8,7 +8,7 @@
 // eines Abos meldet die CLI selbst (`planModels`); bis die Liste da ist, gelten die Stufen Low/Auto/High (BSD-242).
 import { workspaceKey } from "../shell/localWorkspace.js";
 import {
-  AnthropicProvider, CHATGPT_MODELS, CLAUDE_PLAN_MODELS, claudePlanAgent, CodexChatEngine, CodingClient, isComputeLevel, ModelEngine, OLLAMA_BASE_URL, OpenAIProvider, RedactingEngine, RedactingProvider, parsePlanModel, planModelBase, planModelValue, planSessionChoice, routeModel,
+  AnthropicProvider, CHATGPT_MODELS, CLAUDE_PLAN_MODELS, claudePlanAgent, CodexChatEngine, CodingClient, isComputeLevel, isLoopback, ModelEngine, OLLAMA_BASE_URL, OpenAIProvider, RedactingEngine, RedactingProvider, parsePlanModel, planModelBase, planModelValue, planSessionChoice, routeModel,
   type AIProvider, type ChatEngine, type ComputeLevel, type PermissionMode, type PlanEffort, type PlanModel, type PlanModels, type Redactor, type RouteDecision, type RouteTask, type ToolHost, type ToolPolicy,
 } from "@based/brain";
 import { ProgramSessions, programChoices, type ProgramHost } from "./cliPrograms.js";
@@ -59,6 +59,9 @@ const programInfo: ProviderInfo = { kind: "acp", name: "Agent programs", hint: "
 export const providerInfo = (kind: ProviderKind): ProviderInfo => kind === "acp" ? programInfo : PROVIDERS.find((p) => p.kind === kind)!;
 /** Kinds that run the user's own model server. Any other kind at a local address is a proxy to a paid service. */
 export const ownServer = (kind: ProviderKind): boolean => kind === "ollama" || kind === "compatible";
+/** Ollama on the computer that answers: this device, or the server by its own statement. No other address proves free use. */
+export const ollamaHere = (config: Pick<AiConfig, "isLocal" | "providers">, choice: ModelChoice): boolean => choice.kind === "ollama"
+  && (choice.source === "server" ? config.providers().some((p) => p.id === "ollama" && p.local === true) : config.isLocal(choice));
 
 export interface ProviderSettings {
   baseURL: string;
@@ -890,10 +893,7 @@ export class AiConfig {
 
   isLocal(choice: ModelChoice): boolean {
     if (choice.source || providerInfo(choice.kind).viaServer) return false;
-    try {
-      const url = new URL(this.state.settings.providers[choice.kind].baseURL);
-      return ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-    } catch { return false; }
+    return isLoopback(this.state.settings.providers[choice.kind].baseURL);
   }
 
   serverReachable() { return this.runtime?.().getState().reachable === true; }
@@ -1076,7 +1076,7 @@ export class AiConfig {
     if (choice.source === "server") {
       const server = this.server();
       if (!server || (this.serverDefault()?.ref !== choice.ref && !this.isShared(choice.ref))) throw new Error("Server connection changed. Try again.");
-      return serverProvider(server, choice.ref, fetch, onReconnect);
+      return { ...serverProvider(server, choice.ref, fetch, onReconnect), ...(choice.kind === "ollama" && { local: ollamaHere(this, choice) }) };
     }
     const p = this.state.settings.providers[choice.kind];
     const key = (await this.key(choice.kind)) ?? "";
@@ -1087,11 +1087,12 @@ export class AiConfig {
     switch (choice.kind) {
       case "anthropic": return new AnthropicProvider({ apiKey: key, baseURL, models: p.models, browser: true, ...f });
       case "openai": return new OpenAIProvider({ apiKey: key, baseURL, models: p.models, ...f });
-      case "ollama": return OpenAIProvider.ollama({ baseURL, models: p.models, local: this.isLocal(choice), ...f });
+      case "ollama": return OpenAIProvider.ollama({ baseURL, models: p.models, local: ollamaHere(this, choice), ...f });
       case "google": case "mistral": case "deepseek":
         return new OpenAIProvider({ id: choice.kind, displayName: providerInfo(choice.kind).name, apiKey: key, baseURL, models: p.models, ...f });
       case "openrouter": return new OpenAIProvider({ id: "openrouter", displayName: "OpenRouter", apiKey: key, baseURL, models: p.models, ...f });
-      case "compatible": return new OpenAIProvider({ id: "compatible", displayName: "OpenAI-compatible server", apiKey: key || "none", baseURL, models: p.models, local: this.isLocal(choice), ...f });
+      // Says nothing about `local`: even at a loopback address it can be a proxy to a paid service.
+      case "compatible": return new OpenAIProvider({ id: "compatible", displayName: "OpenAI-compatible server", apiKey: key || "none", baseURL, models: p.models, ...f });
     }
   }
 }

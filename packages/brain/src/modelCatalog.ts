@@ -48,7 +48,8 @@ export function loadModelCatalog(releases: readonly unknown[]): Snapshot {
 
 export const MODEL_CATALOG = loadModelCatalog(MODEL_CATALOG_RELEASES);
 
-export function modelDetails(provider: string, model: string, access: Entry["access"],
+/** `unknown`: nobody knows how this access is billed. No entry matches it, so every fact stays open. */
+export function modelDetails(provider: string, model: string, access: Entry["access"] | "unknown",
   client: { images?: boolean; tools?: boolean } = {}, catalog = MODEL_CATALOG) {
   const entry = catalog.entries.find(e => e.provider === provider && e.model === model && e.access === access);
   return {

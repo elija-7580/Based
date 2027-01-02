@@ -1,6 +1,6 @@
 // Kontext-Kompaktierung (Swift `ContextBudgetTests`), Warteschlange (Swift `PromptQueueTests`), Verlauf aus Events, Kosten.
 import { describe, expect, it } from "vitest";
-import { AIError, compactionNotice, ContextBudget, estimateCost, formatCost, formatTokens, historyFromEvents, priceFor, PromptQueue, type ChatMessage, type RunningTurn } from "../src/index.js";
+import { AIError, compactionNotice, ContextBudget, estimateCost, formatCost, formatTokens, historyFromEvents, isLoopback, priceFor, PromptQueue, type ChatMessage, type RunningTurn } from "../src/index.js";
 
 const u = (content: string): ChatMessage => ({ role: "user", content });
 const a = (content: string): ChatMessage => ({ role: "assistant", content });
@@ -172,8 +172,10 @@ describe("historyFromEvents", () => {
 });
 
 describe("Kosten", () => {
-  it("Preisklassen wie in Swift ModelPricing; lokale Modelle kosten nichts", () => {
-    expect(priceFor("ollama/llama3.1")).toEqual({ input: 0, output: 0 });
+  it("Preisklassen wie in Swift ModelPricing; nur das Modell auf dem Gerät ist dem Namen nach kostenlos", () => {
+    expect(priceFor("apple/on-device")).toEqual({ input: 0, output: 0 });
+    // Ollama kann auch auf einem fremden Server laufen: geschätzt wird wie bei jedem anderen Modell.
+    expect(priceFor("ollama/llama3.1")).toEqual({ input: 3, output: 15 });
     expect(priceFor("anthropic/claude-haiku-x")).toEqual({ input: 1, output: 5 });
     expect(priceFor("anthropic/claude-opus-x")).toEqual({ input: 5, output: 25 });
     expect(priceFor("openai/gpt-4.1")).toEqual({ input: 2, output: 8, cachedInput: 0.5 });
@@ -212,12 +214,22 @@ it("only applies Anthropic cache rates to consistent inclusive token counts", ()
   expect(estimateCost("anthropic/same", { ...cached, cacheWriteTokens: 11 })).toBe(estimateCost("anthropic/same", usage));
 });
 
-it("separates API price classes from local and subscription access for the same model name", () => {
+it("takes neither a provider name nor a model name as proof of free use", () => {
   const usage = { inputTokens: 100, outputTokens: 20 };
-  for (const provider of ["ollama", "apple", "chatgpt", "claude"]) {
-    expect(estimateCost(provider + "/gpt-5", usage)).toBe(0);
+  expect(estimateCost("apple/gpt-5", usage)).toBe(0);
+  for (const provider of ["ollama", "chatgpt", "claude", "compatible"]) {
+    expect(estimateCost(provider + "/gpt-5", usage), provider).toBeGreaterThan(0);
   }
+  expect(estimateCost("ollama/gpt-5", usage, true)).toBe(0);
+  expect(estimateCost("ollama/gpt-5", usage, false)).toBeGreaterThan(0);
   expect(estimateCost("openai/gpt-5", usage)).toBeGreaterThan(0);
   expect(estimateCost("compatible/on-device", usage)).toBeGreaterThan(0);
   expect(priceFor("small-provider/gpt-5")).toEqual(priceFor("openai/gpt-5"));
+});
+
+it("counts only this computer as a loopback address, not the home network or a container", () => {
+  for (const own of ["http://localhost:11434/v1", "http://127.0.0.1:11434", "http://[::1]:1234/v1", " http://localhost "])
+    expect(isLoopback(own), own).toBe(true);
+  for (const other of ["http://ollama:11434", "http://host.docker.internal:11434", "http://192.168.1.2:11434", "http://box.tail1234.ts.net:11434",
+    "http://localhost.example.test", "https://ollama.example.test/v1", "localhost", ""]) expect(isLoopback(other), other).toBe(false);
 });

@@ -28,7 +28,7 @@ async function subscriptions(page: Page, planModels = false) {
     // Ohne `planModels` antwortet der Server wie eine ältere Version: keine Modellliste, die drei Stufen bleiben.
     if (path.endsWith("/coding/models") && !planModels) return route.fulfill({ status: 404, json: { error: "not found" }, headers: { "Access-Control-Allow-Origin": "*" } });
     const json = path.endsWith("/coding/models") ? PLAN_MODELS[url.searchParams.get("agent") as "codex" | "claude"] : path.endsWith("/providers") ? {
-      providers: ["chatgpt", "claude"].map(id => ({ id, ready: true, summary: "Test" })),
+      providers: ["chatgpt", "claude"].map(id => ({ id, ready: true, summary: "Test", subscription: true })),
       model: paid ? { ready: true, ref: "openai/gpt-4.1", source: "server" } : { ready: true, ref: "claude/auto", source: "plan" },
     } : path.endsWith("/pull") ? { records: [], deletions: [], next: 0, more: false }
       : path.endsWith("/push") ? { newer: [], deleted: [], seq: 0 } : path.endsWith("/accounts") ? { accounts: [] } : { seq: 0, oldestSeq: 0 };

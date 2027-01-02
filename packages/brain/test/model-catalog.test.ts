@@ -12,7 +12,8 @@ it("keeps access, provider, client restrictions and unknown capabilities separat
     estimate: { ...priceFor("openai/" + model), currency: "USD", unit: "millionTokens" } });
   expect(modelDetails("openai", model, "api", { images: false }).images).toBe(false);
   for (const other of [modelDetails("openai", model, "subscription"), modelDetails("ollama", model, "local"),
-    modelDetails("compatible", model, "api")]) expect(other).toMatchObject({ images: null, tools: null, estimate: null });
+    modelDetails("compatible", model, "api"), modelDetails("openai", model, "unknown")])
+    expect(other).toMatchObject({ images: null, tools: null, estimate: null });
 });
 
 it("retains the last good offline snapshot and keeps previous estimates on a price change", () => {
@@ -74,10 +75,13 @@ it.each([
   // A familiar model name on another route, or one without an entry, is no proof of a price.
   ["openai/gpt-5", undefined, "unknown"], ["compatible/gpt-4.1", undefined, "unknown"], ["compatible/gpt-4.1", false, "unknown"],
   ["anthropic/claude-haiku-5-5", undefined, "unknown"],
-  ["claude/claude-opus-5-6", undefined, "subscription"], ["chatgpt/auto", undefined, "subscription"],
-  ["compatible/gpt-4.1", true, "local"], ["ollama/llama3.1", true, "local"], ["ollama/llama3.1", undefined, "local"],
-  // Ollama at a remote address may charge.
-  ["ollama/llama3.1", false, "unknown"],
+  // These programs also run with an API account. Only a checked login proves the subscription, see reconnect.test.ts.
+  ["claude/claude-opus-5-6", undefined, "unknown"], ["chatgpt/auto", undefined, "unknown"],
+  ["apple/on-device", undefined, "local"], ["compatible/gpt-4.1", true, "local"], ["ollama/llama3.1", true, "local"],
+  // Ollama at a remote address may charge, and so may one whose address nobody checked.
+  ["ollama/llama3.1", false, "unknown"], ["ollama/llama3.1", undefined, "unknown"],
+  // Ollama on this computer passes these on to its own cloud.
+  ["ollama/gpt-oss:120b-cloud", true, "unknown"], ["ollama/glm-4.6:cloud", true, "unknown"],
 ] as const)("records the cost basis of %s (own server: %s) as %s", (model, local, basis) => {
   expect(costBasis(model, local)).toBe(basis);
 });
@@ -86,7 +90,8 @@ it("charges nothing for the user's own server, whatever the model is called", ()
   const usage = { inputTokens: 1000000, outputTokens: 100000 };
   for (const ref of ["compatible/gpt-4.1", "compatible/claude-opus-5-6", "ollama/llama3.1"]) expect(estimateCost(ref, usage, true)).toBe(0);
   expect(estimateCost("compatible/gpt-4.1", usage, false)).toBe(estimateCost("compatible/gpt-4.1", usage));
-  expect(estimateCost("compatible/gpt-4.1", usage)).toBeGreaterThan(0);
+  for (const ref of ["compatible/gpt-4.1", "ollama/llama3.1"]) expect(estimateCost(ref, usage)).toBeGreaterThan(0);
+  expect(estimateCost("ollama/gpt-oss:120b-cloud", usage, true)).toBeGreaterThan(0);
 });
 
 it("states a basis for a sum only when every part has one", () => {
@@ -144,6 +149,10 @@ it("reserves for a full cache write only on the matching API route", async () =>
   const regular = await reserve("compatible");
   expect(regular).toBeGreaterThan(0);
   expect(await reserve("compatible", true)).toBe(0);
+  // Without a statement about its address, Ollama reserves from the budget like any other provider.
+  expect(await reserve("ollama")).toBe(regular);
+  expect(await reserve("ollama", false)).toBe(regular);
+  expect(await reserve("ollama", true)).toBe(0);
   const output = 15 / 1000000;
   expect(await reserve("anthropic")).toBeCloseTo((regular - output) * 1.25 + output, 12);
 });

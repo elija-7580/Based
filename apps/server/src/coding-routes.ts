@@ -18,7 +18,7 @@ import { ResetQueue } from "./runtime-resume.js";
 import { registerAccounts } from "./runtime-account-routes.js";
 import { registerChatGPTLogin } from "./chatgpt-login.js";
 import { registerClaudeLogin } from "./claude-login.js";
-import { approvedValues, chatgptStatusOf, claudeStatusOf, type CodingHost } from "./plan-backend.js";
+import { approvedValues, chatgptStatusOf, claudePlanOf, type CodingHost } from "./plan-backend.js";
 import { error, json, type RouteResult, type Router } from "./router.js";
 
 export type { CodingHost };
@@ -35,6 +35,8 @@ function parse(body: Buffer): Record<string, unknown> {
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+/** So long the answer waits for the account report. Later the chat starts without a proven subscription. */
+const CLAUDE_REPORT_WAIT_MS = 3_000;
 
 async function guarded(f: () => Promise<RouteResult> | RouteResult): Promise<RouteResult> {
   try {
@@ -244,7 +246,7 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
   router.add("GET", "/coding/chatgpt", async () => json(await chatgptStatusOf(coding, host)));
   // MARK: Claude-Abo über Claude Code: gleicher Weg wie ChatGPT über Codex (Based liest keine Token)
   registerClaudeLogin(router, coding, host);
-  router.add("GET", "/coding/claude", async () => json(await claudeStatusOf(coding, host)));
+  router.add("GET", "/coding/claude", async () => json(await claudePlanOf(coding, host, CLAUDE_REPORT_WAIT_MS)));
   router.add("POST", "/coding/doctor/:agent/test", async ({ params }) => {
     const agent = coding.agents().find((a) => a.id === params.agent);
     if (!agent) return error("unknown or disabled agent", 404);

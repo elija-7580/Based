@@ -22,6 +22,11 @@ function ownNetwork(hostname: string): boolean {
   return !host.includes(".") || OWN_NAMES.test(host);
 }
 
+/** Zeigt die Adresse auf dieses Gerät selbst? Das eigene Netz zählt nicht: dort kann jeder Dienst laufen, auch einer mit Preis. */
+export function isLoopback(server: string): boolean {
+  try { return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(server.trim()).hostname); } catch { return false; }
+}
+
 export const KEY_NEEDS_HTTPS = "Use an https:// address. Based sends a key over http only inside your own network.";
 
 /** Unverschlüsselt über das offene Internet? Dorthin geht kein Schlüssel (Ollama, LM Studio & Co. im eigenen Netz schon). */

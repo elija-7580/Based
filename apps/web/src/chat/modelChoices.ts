@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { ContextBudget, modelDetails, parsePlanModel, type ComputeLevel } from "@based/brain";
-import { ownServer, providerInfo, type AiConfig, type ModelChoice, type ProviderKind } from "./aiConfig.js";
+import { ContextBudget, modelDetails, parsePlanModel, runsLocally, type ComputeLevel } from "@based/brain";
+import { ollamaHere, ownServer, providerInfo, type AiConfig, type ModelChoice, type ProviderKind } from "./aiConfig.js";
 
 export const routes = { auto: "Auto", low: "Fast", high: "Deep" } as const;
 const thinking: Record<string, string> = { low: "Low", auto: "Standard", high: "High" };
 
-/** Ollama behind the Based server. The server runs it as its own local provider, without a price per token. */
-const serverOllama = (choice: ModelChoice) => choice.source === "server" && choice.kind === "ollama";
-/** The user's own model server on this computer. A paid provider behind a local proxy keeps its price. */
-export const ownLocal = (config: AiConfig, choice: ModelChoice): boolean => ownServer(choice.kind) && config.isLocal(choice);
-/** Runs without a price per token, matching the cost basis that the run records. */
-const free = (config: AiConfig, choice: ModelChoice) => serverOllama(choice) || ownLocal(config, choice);
+/** Runs without a price per token, by the same rule as the cost basis that the run records. */
+const free = (config: AiConfig, choice: ModelChoice): boolean => runsLocally(choice.ref, ollamaHere(config, choice));
+/**
+ * Does a subscription pay for this model? ChatGPT and named accounts only start with a plan login. Claude Code also runs
+ * with an account billed by usage, so there the server's account report decides. Other programs report nothing.
+ */
+const onSubscription = (config: AiConfig, choice: ModelChoice): boolean => choice.kind === "chatgpt"
+  || (choice.kind === "claude" && (!!choice.account || config.providers().some(p => p.id === "claude" && p.subscription === true)));
 
 export function modelPreview(config: AiConfig, choice: ModelChoice): string {
-  const access = providerInfo(choice.kind).viaServer ? "subscription" : free(config, choice) ? "local" : "api";
-  const model = access === "subscription" ? config.planModel(choice)?.id ?? parsePlanModel(choice.model).model ?? "auto" : choice.model;
+  const session = providerInfo(choice.kind).viaServer;
+  const access = session ? onSubscription(config, choice) ? "subscription" : "unknown" : free(config, choice) ? "local" : "api";
+  const model = session ? config.planModel(choice)?.id ?? parsePlanModel(choice.model).model ?? "auto" : choice.model;
   const details = modelDetails(choice.kind, model, access);
   const supported = (value: boolean | null) => value === null ? "unknown" : value ? "yes" : "no";
   const price = details.estimate;
@@ -23,7 +26,7 @@ export function modelPreview(config: AiConfig, choice: ModelChoice): string {
   const used = access === "api" ? ContextBudget.knownWindow(model) : undefined;
   const cost = price ? `API estimate per million tokens: ${price.input} USD input, ${price.output} USD output`
     + (price.cachedInput !== undefined ? `, ${price.cachedInput} USD cached input` : "")
-    : access === "api" ? "API price unknown" : access === "subscription" ? "Subscription" : "Local";
+    : { api: "API price unknown", subscription: "Subscription", local: "Local", unknown: "Billing unknown" }[access];
   return [
     `Images: ${supported(details.images)}`, `Tools: ${supported(details.tools)}`,
     `Context: ${details.contextTokens?.toLocaleString("en-US") ?? "unknown"}`,
@@ -39,9 +42,9 @@ export function modelText(config: AiConfig, choice: ModelChoice) {
     const { name, location } = choice.program;
     return { name, detail: location, title: name + " · " + location, api: false };
   }
-  const subscription = providerInfo(kind).viaServer;
+  const session = providerInfo(kind).viaServer;
   // Ein Abo mit gelesener Liste zeigt das Modell der CLI beim Namen; die Denkstufe steht daneben in ihrer eigenen Wahl.
-  const plan = subscription ? config.planModels(kind) : undefined;
+  const plan = session ? config.planModels(kind) : undefined;
   const picked = plan ? parsePlanModel(model) : undefined;
   const planName = picked ? picked.model ? plan!.models.find(m => m.id === picked.model)?.name ?? picked.model : "Default" : undefined;
   const brand = kind === "chatgpt" ? "ChatGPT" : "Claude";
@@ -50,10 +53,14 @@ export function modelText(config: AiConfig, choice: ModelChoice) {
     : kind === "claude" ? "Claude" : model;
   const effort = picked?.effort ? config.planModel(choice)?.efforts?.find(e => e.id === picked.effort)?.name ?? picked.effort : undefined;
   const local = free(config, choice);
-  const api = !subscription && !local;
+  // A compatible server on this computer can be a proxy to a paid service.
+  const near = !local && kind === "compatible" && config.isLocal(choice);
+  const api = !session && !local && !near;
   const provider = choice.source === "server" && kind === "compatible" ? ref.split("/")[0] : providerInfo(kind).name;
-  const detail = subscription ? "Subscription" : local ? (serverOllama(choice) ? "Local · Server" : "Local") :
-    choice.source !== "server" && (kind === "compatible" || kind === "ollama") ? "Remote · May charge" : provider + " API";
+  const detail = session ? (onSubscription(config, choice) ? "Subscription" : "Billing unknown")
+    : local ? (choice.source === "server" ? "Local · Server" : "Local")
+    : near ? "Local · Billing unknown"
+    : choice.source !== "server" && ownServer(kind) ? "Remote · May charge" : provider + " API";
   // „Default“ ist nur in der Liste der Modelle eine Antwort. Allein stehend sagt es niemandem etwas (Elijá 26.12.2026: „Claude · Default · Subscription · Default“).
   return { name, detail, api, title: (planName === "Default" ? brand : name) + " · " + detail, ...(effort ? { effort } : {}) };
 }
@@ -78,7 +85,7 @@ export interface ModelRow {
   choice?: ModelChoice;
   level?: ComputeLevel;
   favorite?: boolean;
-  /** Läuft über ein Abo (Codex, Claude Code). */
+  /** Läuft als Sitzung von Codex oder Claude Code. Ob ein Abo sie bezahlt, sagt `detail`. */
   subscription?: boolean;
   /** Steht in der Liste des Anbieters, ist hier aber noch nicht eingetragen: Wählen trägt es ein. */
   catalog?: boolean;
@@ -86,9 +93,10 @@ export interface ModelRow {
   connect?: ProviderKind;
 }
 
-/** Abschnitt einer Zeile: ihr Anbieter. So steht jedes Modell bei dem, über den es läuft und abgerechnet wird. */
-export function providerGroup(kind: ProviderKind): string {
-  return kind === "chatgpt" ? "ChatGPT subscription" : kind === "claude" ? "Claude subscription" : providerInfo(kind).name;
+/** Abschnitt einer Zeile: ihr Anbieter. So steht jedes Modell bei dem, über den es läuft. Ein Abo nennt er nur mit Beleg (`proven`). */
+export function providerGroup(kind: ProviderKind, proven: boolean): string {
+  const brand = kind === "chatgpt" ? "ChatGPT" : kind === "claude" ? "Claude" : undefined;
+  return brand ? brand + (proven ? " subscription" : "") : providerInfo(kind).name;
 }
 const KIND_ORDER: ProviderKind[] = ["chatgpt", "claude", "acp", "anthropic", "openai", "google", "mistral", "deepseek", "openrouter", "ollama", "compatible"];
 
@@ -101,7 +109,7 @@ export function modelChoices(config: AiConfig, fixed?: { id: string; label: stri
     const id = config.rowRef(choice.ref);
     const favorite = favorites.includes(id);
     const subscription = !choice.program && providerInfo(choice.kind).viaServer === true;
-    return { id, choice, label: name, detail, group: favorite ? "Favorites" : providerGroup(choice.kind), favorite, api, subscription, ...(catalog ? { catalog } : {}),
+    return { id, choice, label: name, detail, group: favorite ? "Favorites" : providerGroup(choice.kind, onSubscription(config, choice)), favorite, api, subscription, ...(catalog ? { catalog } : {}),
       keywords: [choice.ref, choice.source === "server" || subscription ? config.executionLocation() : providerInfo(choice.kind).name,
         choice.kind === "chatgpt" ? "Thinking" : "", detail].filter(Boolean).join(" · ") };
   };
@@ -123,9 +131,10 @@ export function modelChoices(config: AiConfig, fixed?: { id: string; label: stri
   // The server's synthesized compute=auto never runs the task router.
   const routable = models.filter(m => !providerInfo(m.kind).viaServer);
   if (!config.serverModel() && routable.length && (routable.length > 1 || settings.compute)) {
-    const api = routable.some(m => !ownLocal(config, m));
+    const api = routable.some(m => modelText(config, m).api);
+    const detail = api ? "May use API" : routable.every(m => free(config, m)) ? "Local" : "Local · Billing unknown";
     for (const level of Object.keys(routes) as ComputeLevel[]) {
-      rows.push({ id: "route-" + level, label: routes[level], group: "Choose per task", detail: api ? "May use API" : "Local",
+      rows.push({ id: "route-" + level, label: routes[level], group: "Choose per task", detail,
         keywords: "Automatic routing · " + level, api, level });
     }
   }
