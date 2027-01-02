@@ -7,6 +7,7 @@
 // optionale Zusatzfelder (docs/data-format.md). Fehlen sie, bleibt im Zweifel die Fassung in Based.
 import { canonicalEqual, canonicalStringify } from "../json.js";
 import type { Block, Database, DatabaseView, PropertySchema, PropertyValue } from "../model/records.js";
+import { READ_ONLY_TYPES } from "../query/display.js";
 import { keyBetween } from "../sortkeys.js";
 import { forgetProperty, uniquePropertyName } from "../store/database-ops.js";
 import { keyOf, type Tx, type WorkspaceStore } from "../store/store.js";
@@ -16,7 +17,7 @@ import { notionPropertyID } from "./notion-api/mapper.js";
 import { columnFromName } from "./notion-offline/description.js";
 import { IMPORT_TEMPLATES_KEY, type ImportedTemplates } from "./import-origin.js";
 import { contentFingerprint, derivedID, IMPORT_FINGERPRINT_KEY, IMPORT_GUESS_KEY, IMPORT_SOURCE_KEY, importFingerprint, versionHash } from "./importids.js";
-import { convertShown, shownText, unitOf } from "./shown-value.js";
+import { convertShown, lostText, shownText, unitOf } from "./shown-value.js";
 
 /** An der Datenbank: Titel, Beschreibung, Sperre und Spalten, wie sie der letzte Import aus der Quelle kannte. */
 export const IMPORT_SCHEMA_KEY = "importedSchema";
@@ -156,7 +157,10 @@ function mergeFields<T extends object>(base: T | undefined, local: T, source: T,
 
 const NONE: ReadonlySet<string> = new Set();
 const LISTS: ReadonlySet<string> = new Set(["options", "statusGroups"]);
-const TEXTS: ReadonlySet<string> = new Set(["id", "name", "description"]);
+/** Passt zu jedem Typ: geht bei einem Typwechsel mit und sagt nichts darüber, ob jemand den Typ gewählt hat. */
+const ANY_TYPE: ReadonlySet<string> = new Set(["id", "name", "description", "autofill", "hideByDefault"]);
+/** Wie ein Wert aussieht. Auch das ist keine Wahl des Typs (GitHub #1066). */
+const DISPLAY: ReadonlySet<string> = new Set(["numberFormat", "dateFormat"]);
 const optionKey = (propertyID: string, optionID: string) => propertyID + "\u001f" + optionID;
 
 function mergeOptions(pid: string, base: Option[] | undefined, local: Option[], source: Option[], use: Usage): Option[] {
@@ -190,14 +194,18 @@ function mergeGroups(base: PropertySchema | undefined, local: PropertySchema, so
   return out;
 }
 
-const withoutTexts = (p: PropertySchema) => Object.fromEntries(Object.entries(p).filter(([k]) => !TEXTS.has(k) && !LISTS.has(k)));
-/** Hat jemand den Typ dieser Spalte (oder seine Einstellungen) in Based gewählt? */
-const choseType = (base: PropertySchema, local: PropertySchema): boolean => local.type !== base.type || !same(withoutTexts(local), withoutTexts(base));
+const only = (p: PropertySchema, keys: ReadonlySet<string>): Fields => Object.fromEntries(Object.entries(p).filter(([k]) => keys.has(k)));
+const without = (p: PropertySchema, ...keys: ReadonlySet<string>[]): Fields => Object.fromEntries(Object.entries(p).filter(([k]) => !keys.some((s) => s.has(k))));
+/** Hat jemand den Typ dieser Spalte (oder was ihn ausmacht: Formel, Ziel einer Relation …) in Based gewählt? */
+const choseType = (base: PropertySchema, local: PropertySchema): boolean => local.type !== base.type || !same(without(local, ANY_TYPE, LISTS, DISPLAY), without(base, ANY_TYPE, LISTS, DISPLAY));
+/** Derselbe Typ wie beim Import, aber ein eigenes Zahlen- oder Datumsformat? */
+const choseFormat = (base: PropertySchema, local: PropertySchema): boolean => !choseType(base, local) && !same(only(local, DISPLAY), only(base, DISPLAY));
+/** Die Spalte `column` als Merkstand: was zu jedem Typ passt, steht dort wie in der Quelle `p`, Eigenes bleibt so als eigenes erkennbar. */
+const asSource = (column: PropertySchema, p: PropertySchema): PropertySchema => structuredClone({ ...without(column, ANY_TYPE), ...only(p, ANY_TYPE) }) as PropertySchema;
 
 function mergeProperty(base: PropertySchema | undefined, local: PropertySchema, source: PropertySchema, use: Usage): PropertySchema {
-  const texts = (p: PropertySchema) => Object.fromEntries(Object.entries(p).filter(([k]) => TEXTS.has(k))) as PropertySchema;
-  const rest = withoutTexts;
-  const named = mergeFields(base && texts(base), texts(local), texts(source), NONE);
+  const rest = (p: PropertySchema) => without(p, ANY_TYPE, LISTS);
+  const named = mergeFields(base && only(base, ANY_TYPE), only(local, ANY_TYPE), only(source, ANY_TYPE), NONE);
   const text = (): PropertySchema => ({ id: local.id, name: local.name, type: "text" }) as PropertySchema;
   let whole: PropertySchema | undefined;
   if (local.type !== source.type) {
@@ -205,12 +213,17 @@ function mergeProperty(base: PropertySchema | undefined, local: PropertySchema, 
     // eine geänderte Zeile, dass jemand umgestellt haben kann (dabei werden die Werte umgewandelt).
     // Passt auch die Quelle nicht in den alten, wird es Text: der nimmt beide auf.
     const own = base ? choseType(base, local) : use.changedRows || use.props.has(source.id);
-    whole = own ? local : !use.loses(local, source) ? source : use.sourceLoses(source, local) ? text() : local;
-  } else if (local.type === "number" && unitOf(local) !== unitOf(source) && !(base ? choseType(base, local) : use.changedRows) && use.keeps(local.id)) {
+    const fits = (p: PropertySchema): boolean => !use.sourceLoses(source, p);
+    // Ein eigenes Format hält den Typ nur, solange jeder Wert der Quelle hineinpasst (GitHub #1066). Seine Einheit zählt dabei
+    // nicht: „5“ als „$5“ zu zeigen, war der Wunsch. Was die Quelle berechnet, hat hier keine Werte, die passen könnten.
+    const { numberFormat: _unit, ...unitless } = local;
+    const ownFormat = base !== undefined && choseFormat(base, local) && !READ_ONLY_TYPES.has(source.type) && fits(unitless as PropertySchema);
+    whole = own || ownFormat ? local : !use.loses(local, source) ? source : fits(local) ? local : text();
+  } else if (local.type === "number" && unitOf(local) !== unitOf(source) && !(base ? choseType(base, local) || choseFormat(base, local) : use.changedRows) && use.keeps(local.id)) {
     // Der Teil zeigt nur „7“, in Based steht „$5“: eine gemeinsame Einheit gibt es nicht.
     whole = text();
   }
-  if (whole) return { ...structuredClone(whole), ...named };
+  if (whole) return { ...structuredClone(without(whole, ANY_TYPE)), ...named } as PropertySchema;
   const out = { ...mergeFields(base && rest(base), rest(local), rest(source), NONE), ...named } as PropertySchema;
   if (local.options || source.options) {
     out.options = mergeOptions(source.id, base?.options ?? (base && []), local.options ?? [], source.options ?? [], use);
@@ -228,6 +241,11 @@ export function keptText(c: KeptCount): string {
   return parts.length > 2 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]!}` : parts.join(" and ");
 }
 
+/** Spalte, deren eigenes Zahlen- oder Datumsformat mit dem Typ gegangen ist. */
+export interface LostFormat { id: string; databaseID: string; name: string; from: string; to: string }
+/** Wert der Quelle, der nicht (ganz) in den Typ passt, den seine Spalte in Based hat. */
+export interface LostValue { row: string; column: string; text: string }
+
 interface DatabaseMerge {
   data: Database;
   /** Spalten der Quelle, die in Based gelöscht sind. */
@@ -236,6 +254,7 @@ interface DatabaseMerge {
   retyped: Map<string, PropertySchema>;
   /** Spalten, deren Typ jetzt der Quelle folgt: ID → Spalte, wie sie in Based war. */
   followed: Map<string, PropertySchema>;
+  lostFormats: LostFormat[];
   /** Vorlagen der Quelle, die in Based gelöscht sind. */
   droppedTemplates: string[];
 }
@@ -272,6 +291,7 @@ function mergeDatabase(src: Database, old: Database | undefined, trashed: (id: s
   allColumns: boolean): DatabaseMerge {
   const data = structuredClone(src);
   const deleted = new Set<string>(), retyped = new Map<string, PropertySchema>(), followed = new Map<string, PropertySchema>();
+  const lostFormats: LostFormat[] = [];
   const marks = structuredClone(schemaOf(src));
   if (old) {
     const base = importedSchema(old);
@@ -292,11 +312,13 @@ function mergeDatabase(src: Database, old: Database | undefined, trashed: (id: s
       const m = same(own, p) ? structuredClone(p) : mergeProperty(was, own, p, use());
       if (m.type !== p.type) {
         retyped.set(p.id, p);
-        // Diesen Typ hat der Import gewählt, nicht jemand in Based: beim nächsten Mal gilt er wieder als seiner.
-        if (was !== undefined && !choseType(was, own)) marks.properties = marks.properties.map((x) => (x.id === p.id ? { ...structuredClone(m), name: p.name } : x));
+        // Diesen Typ hat der Import gewählt, nicht jemand in Based: beim nächsten Mal gilt er wieder als seiner. Blieb der alte, zählt
+        // die Spalte, wie der Import sie kannte: ein eigenes Format bleibt so als eigenes erkennbar.
+        if (was !== undefined && !choseType(was, own)) marks.properties = marks.properties.map((x) => (x.id === p.id ? asSource(m.type === own.type ? was : m, p) : x));
       }
       if (m.type !== own.type) followed.set(p.id, structuredClone(own));
-      if (!same(own, was) && !same(m, p)) changed.columns += 1;
+      if (was !== undefined && m.type !== own.type && choseFormat(was, own)) lostFormats.push({ id: p.id, databaseID: src.id, name: m.name, from: own.type, to: m.type });
+      else if (!same(own, was) && !same(m, p)) changed.columns += 1;
       out.set(p.id, m);
     }
     const hasTitle = src.properties.some((p) => p.type === "title");
@@ -327,7 +349,7 @@ function mergeDatabase(src: Database, old: Database | undefined, trashed: (id: s
     if (p.type !== "title" && (!allColumns || !old!.properties.some((x) => x.id === p.id)) && !marks.properties.some((x) => x.id === p.id)) marks.properties.push(structuredClone(p));
   }
   (data as Fields)[IMPORT_SCHEMA_KEY] = marks;
-  return { data, deleted, retyped, followed, droppedTemplates: mergeTemplates(data, old, trashed) };
+  return { data, deleted, retyped, followed, lostFormats, droppedTemplates: mergeTemplates(data, old, trashed) };
 }
 
 // MARK: Ansichten
@@ -510,6 +532,9 @@ export interface DatabaseReimport {
   droppedTemplates: ReadonlySet<string>;
   changed: KeptCount;
   added: KeptCount;
+  lostFormats: readonly LostFormat[];
+  /** Steht erst nach `convertRows` fest. */
+  lostValues: readonly LostValue[];
 }
 
 /**
@@ -605,9 +630,10 @@ export function reimportDatabases(store: WorkspaceStore, tx: Tx, builder: Import
     if (c.marks.ids !== undefined || c.viewIDs.length > 0 || b.props?.viewIDs !== undefined) b.props = { ...b.props, viewIDs: c.viewIDs };
     (b as Fields)[IMPORT_VIEWS_KEY] = c.marks;
   };
-  const keptValues = new Map<string, ReadonlySet<string>>();
+  const keptValues = new Map<string, ReadonlySet<string>>(), lostValues: LostValue[] = [];
   return {
-    changed, added,
+    changed, added, lostValues,
+    lostFormats: [...merges.values()].flatMap((m) => m.lostFormats),
     droppedTemplates: new Set([...merges.values()].flatMap((m) => m.droppedTemplates)),
     prepare(b, existing) {
       setViews(b);
@@ -629,6 +655,8 @@ export function reimportDatabases(store: WorkspaceStore, tx: Tx, builder: Import
           const options = p.options ?? [], untouched = importFingerprint(row) !== undefined && !blockChanged(row);
           const { value, added: fresh } = convertShown(store, v, was, p.type, options, (name) => derivedID(id, pid, "converted", name));
           if (fresh.length > 0) { p.options = options; p.statusGroups?.[0]?.optionIDs.push(...fresh); }
+          const lost = lostText(store, v, was, value, { ...p, options });
+          if (lost !== undefined) lostValues.push({ row: rid, column: p.name, text: lost });
           tx.update(rid, (b) => {
             if (value === null) delete b.values![pid]; else b.values![pid] = value;
             if (untouched && !done.has(rid)) (b as Fields)[IMPORT_FINGERPRINT_KEY] = importedBlockFingerprint(b);

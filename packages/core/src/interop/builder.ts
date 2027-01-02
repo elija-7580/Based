@@ -5,12 +5,13 @@
 import type { ImportPlace, ImportPlaces } from "./import-places.js";
 import { DEFAULT_MAX_ASSET_BYTES, formatBytes } from "./asset-size.js";
 import type { Block, BlockProps, Database, DatabaseView, PropertyValue, RichText } from "../model/records.js";
+import { PROPERTY_TYPE_LABELS } from "../query/display.js";
 import { plainText } from "../richtext.js";
 import { keyBetween, keysBetween } from "../sortkeys.js";
 import { keyOf, type Tx, type WorkspaceStore } from "../store/store.js";
 import { derivedID, IMPORT_FINGERPRINT_KEY, IMPORT_SOURCE_KEY } from "./importids.js";
 import { isPageLike, isTrashable, isUnchangedImport, nestedPages, rowsToClear, staysInDatabase, valuesInPlace, wasImported } from "./reimport-clear.js";
-import { blockChanged, importedBlockFingerprint, keptTables, keptText, keptTotal, reimportDatabases, type KeptCount } from "./reimport-merge.js";
+import { blockChanged, importedBlockFingerprint, keptTables, keptText, keptTotal, reimportDatabases, type KeptCount, type LostFormat, type LostValue } from "./reimport-merge.js";
 
 export type AssetRef = NonNullable<BlockProps["asset"]>;
 type FileValue = { name: string; asset?: AssetRef; url?: string };
@@ -566,9 +567,10 @@ function moveNestedPagesOut(store: WorkspaceStore, id: string, tx: Tx): string[]
 
 /** So viele Titel nennt eine Zeile des Berichts, jeden höchstens so lang. */
 const MAX_REPORT_TITLES = 20, MAX_TITLE_LENGTH = 80;
+const quoted = (text: string) => `“${text.length > MAX_TITLE_LENGTH ? text.slice(0, MAX_TITLE_LENGTH) + "…" : text}”`;
 function titleInReport(store: WorkspaceStore, id: string): string {
-  const b = store.blocks.get(id), db = b?.props?.databaseID, text = plainText(b?.text) || (db === undefined ? "" : plainText(store.databases.get(db)?.title)) || "Untitled";
-  return `“${text.length > MAX_TITLE_LENGTH ? text.slice(0, MAX_TITLE_LENGTH) + "…" : text}”`;
+  const b = store.blocks.get(id), db = b?.props?.databaseID;
+  return quoted(plainText(b?.text) || (db === undefined ? "" : plainText(store.databases.get(db)?.title)) || "Untitled");
 }
 const listTitles = (titles: readonly string[]) => titles.slice(0, MAX_REPORT_TITLES).join(", ") + (titles.length > MAX_REPORT_TITLES ? ` and ${titles.length - MAX_REPORT_TITLES} more` : "") + ".";
 
@@ -589,10 +591,11 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
   const importedIDs = new Set(builder.blocks.map((b) => b.id));
   let reimported = 0;
   /** Was bleibt, wie es in Based steht: Ziele der Hinweise im Bericht. */
-  const keptLocal: string[] = [], keptAdded: string[] = [], keptPlace: string[] = [], absent: string[] = [], trashedRows: string[] = [], removedBlocks: string[] = [];
+  const keptLocal: string[] = [], keptAdded: string[] = [], keptPlace: string[] = [], absent: string[] = [], trashedRows: string[] = [], removedBlocks: string[] = [], restored: string[] = [];
   const tables = keptTables(store, builder);
   const clear = rowsToClear(store, builder);
   let keptChanges: KeptCount | undefined, keptAdditions: KeptCount | undefined;
+  let lostFormats: readonly LostFormat[] = [], lostValues: readonly LostValue[] = [];
   store.transact(name, (tx) => {
     tx.preserveTimestamps = true;
     const now = store.now();
@@ -643,6 +646,7 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
       }
       if (b.createdBy === undefined && store.userID !== null) b.createdBy = store.userID;
       if (b.updatedBy === undefined && b.createdBy !== undefined) b.updatedBy = b.createdBy;
+      if (existing?.trashedAt !== undefined) restored.push(b.id);
       delete b.trashedAt;
       databases.prepare(b, existing);
       tx.put({ kind: "block", data: cleanBlock(b) });
@@ -689,15 +693,18 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
     }
     keptChanges = databases.changed;
     keptAdditions = databases.added;
+    lostFormats = databases.lostFormats;
+    lostValues = databases.lostValues;
   });
   report.rootIDs = [...builder.roots];
   report.keptLocalChanges = keptLocal.length + (keptChanges ? keptTotal(keptChanges) : 0);
   report.keptLocalAdditions = keptAdded.length + (keptAdditions ? keptTotal(keptAdditions) : 0);
-  const tell = (ids: readonly string[], text: (n: number) => string, kind: ImportPlace["kind"] = "block") => {
-    if (ids.length === 0) return;
-    const line = text(ids.length);
+  const note = (line: string, places: readonly ImportPlace[]) => {
     report.warnings.unshift(line);
-    report.places = { ...report.places, [line]: ids.slice(0, MAX_REPORT_PLACES).map((id) => ({ kind, id, title: "" })) };
+    report.places = { ...report.places, [line]: places.slice(0, MAX_REPORT_PLACES) };
+  };
+  const tell = (ids: readonly string[], text: (n: number) => string) => {
+    if (ids.length > 0) note(text(ids.length), ids.map((id) => ({ kind: "block", id, title: "" })));
   };
   if (keptAdditions && keptTotal(keptAdditions) > 0) report.warnings.unshift(`Kept ${keptText(keptAdditions)} that ${keptTotal(keptAdditions) === 1 ? "is" : "are"} only in Based (not in the source).`);
   if (keptChanges && keptTotal(keptChanges) > 0) report.warnings.unshift(`Kept the Based version of ${keptText(keptChanges)} (different from the source).`);
@@ -708,6 +715,18 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
   tell(keptPlace, (n) => `Kept ${n} row${n === 1 ? "" : "s"} in ${n === 1 ? "its" : "their"} database, with all values there: this export has the page${n === 1 ? "" : "s"}, but not the complete database ${n === 1 ? "it belongs" : "they belong"} to.`);
   tell(trashedRows, (n) => `Moved ${n} unchanged row${n === 1 ? "" : "s"} to the Trash because all rows in the complete list of ${n === 1 ? "its" : "their"} database are there without ${n === 1 ? "it" : "them"}: ${titles(trashedRows)}`);
   tell(absent, (n) => `Not in this export, kept: ${n} page${n === 1 ? "" : "s"}, row${n === 1 ? "" : "s"} or database${n === 1 ? "" : "s"}: ${titles(absent)}`);
+  tell(restored, (n) => `Restored from the Trash because this export has ${n === 1 ? "it" : "them"}: ${n} page${n === 1 ? "" : "s"}, row${n === 1 ? "" : "s"} or database${n === 1 ? "" : "s"}: ${titles(restored)}`);
+  if (lostFormats.length > 0) {
+    const label = (type: string) => PROPERTY_TYPE_LABELS[type] ?? type;
+    const columns = lostFormats.map((c) => `${quoted(`${plainText(store.databases.get(c.databaseID)?.title) || "Untitled"} / ${c.name}`)} (${label(c.from)} → ${label(c.to)})`);
+    note(`Dropped the number or date format chosen in Based for ${lostFormats.length} column${lostFormats.length === 1 ? "" : "s"} that changed type in the source: ${listTitles(columns)}`,
+      lostFormats.map(({ id, databaseID }) => ({ kind: "column", id, databaseID, title: "" })));
+  }
+  if (lostValues.length > 0) {
+    const values = lostValues.map((v) => `${titleInReport(store, v.row)} (${v.column}: ${quoted(v.text)})`);
+    note(`Left out ${lostValues.length} value${lostValues.length === 1 ? "" : "s"} that ${lostValues.length === 1 ? "does" : "do"} not fully fit the type of the column in Based: ${listTitles(values)}`,
+      [...new Set(lostValues.map((v) => v.row))].map((id) => ({ kind: "block", id, title: "" })));
+  }
   if (removedBlocks.length > 0) report.warnings.unshift(`Removed ${removedBlocks.length} unchanged block${removedBlocks.length === 1 ? "" : "s"} from an earlier import because ${removedBlocks.length === 1 ? "its page" : "their pages"} no longer ${removedBlocks.length === 1 ? "has it" : "have them"}.`);
   if (reimported > 0) report.warnings.unshift(`Updated ${reimported - keptLocal.length} existing blocks from an earlier import.`);
   return report;

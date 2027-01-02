@@ -372,7 +372,10 @@ Tests: `packages/core/test/notion-reimport-markdown.test.ts` und `notion-identit
   Spalte, die in der Ansicht ausgeblendet ist. Steht eine Zeile im Export in einer anderen Datenbank, zieht sie nur um, wenn
   deren Liste vollständig ist. Sonst bleibt sie samt Werten, wo sie in Based steht.
 - **Spaltentypen:** Errät der Import aus einer CSV einen anderen Typ als beim letzten Mal, folgt die Spalte nur, wenn kein Wert
-  und keine Einheit verloren geht („5 €“). Sonst behält sie ihren Typ oder wird Text.
+  und keine Einheit verloren geht („5 €“). Sonst behält sie ihren Typ oder wird Text. Hat jemand in Based nur das Zahlen- oder
+  Datumsformat geändert, bleibt der Typ, solange jeder Wert der Quelle hineinpasst. Sonst nimmt die Spalte sie auf, und der Bericht
+  nennt das aufgegebene Format. Einen in Based gewählten Typ lässt der Import stehen und nennt jeden Wert, der nicht ganz
+  hineinpasst (`reimport-number-format.test.ts`, GitHub #1066).
 - **Dateien** bekommen bei jedem Import eine neue Kennung. Beim Wiedererkennen einer Zeile zählen deshalb Name, Art und Größe.
 - Nicht zu unterscheiden sind Zeilen mit gleichem Titel und gleichen Werten. Wird eine Zeile ohne Seite in Based umbenannt und in
   Notion geändert, steht sie danach zweimal da.

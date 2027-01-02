@@ -4,7 +4,7 @@
 
 [Funktionskatalog](README.md) · [Prüfprotokoll](pflege.md) · [Heute offen auf GitHub](https://github.com/elija-7580/Based/issues?q=is%3Aissue%20is%3Aopen)
 
-[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **212 offen, 28 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
+[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **214 offen, 28 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
 
 ## Reihenfolge
 
@@ -134,6 +134,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#964](https://github.com/elija-7580/Based/issues/964) Notion-Import · Niedrige Restpunkte zu Hinweis, Bericht und Vorschau | [notionHybridClient.test.ts](../../apps/web/src/worker/notionHybridClient.test.ts) | Konkreter Befund | Niedrige Restpunkte zu Hinweis, Bericht und Vorschau in der laufenden App nachstellen. |
 | [#988](https://github.com/elija-7580/Based/issues/988) Notion-Import: Hybrid- oder API-Lauf nach einem ZIP-Import mit altem Aufbau macht Zeilen unerreichbar | [notion-hybrid.test.ts](../../packages/core/test/notion-hybrid.test.ts) | Konkreter Befund | ZIP-Import mit altem Aufbau und danach Hybrid-Import prüfen. Keine Zeile darf unerreichbar werden. |
 | [#1017](https://github.com/elija-7580/Based/issues/1017) Notion-Import: Ein Teilexport legt vorhandene Unterseiten ohne Hinweis in den Papierkorb | [notion-real-export.test.ts](../../packages/core/test/notion-real-export.test.ts) | Konkreter Befund | Korrektur aus #951 und #955 mit einem Teilexport abnehmen. Fehlende Seiten bleiben und stehen im Bericht. |
+| [#1066](https://github.com/elija-7580/Based/issues/1066) Notion-Import: Nach eigenem Zahlenformat kommen neue Textwerte beim erneuten Import nicht an | [reimport-number-format.test.ts](../../packages/core/test/reimport-number-format.test.ts) | Teilstand | Korrektur im Abgleich samt Hinweisen mit einem echten Export abnehmen. „1,5“ im HTML-Export kommt mit #955. |
 | [#966](https://github.com/elija-7580/Based/issues/966) Web-Clipper: Versteckten Text weglassen, ohne Sichtbares zu verlieren | [clipper.test.ts](../../apps/server/test/clipper.test.ts) | Teilstand | Versteckten Text nur weglassen, wenn gegenüber main nie Sichtbares fehlt. Teil von #563. |
 
 ## Aufgaben und GitHub

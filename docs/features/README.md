@@ -150,7 +150,9 @@ Seiten importieren und exportieren, Notion-Daten aus Export und API übernehmen.
 
 Einstieg und Belege · [interop](../../packages/core/src/interop) · [interop.spec.ts](../../apps/web/e2e/interop.spec.ts) · [notion-api.spec.ts](../../apps/web/e2e/notion-api.spec.ts) · [notion-hybrid.spec.ts](../../apps/web/e2e/notion-hybrid.spec.ts) · [notion-exit.spec.ts](../../apps/web/e2e/notion-exit.spec.ts)
 
-Tickets · [#899](https://github.com/elija-7580/Based/issues/899) · [#900](https://github.com/elija-7580/Based/issues/900) · [#898](https://github.com/elija-7580/Based/issues/898) · [#622](https://github.com/elija-7580/Based/issues/622) · [#648](https://github.com/elija-7580/Based/issues/648) · [#964](https://github.com/elija-7580/Based/issues/964) · [#966](https://github.com/elija-7580/Based/issues/966) · [#988](https://github.com/elija-7580/Based/issues/988) · [#1017](https://github.com/elija-7580/Based/issues/1017)
+Beim erneuten Import bleiben eigene Änderungen an Spalten. Wechselt eine Spalte in der Quelle den Typ, hält ein eigenes Zahlen- oder Datumsformat sie nicht fest: Sie nimmt alle Werte auf, und der Bericht nennt das aufgegebene Format. Passt ein Wert nicht in einen selbst gewählten Typ, steht er im Bericht, ebenso was aus dem Papierkorb zurückkommt ([Test](../../packages/core/test/reimport-number-format.test.ts) mit erfundenen Daten, noch ohne echten Export geprüft).
+
+Tickets · [#899](https://github.com/elija-7580/Based/issues/899) · [#900](https://github.com/elija-7580/Based/issues/900) · [#898](https://github.com/elija-7580/Based/issues/898) · [#622](https://github.com/elija-7580/Based/issues/622) · [#648](https://github.com/elija-7580/Based/issues/648) · [#964](https://github.com/elija-7580/Based/issues/964) · [#966](https://github.com/elija-7580/Based/issues/966) · [#988](https://github.com/elija-7580/Based/issues/988) · [#1017](https://github.com/elija-7580/Based/issues/1017) · [#1066](https://github.com/elija-7580/Based/issues/1066)
 
 ## Aufgaben und GitHub
 

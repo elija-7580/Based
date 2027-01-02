@@ -172,7 +172,8 @@ export function propertyConversion(store: WorkspaceStore, databaseID: string, pr
   return { schema, values: converted };
 }
 
-function conversionLoses(v: PropertyValue, old: PropertySchema, nv: PropertyValue | null, type: string): boolean {
+/** Fällt beim Umwandeln von `v` in `nv` etwas weg? */
+export function conversionLoses(v: PropertyValue, old: PropertySchema, nv: PropertyValue | null, type: string): boolean {
   if (nv === null) return true;
   const a = caseOf(v), b = caseOf(nv);
   if ((a?.[0] === "multiSelect" || a?.[0] === "relation") && (b?.[0] === "select" || b?.[0] === "status")) return (a[1] as string[]).length > 1;
