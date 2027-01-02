@@ -1,11 +1,11 @@
 // BSD-155: Anzeige einer Zelle für alle Property-Typen (Swift Views/Database/Cells.swift).
-import { memo, useContext, type ReactNode } from "react";
+import { Fragment, memo, useContext, type ReactNode } from "react";
 import {
-  cellText, formatDateShort, formatNumber, formatValue, mentionParts, titleOf, valueCase,
+  cellText, formatDateShort, formatNumber, formatValue, mentionRuns, parseObjectLink, runLink, titleOf, valueCase,
   type Block, type FormulaRun, type PropertySchema, type Value,
 } from "@based/core";
-import { ShellSlots, useDB, type FileHost } from "../context.js";
-import { hrefOf, storedFiles, storedIDs } from "../logic/values.js";
+import { ShellSlots, useDB, type FileHost, type MentionHost } from "../context.js";
+import { hrefOf, storedFiles, storedIDs, storedText, webHref } from "../logic/values.js";
 import { rowTitle } from "../logic/rowTitle.js";
 import { Icon, OptionPill } from "../ui.js";
 
@@ -32,6 +32,26 @@ function RichRuns({ runs }: { runs: FormulaRun[] }) {
         const cls = [m.b && "b", m.i && "i", m.u && "u", m.s && "s", m.c && "c", m.color && `tc-${m.color.replace(/Background$/, "")}`].filter(Boolean).join(" ");
         const inner = <span key={i} className={cls || undefined}>{r.t}</span>;
         return m.link ? <a key={i} href={hrefOf(m.link)} target="_blank" rel="noreferrer" className="dbui-link">{inner}</a> : inner;
+      })}
+    </>
+  );
+}
+
+/**
+ * Text einer Zelle mit Formatierung und Links (Issue 677). Erwähnte Dinge (Abnahme G-3: Lauf mit `based://`-Link, Erwähnung
+ * oder Klartextform) sind Sprünge an ihre Heimat in der App; ohne Host oder ohne Heimat bleibt nur der Titel.
+ */
+function TextRuns({ runs, mentions }: { runs: ReturnType<typeof mentionRuns>; mentions: MentionHost | undefined }) {
+  return (
+    <>
+      {runs.map((r, i) => {
+        const m = r.m, color = m.color && m.color !== "default" ? (m.color.endsWith("Background") ? `tb-${m.color.slice(0, -10)}` : `tc-${m.color}`) : undefined;
+        const cls = [m.b && "b", m.i && "i", m.u && "u", m.s && "s", m.c && "c", color].filter(Boolean).join(" ");
+        const inner = cls ? <span className={cls}>{r.t}</span> : r.t;
+        const link = runLink(r), ref = link?.startsWith("based:") ? parseObjectLink(link) : undefined;
+        const href = ref ? mentions?.href(link!) : link && webHref(link);
+        if (!href) return <Fragment key={i}>{inner}</Fragment>;
+        return <a key={i} className="dbui-link" href={href} {...(ref ? { "data-object": `${ref.type}:${ref.id}` } : { target: "_blank", rel: "noreferrer" })} onClick={(e) => e.stopPropagation()}>{inner}</a>;
       })}
     </>
   );
@@ -130,24 +150,10 @@ function CellViewInner({ row, prop, wrap, onToggleCheckbox, onButton, blankEmpty
       ) : null;
     }
     case "text": {
-      // Abnahme G-3: Erwähnte Dinge (Lauf mit `based://`-Link oder Klartextform) sind Sprünge an ihre Heimat in der
-      // App; alles andere bleibt der Text wie bisher. Ohne Host oder ohne Heimat: nur der Titel.
-      const c = valueCase(row.values?.[prop.id]);
-      const parts = c?.[0] === "text" ? mentionParts(c[1] as Block["text"]) : [];
-      if (!parts.some((p) => p.link !== undefined)) {
-        const v = engine.value(row, prop, db);
-        const t = v.t === "empty" ? "" : cellText(store, v);
-        return t ? <span className={cls} data-tip={wrap ? undefined : t}>{t}</span> : null;
-      }
-      return (
-        <span className={cls}>
-          {parts.map((p, i) => {
-            if (p.link === undefined) return p.text;
-            const href = mentions?.href(p.link);
-            return href ? <a key={i} className="dbui-link" href={href} data-object={`${p.ref.type}:${p.ref.id}`} onClick={(e) => e.stopPropagation()}>{p.text}</a> : p.text;
-          })}
-        </span>
-      );
+      const runs = mentionRuns(storedText(row, prop));
+      const t = runs.map((r) => r.t).join("");
+      if (!t) return null;
+      return <span className={cls} data-tip={wrap ? undefined : t}><TextRuns runs={runs} mentions={mentions} /></span>;
     }
     case "url": case "email": case "phone": {
       const c = valueCase(row.values?.[prop.id]);

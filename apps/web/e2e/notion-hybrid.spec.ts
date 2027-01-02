@@ -58,7 +58,7 @@ test("Hybrid-Import: Struktur zuerst, gesperrte Platzhalterseite, Fortsetzen nac
   // Mit Export gibt es keine Link-Liste: importiert wird alles Geteilte.
   await expect(dialog.getByLabel("Notion links")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Import with export" }).click();
-  await expect(page.getByTestId("hybrid-running")).toBeVisible();
+  await page.getByTestId("notion-preview").getByRole("button", { name: "Start import" }).click({ timeout: 60_000 });
 
   // Struktur steht, 9 von 10 Seiten kommen sofort aus dem ZIP, eine wartet auf die (angehaltene) API.
   await expect(page.getByTestId("hybrid-running")).toHaveAttribute("data-phase", "content", { timeout: 60_000 });
@@ -102,6 +102,7 @@ test("Hybrid-Import: Struktur zuerst, gesperrte Platzhalterseite, Fortsetzen nac
   await expect(page.getByTestId("hybrid-report")).not.toContainText("ntn_test_token");
   await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
   await expect(page.getByTestId("hybrid-pill")).toHaveCount(0);
+  expect(world.get("comments")).toBe(0);
   // Die Seite ist entsperrt und hat ihren Inhalt; genau eine Inhaltsanfrage ging an Notion.
   await expect(page.getByTestId("import-pending")).toHaveCount(0);
   await expect(blockEditor(page)).toContainText("Notes body");
@@ -143,6 +144,7 @@ test("Hybrid-Import: einzeln geladene Teil-ZIPs zusammen wählen", async ({ page
   await dialog.getByTestId("hybrid-zip").setInputFiles([part(2, files.slice(half)), part(1, files.slice(0, half))]);
   await expect(dialog.locator(".hybrid-zip-name")).toHaveText("Export-elija-Part-1.zip + 1 more");
   await dialog.getByRole("button", { name: "Import with export" }).click();
+  await page.getByTestId("notion-preview").getByRole("button", { name: "Start import" }).click({ timeout: 60_000 });
   await expect(page.getByTestId("hybrid-summary")).toContainText("Imported 6 pages, 4 rows, 2 databases.", { timeout: 60_000 });
   await expect(page.getByTestId("hybrid-report")).not.toContainText("in Notion but not in the export");
   // Inhalt kam aus den Teilen, nicht über die API.
@@ -163,4 +165,57 @@ test("Hybrid-Import: Markdown-Export wird erklärt statt halb importiert", async
   await dialog.getByRole("button", { name: "Import with export" }).click();
   await expect(page.getByTestId("hybrid-error")).toContainText("needs the HTML export");
   await expect(page.getByRole("treeitem", { name: "Home", exact: true })).toHaveCount(0);
+});
+
+// #900: eigene Phase nach dem Import, fehlendes Recht sichtbar und dort fortsetzbar, Herkunft am Kommentar.
+test("Hybrid-Import: offene Kommentare, erst ohne Leserecht, dann fortgesetzt", async ({ page, browserName }) => {
+  test.setTimeout(120_000);
+  const shot = async (name: string) => {
+    if (process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium") return;
+    for (const scheme of ["light", "dark"] as const) for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000], [375, 812]] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width, height });
+      await page.screenshot({ path: `test-results/screens/notion-comments-${name}-${scheme}-${width}.png`, animations: "disabled" });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.setViewportSize({ width: 1280, height: 820 });
+  };
+  const world = smallWorld();
+  world.comment(IDS.HOME, uid(0xc, 1), uid(0xc, 2), "Is this still current?");
+  world.comment(IDS.HOME, uid(0xc, 3), uid(0xc, 2), "Yes, since May.", { by: "Jo" });
+  world.canReadComments = false;
+  await fakeNotion(page, { world, children: 0 });
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await ready(page);
+  const dialog = await openNotionImport(page);
+  await dialog.getByLabel("Integration token").fill("ntn_test_token");
+  await dialog.getByTestId("hybrid-zip").setInputFiles(zipFile(world));
+  await dialog.getByRole("checkbox", { name: "Open comments" }).check();
+  await dialog.getByRole("checkbox", { name: "Open comments" }).scrollIntoViewIfNeeded();
+  await shot("options");
+  await dialog.getByRole("button", { name: "Import with export" }).click();
+  await page.getByTestId("notion-preview").getByRole("button", { name: "Start import" }).click({ timeout: 60_000 });
+  await expect(page.getByTestId("hybrid-summary")).toBeVisible({ timeout: 60_000 });
+  const note = page.getByTestId("notion-comments");
+  await expect(note).toHaveAttribute("data-state", "blocked", { timeout: 30_000 });
+  await expect(note).toContainText("Turn on “Read comments”");
+  expect(world.get("comments")).toBe(1);
+  await note.scrollIntoViewIfNeeded();
+  await shot("blocked");
+
+  world.canReadComments = true;
+  await note.getByRole("button", { name: "Continue comments" }).click();
+  await expect(note).toHaveAttribute("data-state", "done", { timeout: 30_000 });
+  await expect(note).toContainText("2 comments added");
+  await shot("done");
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+  await page.getByRole("treeitem", { name: "Home", exact: true }).click();
+  await expect(page.getByLabel("Page title")).toHaveValue("Home");
+  await page.getByRole("button", { name: "Page comments, 2" }).click();
+  const first = page.getByTestId("page-comment").first();
+  await expect(first).toContainText("Mira");
+  await expect(first).toContainText("from Notion");
+  await expect(page.getByTestId("page-comment").nth(1)).toContainText("Yes, since May.");
+  await shot("page");
 });
