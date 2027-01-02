@@ -48,6 +48,7 @@ export { FormDrafts, type FormDraft, BasedFormDialog, BasedInlineForm, BasedInli
 export { BasedToast, TOAST_MS, TOAST_TOUCH_MS, type BasedToastProps } from "./toast.js";
 export { BasedEditableText, BasedPropertyRow, type BasedPropertyRowProps } from "./property.js";
 export { BasedCheck, BasedTextArea, type BasedCheckProps, type BasedTextAreaProps } from "./form.js";
+export { BasedFieldGroup, type BasedFieldGroupProps } from "./fieldGroup.js";
 import "./elements.css";
 export { BasedHints, type BasedHint, type BasedHintsProps } from "./hints.js";
 export { BasedEmpty, type BasedEmptyAction, type BasedEmptyProps } from "./empty.js";

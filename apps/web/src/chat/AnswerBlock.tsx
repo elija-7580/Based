@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { BasedButton, BasedCheck, BasedField, BasedPicker } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedField, BasedFieldGroup, BasedPicker } from "@based/ui/astryx";
 import { pastedSecret } from "@based/brain/secrets";
 import { copyText } from "../shell/copyText.js";
 import { useRowMove } from "../shell/rowMove.js";
@@ -16,6 +16,16 @@ export const AnswerReply = createContext<((code: string) => {
   key: string; suffix?: string; conversation: string; answered: boolean; send: (text: string) => Promise<boolean>;
 } | undefined) | undefined>(undefined);
 
+/**
+ * The browser only scrolls for the focused control, and not at all while that is in view: its name or its message can
+ * stay cut off. So the whole question comes into view. If it is taller than the chat, its name and first answer win.
+ */
+function leadTo(question: HTMLElement | null | undefined): void {
+  question?.querySelector<HTMLElement>("input, button")?.focus();
+  question?.scrollIntoView({ block: "nearest" });
+  question?.querySelector(".astryx-field-label")?.scrollIntoView({ block: "nearest" });
+}
+
 function Reply({ title, fields, target }: {
   title: string; fields: Field[]; target: ReturnType<NonNullable<React.ContextType<typeof AnswerReply>>>;
 }) {
@@ -24,7 +34,6 @@ function Reply({ title, fields, target }: {
   const [led, setLed] = useState(-1);
   const [status, setStatus] = useState<"idle" | "busy" | "failed" | "copied" | "sent">("idle");
   const pending = useRef(false);
-  const id = useId();
   const questions = useRef<(HTMLDivElement | null)[]>([]);
   const note = useRef<HTMLSpanElement>(null);
   const held = useRef(false);
@@ -56,7 +65,7 @@ function Reply({ title, fields, target }: {
     if (wrong >= 0) {
       // The message has to stand at the field before the focus arrives there, so both are read together.
       flushSync(() => setLed(wrong));
-      questions.current[wrong]?.querySelector<HTMLElement>("input, button")?.focus();
+      leadTo(questions.current[wrong]);
       return;
     }
     pending.current = true;
@@ -73,19 +82,18 @@ function Reply({ title, fields, target }: {
       {fields.map(({ kind, label, options }, i) => {
         const selected = values[i]!, value = selected[0] ?? "";
         const error = led >= 0 ? errors[i] : undefined;
-        // A text field shows and announces its own error; a choice has none, so the message belongs to the group.
-        const groupError = kind === "single" || kind === "multiple" ? error : undefined;
-        return <div key={label} role="group" aria-label={label} ref={(el) => { questions.current[i] = el; }}
-          {...(groupError ? { "aria-describedby": `${id}-${i}` } : {})}>
-          {kind === "single" ? <BasedPicker label={label} disabled={busy} value={value} defaultValue="" emptyLabel={label}
-            options={options.map(id => ({ id, label: id }))} onChange={v => change(i, [v])} />
-            : kind === "multiple" ? <><strong>{label}</strong>{options.map(option => <BasedCheck key={option} label={option}
-              disabled={busy} checked={selected.includes(option)} onChange={on => change(i, on ? [...selected, option] : selected.filter(v => v !== option))} />)}</>
-            : <BasedField label={label} value={value} required disabled={busy} autoComplete="off" {...(error ? { error } : {})}
+        // Every kind takes the same three, so name, "Required" and mistake look and sound alike in one form.
+        const shared = { label, required: true, disabled: busy, ...(error ? { error } : {}) };
+        return <div key={label} ref={(el) => { questions.current[i] = el; }}>
+          {kind === "single" ? <BasedFieldGroup {...shared}>
+            <BasedPicker label={label} brief disabled={busy} value={value} defaultValue="" emptyLabel="Choose an option"
+              options={options.map(id => ({ id, label: id }))} onChange={v => change(i, [v])} />
+          </BasedFieldGroup>
+            : kind === "multiple" ? <BasedFieldGroup {...shared}>{options.map(option => <BasedCheck key={option} label={option}
+              disabled={busy} checked={selected.includes(option)} onChange={on => change(i, on ? [...selected, option] : selected.filter(v => v !== option))} />)}</BasedFieldGroup>
+            : <BasedField {...shared} value={value} autoComplete="off"
               {...(kind === "date" ? { hint: "YYYY-MM-DD" } : kind === "number" ? { inputMode: "decimal" } : {})}
               onChange={v => change(i, [v])} />}
-          {/* Only the question that gets the focus speaks up. The others show their mistake and read it out when reached. */}
-          {groupError && <span key={led} id={`${id}-${i}`} className="answer-block-error" {...(led === i ? { role: "alert" } : {})}>{groupError}</span>}
         </div>;
       })}
       {target && <strong>Reply to {target.conversation}</strong>}

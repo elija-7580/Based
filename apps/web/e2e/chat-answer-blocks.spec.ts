@@ -119,6 +119,8 @@ test("a project form leads to the first mistake, sends once and keeps the focus"
   await expect(project).toBeFocused();
   await expect(project).toHaveAttribute("aria-invalid", "true");
   await expect(project).toHaveAccessibleDescription(/A response is required\./);
+  // Jede Frage sagt es gleich, ob Text, Zahl, Datum oder Auswahl.
+  await expect(block.locator(".astryx-field-label").filter({ hasText: "Required" })).toHaveCount(5);
 
   await project.fill("Harbor");
   await block.getByRole("textbox", { name: "Hours" }).fill("12.5");
@@ -133,7 +135,7 @@ test("a project form leads to the first mistake, sends once and keeps the focus"
   await send.click();
   const priority = block.getByRole("group", { name: "Priority" });
   await expect(priority.getByRole("button")).toBeFocused();
-  await expect(priority).toHaveAccessibleDescription("A response is required.");
+  await expect(priority).toHaveAccessibleDescription(/A response is required\./);
   await priority.getByRole("button").press("Enter");
   await page.getByRole("menuitem", { name: "High" }).click();
   await block.getByRole("checkbox", { name: "Design" }).click();
@@ -325,13 +327,16 @@ const long = [
   fence(`Form | ${sentence}\nSource | Project list\ntext | Describe ${sentence.slice(0, 120)}\nsingle | ${question} | ${sentence} | None of them\nmultiple | Teams that ${sentence.slice(0, 110)} | ${word} | Design`),
 ].join("\n\n");
 
+/** Meldungen an einer Auswahl; die eines Textfelds steht nicht in einer Gruppe. */
+const wrongChoices = (page: Page) => page.locator('.answer-block [role="group"]').getByText(missing);
+
 /** Die langen Texte mit ihren Fehlern und der langen Auswahl, auf Telefonbreite. */
 async function longAnswer(page: Page) {
   await page.setViewportSize({ width: 390, height: 844 });
   await answer(page, long);
   await expect(page.locator(".answer-block")).toHaveCount(2);
   await page.getByRole("button", { name: "Copy reply" }).click();
-  await expect(page.locator(".answer-block-error")).toHaveCount(2);
+  await expect(wrongChoices(page)).toHaveCount(2);
 }
 
 test("long names, questions and options stay readable on a phone", async ({ page }) => {
@@ -354,7 +359,7 @@ test("long names, questions and options stay readable on a phone", async ({ page
   await choice.click();
   await page.getByRole("menuitem", { name: sentence }).click();
   await expect(choice).toContainText(sentence);
-  await expect(page.locator(".answer-block-error")).toHaveCount(1);
+  await expect(wrongChoices(page)).toHaveCount(1);
   expect(await cutLabels(page)).toEqual([]);
   await staysInWidth(page);
 });

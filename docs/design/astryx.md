@@ -76,6 +76,7 @@ kit“ (`#prefs-kit`), aktuelle [Bildregeln](screens/README.md).
 | `BasedMenu` | Menü an einem Button: `items` mit `label`, `description`, `danger`, `{}` = Trennlinie |
 | `BasedPopover` | freier Inhalt an einem Auslöser |
 | `BasedField` | einzeiliges Feld mit Label, `hint`, `error` |
+| `BasedFieldGroup` | eine Frage mit `BasedPicker` oder mehreren `BasedCheck` statt Textfeld: Label, `required`, `error` wie bei `BasedField` |
 
 ```tsx
 import { BasedButton, BasedDialog, BasedField } from "@based/ui/astryx";

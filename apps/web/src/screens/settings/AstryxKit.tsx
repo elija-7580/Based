@@ -9,6 +9,7 @@ import { EmptyDesk } from "../Desk.js";
 import { LinkRows } from "./parts.js";
 import { ThemeChoice } from "./ThemeChoice.js";
 import { PriorityIcon, ProgressCircle, StatusCircle } from "@based/ui";
+import { BasedFieldGroup } from "@based/ui/astryx";
 import { Suspense, useState } from "react";
 import { sidePart } from "../../shell/part.js";
 import type { ChatPart } from "@based/brain";
@@ -126,8 +127,10 @@ export function AstryxKit() {
               search={(q) => KIT_PEOPLE.filter((p) => (p.label + " " + p.id).toLowerCase().includes(q.toLowerCase()))}
               parse={(text) => (/^\S+@\S+\.\S+$/.test(text.trim()) ? [{ id: text.trim(), label: text.trim() }] : [])} />
             <BasedTextArea label="Instructions" value={notes} onChange={setNotes} rows={3} hint="How this agent should work" />
-            <BasedCheck label="Researcher" description="finds and checks sources" checked={member} onChange={setMember} />
-            <BasedCheck label="Writer" checked={false} onChange={() => undefined} disabled />
+            <BasedFieldGroup label="Team" required error={member ? "" : "A response is required."}>
+              <BasedCheck label="Researcher" description="finds and checks sources" checked={member} onChange={setMember} />
+              <BasedCheck label="Writer" checked={false} onChange={() => undefined} disabled />
+            </BasedFieldGroup>
           </VStack>
         </Card>
       </VStack>
