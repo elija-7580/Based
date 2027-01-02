@@ -362,7 +362,7 @@ export function crmTools(ctx: ToolCtx): ToolDef[] {
         const source = ref ? parseObjectLink(ref) : undefined;
         if (ref && !source) throw new ToolError("source must be a based:// link, for example based://mail/<thread id>.");
         const added = addHistory(store, id, { day: date, text, ...(source ? { source: objectLink(source) } : {}) }, ctx.markdown);
-        return added ? `Noted for ${date}.` : "Already in the history. Nothing was added.";
+        return added ? `Noted for ${date}.` : "Already in the history, or removed from it by hand. Nothing was added.";
       },
     },
     {

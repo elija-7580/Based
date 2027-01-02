@@ -18,7 +18,7 @@
 // mit der ID "crmRecord"; es gibt keine Liste, die zwei Geräte gegeneinander überschreiben könnten.
 // Format: nur vorhandene Record-Formen plus die offene Blockart "crm" (docs/data-format.md).
 import {
-  FIRST_KEY, TITLE_PROPERTY_ID, ZERO_STAMP, dbops, keyBetween, keysBetween, makeBlock, plainText, rowsOf, setRelation, trashPages,
+  FIRST_KEY, TITLE_PROPERTY_ID, ZERO_STAMP, dbops, keyBetween, keysBetween, makeBlock, plainText, rowsOf, setRelation, trashPages, trashedRoot,
   type Block, type Database, type DatabaseView, type PropertySchema, type PropertyValue, type Tx, type WorkspaceStore,
 } from "@based/core";
 import {
@@ -411,6 +411,24 @@ export function allPeople(store: WorkspaceStore): PersonItem[] {
   return [...crm, ...sourceRows(store, src).map((b) => sourceItem(store, b, src)).filter((p) => !p.email || !emails.has(p.email))];
 }
 
+/**
+ * Nur für Vorschläge: je Adresse alle, die sie tragen, aus dem CRM und deiner eigenen Datenbank, außerhalb des Papierkorbs.
+ * Fasst anders als `allPeople` niemanden zusammen: Eine Adresse an zwei Stellen ist keine eindeutige Person.
+ */
+export function peopleByEmail(store: WorkspaceStore): ReadonlyMap<string, PersonItem[]> {
+  const src = peopleSource(store), own = src && src.databaseID !== PEOPLE_DB_ID && !trashedRoot(store, store.databases.get(src.databaseID)?.blockID ?? "") ? src : undefined;
+  const found = new Map<string, PersonItem[]>();
+  for (const p of [...(hasSpace(store) ? liveRows(store, PEOPLE_DB_ID).map((b) => personItem(store, b)) : []), ...(own ? sourceRows(store, own).map((b) => sourceItem(store, b, own)) : [])]) {
+    const email = normalizeEmail(p.email ?? "");
+    if (email) found.set(email, [...(found.get(email) ?? []), p]);
+  }
+  return found;
+}
+
+/** Nur für Vorschläge: „Companies“ liegt im Papierkorb, ihre Firmen zählen dort nicht. */
+export const companiesGone = (store: WorkspaceStore): boolean => hasSpace(store) && !!trashedRoot(store, COMPANIES_BLOCK_ID);
+export const liveCompanies = (store: WorkspaceStore): Block[] => (hasSpace(store) && !companiesGone(store) ? liveRows(store, COMPANIES_DB_ID) : []);
+
 function updateSourceRow(store: WorkspaceStore, b: Block, src: PeopleSource, patch: RecordPatch) {
   const schema = (f: keyof PeopleSource["columns"]) => { const id = src.columns[f]; return id ? store.databases.get(src.databaseID)?.properties.find((p) => p.id === id) : undefined; };
   const set = (f: keyof PeopleSource["columns"], s: string | undefined) => {
@@ -504,10 +522,10 @@ export function createCompany(store: WorkspaceStore, o: { name?: string; domain?
  * Firma dieser Domain und legt die Firma an, wenn es sie noch nicht gibt; Adressen bei allgemeinen Anbietern
  * (gmail.com …) legen nie eine Firma an.
  */
-export function createContact(store: WorkspaceStore, o: { name?: string; email?: string; phone?: string; companyID?: string; atMs?: number; linkCompany?: boolean }): Created {
+export function createContact(store: WorkspaceStore, o: { name?: string; email?: string; phone?: string; companyID?: string; atMs?: number; linkCompany?: boolean; /** Ein Vorschlag hat schon mit `peopleByEmail` gesucht. */ searched?: boolean }): Created {
   ensureSpace(store);
   const email = o.email ? normalizeEmail(o.email) : undefined;
-  if (email) {
+  if (email && !o.searched) {
     const existing = personByEmail(store, email);
     if (existing) return { id: existing.id, existed: true };
   }
