@@ -521,7 +521,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   };
   const nativeItems = native ? items.map(nativeRow) : [], split = items.length - further.length;
   useNativePart("search", !native ? undefined : {
-    sections: q ? (nativeItems.length ? [{ id: "hits", title: head, rows: nativeItems }] : [])
+    sections: q ? (nativeItems.length ? [{ id: "hits", ...(head ? { title: head } : {}), rows: nativeItems }] : [])
       : [{ id: "recent", title: "Recent", rows: nativeItems.slice(0, split) }, { id: "places", title: "Go to", rows: nativeItems.slice(split) }].filter((s) => s.rows.length),
     chips: q || narrowed ? [{ id: "titleOnly", label: "Title only", on: filters.titleOnly }, ...types.filter(o => o.id !== "all").map(o => ({ id: "type:" + o.id, label: o.label, on: o.id === type })),
       ...(currentPage && pageSearch ? [{ id: "inPage", label: "In this page", on: filters.inPage }] : []),

@@ -799,11 +799,13 @@ test("Handschrift: Modell steht da, „Read“ schickt ein Bild der Auswahl, „
 });
 
 // Die Seite geht mit ⌘Z in den Papierkorb: Sonst läge beim nächsten Öffnen ihre große Karte neben dem Zettel.
+/** Seiten im Papierkorb. Die Seitenleiste nennt die Zahl nicht. */
+const trashed = (page: Page) => page.evaluate(() => (globalThis as unknown as { __based: { client: { getState(): { outline?: { trash: unknown[] } } } } }).__based.client.getState().outline?.trash.length ?? 0);
+
 test("Lasso: ⌘Z nach „Turn into page“ räumt die Seite weg, ⇧⌘Z holt sie wieder", async ({ page }) => {
   await fresh(page);
   const board = await newBoard(page);
   const c = await center(page);
-  const trash = page.getByRole("button", { name: /^Trash/ });
   await board.focus();
   await page.keyboard.press("n");
   await page.mouse.click(c.x, c.y);
@@ -814,11 +816,11 @@ test("Lasso: ⌘Z nach „Turn into page“ räumt die Seite weg, ⇧⌘Z holt s
   await page.getByTestId("board-lasso-menu").getByRole("button", { name: "Turn into page" }).click();
   await expect(board.locator(".wb-live")).toHaveText("Turned into the page “Offsite plan”");
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(trash).toHaveAccessibleName("Trash, 1 page");
+  await expect.poll(() => trashed(page)).toBe(1);
   await page.keyboard.press("ControlOrMeta+Shift+z");
-  await expect(trash).toHaveAccessibleName("Trash");
+  await expect.poll(() => trashed(page)).toBe(0);
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(trash).toHaveAccessibleName("Trash, 1 page");
+  await expect.poll(() => trashed(page)).toBe(1);
   // Weggehen und wiederkommen: nur der Zettel (WebKit in Playwright speichert nichts über ein Neuladen hinweg).
   await page.getByRole("treeitem", { name: /Welcome to Based/ }).first().click();
   await expect(board).toHaveCount(0);
@@ -832,7 +834,7 @@ test("Lasso: „Turn into page“ mit Verbindung nach außen lässt sich mehrmal
   await fresh(page);
   const board = await newBoard(page);
   const c = await center(page);
-  const trash = page.getByRole("button", { name: /^Trash/ }), live = board.locator(".wb-live");
+  const live = board.locator(".wb-live");
   await board.focus();
   for (const [dx, text] of [[-220, "Draft"], [220, "Outside"]] as const) {
     await page.keyboard.press("n");
@@ -850,18 +852,18 @@ test("Lasso: „Turn into page“ mit Verbindung nach außen lässt sich mehrmal
   await expect(live).toHaveText("Turned into the page “Draft”");
   for (let i = 0; i < 2; i++) {
     await page.keyboard.press("ControlOrMeta+z");
-    await expect(trash).toHaveAccessibleName("Trash, 1 page");
+    await expect.poll(() => trashed(page)).toBe(1);
     await expect(board).toHaveAttribute("data-objects", "3");
     await page.keyboard.press("ControlOrMeta+Shift+z");
-    await expect(trash).toHaveAccessibleName("Trash");
+    await expect.poll(() => trashed(page)).toBe(0);
     await expect(board).toHaveAttribute("data-objects", "3");
   }
   await expect(page.getByTestId("board-notice")).toHaveCount(0);
   // Inzwischen in einem anderen Fenster endgültig gelöscht: ⇧⌘Z lässt alles, wie es ist, statt den Zettel zu nehmen.
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(trash).toHaveAccessibleName("Trash, 1 page");
+  await expect.poll(() => trashed(page)).toBe(1);
   await page.evaluate(() => (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<unknown> } } }).__based.client.command({ op: "emptyTrash" }));
-  await expect(trash).toHaveAccessibleName("Trash");
+  await expect.poll(() => trashed(page)).toBe(0);
   await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect(page.getByTestId("board-notice")).toHaveText("The new page was deleted for good, so the board stays as it was.");
   await page.getByRole("treeitem", { name: /Welcome to Based/ }).first().click();
@@ -875,7 +877,7 @@ test("Lasso: „Turn into page“ neben einer verknüpften Seite und zweimal nac
   await fresh(page);
   const board = await newBoard(page);
   const c = await center(page);
-  const trash = page.getByRole("button", { name: /^Trash/ }), menu = page.getByTestId("board-lasso-menu"), live = board.locator(".wb-live");
+  const menu = page.getByTestId("board-lasso-menu"), live = board.locator(".wb-live");
   const circle = (x: number, y: number, w: number, h: number) => stroke(page, [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]);
   const undo = () => page.keyboard.press("ControlOrMeta+z"), redo = () => page.keyboard.press("ControlOrMeta+Shift+z");
   const note = async (dx: number, text: string) => {
@@ -901,17 +903,17 @@ test("Lasso: „Turn into page“ neben einer verknüpften Seite und zweimal nac
   await toPage(220, "Second");
   for (let i = 0; i < 2; i++) {
     await undo();
-    await expect(trash).toHaveAccessibleName("Trash, 1 page");
+    await expect.poll(() => trashed(page)).toBe(1);
     await undo();
-    await expect(trash).toHaveAccessibleName("Trash, 2 pages");
+    await expect.poll(() => trashed(page)).toBe(2);
     await redo();
-    await expect(trash).toHaveAccessibleName("Trash, 1 page");
+    await expect.poll(() => trashed(page)).toBe(1);
     await redo();
-    await expect(trash).toHaveAccessibleName("Trash");
+    await expect.poll(() => trashed(page)).toBe(0);
   }
   await undo();
   await undo();
-  await expect(trash).toHaveAccessibleName("Trash, 2 pages");
+  await expect.poll(() => trashed(page)).toBe(2);
 
   // Eine vorhandene Seite als Gegenstück.
   await page.keyboard.press("l");
@@ -930,9 +932,9 @@ test("Lasso: „Turn into page“ neben einer verknüpften Seite und zweimal nac
   await expect(live).toHaveText("Turned into the page “First”");
   for (let i = 0; i < 2; i++) {
     await undo();
-    await expect(trash).toHaveAccessibleName("Trash, 3 pages");
+    await expect.poll(() => trashed(page)).toBe(3);
     await redo();
-    await expect(trash).toHaveAccessibleName("Trash, 2 pages");
+    await expect.poll(() => trashed(page)).toBe(2);
   }
   await expect(page.getByTestId("board-notice")).toHaveCount(0);
 });
