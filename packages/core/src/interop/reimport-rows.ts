@@ -4,8 +4,8 @@
 // Zeilen eines Exports den Zeilen in Based zuordnen (GitHub #622). Eine Zeile, die nur in der CSV-Datei steht, hat keine
 // Notion-ID; ihre Kennung ist aus Titel oder Platz abgeleitet. Kommt später ihre Seite dazu, fehlt sie oder stehen die
 // Zeilen anders, ist es trotzdem dieselbe Zeile: der Import nimmt dann die Kennung, unter der sie schon in Based steht.
-// Im Zweifel nie zusammenführen: erst die Kennung, dann der genaue Titel, den die Zeile beim letzten Import hatte. Was
-// danach mehrdeutig ist, bleibt in Based stehen, die Zeile der Quelle kommt als neue dazu, und der Bericht zählt beides.
+// Wann zwei dieselben sind, sagt `identity.ts`. Was danach offen ist, bleibt in Based stehen, die Zeile der Quelle kommt als
+// neue dazu, und der Bericht zählt beides.
 import { canonicalStringify } from "../json.js";
 import type { Block, Database, PropertyValue } from "../model/records.js";
 import { plainText } from "../richtext.js";
@@ -13,9 +13,10 @@ import { convertValue } from "../store/conversion.js";
 import type { WorkspaceStore } from "../store/store.js";
 import type { ImportBuilderWire } from "./builder.js";
 import { contentFingerprint, derivedID, IMPORT_FINGERPRINT_KEY, IMPORT_SOURCE_KEY, importFingerprint, isDerivedID } from "./importids.js";
-import { renameImport } from "./reimport-adopt.js";
+import { identify, type Proof } from "./identity.js";
+import { onlyOnce, renameImport } from "./reimport-adopt.js";
 import { blockChanged, importedSchema, unchangedInside } from "./reimport-merge.js";
-import { exactTitle, groupBy, uniquePairs } from "./row-titles.js";
+import { exactTitle, groupBy } from "./row-titles.js";
 
 /** Notion-ID der Seite, deren Inhalt eine Zeile mit abgeleiteter Kennung bekommen hat. */
 const sourceOf = (b: Block): string | undefined => { const v = (b as unknown as Record<string, unknown>)[IMPORT_SOURCE_KEY]; return typeof v === "string" ? v : undefined; };
@@ -48,11 +49,12 @@ interface Plan {
   ids: Map<string, string>;
   /** Zeile (alte Kennung) → ihr Record mit Ergänzungen aus dem Bestand. */
   rows: Map<string, Block>;
-  /** Über Titel und Werte zugeordnet, davon über den vereinfachten Titel. */
-  byTitle: number;
-  simplified: number;
-  /** Zeilen in Based, die zu keiner der gleichnamigen sicher gehören (sie bleiben). */
+  /** Ohne Notion-ID zugeordnet, je Beweis. */
+  found: Record<"values" | "title" | "simplified", number>;
+  /** Zeilen in Based, neben denen eine neue gleichen Titels entsteht (sie bleiben). */
   unsure: string[];
+  /** Alle Kennungen dieses Imports: eine Zeile, die er selbst führt, bekommt keine andere. */
+  own: ReadonlySet<string>;
 }
 
 /** Importierte, nicht gelöschte Zeilen einer Datenbank, ohne Vorlagen. */
@@ -68,13 +70,13 @@ function overExisting(row: Block, old: Block): Block {
 }
 
 /** Steht in beiden ein Wert derselben Spalte und ist er verschieden? Beziehungen und Dateien kennt die CSV nur als Text. */
-const contradicts = (row: Block, old: Block): boolean => Object.entries(row.values ?? {}).some(([k, v]) => {
-  const was = old.values?.[k];
+const contradicts = (row: Block, known: NonNullable<Block["values"]>): boolean => Object.entries(row.values ?? {}).some(([k, v]) => {
+  const was = known[k];
   return was !== undefined && !("relation" in (was as object)) && !("files" in (was as object)) && canonicalStringify(was) !== canonicalStringify(v);
 });
 
 /** Zeile der Quelle, als die eine Zeile in Based zuletzt importiert wurde: Titel und, wenn beweisbar, ihre Werte. */
-interface Origin { title: string; values?: string }
+interface Origin { title: string; values?: NonNullable<Block["values"]> }
 
 /** Kennungen, die der HTML-Weg aus Titel und Nummer bildet: Kennung → Titel. */
 function labelled(origin: string, rows: readonly Block[], known: (id: string) => boolean): Map<string, string> {
@@ -110,10 +112,10 @@ function originsOf(stored: readonly Block[], rows: readonly Block[], labels: Rea
   const out = new Map<Block, Origin>();
   for (const old of stored) {
     const now = titleOf(old), label = labels.get(old.id);
-    if (!blockChanged(old)) { out.set(old, { title: label ?? now, values: valuesKey(old) }); continue; }
-    const test = (row: Block, title: string): Origin | undefined => (proven(old, row.text, row.values) ? { title, values: valuesKey(row) } : undefined);
+    if (!blockChanged(old)) { out.set(old, { title: label ?? now, values: old.values ?? {} }); continue; }
+    const test = (row: Block, title: string): Origin | undefined => (proven(old, row.text, row.values) ? { title, values: row.values ?? {} } : undefined);
     const among = (title: string) => { for (const row of variants(title)) { const hit = test(row, title); if (hit) return hit; } return undefined; };
-    const renamed = (row: Block): Origin | undefined => (proven(old, row.text, old.values) ? { title: titleOf(row), values: valuesKey(old) } : test(row, titleOf(row)));
+    const renamed = (row: Block): Origin | undefined => (proven(old, row.text, old.values) ? { title: titleOf(row), values: old.values ?? {} } : test(row, titleOf(row)));
     const same = byID.get(old.id);
     let found = among(label ?? now);
     if (!found && label === undefined) {
@@ -132,118 +134,73 @@ function originsOf(stored: readonly Block[], rows: readonly Block[], labels: Rea
 
 function planRows(store: WorkspaceStore, next: Database, origin: string, source: readonly Block[], complete: ReadonlySet<string>, plan: Plan) {
   const dbID = next.id, rows = inStoredTypes(store, next, store.databases.get(dbID)!, source), asRead = new Map(source.map((r) => [r.id, r]));
-  const stored = importedRows(store, dbID);
-  const open = new Map(stored.map((b) => [b.id, b]));
-  const titleCount = new Map([...groupBy(rows, titleOf)].map(([t, l]) => [t, l.length])), oldCount = new Map([...groupBy(stored, titleOf)].map(([t, l]) => [t, l.length]));
+  const mine = new Set(rows.map((r) => r.id));
+  // Steht die Zeile aus Based an anderer Stelle selbst in diesem Import, ist sie hier keine andere.
+  const elsewhere = (id: string | undefined) => id !== undefined && plan.own.has(id) && !mine.has(id);
+  const here = importedRows(store, dbID), stored = here.filter((b) => !elsewhere(b.id) && !elsewhere(sourceOf(b)));
   const labels = labelled(origin, rows, (id) => store.blocks.has(id));
   const hasPage = (b: Block) => complete.has("b:" + b.id);
-  const left = new Set(rows);
-  const join = (row: Block, old: Block) => {
-    left.delete(row);
-    open.delete(old.id);
-    const paged = !isDerivedID(old.id) || sourceOf(old) !== undefined || store.children("b:" + old.id).length > 0;
-    if (hasPage(row)) { if (row.id !== old.id && !isDerivedID(row.id)) plan.rows.set(row.id, { ...asRead.get(row.id)!, [IMPORT_SOURCE_KEY]: row.id }); }
-    else if (paged) plan.rows.set(row.id, overExisting(asRead.get(row.id)!, old));
-    if (row.id !== old.id) plan.ids.set(row.id, old.id);
-  };
-
-  // 1. Notions eigene Kennung, auch die gemerkte.
-  const bySource = new Map(stored.flatMap((b) => { const s = sourceOf(b); return s === undefined ? [] : [[s, b] as const]; }));
-  for (const row of rows) {
-    if (isDerivedID(row.id)) continue;
-    const old = bySource.get(row.id) ?? open.get(row.id);
-    if (old && open.has(old.id)) join(row, old);
-  }
-
-  // 2. Der genaue Titel; bei mehreren entscheiden die Werte. Eine Zeile mit Seite nimmt nur eine, die noch keine hat.
+  /** Trägt keinen Inhalt einer importierten Seite. */
   const pageless = (b: Block) => sourceOf(b) === undefined && store.children("b:" + b.id).every((c) => importFingerprint(store.blocks.get(c)!) === undefined);
-  // Eine Seite ohne Notion-ID hat selbst nur eine abgeleitete Kennung: dann ist ihr früherer Inhalt kein Gegenbeweis.
-  const unnamed = (row: Block, old: Block) => isDerivedID(row.id) && isDerivedID(old.id) && sourceOf(old) === undefined;
-  const fits = (row: Block, old: Block) => !hasPage(row) || pageless(old) || unnamed(row, old);
-  // Ohne gleiche Werte reicht der Titel nur, wenn nichts unter eine fremde Zeile geraten kann: was in Based geändert ist,
-  // bleibt dann für sich, und eine Zeile ohne Seite bekommt nicht den Text einer anderen.
+  const origins = originsOf(stored, rows, labels);
+  // Frühere Fassungen gaben Zeilen ohne Seite zufällige Kennungen: die sehen aus wie die von Notion, beweisen aber nichts.
+  const random = !isDerivedID(dbID);
+  const notionID = (old: Block) => sourceOf(old) ?? (mine.has(old.id) || !(isDerivedID(old.id) || (random && pageless(old))) ? old.id : undefined);
   const changed = (old: Block) => !unchangedInside(store, old.id);
-  // Ausnahme: gibt es den Titel auf beiden Seiten nur einmal, ist es dieselbe Zeile, die nur aus der gezeigten Ansicht fiel.
-  const only = (row: Block, old: Block) => titleCount.get(titleOf(row)) === 1 && oldCount.get(titleOf(old)) === 1;
-  const enough = (row: Block, old: Block) => fits(row, old) && !changed(old) && (hasPage(row) || pageless(old) || !contradicts(row, old) || only(row, old));
-  const pair = (row: Block, old: Block) => {
-    // Steht die Seite schon woanders, zieht sie nur um, wenn sonst Geändertes verloren ginge.
-    const page = hasPage(row) ? store.blocks.get(row.id) : undefined;
-    if (page && page.trashedAt === undefined && (!blockChanged(old) || blockChanged(page))) { left.delete(row); open.delete(old.id); return; }
-    if (row.id !== old.id) plan.byTitle += 1;
-    join(row, old);
+  const { pairs, openA, openB } = identify(rows, stored, {
+    idA: (row) => (isDerivedID(row.id) ? undefined : row.id),
+    idB: (old) => (isDerivedID(old.id) && sourceOf(old) === undefined ? undefined : notionID(old)),
+    titleA: (row) => plainText(row.text),
+    titleB: (old) => origins.get(old)!.title,
+    contradicts: (row, old) => {
+      const was = origins.get(old)!.values;
+      // Was die Quelle beim letzten Mal nannte, ist nicht mehr zu beweisen: dann muss alles, was sie heute nennt, schon dastehen.
+      return was ? contradicts(row, was) : contradicts(row, old.values ?? {}) || Object.keys(row.values ?? {}).some((k) => old.values?.[k] === undefined);
+    },
+    values: { a: valuesKey, b: (old) => { const v = origins.get(old)!.values; return v && canonicalStringify(v); } },
+    // Eine Zeile mit Seite nimmt nur eine, die noch keine hat (ohne Notion-ID ist ihr früherer Inhalt kein Gegenbeweis), und
+    // keine, wenn ihre Seite schon in Based steht: dann ist sie diese.
+    allowed: (row, old) => (!hasPage(row) || pageless(old) || (isDerivedID(row.id) && isDerivedID(old.id) && sourceOf(old) === undefined))
+      && (isDerivedID(row.id) || store.blocks.get(row.id)?.trashedAt !== undefined || !store.blocks.has(row.id)),
+    simplified: (row, old) => hasPage(row) === pageless(old),
+  });
+
+  const count = (by: Proof, row: Block, old: Block) => {
+    if (by === "id" || row.id === old.id) return;
+    plan.found[by === "title" && valuesKey(row) === canonicalStringify(origins.get(old)!.values ?? {}) ? "values" : by] += 1;
+  };
+  for (const { a: row, b: old, by } of pairs) {
+    const read = asRead.get(row.id)!;
+    count(by, row, old);
+    if (hasPage(row)) { if (row.id !== old.id && !isDerivedID(row.id)) plan.rows.set(row.id, { ...read, [IMPORT_SOURCE_KEY]: row.id }); }
+    else if (!isDerivedID(old.id) || sourceOf(old) !== undefined || store.children("b:" + old.id).length > 0) plan.rows.set(row.id, overExisting(read, old));
     // Die geänderte Zeile bleibt, wie sie ist. Liest der Import ihre Spalten jetzt als anderen Typ, merkt sie sich die Werte
     // der Quelle in diesem, sonst wäre beim nächsten Mal nicht mehr zu beweisen, welche Zeile sie ist.
-    const read = asRead.get(row.id)!;
-    if (read !== row && blockChanged(old) && origins.get(old)?.values === valuesKey(row)) {
+    const was = origins.get(old)!.values;
+    if (by !== "id" && read !== row && blockChanged(old) && was && canonicalStringify(was) === valuesKey(row)) {
       const mark = contentFingerprint({ ...old, ...(read.text !== undefined ? { text: read.text } : {}), values: read.values ?? {} } as Block);
       plan.rows.set(row.id, { ...(plan.rows.get(row.id) ?? read), [IMPORT_FINGERPRINT_KEY]: mark } as Block);
     }
-  };
-  const origins = originsOf([...open.values()], [...left], labels);
-  const olds = groupBy(open.values(), (b) => origins.get(b)!.title);
-  for (const [title, same] of groupBy(left, titleOf)) {
-    const there = olds.get(title);
-    if (there) for (const old of pairSameTitle(same, there, origins, { hasPage, pageless, changed, fits, enough, pair })) { plan.unsure.push(old.id); open.delete(old.id); }
+    if (row.id !== old.id) plan.ids.set(row.id, old.id);
   }
 
-  // 3. Titel, die Notion in Seite und CSV verschieden schreibt: nur eindeutig, und nur zwischen Seite und CSV.
-  const title = (b: Block) => origins.get(b)?.title ?? titleOf(b);
-  for (const [row, old] of uniquePairs(rows, stored, left, new Set(open.values()), (b) => plainText(b.text), title)) {
-    if (hasPage(row) === !pageless(old) || !enough(row, old)) continue;
-    plan.simplified += 1;
-    pair(row, old);
-  }
+  // Steht der Titel noch in der Quelle, kann es dieselbe Zeile sein, nur ohne ihre Seite oder mit anderen Werten: was mehr
+  // ist als eine unveränderte Zeile der CSV, bleibt dann stehen.
+  const listed = new Set(rows.map(titleOf)), withoutPage = new Set(rows.filter((r) => !hasPage(r)).map(titleOf));
+  for (const old of openB) if (pageless(old) ? changed(old) && listed.has(origins.get(old)!.title) : withoutPage.has(origins.get(old)!.title)) plan.unsure.push(old.id);
 
-  // 4. Die übrigen sind neu. Steht unter ihrer Kennung schon eine andere Zeile, bekommen sie eine eigene.
-  const claimed = new Set(plan.ids.values()), used = new Set([...rows.map((r) => r.id), ...claimed]), here = new Set(stored.map((b) => b.id));
-  for (const row of left) {
+  // Die übrigen sind neu. Steht unter ihrer Kennung schon eine andere Zeile, bekommen sie eine eigene.
+  const claimed = new Set(pairs.map(({ b }) => b.id)), used = new Set([...mine, ...claimed]), current = new Set(here.map((b) => b.id));
+  for (const row of openA) {
     if (!isDerivedID(row.id)) continue;
     const old = store.blocks.get(row.id);
-    const free = !old || (!here.has(old.id) && (pageless(old) || hasPage(row)) && !contradicts(row, old) && (labels.get(row.id) ?? titleOf(old)) === titleOf(row));
+    const free = !old || (!current.has(old.id) && (pageless(old) || hasPage(row)) && !contradicts(row, old.values ?? {}) && (labels.get(row.id) ?? titleOf(old)) === titleOf(row));
     if (free && !claimed.has(row.id)) continue;
     let id = row.id;
     do id = derivedID(id, "row", titleOf(row)); while (store.blocks.has(id) || used.has(id));
     used.add(id);
     plan.ids.set(row.id, id);
   }
-}
-
-interface Rules {
-  hasPage: (row: Block) => boolean;
-  /** Trägt noch keinen Inhalt einer Notion-Seite. */
-  pageless: (old: Block) => boolean;
-  /** In Based geändert, sie selbst oder ihr Inhalt. */
-  changed: (old: Block) => boolean;
-  fits: (row: Block, old: Block) => boolean;
-  /** Genügt der gleiche Titel, obwohl die Werte verschieden sind? */
-  enough: (row: Block, old: Block) => boolean;
-  pair: (row: Block, old: Block) => void;
-}
-
-/** Zeilen gleichen Titels zuordnen; zurück kommen die aus Based, von denen offen bleibt, ob die Quelle sie noch nennt. */
-function pairSameTitle(rows: readonly Block[], olds: readonly Block[], origins: ReadonlyMap<Block, Origin>, { hasPage, pageless, changed, fits, enough, pair }: Rules): Block[] {
-  const openRows = new Set(rows), openOlds = new Set(olds);
-  const take = (row: Block, old: Block) => { openRows.delete(row); openOlds.delete(old); pair(row, old); };
-  // Dieselben Werte wie beim letzten Import: erst unter derselben Kennung, dann in der Reihenfolge der Quelle.
-  const byID = new Map(rows.map((r) => [r.id, r]));
-  for (const old of olds) { const row = byID.get(old.id); if (row && origins.get(old)!.values === valuesKey(row) && fits(row, old)) take(row, old); }
-  const byValues = groupBy(openRows, valuesKey);
-  // Unveränderte zuerst: die Geänderte bleibt notfalls stehen.
-  for (const old of [...openOlds].sort((a, b) => Number(blockChanged(a)) - Number(blockChanged(b)))) {
-    const list = byValues.get(origins.get(old)!.values ?? "");
-    const at = list?.findIndex((row) => fits(row, old)) ?? -1;
-    if (at >= 0) take(list!.splice(at, 1)[0]!, old);
-  }
-  // Unverändertes folgt ohnehin der Quelle: welche der gleichnamigen es wird, macht keinen Unterschied.
-  const free = { page: [...openRows].filter(hasPage), bare: [...openRows].filter((r) => !hasPage(r)) };
-  for (const old of [...openOlds]) for (const list of [free.bare, free.page]) {
-    const row = list[0];
-    if (row && openOlds.has(old) && enough(row, old)) take(list.shift()!, old);
-  }
-  // Eine Zeile mit Notion-Seite ist nur offen, wenn die Quelle ihren Titel auch ohne Seite nennt: sonst trennt sie die Kennung.
-  const bare = !rows.every(hasPage);
-  return [...openOlds].filter((b) => (pageless(b) ? changed(b) : bare));
 }
 
 const rowsText = (n: number) => `${n} row${n === 1 ? "" : "s"}`;
@@ -257,15 +214,23 @@ export const rowsByDatabase = (w: ImportBuilderWire): Map<string, Block[]> => gr
  */
 export function adoptRows(store: WorkspaceStore, w: ImportBuilderWire, origins: readonly string[]): ImportBuilderWire {
   const rows = rowsByDatabase(w), complete = new Set(w.complete);
-  const plan: Plan = { ids: new Map(), rows: new Map(), byTitle: 0, simplified: 0, unsure: [] };
+  const plan: Plan = { ids: new Map(), rows: new Map(), found: { values: 0, title: 0, simplified: 0 }, unsure: [], own: new Set(w.blocks.map((b) => b.id)) };
   w.databases.forEach((d, i) => { if (store.databases.has(d.id)) planRows(store, d, origins[i] ?? d.id, rows.get(d.id) ?? [], complete, plan); });
-  if (plan.byTitle === 0 && plan.ids.size === 0 && plan.rows.size === 0 && plan.unsure.length === 0) return w;
-  const sources = new Map([...plan.rows].flatMap(([id, b]) => { const s = sourceOf(b); return s === undefined ? [] : [[plan.ids.get(id) ?? id, s] as const]; }));
-  const out = renameImport({ ...w, blocks: w.blocks.map((b) => plan.rows.get(b.id) ?? b) }, plan.ids);
+  // Wer seine Kennung behält, übernimmt auch nichts von der Zeile, die er sonst getroffen hätte.
+  const ids = onlyOnce(w, plan.ids);
+  for (const id of plan.ids.keys()) if (!ids.has(id)) plan.rows.delete(id);
+  const found = plan.found.values + plan.found.title + plan.found.simplified;
+  if (found === 0 && ids.size === 0 && plan.rows.size === 0 && plan.unsure.length === 0) return w;
+  const sources = new Map([...plan.rows].flatMap(([id, b]) => { const s = sourceOf(b); return s === undefined ? [] : [[ids.get(id) ?? id, s] as const]; }));
+  const out = renameImport({ ...w, blocks: w.blocks.map((b) => plan.rows.get(b.id) ?? b) }, ids);
   const lines: string[] = [], places = { ...out.places };
-  if (plan.byTitle > 0) lines.push(`Recognized ${rowsText(plan.byTitle)} without a Notion ID by title and values${plan.simplified > 0 ? ` (${plan.simplified} of them written differently in the page and the CSV file)` : ""}.`);
+  if (found > 0) lines.push(`Recognized ${rowsText(found)} without a Notion ID: ${[
+    ...(plan.found.values > 0 ? [`${plan.found.values} by title and values`] : []),
+    ...(plan.found.title > 0 ? [`${plan.found.title} by a title that occurs only once (no value contradicts it)`] : []),
+    ...(plan.found.simplified > 0 ? [`${plan.found.simplified} by a title that the page and the CSV file write differently (no value contradicts it)`] : []),
+  ].join(", ")}.`);
   if (plan.unsure.length > 0) {
-    const line = `${rowsText(plan.unsure.length)} in Based can’t be told apart from others with the same title: nothing was merged, and they were kept next to the rows of the source.`;
+    const line = `${rowsText(plan.unsure.length)} in Based ${plan.unsure.length === 1 ? "has" : "have"} the same title as a row of this export, but nothing proves it is the same one: nothing was merged, both are there.`;
     lines.push(line);
     places[line] = plan.unsure.slice(0, 50).map((id) => ({ kind: "block", id, title: "" }));
   }

@@ -42,15 +42,17 @@ Seiten über die API.
   ein Import dazwischen es nicht nannte. Woran der Import das erkennt, steht in
   [data-format.md](data-format.md) („Erneuter Import · Merkfelder“). Bei Importen von vor dem 26.12.2026 bleibt im Zweifel
   die Fassung in Based; der Bericht nennt die Anzahl.
-- **Im Zweifel nie zusammenführen** (HTML und Markdown, GitHub #622). Zeilen ohne Notion-ID erkennt ein Import an der
-  gemerkten Kennung, dann am genauen Titel, den sie beim letzten Import hatten, bei gleichen Titeln an ihren Werten. Der
-  vereinfachte Titel (Umbrüche, Leerzeichen, „@“ und Pfade erwähnter Seiten) gilt nur zwischen Seite und CSV und nur, wenn er
-  auf beiden Seiten einmal vorkommt. Umlaute, Emojis und Satzzeichen unterscheiden Titel. Eine in Based geänderte Zeile ohne
-  Notion-ID gilt nur als dieselbe, wenn die Quelle sie noch mit den Werten des letzten Imports nennt; sonst bleibt sie stehen,
-  und die Zeile der Quelle kommt als neue dazu. Gleichnamige Datenbanken unterscheidet ihr Inhalt, nicht Name, Spalten oder
-  Reihenfolge; ohne eindeutige Übereinstimmung entsteht eine neue,
-  und die bisherige bleibt mit ihren Zeilen auch in späteren Importen stehen. Der Bericht zählt Erkanntes („Recognized …“) und Offenes
-  („… can’t be told apart …“, „… added as new …“). Code: `reimport-rows.ts`, `reimport-adopt.ts`, `row-files.ts`.
+- **Im Zweifel nie zusammenführen** (HTML und Markdown, GitHub #622). Eine Regel für Datenbanken, Zeilen und die Zuordnung von
+  CSV-Zeile und Seite (`interop/identity.ts`):
+  1. Haben beide Seiten eine Notion-ID, auch aus Datei- oder Ordnername, entscheidet nur sie.
+  2. Fehlt sie auf einer Seite, muss der genaue Titel auf beiden Seiten genau einmal vorkommen, und kein Wert darf widersprechen.
+     Leer gegen gefüllt ist kein Widerspruch. Umlaute, Emojis und Satzzeichen unterscheiden Titel. Datenbanken brauchen dazu
+     gleiche Spalten und keine widersprechende Zeile unter den gemeinsamen.
+  3. Gleichnamige Zeilen sind nur dann dieselben, wenn alle Werte gleich sind. Sonst verdoppelte jeder Import derselben Datei sie.
+
+  Alles andere kommt neu dazu, und der Bericht nennt es („… nothing proves it is the same one …“). Zwischen Seite und CSV eines
+  Exports zählt nicht als Widerspruch, was Notion dort verschieden schreibt: Ziele von Links und Beziehungen, Umbrüche, „@“,
+  Zeitzone, Reihenfolge mehrerer Werte, Pfade von Dateien. Eine Kennung in Based vergibt ein Import höchstens einmal (`onlyOnce`).
 - In Based auf eine andere Seite verschobene Blöcke bleiben dort, die alte Seite steht als `conflict` im Bericht. Verschiebt
   Notion einen Block, zieht er um, außer er wurde in Based geändert.
 - Seiten werden nicht gelöscht, weil sie in Notion fehlen; ein voller Lauf meldet es. In Based Gelöschtes bleibt gelöscht.
@@ -323,17 +325,22 @@ Für einen Umzug ist der HTML-Export mit dem Hybrid-Import der richtige Weg; was
 ## Erneuter Export-Import (ZIP, Markdown und HTML)
 
 Code: `interop/reimport-adopt.ts` und `interop/reimport-rows.ts`, danach der gewöhnliche Abgleich in `interop/reimport-merge.ts`.
-Tests: `packages/core/test/notion-reimport-markdown.test.ts`.
+Tests: `packages/core/test/notion-reimport-markdown.test.ts` und `notion-identity.test.ts`; zufällige Abfolgen:
+`notion-identity-random.test.ts`.
 
 - **Was in Based steht, behält Kennung und Platz.** Frühere Fassungen lasen eine ganzseitige Datenbank als Seite und Datenbank
-  getrennt. Kommt derselbe Export noch einmal, bleibt dieser Aufbau: Die Datenbank wird an ihren Zeilen oder an Name, Platz und
-  Spalten erkannt, Spalten und Optionen am Namen. Eigene Zeilen, Spalten, Ansichten und Absätze bleiben. Nur ein neuer Workspace
+  getrennt. Kommt derselbe Export noch einmal, bleibt dieser Aufbau: Die Datenbank wird an den Notion-IDs ihrer Zeilen oder nach der
+  Regel oben erkannt, Spalten und Optionen am Namen. Eigene Zeilen, Spalten, Ansichten und Absätze bleiben. Nur ein neuer Workspace
   bekommt den neuen Aufbau.
-- **Zeilen ohne Seite** erkennt der Import am Titel, bei gleichen Titeln an den Werten, nicht am Platz. Bekommt eine solche Zeile
+- **Zeilen ohne Seite** erkennt der Import nach der Regel oben, nicht am Platz. Bekommt eine solche Zeile
   später ihre Seite, bleibt es dieselbe Zeile (`importSource`). Fehlt die Seite einer Zeile in einem Teil-Export, bleiben ihr
   Inhalt, ihre Relationen und Dateien.
 - **Geändertes verschwindet nicht.** Fehlt eine in Based geänderte Seite oder Zeile in der Quelle, bleibt sie stehen und zählt in
-  `keptLocalChanges`; Unverändertes kommt in den Papierkorb.
+  `keptLocalChanges`.
+- **Weggeräumt wird nur, was sicher weg ist.** Seiten und Datenbanken, die im Export fehlen, bleiben stehen, auch unverändert („Not in
+  this export, kept: …“). In den Papierkorb kommen nur unveränderte Zeilen, deren vollständige CSV im Export ist und sie nicht mehr
+  nennt. Entfernt werden unveränderte Blöcke einer Seite, deren Datei im Export ist; Seiten darin ziehen vorher auf die Seite um.
+  Der Bericht nennt jeweils Zahl und Grund, bei Zeilen und Seiten auch Titel (höchstens 20).
 - Wechselt eine Spalte beim neuen Lesen ihren Typ, werden auch die Werte der Zeilen umgewandelt, die bleiben. Passt einer nicht
   in den neuen Typ, behält die Spalte ihren alten.
 - Nicht zu unterscheiden sind Zeilen mit gleichem Titel und gleichen Werten. Wird eine Zeile ohne Seite in Based umbenannt und in
