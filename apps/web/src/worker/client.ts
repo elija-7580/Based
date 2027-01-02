@@ -356,7 +356,7 @@ export class StoreClient {
         if (ev.ok && p.req.type === "agents" && (receiptWrites.has(p.req.action.op) || p.req.action.op === "calendarTasks") && ev.result == null) {
           p.reject(new Error("An older Based window is managing this workspace. Save your work, close the other Based windows and reload."));
         } else if (ev.ok) p.resolve(ev.result);
-        else p.reject(ev.cancelled ? new RequestCancelled() : ev.refused ? new EditRefused(ev.error) : new Error(ev.error));
+        else p.reject(ev.cancelled ? new RequestCancelled() : ev.refused ? new EditRefused(ev.error, ev.kept) : new Error(ev.error));
         this.checkSettled();
         return;
       }

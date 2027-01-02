@@ -40,6 +40,8 @@ export class PageReplica {
   private confirmed = new Map<RecordKeyString, WireRecord | undefined>();
   /** Hier gelöscht: der Ausgangsstand davor. Kommt es zurück, kann der Worker es noch oder wieder haben, mit fremden Änderungen. */
   private removed = new Map<RecordKeyString, WireRecord>();
+  /** Abgelehnt und nirgends sonst gesichert: Hier steht die einzige Fassung. Sie bleibt, bis eine spätere gespeichert ist. */
+  private kept = new Set<RecordKeyString>();
   private unobserve: () => void;
   /** Letzter Fehler beim Speichern (z. B. schreibgeschützt). */
   lastError: string | undefined;
@@ -80,20 +82,20 @@ export class PageReplica {
       const mine = new Map(upserts.map((r) => [recordKey(r), r] as const));
       for (const [key, r] of mine) this.baseline.set(key, r);
       for (const key of deletions) this.baseline.delete(key);
-      const req: Request = { type: "applyLocal", pageID: this.pageID, upserts, deletions };
+      const req: Request = { type: "applyLocal", pageID: this.pageID, upserts, deletions, window: this.window };
       const discards = discardedRow(this.store);
       if (discards) req.discards = discards;
       if (this.applying) req.apart = this.applying;
       if (expected.length && c.origin !== "derived") req.expected = expected;
       if (restored.length && c.origin !== "derived") req.restored = restored;
-      if (c.origin === "undo" || c.origin === "redo") req.stepped = true;
+      if (c.origin === "undo") req.stepped = true;
       if (c.origin === "derived") req.derived = true;
       if (c.origin !== "derived" && this.store.liveText.size > 0) {
         const texts = upserts.flatMap((r) => (r.kind === "block" ? [r.data.id] : [])), live = texts.filter((id) => this.isLive(id));
         const soon = texts.filter((id) => !live.includes(id) && this.isLive(id, true));
         if (live.length > 0) req.live = live;
         if (soon.length > 0) {
-          Object.assign(req, { soon, window: this.window });
+          req.soon = soon;
           for (const id of soon) this.soon.add(id);
         }
       }
@@ -101,7 +103,7 @@ export class PageReplica {
       this.client.request(req).then(
         () => {
           this.lastError = undefined;
-          for (const key of sent) this.confirmed.set(key, mine.get(key));
+          for (const key of sent) { this.confirmed.set(key, mine.get(key)); if (!req.derived) this.kept.delete(key); }
           done();
           // Keep storage off the typing path. Agent handoffs and derived repairs are not personal edits.
           const now = Date.now();
@@ -117,7 +119,9 @@ export class PageReplica {
           // (für sie gibt es keinen gemeinsamen Stand) und für mehrere abgelehnte Änderungen hintereinander (C18-3).
           // Ein Widerspruch: Der gespeicherte Stand kommt gleich. Was bis dahin entsteht, zählt ab dem, was hier zu sehen ist,
           // sonst steckte der Widerspruch auch darin.
-          if (!(e instanceof EditRefused)) for (const key of sent) {
+          const stays = !(e instanceof EditRefused) || e.kept;
+          if (e instanceof EditRefused) for (const key of sent) { if (e.kept && mine.has(key)) this.kept.add(key); else this.kept.delete(key); }
+          if (stays) for (const key of sent) {
             if (this.baseline.get(key) !== mine.get(key)) continue;
             const last = this.confirmed.get(key);
             if (last) this.baseline.set(key, last);
@@ -180,11 +184,11 @@ export class PageReplica {
   receive(upserts: WireRecord[], deletions: RecordKeyString[], corrected?: readonly RecordKeyString[]) {
     const take = upserts.filter((r) => {
       const key = recordKey(r);
-      if (!this.inflight.has(key)) return true;
+      if (!this.inflight.has(key) && !this.kept.has(key)) return true;
       // eigenes Echo: nur den Stempel übernehmen, wenn der Inhalt schon stimmt; sonst kommt unsere neuere Fassung noch
       return WorkspaceStore.sameContent(this.store.record(key), r);
     });
-    const del = deletions.filter((k) => !this.inflight.has(k));
+    const del = deletions.filter((k) => !this.inflight.has(k) && !this.kept.has(k));
     for (const r of take) {
       const key = recordKey(r), here = this.store.record(key);
       // Ist die Fassung hier neuer, nimmt der Store diese nicht an. Dann bleibt auch der Ausgangsstand: Sonst nähme die

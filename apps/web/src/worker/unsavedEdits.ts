@@ -24,8 +24,11 @@ export interface UnsavedEdit {
   discards?: string;
 }
 
-/** Der Worker hat eine Änderung abgelehnt, weil jemand anderes dieselbe Stelle geändert hat, und schickt den gespeicherten Stand. */
-export class EditRefused extends Error { readonly refused = true; }
+/**
+ * Der Worker hat eine Änderung abgelehnt, weil jemand anderes dieselbe Stelle geändert hat, und schickt den gespeicherten
+ * Stand. `kept`: Er konnte sie nicht ganz sichern. Dann bleibt sie im Fenster stehen.
+ */
+export class EditRefused extends Error { constructor(message: string, readonly kept = false) { super(message); } }
 
 export const recordKeyOf = (r: WireRecord): RecordKeyString => `${r.kind}:${r.data.id}`;
 export const stampOf = (r: WireRecord | undefined) => r?.data.stamp as Stamp | undefined;
