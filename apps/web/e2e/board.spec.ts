@@ -870,6 +870,73 @@ test("Lasso: „Turn into page“ mit Verbindung nach außen lässt sich mehrmal
   await expect(board).toHaveAttribute("data-objects", "3");
 });
 
+// Zwischen zwei Seitenkarten ist die Verbindung auch ein Link von Seite zu Seite; den schreibt das Board, niemand sonst.
+test("Lasso: „Turn into page“ neben einer verknüpften Seite und zweimal nacheinander, ⌘Z räumt jede neue Seite weg", async ({ page }) => {
+  await fresh(page);
+  const board = await newBoard(page);
+  const c = await center(page);
+  const trash = page.getByRole("button", { name: /^Trash/ }), menu = page.getByTestId("board-lasso-menu"), live = board.locator(".wb-live");
+  const circle = (x: number, y: number, w: number, h: number) => stroke(page, [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]);
+  const undo = () => page.keyboard.press("ControlOrMeta+z"), redo = () => page.keyboard.press("ControlOrMeta+Shift+z");
+  const note = async (dx: number, text: string) => {
+    await page.keyboard.press("n");
+    await page.mouse.click(c.x + dx, c.y);
+    await page.keyboard.type(text);
+    await page.keyboard.press("Escape");
+  };
+  const toPage = async (dx: number, title: string) => {
+    await page.keyboard.press("l");
+    await circle(c.x + dx - 130, c.y - 150, 260, 300);
+    await expect(board).toHaveAttribute("data-selected", "1");
+    await menu.getByRole("button", { name: "Turn into page" }).click();
+    await expect(live).toHaveText(`Turned into the page “${title}”`);
+  };
+  await board.focus();
+  await note(-220, "First");
+  await note(220, "Second");
+  await page.keyboard.press("a");
+  await stroke(page, [[c.x - 220, c.y], [c.x, c.y + 10], [c.x + 220, c.y]]);
+  await expect(board).toHaveAttribute("data-objects", "3");
+  await toPage(-220, "First");
+  await toPage(220, "Second");
+  for (let i = 0; i < 2; i++) {
+    await undo();
+    await expect(trash).toHaveAccessibleName("Trash, 1 page");
+    await undo();
+    await expect(trash).toHaveAccessibleName("Trash, 2 pages");
+    await redo();
+    await expect(trash).toHaveAccessibleName("Trash, 1 page");
+    await redo();
+    await expect(trash).toHaveAccessibleName("Trash");
+  }
+  await undo();
+  await undo();
+  await expect(trash).toHaveAccessibleName("Trash, 2 pages");
+
+  // Eine vorhandene Seite als Gegenstück.
+  await page.keyboard.press("l");
+  await circle(c.x - 350, c.y - 150, 260, 300);
+  await menu.getByRole("button", { name: "Link a page" }).click();
+  const search = page.getByRole("dialog", { name: "Quick Find" });
+  await page.keyboard.type("Welcome");
+  await search.getByRole("option", { name: /Welcome to Based/ }).first().click();
+  await expect(board).toHaveAttribute("data-objects", "5");
+  await board.focus();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("l");
+  await circle(c.x - 350, c.y - 150, 260, 300);
+  await expect(board).toHaveAttribute("data-selected", "1");
+  await menu.getByRole("button", { name: "Turn into page" }).click();
+  await expect(live).toHaveText("Turned into the page “First”");
+  for (let i = 0; i < 2; i++) {
+    await undo();
+    await expect(trash).toHaveAccessibleName("Trash, 3 pages");
+    await redo();
+    await expect(trash).toHaveAccessibleName("Trash, 2 pages");
+  }
+  await expect(page.getByTestId("board-notice")).toHaveCount(0);
+});
+
 // Elija 17.11.: Text-Werkzeug – klicken und tippen; Auswahl umfärben; Rechtsklick nur mit Board-Einträgen.
 test("Text-Werkzeug: klicken und tippen legt Text an; T und einfach lostippen auch", async ({ page }) => {
   await fresh(page);
