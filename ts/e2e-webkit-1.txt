@@ -1,61 +1,61 @@
-success 61b7453c62af20b0b5e9d2a7f26367be8d2418ab
-  ✓  233 [webkit] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (5.4s)
-  ✓  235 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (5.6s)
-  ✓  236 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (5.8s)
-  ✓  237 [webkit] › e2e/tasks-area.spec.ts:396:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (3.0s)
-  ✓  238 [webkit] › e2e/tasks-area.spec.ts:411:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (4.4s)
-  ✓  234 [webkit] › e2e/typed-text-kept.spec.ts:69:1 › An idea and a page comment come back in a new tab until they are saved or closed, and never in a second open tab (24.8s)
-  ✓  239 [webkit] › e2e/tasks-area.spec.ts:436:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (6.2s)
-  ✓  241 [webkit] › e2e/tasks-area.spec.ts:473:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (2.9s)
-  ✓  240 [webkit] › e2e/typed-text-kept.spec.ts:98:1 › A note on a board is saved while someone types without a pause (10.3s)
-  ✓  242 [webkit] › e2e/tasks-area.spec.ts:513:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (4.2s)
-  ✓  244 [webkit] › e2e/tasks-area.spec.ts:536:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (5.8s)
-  ✓  243 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (11.6s)
-  ✓  245 [webkit] › e2e/tasks-area.spec.ts:561:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (7.1s)
-  ✓  246 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.0s)
-  ✓  247 [webkit] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (1.9s)
-  ✓  248 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (1.4s)
-  ✓  249 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (4.3s)
-  ✓  250 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (3.1s)
+success 97973e9299aa15e777ef25cc802be42a456b6175
+  ✓  223 [webkit] › e2e/tasks-area.spec.ts:192:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (dark) (2.5s)
+  ✓  224 [webkit] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (light) (4.6s)
+  ✓  225 [webkit] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) (4.5s)
+  ✓  226 [webkit] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (light) (3.4s)
+  ✓  227 [webkit] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (3.4s)
+  ✓  228 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (4.0s)
+  ✓  229 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (4.1s)
+  ✓  230 [webkit] › e2e/tasks-area.spec.ts:396:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (2.2s)
+  ✓  231 [webkit] › e2e/tasks-area.spec.ts:411:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (2.8s)
+  ✓  232 [webkit] › e2e/tasks-area.spec.ts:436:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (3.8s)
+  ✓  233 [webkit] › e2e/tasks-area.spec.ts:473:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (2.8s)
+  ✓  234 [webkit] › e2e/tasks-area.spec.ts:513:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (3.6s)
+  ✓  235 [webkit] › e2e/tasks-area.spec.ts:536:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (3.3s)
+  ✘  219 [webkit] › e2e/steady-answers.spec.ts:167:59 › board: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (35.0s)
+  ✓  236 [webkit] › e2e/tasks-area.spec.ts:561:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (5.2s)
+  ✓  237 [webkit] › e2e/steady-answers.spec.ts:167:59 › board: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (retry #1) (5.5s)
+  ✓  239 [webkit] › e2e/steady-answers.spec.ts:180:96 › list in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (4.7s)
+  ✓  238 [webkit] › e2e/typed-text-kept.spec.ts:35:1 › An open table cell keeps its text over a reload and a closed tab (12.8s)
+  ✓  240 [webkit] › e2e/steady-answers.spec.ts:180:96 › gallery in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (4.3s)
+  ✓  242 [webkit] › e2e/steady-answers.spec.ts:180:96 › gallery: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (4.9s)
+  ✓  243 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (9.9s)
+  ✓  244 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.2s)
+  ✓  245 [webkit] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.4s)
+  ✓  241 [webkit] › e2e/typed-text-kept.spec.ts:69:1 › An idea and a page comment come back in a new tab until they are saved or closed, and never in a second open tab (23.4s)
+  ✓  246 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (2.4s)
+  ✓  248 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (5.8s)
+  ✓  247 [webkit] › e2e/typed-text-kept.spec.ts:98:1 › A note on a board is saved while someone types without a pause (10.8s)
+  ✓  249 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (3.4s)
 
 
-  1) [webkit] › e2e/mail.spec.ts:1675:1 › Mail: leere und wartende Zustände – alles gelesen, keine Treffer, Platzhalter in Zeilenform 
+  1) [webkit] › e2e/steady-answers.spec.ts:167:59 › board: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile 
 
-    TypeError: Cannot read properties of null (reading 'x')
+    Test timeout of 30000ms exceeded.
 
-      1685 |   await expect(page.getByTestId("mail-keys")).not.toContainText("archive");
-      1686 |   const e = (await empty.getByText("You're all caught up").boundingBox())!, l = (await page.getByTestId("mail-list").boundingBox())!;
-    > 1687 |   expect(Math.abs(e.x + e.width / 2 - (l.x + l.width / 2))).toBeLessThanOrEqual(16);
-           |                     ^
-      1688 |   await page.getByTestId("mail-filter").getByText("Unread").click();
-      1689 |   await expect(empty).toContainText("Nothing unread");
-      1690 |   // Ein Filter ist kein leerer Bereich: Zeichen statt Figur
-        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:1687:21
+    Error: locator.click: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for getByTestId('database-view').locator('.dbui-new-row').first()
+        - locator resolved to <button type="button" class="dbui-new-row">…</button>
+      - attempting click action
+        - waiting for element to be visible, enabled and stable
+        - element is visible, enabled and stable
+        - scrolling into view if needed
+        - done scrolling
+        - performing click action
 
-    Error Context: test-results/mail-Mail-leere-und-warten-afc27-r-Platzhalter-in-Zeilenform-webkit/error-context.md
 
-  2) [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - dark 
+      170 |   await page.keyboard.type("Row 00");
+      171 |   await expect(rows).toHaveCount(9);
+    > 172 |   await area.locator(".dbui-new-row").first().click();
+          |                                               ^
+      173 |   await expect(page.locator(".dbui-popover :is(input, textarea)")).toBeFocused();
+      174 |   await page.keyboard.type("Water the roses");
+      175 |   await page.keyboard.press("Enter");
+        at /home/runner/work/Based/Based/apps/web/e2e/steady-answers.spec.ts:172:47
 
-    Error: expect(received).toBe(expected) // Object.is equality
+    Error Context: test-results/steady-answers-board-New-b-58ef8-t-den-Namen-der-neuen-Zeile-webkit/error-context.md
 
-    Expected: 568
-    Received: 548
-
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
-
-      217 |       await expect(page.getByTestId("row-peek")).toHaveCount(0);
-      218 |       await expect(anchor).toBeInViewport();
-    > 219 |       await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(position);
-          |                                                                    ^
-      220 |       // die Zeile zeigt nur zwei Felder; das geänderte steht auf ihrer Seite
-      221 |       await anchor.tap();
-      222 |       await expect(page.getByTestId("row-peek")).toContainText("Morgen");
-        at /home/runner/work/Based/Based/apps/web/e2e/phone.spec.ts:219:68
-
-    Error Context: test-results/phone-Nachschlagen-Zeile-ä-c0000-ufgabe-abhaken---430---dark-webkit/error-context.md
-
-  2 flaky
-    [webkit] › e2e/mail.spec.ts:1675:1 › Mail: leere und wartende Zustände – alles gelesen, keine Treffer, Platzhalter in Zeilenform 
-    [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - dark 
-  246 passed (12.8m)
+  1 flaky
+    [webkit] › e2e/steady-answers.spec.ts:167:59 › board: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile 
+  247 passed (13.3m)
