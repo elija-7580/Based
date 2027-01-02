@@ -50,6 +50,8 @@ Blöcke schreiben, verschieben und verlinken, Tabellen, Code, Diagramme, Formeln
 
 Eine einfache Tabelle wird über das Blockmenü mit „Turn into database“ an derselben Stelle zur Datenbank: die erste Spalte ist der Titel der Zeile, jede weitere eine Textspalte mit Formatierung, Links und Erwähnungen. Leere Zellen und Zeilen bleiben, doppelte und fehlende Spaltennamen werden eindeutig. Ein Undo holt die Tabelle zurück. Spaltentypen werden nicht erraten. Links und Erwähnungen aus der ersten Spalte stehen im Inhalt der Zeile, weil ein Titel nur Text zeigt. Geprüft im Browser, auf Mac und Telefon nicht am Gerät. [Code](../../packages/core/src/editor/commands/table-database.ts) · [Prüfung](../../packages/core/test/table-to-database.test.ts)
 
+Antwortet die Seitensuche hinter „@“ oder „[[“ nicht, sagt es das Menü und bietet „Retry“ an, mit Maus, Pfeiltasten und Enter, auch in Tabellenzellen. Datum, Personen und andere Dinge bleiben wählbar, „New page“ fehlt so lange, damit keine Seite doppelt entsteht. Scheitert auch der neue Versuch, rät der Hinweis, Offenes zu sichern und Based neu zu laden. Im Browser geprüft, am Telefon nur die Zeile „Tap to try again“ im Unit-Test. [Code](../../packages/editor/src/blocks/mentions.ts) · [Prüfung](../../apps/web/e2e/object-mention.spec.ts) · [Telefon](../../apps/web/src/mobile/pageText.test.ts)
+
 Einstieg und Belege · [blocks](../../packages/editor/src/blocks) · [block-editor.spec.ts](../../apps/web/e2e/block-editor.spec.ts) · [block-drag.spec.ts](../../apps/web/e2e/block-drag.spec.ts) · [simple-table.spec.ts](../../apps/web/e2e/simple-table.spec.ts) · [history-katex.spec.ts](../../apps/web/e2e/history-katex.spec.ts) · [page-cover.spec.ts](../../apps/web/e2e/page-cover.spec.ts) · [editor-mermaid.spec.ts](../../apps/web/e2e/editor-mermaid.spec.ts)
 
 Tickets · [#642](https://github.com/elija-7580/Based/issues/642) · [#657](https://github.com/elija-7580/Based/issues/657) · [#677](https://github.com/elija-7580/Based/issues/677)
@@ -93,6 +95,8 @@ Tickets · [#592](https://github.com/elija-7580/Based/issues/592) · [#593](http
 Entwicklungsbranch · In der Websuche einen von sechs Inhaltstypen auswählen und die Suche bei Bedarf auf Titel eingrenzen. [Code](../../apps/web/src/shell/quickFindFilters.ts) · [Prüfung](../../apps/web/e2e/find.spec.ts)
 
 Inhalte über Suche, Typen und Verweise finden, Objekte erwähnen und aus Treffern öffnen. Semantische Suche ergänzt Texttreffer.
+
+Scheitert die Suche in Quick Find, steht der Grund über den Treffern, mit „Retry“. Hilft auch das nicht, rät der Hinweis, Offenes zu sichern und Based dann neu zu laden. Einen Knopf dafür gibt es nicht, weil er ungesicherte Eingaben mitnähme. [Code](../../apps/web/src/components/LoadProblem.tsx) · [Prüfung](../../apps/web/e2e/find.spec.ts)
 
 Einstieg und Belege · [search](../../packages/core/src/search) · [find.spec.ts](../../apps/web/e2e/find.spec.ts) · [semantic-search.spec.ts](../../apps/web/e2e/semantic-search.spec.ts) · [library-types.spec.ts](../../apps/web/e2e/library-types.spec.ts) · [library-matching.spec.ts](../../apps/web/e2e/library-matching.spec.ts) · [object-mention.spec.ts](../../apps/web/e2e/object-mention.spec.ts)
 
@@ -330,7 +334,7 @@ Lokal arbeiten, Geräte koppeln, Änderungen und Anhänge abgleichen. Nach Unter
 
 Einstieg und Belege · [src](../../packages/sync/src) · [two-devices.spec.ts](../../apps/web/e2e/two-devices.spec.ts) · [storage-loss.spec.ts](../../apps/web/e2e/storage-loss.spec.ts) · [second-tab.spec.ts](../../apps/web/e2e/second-tab.spec.ts) · [backups.spec.ts](../../apps/web/e2e/backups.spec.ts) · [bad-connection.spec.ts](../../apps/web/e2e/bad-connection.spec.ts)
 
-Tickets · [#578](https://github.com/elija-7580/Based/issues/578) · [#602](https://github.com/elija-7580/Based/issues/602) · [#604](https://github.com/elija-7580/Based/issues/604) · [#670](https://github.com/elija-7580/Based/issues/670) · [#672](https://github.com/elija-7580/Based/issues/672) · [#781](https://github.com/elija-7580/Based/issues/781)
+Tickets · [#578](https://github.com/elija-7580/Based/issues/578) · [#602](https://github.com/elija-7580/Based/issues/602) · [#604](https://github.com/elija-7580/Based/issues/604) · [#670](https://github.com/elija-7580/Based/issues/670) · [#672](https://github.com/elija-7580/Based/issues/672) · [#781](https://github.com/elija-7580/Based/issues/781) · [#978](https://github.com/elija-7580/Based/issues/978)
 
 ## Mac und CLI
 

@@ -162,8 +162,9 @@ test("retry after a failed search keeps the query but does not replay a pending 
 });
 
 test("a second failed search advises reloading, a successful one clears the advice", async () => {
-  let offline = true;
+  let offline = true, calls = 0;
   const view = searchView(async () => {
+    calls++;
     if (offline) throw new Error("Part of Based couldn't load.");
     return { hits: [hit] };
   });
@@ -172,9 +173,18 @@ test("a second failed search advises reloading, a successful one clears the advi
     view.type("panes");
     await vi.waitFor(() => expect(status()).toContain("Couldn’t load"));
     expect(status()).not.toContain("reload");
+    // Weitertippen ist kein neuer Versuch: Der Rat kommt erst, wenn „Retry“ nicht half
+    for (const text of ["pane", "pan"]) {
+      const before = calls;
+      view.type(text);
+      await vi.waitFor(() => expect(calls).toBeGreaterThan(before));
+      await new Promise((done) => setTimeout(done, 20));
+      expect(status()).not.toContain("reload");
+    }
     view.press("Retry");
-    await vi.waitFor(() => expect(status()).toContain("Check your connection, then reload this window."));
-    expect(view.maybeButton("Reload")).toBeTruthy();
+    await vi.waitFor(() => expect(status()).toContain("Save any open work, then reload Based."));
+    // Neu laden nimmt ungesicherte Eingaben mit: Das tut nur, wer vorher sichern konnte
+    expect(view.maybeButton("Reload")).toBeFalsy();
     offline = false;
     view.press("Retry");
     await vi.waitFor(() => expect(view.row()).toBeTruthy());

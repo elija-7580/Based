@@ -1,6 +1,6 @@
 // Erwähnungen hinter „@“ und „[[“: was vorgeschlagen wird und was die Wahl in den Text schreibt. Der Block-Editor und die
 // iPhone-App (apps/web/src/mobile/pageText.ts) nehmen dieselben Regeln.
-import { blockCommands as cmd, dateMentionValue, dateSuggestions, insertPage, type EditorFocus, type EditorTextRange, type WorkspaceStore } from "@based/core";
+import { blockCommands as cmd, countSearchFail, dateMentionValue, dateSuggestions, insertPage, type EditorFocus, type EditorTextRange, type SearchFails, type WorkspaceStore } from "@based/core";
 import type { ObjectDirectory, ObjectMentionRef, PageDirectory, PageRef } from "../ui/env.js";
 
 /** Etappe 3: Treffer im @-Menü nach Art gruppiert (Reihenfolge der Arten nach ihrem besten Treffer). */
@@ -51,6 +51,20 @@ export async function findMentions(store: WorkspaceStore, pageID: string, query:
   const title = query.trim();
   if (from.mayCreate && !failed && title && !/^remind\b/i.test(title)) items.push({ kind: "new", title });
   return { items, failed };
+}
+
+/** Was im Menü steht und welche Zeile gewählt ist; -1: keine. */
+export interface MentionRows extends SearchFails { items: MentionItem[]; index: number }
+/** Wählbare Zeilen: die Treffer, nach einer gescheiterten Suche dazu „Retry“ (Platz `items.length`, gezeigt über dem ersten). */
+export const mentionRows = (s: MentionRows) => s.items.length + (s.fails ? 1 : 0);
+export function mentionStep(s: MentionRows, key: "ArrowDown" | "ArrowUp"): number {
+  const rows = mentionRows(s);
+  if (s.index < 0) return key === "ArrowDown" ? 0 : rows - 1;
+  return (s.index + (key === "ArrowDown" ? 1 : rows - 1)) % rows;
+}
+/** Was eine Antwort am Menü ändert. Steht nur der Hinweis da, ist nichts gewählt: Enter gilt dann dem Text. */
+export function mentionAnswer(s: MentionRows, { items, failed }: MentionResult, retried: boolean): MentionRows {
+  return { items, index: failed && !items.length ? -1 : 0, ...(failed ? countSearchFail(s, { now: Date.now(), retried }) : { fails: 0 }) };
 }
 
 /** Was die Wahl in den Text schreibt; „New page“ legt die Seite dabei an. */

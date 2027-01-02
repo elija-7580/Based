@@ -85,10 +85,10 @@ export function nativeRuns(text: RichText | undefined): NativeRun[] {
 /** Was das Feld in dieser Zeile zeigt. */
 const lineText = (l: NativeLine) => (l.thing ? cmd.FLAT_OBJECT : (l.runs ?? []).map((r) => r.t).join(""));
 
-/** Kennung eines Vorschlags: was er einfügt, nicht an welcher Stelle der Liste er steht. */
 /** Zeile, die nach einer gescheiterten Seitensuche noch einmal sucht. */
 const SEARCH_AGAIN = "search-again";
 
+/** Kennung eines Vorschlags: was er einfügt, nicht an welcher Stelle der Liste er steht. */
 function suggestionID(items: readonly (SlashItem | MentionItem)[], at: number): string {
   const key = (item: SlashItem | MentionItem) => ("group" in item ? "slash:" + item.label : item.kind === "date" ? "date:" + item.label : item.kind === "new" ? "new:" + item.title : item.kind === "object" ? item.ref.link : "page:" + item.ref.id);
   const own = key(items[at]!), twin = items.slice(0, at).filter((item) => key(item) === own).length;

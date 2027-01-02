@@ -4,7 +4,7 @@
 
 [Funktionskatalog](README.md) · [Prüfprotokoll](pflege.md) · [Heute offen auf GitHub](https://github.com/elija-7580/Based/issues?q=is%3Aissue%20is%3Aopen)
 
-[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **189 offen, 16 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
+[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **190 offen, 16 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
 
 ## Reihenfolge
 
@@ -338,6 +338,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#670](https://github.com/elija-7580/Based/issues/670) Abgleich Ende zu Ende verschlüsselt und Hosting in der EU | [sync-protocol.md](../../docs/sync-protocol.md) | Entscheidung offen | Anforderungen an EU-Betrieb und serverseitige Agenten vor Produktentscheidung dokumentieren. |
 | [#672](https://github.com/elija-7580/Based/issues/672) Based unter schlechten Bedingungen: Korrekturen auf main bringen | [collab-full-disk.test.ts](../../apps/server/test/collab-full-disk.test.ts) | Teilstand | Die Änderungen sind auf main und in Update 19 enthalten. Der frühere Merge-Auftrag ist erledigt. (#519, #617) Für die betreffende Auslieferung die Reihenfolge Server vor Apps anhand der Versionsstände belegen. Die Mac-Abnahme gehört zu #617. |
 | [#781](https://github.com/elija-7580/Based/issues/781) Seitensynchronisation kann einzelne Zeichen bei zwei Fenstern und Netzunterbrechungen verdoppeln | [live-text-soak.test.ts](../../apps/web/src/worker/live-text-soak.test.ts) | Teilstand | Der Regressionstest erhält auch absichtlich wiederholte Ausrufezeichen. Zwei alte Stände verlieren beim Schreiben die Zeichenidentität. 26 aktuelle Editorfälle und 18 Unterbrechungsläufe in zwei Datenformaten bestanden. Die ursprünglichen CI-Abläufe lassen sich ohne deren Traces nicht exakt zuordnen. |
+| [#978](https://github.com/elija-7580/Based/issues/978) „Reload“ im Speicherhinweis lädt neu, ohne offene Eingaben zu sichern oder nachzufragen | [StorageAlert.tsx](../../apps/web/src/shell/StorageAlert.tsx) | Befund im Code | Gemeinsamen Weg zum Neuladen mit `confirmLeave`, `client.settled()` und `onlyHere()` bauen. Den Ablauf in der Mac-App nachstellen. |
 
 ## Mac und CLI
 

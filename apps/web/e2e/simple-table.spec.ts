@@ -285,10 +285,14 @@ test("@ in einer Zelle bei gescheiterter Seitensuche: Hinweis statt „New page�
   await moveCaretToEdge(cell(page, 3, 3), "end");
   await page.keyboard.type(" @Light");
   const menu = page.getByTestId("mention-menu");
-  await expect(menu.getByRole("status").first()).toContainText("Couldn’t search pages.");
+  await expect(menu.getByRole("status")).toHaveText("Couldn’t search pages.");
+  await expect(menu.getByRole("listbox").getByRole("status")).toHaveCount(0);
   await expect(menu.getByText(/New page/)).toHaveCount(0);
   await page.evaluate(() => { (globalThis as unknown as { broken: boolean }).broken = false; });
-  await menu.getByRole("button", { name: "Retry" }).click();
+  // ohne Maus: Pfeiltaste wählt „Retry“, Enter sucht noch einmal
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("option", { name: "Retry" })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
   await menu.getByRole("option", { name: /^Lighthouse/ }).click();
   await expect(cell(page, 3, 3).locator(".bx2-mention")).toContainText("Lighthouse");
 });
