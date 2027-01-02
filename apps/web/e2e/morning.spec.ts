@@ -4,6 +4,10 @@
 import { expect, test } from "@playwright/test";
 import { installMailFake } from "./mail-fake.js";
 import { openAgenda, openAsk } from "./phone-helpers.js";
+import { classicHome } from "./classic-home.js";
+
+// This spec is about the classic Home; Daily Home has its own (daily-home.spec.ts).
+test.beforeEach(({ context }) => classicHome(context));
 
 for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844], [430, 932]] as const) {
   const phone = width < 600;
@@ -25,7 +29,8 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
         await expect(home.getByTestId("phone-today")).toBeVisible();
         await openAgenda(page);
       }
-      await expect(home.getByTestId("home-empty")).toBeVisible();
+      // Ist die Mail schon gelesen, steht statt „Nothing open“ ihre Zeile da.
+      await expect(home.getByTestId("home-empty").or(list).first()).toBeVisible();
       await page.waitForFunction(() => "__basedTasks" in globalThis);
       const id = await page.evaluate(async () => {
         const api = globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } }; __basedTasks: { useRules(delay: number): void } };

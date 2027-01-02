@@ -11,7 +11,7 @@ import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { guestGone, leaveGuest } from "./guest.js";
 
 export function GuestEmpty() {
-  const title = "Nothing is shared with this link", text = "The page may have been moved or deleted. Ask the owner for a new link.", action = { label: "Open Based", run: () => leaveGuest() };
+  const title = "Nothing is shared with this link", text = "Ask the owner for a new link.", action = { label: "Open Based", run: () => leaveGuest() };
   const native = useIsPhone() && nativeScreens();
   return (
     <div className="content"><div className="column">

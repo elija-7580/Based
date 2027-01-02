@@ -14,12 +14,12 @@ import { syncConfig } from "./storage.js";
 import { memoryAlertsAllowed, storageAlertKind, workspaceMark, type StorageAlertKind } from "./storageLoss.js";
 
 const TEXT: Record<StorageAlertKind, string> = {
-  gone: "The browser deleted Based's storage on this device. What you see is only in this window now. Export it before you close or reload.",
-  unopened: "Based couldn't open your workspace, so this one is empty and nothing you write here is saved. Make sure the disk isn't full, then reload.",
-  full: "There is no room left on this device, so nothing you write here is saved. Free up some space, then reload.",
-  memory: "This browser window doesn't save anything. What you write here is gone when you close or reload it.",
-  offline: "You're not connected, and this device keeps no copy. Keep this window open until you're connected again, or your latest changes are lost.",
-  missing: "Your workspace is no longer on this device. The browser may have deleted it because the disk was full. A server or an archive can bring it back.",
+  gone: "The browser deleted Based's storage. What you see is only in this window now: export it before you close or reload.",
+  unopened: "Based couldn't open your workspace. This one is empty and nothing here is saved. Make sure the disk isn't full, then reload.",
+  full: "No room left on this device, so nothing is saved. Free up space, then reload.",
+  memory: "Nothing here is saved. It is gone when you close or reload this window.",
+  offline: "You're offline and this device keeps no copy. Keep this window open until you're back, or your latest changes are lost.",
+  missing: "Your workspace is no longer on this device. The browser may have deleted it. A server or an archive can bring it back.",
 };
 
 export function StorageAlert({ client, status, onNavigate, onImport }: { client: StoreClient; status: StatusInfo; onNavigate: (r: Route) => void; onImport: () => void }) {

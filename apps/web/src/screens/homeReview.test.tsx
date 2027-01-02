@@ -6,6 +6,7 @@ import type { AgentSnapshot } from "@based/brain";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { HomePreview } from "../home/HomePreview.js";
+import { chooseHome } from "../home/dailyHome.js";
 import { doneItems } from "../home/doneItems.js";
 import { later, mount, settle } from "../shell/testDom.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -16,7 +17,7 @@ vi.mock("../tasks/runtime.js", () => { const ui = { ready: true, approvals: [], 
 vi.mock("../home/HomePreview.js", async (load) => ({ ...(await load<object>()), HomePreview: (p: unknown) => { seen.preview = p; return null; } }));
 vi.mock("../components/Composer.js", () => ({ Composer: (p: { onSubmit: unknown; placeholder: string }) => { seen.submit = p.onSubmit; return <textarea id="home-ask" placeholder={p.placeholder} />; } }));
 vi.mock("../home/PlannerControls.js", () => ({ PlannerControls: () => null }));
-vi.mock("../components/ModelState.js", () => ({ ModelState: () => null }));
+vi.mock("../components/ModelState.js", async (load) => ({ ...(await load<object>()), ModelState: () => null }));
 vi.mock("../home/WorkStage.js", async (load) => ({ ...(await load<object>()), WorkStage: () => null }));
 vi.mock("../home/HomeAgenda.js", () => ({ HomeAgenda: () => null }));
 vi.mock("../home/HomeBriefExport.js", () => ({ HomeBriefExport: () => null }));
@@ -49,6 +50,7 @@ const placeholder = () => document.querySelector<HTMLTextAreaElement>("#home-ask
 const press = (key: string) => flushSync(() => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
 
 beforeEach(() => {
+  chooseHome("classic");
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
   open = [row("r1", "Angebot schreiben"), row("r2", "Reise buchen"), row("r3", "Rechnung prüfen")];
@@ -146,9 +148,7 @@ it("E14-030: lädt eine Abfrage nicht, steht der Rest da und oben, was fehlt; �
 });
 
 it("Daily Home keeps decisions actionable and undated tasks separate from the agenda", async () => {
-  const { updateLayout, currentLayout } = await import("../shell/layoutOptions.js");
-  const original = currentLayout();
-  updateLayout({ daily: true });
+  chooseHome("daily");
   const task = { id: "waiting", data: { input: "Check in", state: "question", createdAt: Date.now() - 300000,
     updatedAt: Date.now() - 60000, question: { text: "**Which project?**", options: ["Alpha", "Beta"] } } };
   try {
@@ -156,17 +156,16 @@ it("Daily Home keeps decisions actionable and undated tasks separate from the ag
     expect(view.host.querySelector("[data-testid=home-request-section]")).toBeNull();
     expect(rowOf("Angebot")).toBeUndefined();
     expect(view.host.querySelector("[data-testid=home-undated]")?.textContent).toContain("Angebot schreiben");
-    expect(view.host.querySelector("[data-testid=home-sources]")).not.toBeNull();
+    // Healthy sources and a greeting stay silent: the first visible thing is the decision.
+    expect(view.host.querySelector(".home-top")?.textContent).toBe("Home");
     expect(rowOf("Which project?")?.textContent).not.toContain("**");
-    expect(view.host.querySelector("[data-testid=daily-summary]")?.textContent).toContain("1 decision");
     view.press("Answer: Which project?");
     expect(preview().item.taskID).toBe("waiting");
-    flushSync(() => updateLayout({ daily: false }));
+    flushSync(() => chooseHome("classic"));
     await settle();
     expect(rowOf("Angebot")).toBeDefined();
     expect(view.host.querySelector("[data-testid=home-undated]")).toBeNull();
-    expect(view.host.querySelector("[data-testid=home-sources]")).toBeNull();
-  } finally { flushSync(() => updateLayout(original)); }
+  } finally { flushSync(() => chooseHome("classic")); }
 });
 
 it("keeps today's priority, project progress and the original question together when mail is offline", async () => {
@@ -183,11 +182,11 @@ it("keeps today's priority, project progress and the original question together 
   const task = { id: "review", data: { projectID: project.id, input: "Arrange the review", state: "question",
     createdAt: now - 60_000, updatedAt: now, question: { text: "Which day?", options: ["Friday", "Monday"] } } };
   try {
-    updateLayout({ daily: true, projects: true, calendar: true });
+    chooseHome("daily");
+    updateLayout({ projects: true, calendar: true });
     await show({ ...snap, projects: [project], tasks: [task] } as unknown as AgentSnapshot, c);
     const text = (id: string) => view.host.querySelector(`[data-testid="${id}"]`)?.textContent;
     expect(text("home-source-mail")).toContain("Mail offline");
-    expect(text("daily-summary")).toContain("1 decision waiting · 1 task due today");
     expect(rowOf("Review the cover")).toBeDefined();
     expect(text("home-active-projects")).toContain("Studio");
     expect(text("home-active-projects")).toContain("1 of 2 done");
@@ -202,7 +201,8 @@ it("keeps today's priority, project progress and the original question together 
 it("keeps all work reachable when classic Home filters tasks or the Daily calendar is hidden", async () => {
   const { updateLayout, currentLayout } = await import("../shell/layoutOptions.js");
   const original = currentLayout();
-  updateLayout({ daily: true, view: "agents" });
+  chooseHome("daily");
+  updateLayout({ view: "agents" });
   open.push(row("r4", "Offer to review"));
   try {
     await show();
@@ -214,7 +214,17 @@ it("keeps all work reachable when classic Home filters tasks or the Daily calend
     flushSync(() => updateLayout({ calendar: false }));
     await settle();
     expect(rowOf("Angebot")).toBeDefined();
-    flushSync(() => updateLayout({ daily: false }));
+    flushSync(() => chooseHome("classic"));
     expect(rowOf("Angebot")).toBeUndefined();
   } finally { flushSync(() => updateLayout(original)); }
+});
+
+it("offers an empty workspace one clear start instead of empty sections", async () => {
+  chooseHome("daily");
+  open = [];
+  ops["projectsWork"] = () => ({});
+  await show();
+  expect(view.host.querySelector("[data-testid=home-start]")?.textContent).toContain("Create your first page");
+  for (const id of ["home-undated", "home-active-projects", "home-continue", "home-empty", "home-clear"])
+    expect(!!view.host.querySelector(`[data-testid=${id}]`), id).toBe(false);
 });

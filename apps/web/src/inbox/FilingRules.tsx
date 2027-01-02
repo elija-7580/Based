@@ -27,7 +27,7 @@ export function FilingRules({ target, onCount }: { target: Target; onCount?: (n:
     setDialog(undefined); setError(""); setData(undefined);
     Promise.all([workspaceAPI<{ rules: Rule[] }>(target, route), workspaceAPI<{ roots: Root[] }>(target, "/cloud/v1/roots")])
       .then(([a,b]) => { if (live) setData({ target, rules: a.rules, roots: b.roots }); })
-      .catch(() => { if (live) setError("Open this setting on the main device with an up-to-date server."); });
+      .catch(() => { if (live) setError("Open this on the main device with an up-to-date server."); });
     return () => { live = false; };
   }, [target, reload]);
   const current = data?.target === target ? data : undefined;
@@ -46,9 +46,9 @@ export function FilingRules({ target, onCount }: { target: Target; onCount?: (n:
     finally { setDialog(undefined); setBusy(false); }
   }
   return <>
-    <Row label="Automatic filing" hint={error || (!current ? "Checking this server…" :
-      !current.roots.length ? "Approve a destination folder on your server first. A synced iCloud Drive, Google Drive or kDrive folder works too." :
-      "Each approved rule copies future matching files from all devices. Other files wait for review.")}>
+    <Row label="Automatic filing" hint={error || (!current ? "Checking…" :
+      !current.roots.length ? "Approve a folder on your server first. A synced cloud folder works too." :
+      "Copies new files of a category to a folder, from all devices.")}>
       {error || !current?.roots.length ? <BasedButton label="Reload" variant="ghost" disabled={busy} onClick={() => setReload(reload + 1)} /> :
         choices.length > 0 ? <BasedButton label="Add rule" disabled={busy} onClick={() => { setCategory(choices[0]!); setFolder(""); setDialog("pick"); }} /> : null}
     </Row>
@@ -63,7 +63,7 @@ export function FilingRules({ target, onCount }: { target: Target; onCount?: (n:
         ...current.roots.map((r) => ({ id: r.id, label: r.name + " · " + r.provider }))]} onChange={setFolder} />
     </BasedDialog> : null}
     {root && dialog === "confirm" ? <BasedConfirm open title={"Automatically file " + category + " captures?"}
-      description={"Based will copy future matching documents to " + root.name + " (" + root.provider + ") using the suggested file name. Classification may be wrong. Other people with access to the folder can see these files. Originals stay in Based."}
+      description={"Based copies future matching documents to " + root.name + " (" + root.provider + ") using the suggested file name. Classification may be wrong. Other people with access to the folder can see these files. Originals stay in Based."}
       actionLabel="Allow automatic copies" danger busy={busy} onClose={() => setDialog("pick")} onConfirm={() => change(category, true)} /> : null}
   </>;
 }

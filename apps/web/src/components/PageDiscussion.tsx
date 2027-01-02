@@ -21,6 +21,10 @@ import { MentionText } from "./MentionText.js";
 import { useComposeMention } from "./useComposeMention.js";
 import "./pageDiscussion.css";
 
+const MAX_COMMENT = 8000;
+/** Der Zähler steht erst da, wenn es eng wird. */
+const nearLimit = (text: string) => (text.length > MAX_COMMENT * 0.9 ? { maxLength: MAX_COMMENT } : {});
+
 /** Womit die Kommentare aufgehen: neuer Kommentar zu einer Textstelle, die Gespräche an einem Block, oder alles. */
 export type TalkRequest = { anchor: CommentAnchor } | { threads: string[] } | "all";
 /** Aus dem Eingang geöffnet: diese Seite zeigt ihre Kommentare, sobald sie da ist. */
@@ -275,7 +279,7 @@ function Discussion({ client, pageID, request, known, onFeed, text, api, close, 
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (!busy) endEdit(c.id); }
         else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); if (!busy && editing.body.trim()) save(); }
       }}>
-        <BasedTextArea label="Edit comment" autoFocus rows={3} value={editing.body} maxLength={8000} disabled={busy} onChange={(body) => write(c.id, body)} />
+        <BasedTextArea label="Edit comment" autoFocus rows={3} value={editing.body} {...nearLimit(editing.body)} disabled={busy} onChange={(body) => write(c.id, body)} />
         <span className="discussion-edit">
           <BasedButton variant="ghost" label="Cancel" keys="Escape" disabled={busy} onClick={() => endEdit(c.id)} />
           <BasedButton variant="primary" label="Save" keys="Mod+Enter" disabled={busy || !editing.body.trim()} onClick={save} />
@@ -312,7 +316,7 @@ function Discussion({ client, pageID, request, known, onFeed, text, api, close, 
       {!feed && !error && <p className="t-desc">Loading comments…</p>}
       {feed && <>
         {anchor ? quote(anchor.quote) : <section className="page-discussion" data-editing={editing ? "" : undefined}>
-          {!open.length && <p className="t-desc">{resolved.length ? "No open comments." : "No comments yet."}</p>}
+          {!feed.canComment && !roots.length && <p className="t-desc">No comments yet.</p>}
           {open.map(thread)}
           {resolved.length > 0 && <BasedButton variant="ghost" label={showResolved ? "Hide resolved" : `Show resolved (${resolved.length})`} onClick={() => setShowResolved(!showResolved)} />}
           {(showResolved || resolved.some((r) => r.id === editing?.id || replies.get(r.id)?.some((c) => c.id === editing?.id))) && resolved.map(thread)}
@@ -320,16 +324,16 @@ function Discussion({ client, pageID, request, known, onFeed, text, api, close, 
         </section>}
         {orphan ? <div ref={editor}>
           <p role="status" className="t-desc">This comment was deleted. Your text is still here to copy.</p>
-          <BasedTextArea label="Edit comment" rows={3} value={orphan.body} maxLength={8000} onChange={(body) => write(orphan.id, body)} />
+          <BasedTextArea label="Edit comment" rows={3} value={orphan.body} {...nearLimit(orphan.body)} onChange={(body) => write(orphan.id, body)} />
           <span className="discussion-edit"><BasedButton variant="ghost" label="Discard" onClick={() => endEdit(orphan.id)} /></span>
         </div> : null}
         {editing ? null : feed.canComment ? <div ref={composer} onInput={mention.onInput}>
           {reply && <BasedButton variant="ghost" label="Start a new thread" onClick={() => setReply(undefined)} />}
-          <BasedTextArea rows={3} value={draft} maxLength={8000} disabled={busy} onChange={setDraft}
+          <BasedTextArea rows={3} value={draft} {...nearLimit(draft)} disabled={busy} onChange={setDraft} labelHidden={!reply && !anchor && !here} placeholder="Add a comment…"
             label={reply ? "Reply to " + reply.name + " · " + mentionPlain(reply.body).slice(0, 48) : anchor ? "Comment on this text" : here ? "New comment on the page" : "New comment"} />
           {anchor && <BasedButton variant="ghost" label="Comment on the whole page instead" onClick={() => setAnchor(undefined)} />}
-          <p className="t-desc">Anyone with access to this page can read comments.</p>
-        </div> : <p className="t-desc">You can read comments on this page.</p>}
+          <p className="t-desc">Visible to everyone with access to this page.</p>
+        </div> : roots.length ? <p className="t-desc">You can read comments on this page, not write them.</p> : null}
       </>}
     </BasedInlineForm>
     {mention.dialog}{editMention.dialog}

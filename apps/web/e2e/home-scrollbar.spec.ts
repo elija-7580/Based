@@ -2,6 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test } from "@playwright/test";
 import { fillWorkspace } from "./full-workspace.js";
+import { classicHome } from "./classic-home.js";
+
+// This spec is about the classic Home; Daily Home has its own (daily-home.spec.ts).
+test.beforeEach(({ context }) => classicHome(context));
 
 // Playwright blendet Laufleisten in Chromium aus; mit ihnen rückte ein voller Home-Inhalt 8 px gegen das Eingabefeld ein.
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });

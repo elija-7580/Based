@@ -60,15 +60,15 @@ describe("Transkription einrichten (Feedback 17. 11.)", () => {
   it("Hinweise nennen den nächsten Handgriff – in der Mac-App ohne „browser“ und ohne Server-Jargon", () => {
     const small = { id: "whisper-small", active: true, source: "catalog" as const, installed: false, size: 487_601_967, name: "Whisper small" };
     const status = { engineInstalled: true, ready: false, model: small, models: [small] };
-    expect(transcriptionHint("no-server", { local: false, desktop: true })).toMatch(/^Off\. Turn it on .* made on this Mac\. .*488 MB/);
-    expect(transcriptionHint("no-server", { local: false, desktop: false })).toMatch(/Connect one in Sync & server/);
+    expect(transcriptionHint("no-server", { local: false, desktop: true })).toMatch(/^Made on this Mac\. .*488 MB.*huggingface\.co/);
+    expect(transcriptionHint("no-server", { local: false, desktop: false })).toBe("Needs a Based server with transcription.");
     expect(transcriptionHint("no-engine", { local: true, desktop: true })).toMatch(/brew install whisper-cpp/);
     expect(transcriptionHint("no-model", { local: true, desktop: true, status, choice: small })).toMatch(/once from huggingface\.co.*Clearly better in German/);
     expect(transcriptionHint("no-model", { local: true, desktop: true, status, choice: { ...small, error: "checksum mismatch" } })).toMatch(/The last download failed: checksum mismatch\./);
     expect(transcriptionHint("no-model", { local: true, desktop: true, status, choice: { ...small, error: "cancelled" } })).not.toMatch(/failed/);
     expect(transcriptionHint("downloading", { local: true, desktop: true, status, choice: { ...small, downloading: true, loaded: 243_800_984 } })).toBe("Downloading Balanced (488 MB)… 50 %");
-    expect(transcriptionHint("ready", { local: true, desktop: true, status, choice: { ...small, installed: true } })).toBe("Ready with Balanced. Recordings are transcribed on this Mac; the audio doesn't leave it.");
-    expect(transcriptionHint("ready", { local: false, desktop: false })).toBe("Ready. Recordings are transcribed on your server.");
+    expect(transcriptionHint("ready", { local: true, desktop: true, status, choice: { ...small, installed: true } })).toBe("On this Mac; the audio doesn't leave it.");
+    expect(transcriptionHint("ready", { local: false, desktop: false })).toBe("On your server.");
   });
 
   it("Elija 17.11.: drei Stufen zur Auswahl; „Einschalten“ lädt das gewünschte bzw. gewählte Modell genau einmal", () => {
@@ -91,8 +91,8 @@ describe("Transkription einrichten (Feedback 17. 11.)", () => {
 
   it("Willkommensbildschirm: Text je Stand; lokaler Server startet oder scheitert mit Meldung", async () => {
     expect(meetingNotesOptionText("no-server").title).toBe("Meeting notes are off");
-    expect(meetingNotesOptionText("no-server").text).toMatch(/downloads a speech model once \(488 MB\)/);
-    expect(meetingNotesOptionText("downloading", { model: { size: 487_601_967, loaded: 243_800_984 } }).text).toBe("Downloading the speech model (488 MB)… 50 %. You can start now; it continues in the background.");
+    expect(meetingNotesOptionText("no-server").text).toMatch(/downloads a speech model once \(488 MB\)/i);
+    expect(meetingNotesOptionText("downloading", { model: { size: 487_601_967, loaded: 243_800_984 } }).text).toBe("Downloading the speech model (488 MB)… 50 %. You can go on meanwhile.");
     expect(meetingNotesOptionText("ready").title).toBe("Meeting notes are on");
     expect(meetingNotesOptionText("no-server", { problem: "The local server didn't start." }).text).toMatch(/The local server didn't start\.$/);
     const fake = (states: { status: "off" | "starting" | "running" | "failed" | "unavailable"; error: string | undefined }[]) => {

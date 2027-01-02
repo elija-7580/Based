@@ -4,6 +4,10 @@
 // Elijá, 26. 12. 2026: Die Projektzeile auf Home wurde beim Darüberfahren ein blauer Balken mit abgeschnittenem Rest,
 // und eine geöffnete Frage leerte die ganze Seite.
 import { expect, test, type Page } from "@playwright/test";
+import { classicHome } from "./classic-home.js";
+
+// This spec is about the classic Home; Daily Home has its own (daily-home.spec.ts).
+test.beforeEach(({ context }) => classicHome(context));
 
 type Agents = { __based: { client: { agents(a: unknown): Promise<{ id: string }> } }; __basedTasks: { useRules(delay: number): void } };
 
@@ -13,7 +17,7 @@ async function open(page: Page) {
   await page.waitForFunction(() => "__based" in globalThis);
 }
 
-test("Projektzeile: gewählt wie in der Seitenleiste, der Pfeil löst die Zeit ab", async ({ page }) => {
+test("Projektzeile: der Pfeil löst die Zeit ab, ein Klick öffnet das Projekt", async ({ page }) => {
   await open(page);
   await page.evaluate(async () => {
     const c = (globalThis as unknown as Agents).__based.client;
@@ -42,8 +46,8 @@ test("Projektzeile: gewählt wie in der Seitenleiste, der Pfeil löst die Zeit a
     }), `${width}`).toBe(0);
   }
   await row.locator(".based-work-main").click();
-  await expect(row).toHaveAttribute("data-selected", "");
-  expect(await fill()).toBe(await page.locator('.workspace-nav [aria-current="page"]').first().evaluate((e) => getComputedStyle(e).backgroundColor));
+  // Der Name öffnet das Projekt (#705); für die nächste Nachricht wählt man es im Menü der Zeile.
+  await expect(page).toHaveURL(/#project-/);
 });
 
 test("Eine Frage klappt in „Needs you“ auf; Projekte und Agenda bleiben stehen", async ({ page }) => {

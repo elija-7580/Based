@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { LibraryTabs } from "../components/LibraryTabs.js";
 import { AreaActions } from "../shell/AreaActions.js";
+import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { driveIndex, driveParent, drivePath, driveTrashed, formatBytes, type DriveFile } from "@based/core";
 import { BasedButton, BasedChip, BasedConfirm, BasedEmpty, BasedField, BasedLinkRow, BasedPicker, BasedShowMore } from "@based/ui/astryx";
@@ -31,13 +33,9 @@ interface Props {
   onNavigate: (route: Route) => void; onLibrary?: () => void;
   google?: { connected: boolean; onOpen: () => void };
 }
-/** Wer das Drive in Based gerade nutzen darf, als Satz. */
-const kDriveUse = ({ allowChat, server, agents }: KDriveStatus): string => {
-  const agent = "Agents can read files. They ask you before they create or change one, and cannot delete any.";
-  const chat = "General chat can list and read files on this drive.";
-  const parts = [...(server ? ["On all your devices."] : []), ...(allowChat ? [chat] : []), ...(agents ? [agent] : [])];
-  return (allowChat || agents ? parts : [...parts, "Only you can browse this drive in Based."]).join(" ");
-};
+/** Was Agenten auf kDrive dürfen; steht nur da, wenn sie es dürfen. Ob der Chat lesen darf, sagt schon der Knopf. */
+const NO_DEVICE = "No device connected. Start the Mac server or connect in Sync & server.";
+const AGENT_USE = "Agents read files, ask you before they create or change one, and can't delete any.";
 const problem = (err: unknown) => err instanceof Error ? err.message : "The storage service is unavailable.";
 
 export function CloudBrowser(props: Props) {
@@ -54,7 +52,7 @@ function ComputerBrowser(props: Props) {
   if (explicit && !desktop) return <BasedEmpty title="This Mac is unavailable" description="Open this folder in the Mac app as the workspace owner."
     action={{ label: "Computer folders", onClick: () => props.onNavigate({ name: "drive", source: "computer" }) }} />;
   const remote = !explicit && !!sync?.url;
-  const host = remote ? folderHost(sync.url) : desktop ? "This Mac" : local.url ? folderHost(local.url) : "No device connected";
+  const host = remote ? folderHost(sync.url) : desktop ? "This Mac" : local.url ? folderHost(local.url) : "";
   return <StorageBrowser {...props} key={explicit ? "mac" : remote ? "sync" : "active"} device={{ desktop, remote, host, sync: !!sync?.url, count: local.cloudFolders.length }}
     binding={remote ? sync : local.cloudFolders} status={remote ? undefined : local.status} />;
 }
@@ -64,6 +62,7 @@ type Device = { desktop: boolean; remote: boolean; host: string; sync: boolean; 
 function StorageBrowser(props: Props & { device?: Device; binding?: unknown; status?: string | undefined }) {
   const { source, state, route, onNavigate, onLibrary, google, device } = props;
   const [manage, setManage] = useState(false);
+  const sideShown = useAreaSidebarShown();
   const local = device?.desktop && !device.remote;
   const goDevice = (thisMac: boolean) => onNavigate({ name: "drive", source: "computer", ...(thisMac ? { thisMac } : {}) });
   const [trail, setTrail] = useState<CloudEntry[]>([]);
@@ -85,6 +84,7 @@ function StorageBrowser(props: Props & { device?: Device; binding?: unknown; sta
     <DriveSidebar snap={state.drive} route={route} onNavigate={onNavigate} onLibrary={onLibrary} google={google} />
     <div className="column drive-column">
       <AreaActions><StoragePicker route={route} onNavigate={onNavigate} google={google} /></AreaActions>
+      {sideShown ? null : <LibraryTabs value="drive" onNavigate={(to) => { if (to !== "drive") onNavigate({ name: to }); }} />}
       {current.length > 0 && <nav className="drive-path" aria-label="Folder path">
         <BasedButton label={driveSources[source]} variant="ghost" onClick={() => go()} />
         {current.map((f, i) => <span key={f.id} className="drive-crumb">
@@ -95,12 +95,11 @@ function StorageBrowser(props: Props & { device?: Device; binding?: unknown; sta
       </nav>}
       {device && <>
         <div className="drive-bar">
-          <span className="t-desc">{device.remote ? "Sync server · " : "Computer folders · "}{device.host}</span>
-          {device.desktop && device.remote && <BasedButton label="Browse this Mac" onClick={() => goDevice(true)} />}
-          {local && route.thisMac && device.sync && <BasedButton label="Browse sync server" onClick={() => goDevice(false)} />}
-          {local && <BasedButton label={manage ? "Close folder settings" : "Choose folders"} onClick={() => setManage(!manage)} />}
+          {device.host ? <span className="t-desc">{device.remote ? "Sync server · " : ""}{device.host}</span> : null}
+          {device.desktop && device.remote && <BasedButton label="Browse this Mac" variant="ghost" onClick={() => goDevice(true)} />}
+          {local && route.thisMac && device.sync && <BasedButton label="Browse sync server" variant="ghost" onClick={() => goDevice(false)} />}
+          {local && <BasedButton label={manage ? "Close folder settings" : "Choose folders"} variant="ghost" onClick={() => setManage(!manage)} />}
         </div>
-        {device.desktop && device.remote && <p className="t-desc">Folders shared on this Mac appear under “Browse this Mac”.</p>}
         {local && manage && <CloudFoldersGroup client={props.client} />}
       </>}
       <CloudFolder key={folder ?? ""} {...props} into={current.at(-1)?.name ?? driveSources[source]} unnamed={unnamed}
@@ -168,7 +167,7 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
         first = status.key;
       }
       const server = source === "computer" ? await folderServer(route.thisMac) : undefined;
-      if (source === "computer" && !server) throw new Error("No device connected. Start the Mac server or connect in Sync & server.");
+      if (source === "computer" && !server) throw new Error(NO_DEVICE);
       const before = source === "computer" ? undefined : first ?? await cloudAccount(client, source);
       const page = source === "computer" ? await listComputer(folder, server, abort.signal) : await listCloudFiles(client, source, folder);
       const account = source === "computer" ? undefined : await cloudAccount(client, source);
@@ -215,9 +214,8 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
     if (folder) onNavigate({ name: "drive", source });
     else retry();
   }} />;
-  if (!loading && source === "google" && !google) return <BasedEmpty title="Google Drive is disabled"
-    description="Enable AI connections in Settings to use your Google Drive connection." icon={<Icon name="drive" />}
-    action={{ label: "Settings", onClick: () => onNavigate({ name: "settings", page: "agents" }) }} />;
+  if (!loading && source === "google" && !google) return <BasedEmpty title="Google Drive needs AI" icon={<Icon name="drive" />}
+    action={{ label: "AI settings", onClick: () => onNavigate({ name: "settings", page: "agents" }) }} />;
   const entries = directory?.entries.filter((e) => e.name.toLowerCase().includes(query.trim().toLowerCase())) ?? [];
   const picked = files.find((f) => f.id === copy);
   // Gleiche Namen gibt es in mehreren Ordnern: der Weg steht dabei, im selben Ordner auch Größe und Tag (E9-006).
@@ -225,21 +223,25 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
   const folderOf = (f: DriveFile) => ["My Drive", ...(ix ? drivePath(ix, driveParent(ix.byID, f)).map((x) => x.name) : [])].join(" / ");
   const whereabouts = (f: DriveFile) => {
     const twin = files.some((x) => x.id !== f.id && x.name === f.name && folderKey(x) === folderKey(f));
-    return folderOf(f) + (twin ? ` · ${[typeof f.asset.size === "number" ? formatBytes(f.asset.size) : "", "added " + fromSwift(f.createdAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "medium" })].filter(Boolean).join(", ")}` : "");
+    return folderOf(f) + (twin ? ` · ${[typeof f.asset.size === "number" ? formatBytes(f.asset.size) : "", "added " + fromSwift(f.createdAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "medium", hourCycle: "h23" })].filter(Boolean).join(", ")}` : "");
   };
   return <>
+    <AreaActions main={directory && !computer && writable ? { label: "Upload", disabled: busy || unnamed, onClick: () => picker.current?.click() } : undefined}
+      more={[
+        { label: "Refresh", disabled: busy || loading, onSelect: retry },
+        ...(source === "google" ? [{ label: "Connections", onSelect: () => onNavigate({ name: "connections" }) }] : []),
+        ...(computer ? [{ label: "Sync & server", onSelect: () => onNavigate({ name: "settings", page: "sync-advanced" }) }] : []),
+        ...(source === "kdrive" && account ? [{}, { label: "Disconnect…", danger: true, disabled: busy, onSelect: () => setLeaving(true) }] : []),
+      ]} />
+    <input type="file" hidden ref={picker} onChange={(e) => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      if (file && source !== "computer") setConfirm({ name: file.name, run: async () => {
+        await uploadCloudFile(client, source, file, folder, { account: origin.account ?? "" });
+        setNote("Uploaded " + file.name); retry();
+      } });
+    }} />
     <div className="drive-bar">
-      {directory && !computer && writable && <BasedButton label="Upload" icon={<Icon name="plus" size={16} />} disabled={busy || unnamed} onClick={() => picker.current?.click()} />}
-      <input type="file" hidden ref={picker} onChange={(e) => {
-        const file = e.target.files?.[0];
-        e.target.value = "";
-        if (file && source !== "computer") setConfirm({ name: file.name, run: async () => {
-          await uploadCloudFile(client, source, file, folder, { account: origin.account ?? "" });
-          setNote("Uploaded " + file.name); retry();
-        } });
-      }} />
-      <BasedButton label="Refresh" variant="ghost" disabled={busy || loading} onClick={retry} />
-      {source === "google" && <BasedButton label="Connections" variant="ghost" onClick={() => onNavigate({ name: "connections" })} />}
       {source === "google" && writable && directory && <GoogleAccessPanel client={client} folderID={folder} folderName={into} />}
       {source === "kdrive" && account && <>
         <BasedChip label="Chat read access" pressed={account.allowChat} disabled={busy || (account.server && !server.manage)}
@@ -248,18 +250,13 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
           onChange={(on) => void act(async () => { await setKDriveAgents(on); setAccount({ ...account, agents: on }); })} />}
         {!account.server && server.available && server.manage && server.kdrive === null && <BasedButton label={SHARE_LABEL} variant="ghost" disabled={busy}
           onClick={() => void act(async () => { await shareKDrive(); retry(); })} />}
-        <BasedButton label="Disconnect" variant="ghost" disabled={busy} onClick={() => {
-          if (account.server) setLeaving(true);
-          else void act(async () => { await disconnectKDrive(false); retry(); });
-        }} />
       </>}
       {computer && !(route.thisMac && device?.sync) && !folder && writable && !!directory?.entries.length && <ComputerAccessPanel client={client} />}
-      {computer && <BasedButton label="Sync & server" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "sync-advanced" })} />}
       {!!directory?.entries.length && <div className="drive-search">
         <BasedField label="Filter loaded files" type="search" labelHidden value={query} onChange={setQuery} placeholder="Filter loaded files" />
       </div>}
     </div>
-    {source === "kdrive" && account && <p className="t-desc">kDrive {account.driveID} · {kDriveUse(account)}</p>}
+    {source === "kdrive" && account?.agents && <p className="t-desc">{AGENT_USE}</p>}
     {computer && !(route.thisMac && device?.sync) && folder && directory && writable && files.length > 0 && <div className="drive-bar">
       <BasedPicker label="From My Drive" value={copy} options={[{ id: "", label: "Choose file" }, ...files.map((f) => ({ id: f.id, label: f.name, description: whereabouts(f) }))]} onChange={setCopy} />
       <BasedButton label="Save a copy here" disabled={!picked || busy || unnamed} onClick={() => {
@@ -269,7 +266,8 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
       }} />
     </div>}
     {(loading || busy) && <p role="status" className="t-desc">{loading ? "Loading storage…" : "Working…"}</p>}
-    {error && <p role="alert" className="t-desc">{error}</p>}
+    {error && <div className="drive-bar"><p role="alert" className="t-desc">{error}</p><BasedButton label="Try again" disabled={busy || loading} onClick={retry} />
+      {error === NO_DEVICE && <BasedButton label="Sync & server" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "sync-advanced" })} />}</div>}
     {note && <p role="status" className="t-desc">{note}</p>}
     {directory && !entries.length && <p className="t-desc">{query ? "No matches in the loaded files." :
       computer && !folder ? device?.desktop && !device.remote ? (device.count ? "Shared folders are unavailable. Check Finder downloads and file permissions, then refresh." : "No folders shared yet. Choose folders on this Mac.") : "No folders shared on this server. Choose folders on the Mac running it." : "This folder is empty."}</p>}
@@ -287,13 +285,13 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
         </>}
         <BasedButton label="Close" variant="ghost" onClick={() => select(undefined)} />
       </div>
-      <p className="t-desc">{selected.url ? "A link keeps the original access settings. " : ""}Import stores a separate copy in My Drive.</p>
+      {selected.url && <p className="t-desc">The link keeps its original access settings.</p>}
     </section>}
     <div className="cloud-entries" aria-label="Files and folders">
       <BasedShowMore items={entries} limit={30} noun="entries">
         {(shown) => shown.map((entry) => <BasedLinkRow key={entry.id} label={entry.name} testID="cloud-entry"
           icon={<Icon name={entry.folder ? "folder" : "page"} size={16} />}
-          meta={entry.folder ? "Folder" : entry.size === undefined ? "File" : formatBytes(entry.size)}
+          {...(entry.folder || entry.size === undefined ? {} : { meta: formatBytes(entry.size) })}
           onClick={() => entry.folder ? open(entry) : select(entry)} />)}
       </BasedShowMore>
     </div>
@@ -306,9 +304,9 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
       description={confirm ? "Copy “" + confirm.name + "”" + (confirm.from ? " (" + confirm.from + ")" : "") + " to “" + at + "”? Anyone with access to that folder may see the file." : ""}
       actionLabel="Save copy" danger={false} busy={busy} onConfirm={() => confirm && act(confirm.run)} />
     <BasedConfirm open={leaving} onClose={() => setLeaving(false)} title="Disconnect kDrive?"
-      description={`This removes the sign-in for kDrive ${account?.driveID ?? ""} (${account?.email ?? ""}) on all your devices and for your agents. Your files stay in kDrive.`}
-      actionLabel="Disconnect" busy={busy} onConfirm={() => act(async () => { 
-        const other = await disconnectKDrive(true, account?.key);
+      description={`This removes the sign-in for kDrive ${account?.driveID ?? ""} (${account?.email ?? ""})${account?.server ? " on all your devices and for your agents" : " on this device"}. Your files stay in kDrive.`}
+      actionLabel="Disconnect" busy={busy} onConfirm={() => act(async () => {
+        const other = account?.server ? await disconnectKDrive(true, account.key) : await disconnectKDrive(false);
         retry();
         if (other) setNote("Disconnected. This device has its own kDrive sign-in, which is used again.");
       })} />
@@ -333,7 +331,7 @@ function KDriveSetup({ onDone }: { onDone: () => void }) {
     finally { setBusy(false); }
   };
   return <form className="fields kdrive-setup" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-    <p className="t-desc">Connect a WebDAV-enabled kDrive. {share.offered ? "Access for chat and agents starts off." : "Your application password is stored encrypted on this device. Chat access starts off."}</p>
+    <p className="t-desc">Your kDrive needs WebDAV.{share.offered ? "" : " The password is stored encrypted on this device."}</p>
     <BasedField label="kDrive ID" value={driveID} onChange={setID} required hint="The number after /drive/ in your kDrive URL." />
     <BasedField label="Infomaniak email" type="email" value={email} onChange={setEmail} required />
     <BasedField label="Application password" type="password" value={password} onChange={setPassword} required autoComplete="off" />

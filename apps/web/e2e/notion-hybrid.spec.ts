@@ -190,10 +190,17 @@ test("Hybrid-Import: offene Kommentare, erst ohne Leserecht, dann fortgesetzt", 
   await ready(page);
   const dialog = await openNotionImport(page);
   await dialog.getByLabel("Integration token").fill("ntn_test_token");
+  await dialog.getByText("Options", { exact: true }).click();
   await dialog.getByTestId("hybrid-zip").setInputFiles(zipFile(world));
   await dialog.getByRole("checkbox", { name: "Open comments" }).check();
   await dialog.getByRole("checkbox", { name: "Open comments" }).scrollIntoViewIfNeeded();
   await shot("options");
+  // Am Handy endet die Zeile mit der Export-Datei am selben Rand wie der Knopf zum Starten.
+  await page.setViewportSize({ width: 375, height: 812 });
+  const edge = async (name: string) => { const box = (await dialog.getByRole("button", { name }).boundingBox())!; return box.x + box.width; };
+  await expect.poll(async () => await edge("Change…") - await edge("Import with export")).toBeLessThanOrEqual(1);
+  expect(await edge("Import with export")).toBeLessThanOrEqual(340);
+  await page.setViewportSize({ width: 1280, height: 820 });
   await dialog.getByRole("button", { name: "Import with export" }).click();
   await page.getByTestId("notion-preview").getByRole("button", { name: "Start import" }).click({ timeout: 60_000 });
   await expect(page.getByTestId("hybrid-summary")).toBeVisible({ timeout: 60_000 });

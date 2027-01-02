@@ -71,10 +71,10 @@ export function WriteTargets({ client, value, change }: { client: StoreClient; v
   return <fieldset className="team-members" data-testid="write-targets" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
     <legend className="t-meta">Write targets</legend>
     <BasedCheck label="Allow only selected targets" checked={enabled}
-      description="By default, agents can return answers to assigned tracker tasks and use separately configured workflows."
+      description="Otherwise agents write to their assigned tasks and configured workflows."
       onChange={on => change(on ? { pages: [], databases: [] } : undefined)} />
     {value && <>
-      <p className="t-desc">Allow appending to these pages and database rows. A result field must be empty. Child pages stay excluded.</p>
+      <p className="t-desc">Agents can append here. Result fields must be empty, child pages stay excluded.</p>
       {!value.pages.length && !value.databases.length && <span role="status" className="t-desc">No targets allowed</span>}
       {value.pages.map(id => <BasedCheck key={id} checked label={titles.get(id) || "Unavailable page"} description={describe("Page", id, parent(id))}
         onChange={() => change({ ...value, pages: value.pages.filter(p => p !== id) })} />)}

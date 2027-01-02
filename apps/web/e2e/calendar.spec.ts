@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
+import { classicHome } from "./classic-home.js";
+
+// The Home steps here are about the classic Home; Daily Home has its own spec (daily-home.spec.ts).
+test.beforeEach(({ context }) => classicHome(context));
 
 // Kalender (Elija 11.12.2026: Google und iCloud zuerst): unter Einstellungen → Connections einen Kalender über
 // seine iCalendar-Adresse verbinden, die Termine stehen auf der Startseite in der Liste. Ohne Netz: der
@@ -73,14 +77,14 @@ for (const theme of ["light", "dark"] as const) {
     // webcal-Adresse (iCloud) und https (Google); der Name kommt aus dem Kalender oder vom Feld
     await link.fill("webcal://calendar.test/work/basic.ics");
     await connect.click();
-    await expect(message).toHaveText("Connected Work. It now works in Calendar and Home. Manage or remove it in its row.");
+    await expect(message).toHaveText("Connected Work. It now works in Calendar and Home.");
     await expect(dialog).toHaveCount(0);
     await section.getByRole("button", { name: "Connect iCloud calendar link" }).click();
     await expect(dialog.getByText(/Public Calendar/)).toBeVisible();
     await link.fill("https://calendar.test/home.ics");
     await dialog.getByLabel("Name").fill("Private");
     await connect.click();
-    await expect(message).toHaveText("Connected Private. It now works in Calendar and Home. Manage or remove it in its row.");
+    await expect(message).toHaveText("Connected Private. It now works in Calendar and Home.");
     await expect(calendars.getByTestId("connection-state")).toHaveText(["Connected", "Connected"]);
     await expect(section.getByText(/calendar\.test · read-only link · \d+ events? in the next 7 days · updated/)).toHaveCount(2);
     // Die Adresse selbst steht nirgends mehr
@@ -112,14 +116,9 @@ for (const theme of ["light", "dark"] as const) {
     const today = page.locator(".agenda-strip button").first();
     await today.click();
     await expect(page.getByTestId("home-agenda").getByRole("button", { name: "All days", exact: true })).toBeVisible();
-    // The selected day can spend two lines on a long title, with location and calendar below.
-    await expect.poll(() => review.evaluate(el => {
-      const title = el.querySelector(".based-row-title")!.getBoundingClientRect();
-      const details = el.querySelector(".based-row-desc")!.getBoundingClientRect();
-      const row = el.getBoundingClientRect();
-      return title.height > 20 && title.height <= 40 && details.width > 20 && details.top >= title.bottom - 1
-        && details.bottom <= row.bottom + 1 && row.height <= 64;
-    })).toBe(true);
+    // The selected day keeps one line per row: location and calendar stay in the row for screen readers and in the preview.
+    await expect.poll(async () => (await review.boundingBox())?.height).toBe(32);
+    await expect(review).toContainText("Room 4 · Work");
     await today.click();
     await expect.poll(async () => (await review.boundingBox())?.height).toBe(32);
     const secondDay = page.locator(".agenda-strip button").nth(1);
@@ -219,7 +218,7 @@ for (const theme of ["light", "dark"] as const) {
     const dialog = page.getByTestId("connection-dialog");
     await dialog.getByLabel("Calendar link").fill("webcal://calendar.test/work/basic.ics");
     await dialog.getByRole("button", { name: "Connect calendar" }).click();
-    await expect(page.getByTestId("connections-message")).toHaveText("Connected Work. It now works in Calendar and Home. Manage or remove it in its row.");
+    await expect(page.getByTestId("connections-message")).toHaveText("Connected Work. It now works in Calendar and Home.");
     await page.goto("/#home");
     const review = page.getByTestId("home-row").filter({ hasText: "Offsite" });
     await review.click();

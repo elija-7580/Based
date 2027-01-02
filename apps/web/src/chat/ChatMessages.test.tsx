@@ -110,8 +110,12 @@ it("keeps the answer and one live decision visible above thirty completed techni
     { type: "permissionRequest", id: "pending", name: "create_page" });
   const items = foldTranscript(events).items;
   try {
-    flushSync(() => root.render(<ChatMessages items={items} running empty={null} onRetry={vi.fn()} onAnswer={onAnswer}
+    flushSync(() => root.render(<ChatMessages items={items} running empty={null} onRetry={vi.fn()} onAnswer={onAnswer} actions={{ busy: false, rewrite: vi.fn() }}
       approvals={[{ key: "pending-once", call: { id: "pending", name: "create_page", arguments: { title: "Report" } }, resolve: vi.fn() }]} />));
+    // #690: collapsed, only the decision stands; the commands are one line.
+    expect(host.querySelectorAll("[data-testid=tool-card]")).toHaveLength(1);
+    expect(host.querySelector("[data-testid=chat-activity]")?.textContent).toContain("1 didn’t work");
+    flushSync(() => [...host.querySelectorAll("button")].find((b) => b.getAttribute("aria-label")?.startsWith("Show details"))!.click());
     const trace = host.querySelector<HTMLElement>('[data-testid=tool-card][data-count="30"]')!;
     expect(trace?.textContent).toContain("Checks and commands");
     expect(host.textContent).toContain("The report is ready.");

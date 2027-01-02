@@ -130,29 +130,28 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
     setBusy(true); setError(undefined);
     planIssue(client, task).then(() => setNote("The main agent is on it. Its answer or plan appears on Home."), (e: unknown) => setNote(message(e))).finally(() => setBusy(false));
   };
-  const writes: { id: string; label: string; symbol: string; description: string; run: () => void }[] = canWrite && issue.state === "open" ? [
-    { id: "comment", label: "Comment…", symbol: "text.bubble", description: "Post a comment on the issue", run: () => {
+  const writes: { id: string; label: string; symbol: string; description?: string; run: () => void }[] = canWrite && issue.state === "open" ? [
+    { id: "comment", label: "Comment…", symbol: "text.bubble", run: () => {
       begin({ kind: "comment", text: comment });
       if (comment.trim() && readPosting(posting)?.text === comment.trim()) setError("This comment may already be on GitHub. Check the issue before you post it again.");
     } },
-    { id: "labels", label: "Set labels…", symbol: "tag", description: "Replace the labels of the issue", run: () => begin({ kind: "labels", text: (issue.labels ?? []).join(", ") }) },
-    ...(closing ? [] : [{ id: "close", label: "Close issue…", symbol: "checkmark.circle", description: "Close it on GitHub and complete the task", run: () => void startClose() }]),
+    { id: "labels", label: "Set labels…", symbol: "tag", description: "Replaces all labels", run: () => begin({ kind: "labels", text: (issue.labels ?? []).join(", ") }) },
+    ...(closing ? [] : [{ id: "close", label: "Close issue…", symbol: "checkmark.circle", description: "Also completes the task", run: () => void startClose() }]),
   ] : [];
   if (canPlan) writes.unshift({ id: "plan", label: "Plan a response", symbol: "text.badge.checkmark", description: PLAN_HINT, run: plan });
   const items: BasedMenuItem[] = [
-    { label: "Open on GitHub", description: "Opens the issue in your browser", onSelect: () => { window.open(issueURL(issue.repo, issue.number), "_blank", "noopener,noreferrer"); } },
-    ...writes.map(({ label, description, run }) => ({ label, description, onSelect: run })),
+    { label: "Open on GitHub", onSelect: () => { window.open(issueURL(issue.repo, issue.number), "_blank", "noopener,noreferrer"); } },
+    ...writes.map(({ label, description, run }) => ({ label, ...(description ? { description } : {}), onSelect: run })),
   ];
   const pulls = issue.pulls ?? [];
   const where = `${issue.repo} #${issue.number}`, state = closing ? "Closing…" : issue.state === "closed" ? "Closed" : "Open";
-  const noPull = `No linked pull request. A pull request that mentions #${issue.number} shows here with its CI status.`;
-  const mayNot = !readOnly && server && info && !info.write && issue.state === "open" ? `Read-only. To comment, label or close from here, turn on “Allow changes” for ${issue.repo} under Connections → GitHub.` : undefined;
+  const mayNot = !readOnly && server && info && !info.write && issue.state === "open" ? `Read-only. Turn on “Allow changes” for ${issue.repo} under Connections → GitHub.` : undefined;
   const rows = nativeRows(), outside = () => undefined; // iOS öffnet die Adresse selbst (`link`).
   useNativePart("github", drawnFor ? {
     page: drawnFor, tools: writes.map(({ id, label, symbol }) => ({ id, label, symbol })), ...(note ? { note } : {}), ...(issue.labels?.length ? { labels: issue.labels } : {}),
     rows: [rows.row({ id: "issue", title: where, detail: "Issue", end: state, lead: { state: issue.state === "closed" ? "done" : "open" }, link: issueURL(issue.repo, issue.number) }, outside),
       ...pulls.map((p) => rows.row({ id: "pull:" + p.number, title: p.title || `Pull request #${p.number}`, detail: pullLine(p), lead: { state: pullCircle(p) }, link: pullURL(issue.repo, p.number) }, outside))],
-    ...(pulls.length && !mayNot ? {} : { hints: [...(pulls.length ? [] : [noPull]), ...(mayNot ? [mayNot] : [])] }),
+    ...(mayNot ? { hints: [mayNot] } : {}),
   } : undefined, { ...rows.on, tool: (id: string) => writes.find((w) => w.id === id)?.run() });
   // Auch ein geschlossener Dialog trägt `aria-modal`; die Hülle hielte die Seite darunter für verdeckt (mobile/nativeBars.ts).
   const dialog = (kind: Open["kind"]) => !drawnFor || open?.kind === kind;
@@ -194,7 +193,7 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
       <div className="task-github-head">
         <h3 className="t-label">GitHub</h3>
         <a className="task-github-link" href={issueURL(issue.repo, issue.number)} target="_blank" rel="noopener noreferrer" data-testid="task-github-issue">{where}</a>
-        <span className="t-meta" data-testid="task-github-state" data-state={issue.state}>{state}</span>
+        {state === "Open" ? null : <span className="t-meta" data-testid="task-github-state" data-state={issue.state}>{state}</span>}
         <span className="task-github-more"><BasedMenu label="GitHub actions" icon={<Icon name="more" size={16} />} variant="ghost" align="end" items={items} /></span>
       </div>
       {issue.labels?.length ? <span className="task-github-labels" aria-label="Labels" data-testid="task-github-labels">{issue.labels.map((l) => <BasedToken key={l} label={l} />)}</span> : null}
@@ -208,7 +207,7 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
             </li>
           ))}
         </ul>
-      ) : <p className="t-meta">{noPull}</p>}
+      ) : null}
       {failed && !readOnly && issue.state === "open" ? <LoadProblem what="what you can do on GitHub" retry={retry} /> : null}
       {canPlan ? <span className="task-actions"><BasedButton label="Plan a response" busy={busy && !open} onClick={plan} testID="task-github-plan" /><span className="t-meta">{PLAN_HINT}.</span></span> : null}
       {mayNot ? <p className="t-meta" data-testid="task-github-readonly">{mayNot}</p> : null}

@@ -88,9 +88,9 @@ it("distinguishes permissions, offline, and a revoked folder from an empty folde
     .mockResolvedValueOnce(new Response(null, { status: 404 }));
   view = mountView(screen(here));
   await see("access denied");
-  view.press("Refresh");
+  view.press("Try again");
   await see("Cannot reach");
-  view.press("Refresh");
+  view.press("Try again");
   await see("Update this server");
   request.mockImplementation(async url => String(url).includes("/list?") ? new Response(null, { status: 404 }) : Response.json({ roots: [] }));
   view.render(screen({ ...here, cloudFolder: roots[0]!.id }));

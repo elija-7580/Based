@@ -68,7 +68,7 @@ export interface BasedWorkRowProps {
 export function BasedWorkRow({ title, detail, mark, status, state, progress, people, time, child, selected, toggle, onClick, actions, testID }: BasedWorkRowProps) {
   return <div className="based-work-row" data-child={child ? "" : undefined} data-selected={selected ? "" : undefined} data-state={state} {...(testID ? { "data-testid": testID } : {})}>
     {toggle ? <button type="button" className="based-work-toggle" aria-expanded={toggle.open} aria-label={`${toggle.open ? "Hide" : "Show"} steps of ${title}`} onClick={toggle.onToggle}>{toggle.icon}</button> : null}
-    <button type="button" className="based-work-main" onClick={onClick} {...(child ? {} : { "aria-pressed": !!selected })}
+    <button type="button" className="based-work-main" onClick={onClick} {...(selected === undefined ? {} : { "aria-pressed": selected })}
       aria-label={[title, status, progress?.total ? `${progress.done} of ${progress.total} steps done` : "", people.join(", ")].filter(Boolean).join(", ")}>
       <span className="based-work-name">{mark}<span className="based-fit"><span className="based-work-title" data-tip={title}>{title}</span>{detail ? <span className="t-desc">{detail}</span> : null}</span></span>
       <span className="based-work-status">{status}</span>

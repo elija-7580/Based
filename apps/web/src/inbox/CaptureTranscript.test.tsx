@@ -65,12 +65,12 @@ it("says why an idea that no server picked up stays in Inbox (Abnahme Runde 2, A
   const at = Date.UTC(2026, 11, 22, 9);
   saveQuickCapture(store, { source: "inbox", id: "hint", at, text: "Loyalty card" });
   const data = getRecord<NotificationData>(store, NOTIFICATION_TYPE, derivedID("capture-inbox-v1", "inbox", "hint"))!.data;
-  expect(ideaHint(data, false, undefined)?.text).toContain("Connect one under Sync & server");
+  expect(ideaHint(data, false, undefined)?.text).toBe("Connect a server to file ideas automatically.");
   expect(ideaHint(data, true, undefined)).toBeUndefined();
-  expect(ideaHint(data, true, { enabled: false })).toEqual({ text: "Automatic filing is off, so this stays in Inbox.", setup: true });
+  expect(ideaHint(data, true, { enabled: false })).toEqual({ text: "Automatic filing is off.", setup: true });
   expect(ideaHint(data, true, { enabled: true, available: false })?.text).toContain("no subscription connected");
-  expect(ideaHint(data, true, { enabled: true, available: true, since: at + 1 })?.text).toContain("before idea filing was turned on");
-  expect(ideaHint(data, true, { enabled: true, available: true, since: at - 1 })?.text).toBe("Waiting for your server to develop it.");
+  expect(ideaHint(data, true, { enabled: true, available: true, since: at + 1 })?.text).toContain("before automatic filing was turned on");
+  expect(ideaHint(data, true, { enabled: true, available: true, since: at - 1 })?.text).toBe("Waiting for your server.");
   // Once the server has a run for it, its own reason is shown instead; a filed or dismissed idea needs no hint.
   expect(ideaHint({ ...data, captureIdea: { status: "waiting", runID: "r", reason: "Daily idea limit reached." } }, true, { enabled: true })).toBeUndefined();
   expect(ideaHint({ ...data, captureIdea: { status: "filed", runID: "r", pageID: "p" } }, true, { enabled: false })).toBeUndefined();

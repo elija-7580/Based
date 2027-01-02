@@ -181,18 +181,19 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
           {inline ? <h3 className="t-meta mail-composer-title">{TITLE[d.mode]}</h3> : null}
           {/* Auch bei nur einem Konto, wenn das des Entwurfs weg ist: dann wählt man hier den Absender. */}
           {sender.shown ? (
-            <div className="mail-composer-from">
-              <BasedPicker label="From" value={sender.value} onChange={(id) => set(chooseSender(d, id))} options={sender.options} testID="mail-composer-from" />
+            <div className="mail-line mail-composer-from">
+              <span className="mail-line-label" aria-hidden="true">From</span>
+              <BasedPicker label="From" brief value={sender.value} onChange={(id) => set(chooseSender(d, id))} options={sender.options} testID="mail-composer-from" />
             </div>
           ) : null}
           <div className="mail-line mail-composer-to">
-            <RecipientField label="To" value={d.to} onChange={(to) => set({ to })} placeholder="name@example.com" known={known} client={client} disabled={s.sending} autoFocus={d.mode === "new" || d.mode === "forward"} error={problems.to} />
+            <RecipientField label="To" placeholder="Name or email" value={d.to} onChange={(to) => set({ to })} known={known} client={client} disabled={s.sending} autoFocus={d.mode === "new" || d.mode === "forward"} error={problems.to} />
             {!d.showCc ? <BasedButton label="Cc/Bcc" variant="ghost" ariaLabel="Add Cc/Bcc" onClick={() => set({ showCc: true })} /> : null}
           </div>
           {d.showCc ? (
             <>
-              <div className="mail-line"><RecipientField label="Cc" value={d.cc} onChange={(cc) => set({ cc })} known={known} client={client} disabled={s.sending} error={problems.cc} /></div>
-              <div className="mail-line"><RecipientField label="Bcc" value={d.bcc} onChange={(bcc) => set({ bcc })} known={known} client={client} disabled={s.sending} error={problems.bcc} /></div>
+              <div className="mail-line"><RecipientField label="Cc" placeholder="Name or email" value={d.cc} onChange={(cc) => set({ cc })} known={known} client={client} disabled={s.sending} error={problems.cc} /></div>
+              <div className="mail-line"><RecipientField label="Bcc" placeholder="Name or email" value={d.bcc} onChange={(bcc) => set({ bcc })} known={known} client={client} disabled={s.sending} error={problems.bcc} /></div>
             </>
           ) : null}
           <div className="mail-line"><BasedField label="Subject" value={d.subject} onChange={(subject) => set({ subject })} autoComplete="off" disabled={s.sending} /></div>
@@ -209,7 +210,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
             </div>
           )}
           {d.original && <div className="mail-compose-files">
-            <span className="t-meta">{d.savedAs ? "Attachments saved with this draft" : "Choose original attachments to forward"}</span>
+            <span className="t-meta">{d.savedAs ? "Saved attachments" : "Original attachments"}</span>
             {d.original.files.map(file => <BasedCheck key={file.id} label={file.filename} disabled={s.sending}
               checked={!!d.included?.includes(file.id)} onChange={on => set({
                 included: on ? [...(d.included ?? []), file.id] : (d.included ?? []).filter(id => id !== file.id),
@@ -220,7 +221,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
             <BasedPicker label="After sending" value={selected?.taskID ?? "none"} defaultValue="none"
               onChange={(id) => { if (!s.sending) { select(choices.find((task) => task.taskID === id)); setDeliveryError(""); } }}
               options={[{ id: "none", label: "Leave tasks open" }, ...choices.map((task) => ({ id: task.taskID, label: "Complete " + task.title, description: task.source }))]} />
-            {selected ? <p className="t-desc">{selected.source} · {choice.mode === "now" ? "Updates last contact after sending." : "Choose Send now to complete the task."}</p> : null}
+            {selected ? <p className="t-desc">{choice.mode === "now" ? "Updates last contact after sending." : "Choose Send now to complete the task."}</p> : null}
           </div> : null}
           {options.some(({ id }) => id !== "signature") ? (
             <BasedPicker label="Use signature" value={slot} options={SIGNATURE_CONTEXTS.filter(({ id }) => id === "signature" || hasSignature(account?.[id]))
@@ -229,8 +230,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
           ) : null}
           {hasSignature(signature) ? (
             <div className="mail-signature" data-testid="mail-composer-signature" data-on={signing ? "" : undefined}>
-              <BasedCheck label="Signature" checked={signing} onChange={(on) => set({ signature: on })} disabled={s.sending}
-                {...(inline && signing ? { description: "Above the quoted message." } : {})} />
+              <BasedCheck label="Signature" checked={signing} onChange={(on) => set({ signature: on })} disabled={s.sending} />
               {!signing ? null : signature.html
                 ? <SignatureFrame html={signature.html} title="Your signature" testID="mail-composer-signature-frame" />
                 : <p className="mail-signature-text" data-testid="mail-composer-signature-text">{signature.text}</p>}
@@ -244,7 +244,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
       <div className="mail-form-actions">
         <span className="mail-form-extra">
           <BasedButton label="Discard" variant="ghost" disabled={s.sending} onClick={() => { store.closeComposer(true); onClose(); }} />
-          <BasedIconButton label="Format" tooltip={d.html !== undefined ? "Back to plain text" : "Format text: bold, colour, lists, images"} icon={<Icon name="textSize" size={16} />} pressed={d.html !== undefined} disabled={s.sending}
+          <BasedIconButton label="Format" tooltip={d.html !== undefined ? "Back to plain text" : "Format text: bold, color, lists, images"} icon={<Icon name="textSize" size={16} />} pressed={d.html !== undefined} disabled={s.sending}
             onClick={() => set(toggleRich(d))} testID="mail-format-toggle" />
         </span>
         <BasedButton label="Save draft" variant="ghost" disabled={s.sending} onClick={save} />
@@ -272,7 +272,7 @@ export function ComposeDialog({ store = mailStore(), client }: { store?: MailSto
       {open ? <BasedInlineForm onClose={close} title="New message" busy={sendingAt(s, NEW_DRAFT)} testID="mail-compose-dialog">
         <Composer key={s.drafts[NEW_DRAFT]?.uid} client={client} draftKey={NEW_DRAFT} store={store} onClose={() => undefined} />
       </BasedInlineForm> : null}
-      <BasedConfirm open={asking} onClose={() => setAsking(false)} title="Discard this message?" description="You can bring it back with Undo right after. To keep it for later, cancel and choose Save draft." actionLabel="Discard"
+      <BasedConfirm open={asking} onClose={() => setAsking(false)} title="Discard this message?" description="Undo brings it back right after. To keep it, cancel and choose Save draft." actionLabel="Discard"
         onConfirm={() => { store.closeComposer(true); }} />
     </>
   );

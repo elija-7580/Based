@@ -30,7 +30,7 @@ export function AgentBrowserGroup({ agents }: { agents: AgentSnapshot["agents"] 
   };
   return (
     <Group>
-      <Row label="Browser for agents" hint={!state.available ? INSTALL : `Agents open websites on your server, read and click. They ask before anything is sent, bought or deleted, and you do the sign-ins.${state.canChange ? "" : " Only the owner of this server can change this."}`}>
+      <Row label="Browser for agents" hint={!state.available ? INSTALL : `They ask before anything is sent, bought or deleted. You do the sign-ins.${state.canChange ? "" : " Only the owner of this server can change this."}`}>
         <BasedSwitch label="Browser for agents" on={state.enabled && state.available} disabled={!state.canChange || (!state.available && !state.enabled)} onChange={(enabled) => change({ enabled })} />
       </Row>
       {state.canChange ? state.sessions.map((s) => (
@@ -39,7 +39,7 @@ export function AgentBrowserGroup({ agents }: { agents: AgentSnapshot["agents"] 
         </Row>
       )) : null}
       {state.enabled && state.available && state.canChange ? (
-        <Row label="Website sign-ins" hint="Each agent keeps the sign-ins you did in its browser. They stay on your server.">
+        <Row label="Website sign-ins" hint="Stay on your server">
           <BasedButton label="Sign out everywhere" onClick={() => ask(true)} />
         </Row>
       ) : null}

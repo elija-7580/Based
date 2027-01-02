@@ -75,7 +75,8 @@ test("Library: suchen, nach Typ und Favorit filtern, mehrere in den Papierkorb",
   await page.getByRole("button", { name: "Library" }).click();
   const lib = page.getByTestId("library");
   await expect(lib).toHaveAttribute("data-loaded", "");
-  await expect(page.getByTestId("library-count")).toHaveText(/^44 items/); // + Willkommensseite
+  await expect(lib).toHaveAttribute("data-count", "44"); // + Willkommensseite
+  await expect(page.getByTestId("library-count")).toHaveText(""); // die Gesamtzahl verlangt nichts
   // nur sichtbare Zeilen im DOM (virtualisiert)
   expect(await lib.getByRole("listitem").count()).toBeLessThan(44);
 
@@ -105,7 +106,8 @@ test("Library: suchen, nach Typ und Favorit filtern, mehrere in den Papierkorb",
   // Kein Nachfragen mehr: der Hinweis bietet „Undo“ an (components/PageUndo.tsx)
   await expect(page.getByTestId("trash-toast").getByRole("button", { name: "Undo" })).toBeVisible();
   await expect(page.getByTestId("library-count")).toHaveText(/^0 of 41 items/);
-  await expect(page.getByRole("button", { name: /^Trash/ })).toContainText("3");
+  // Eine Zahl in der Leiste heißt „wartet auf dich“: Der Papierkorb hat keine.
+  await expect(page.getByRole("button", { name: "Trash", exact: true })).toHaveText("");
 });
 
 test("Teamspace anlegen, Seite hineinverschieben, nach Neuladen noch da; löschen schickt sie nach Private", async ({ playwright, browserName, baseURL }, info) => {
@@ -227,7 +229,6 @@ test("Graph zeigt echte Seiten; Suche, Hervorheben, Klick öffnet", async ({ pag
   const canvas = page.getByTestId("graph-canvas");
   // Der Graph füllt sich asynchron aus dem Worker (erst 0 Knoten): warten statt einmal lesen.
   await expect.poll(async () => Number(await canvas.getAttribute("data-nodes")), { timeout: 15_000 }).toBeGreaterThanOrEqual(124);
-  await expect(page.getByTestId("graph-stats")).toContainText("pages");
   await expect(canvas).toHaveAttribute("data-settled", "", { timeout: 20_000 });
 
   // nur verbundene: die Note-Seiten (ohne Links) fallen weg

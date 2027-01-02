@@ -1,24 +1,15 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 
+/* „Create“ liegt auf derselben Fläche wie Quick Find. */
+.qf-backdrop > .qf.create-palette { background: var(--bg); }
 .create-palette .qf-field input { min-width: 0; }
 .create-palette .qf-field strong { flex: 1; }
-.create-palette .qf-head { padding-inline: var(--space-3); }
 .create-palette .qf-item { padding-block: var(--space-2); }
 .create-palette .qf-item > svg { color: var(--muted); flex: none; }
 .create-palette .qf-item[aria-selected=true] > svg { color: var(--ink); }
 .create-palette .qf-item strong { font-weight: inherit; }
 .create-order-head strong { color: var(--ink); }
-.create-order-help, .create-order-help > span {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-.create-order-help {
-  justify-content: space-between;
-  flex-wrap: wrap;
-  padding: var(--space-2) var(--space-4) var(--space-1);
-}
 .create-order { overscroll-behavior: contain; overflow-anchor: none; }
 .create-order-row, .create-grip, .create-digit {
   display: flex;
@@ -85,6 +76,6 @@
 .command-hint[data-key-target^="dates."], .based-switcher .command-hint { white-space: nowrap; inset: auto 0 100%; justify-content: center; }
 .command-hint[data-key-target^="go."] .keycap { text-transform: uppercase; }
 /* In reorder mode numbers are controls, even on a touch-only device. */
-html[data-phone] .create-palette :is(.create-order-help, .create-order) .keycap { display: inline-flex; }
+html[data-phone] .create-palette .create-order .keycap { display: inline-flex; }
 html[data-phone] .create-order-row { height: var(--phone-hit); }
 html[data-phone] .create-grip-mark, html[data-phone] .create-digit { width: var(--phone-hit); }

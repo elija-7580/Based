@@ -18,7 +18,7 @@ export function GuestRevoked({ onOpenBased, removed = false, signedOut = false, 
       <EmptyState
         headingLevel={1}
         title="Nothing is shared with you yet"
-        description={`You are signed in as ${member.login}. Ask the person who manages this workspace to share a page with you, then reload.`}
+        description={`Signed in as ${member.login}. Ask whoever manages this workspace to share a page with you.`}
         actions={<>
           <Button variant="secondary" label="Reload" onClick={() => location.reload()} />
           <MemberAccount server={member.server} onSignedOut={member.onSignedOut} />
@@ -31,7 +31,7 @@ export function GuestRevoked({ onOpenBased, removed = false, signedOut = false, 
       <EmptyState
         headingLevel={1}
         title={signedOut ? "Your access on this device ended" : removed ? "This page is no longer shared with you" : "This link no longer works"}
-        description={signedOut ? "Sign in again, or ask the person who shared with you." : removed ? "The owner removed your access, or deleted the page. Ask them to share it again." : "The owner turned off this link, or it was removed. Ask them for a new one."}
+        description={signedOut ? "Sign in again, or ask the person who shared with you." : removed ? "Ask the owner to share it again." : "Ask the owner for a new one."}
         actions={<Button variant="secondary" label="Open Based" onClick={onOpenBased} />}
       />
     </Center>

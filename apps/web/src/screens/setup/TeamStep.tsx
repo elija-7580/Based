@@ -91,7 +91,7 @@ export function TeamStep({ client, steps, next, back, skip }: SetupProps) {
 
   return (
     <SetupFrame step="team" steps={steps} title="Meet your team" back={back} busy={busy === "saving"}
-      lead={models.length ? "Your main agent suggests who does what. Nobody starts before you hand them a task." : "They are still waiting for a brain. Connect a model first, then your main agent suggests a team."}
+      lead={models.length ? "Nobody starts before you hand them a task." : "They are still waiting for a brain."}
       leave={count && models.length ? { label: "Not now", onClick: next, disabled: busy === "saving" } : { label: "Skip", onClick: skip }}
       {...(count && models.length ? {} : { forward: next })}
       next={count && models.length ? { label: changes.fresh.length ? "Hire this team" : "Save changes", onClick: () => void hire(), busy: busy === "saving", disabled: busy === "asking" } : { label: "Continue", onClick: next }}>
@@ -109,15 +109,15 @@ export function TeamStep({ client, steps, next, back, skip }: SetupProps) {
         {choice ? (
           <section className="setup-ask" aria-label="Change the team">
             <BasedField label="Tell your main agent what else you need" value={ask} onChange={setAsk} onEnter={() => void send()} disabled={!!busy}
-              placeholder="Someone who prepares my meetings" hint="Your sentence and the names and roles above go to the model of your main agent." />
+              placeholder="Someone who prepares my meetings" hint="Sent with the names and roles above to your main agent’s model." />
             <span className="tour-actions">
               {busy === "asking" ? <><BasedButton label="Stop" variant="ghost" onClick={stop} /><span className="t-desc" role="status">Thinking about your team…</span></>
                 : <BasedButton label="Ask" ariaLabel="Ask the main agent" disabled={!ask.trim() || !!busy} onClick={() => void send()} />}
-              {before && !busy ? <><BasedButton label="Undo" variant="ghost" onClick={() => change(before)} /><span className="t-desc" role="status">Changed. Look it over, nothing is saved yet.</span></> : null}
+              {before && !busy ? <><BasedButton label="Undo" variant="ghost" onClick={() => change(before)} /><span className="t-desc" role="status">Changed, not saved yet.</span></> : null}
             </span>
           </section>
         ) : null}
-      </> : null}
+      </> : <span className="tour-actions"><BasedButton label="Connect a model" variant="secondary" onClick={back} /></span>}
       {error ? <p className="chat-error t-desc" role="alert">{error}</p> : null}
     </SetupFrame>
   );

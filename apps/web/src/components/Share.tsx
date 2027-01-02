@@ -17,7 +17,7 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { markUnanswered, noReply, OpenOperations } from "@based/brain/calendar";
 import { LINK_ROLES, SHARE_ROLE_LABEL, ShareAPI, ShareAPIError, publishedLink, shareErrorMessage, shareURL, type PageAccess, type ShareLinkInfo, type ShareRole } from "@based/sync";
-import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedHints, BasedMenu, BasedSwitcher } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedMenu, BasedSwitcher } from "@based/ui/astryx";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import type { Route } from "../shell/router.js";
@@ -204,19 +204,19 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
     return ok;
   };
 
-  const done = <BasedButton label="Done" onClick={onClose} />;
+  const settings = <BasedButton label="Open settings" variant="primary" onClick={() => { onClose(); onNavigate({ name: "settings", page: "sync" }); }} />;
   const heading = `Share “${title || "Untitled"}”`;
 
   const host = shareHost(publicURL ?? url);
   if ((url && !shareHost(url)) || (publicURL !== undefined && !host)) {
-    return <BasedDialog open onClose={onClose} title={heading} actions={<>{done}<BasedButton label="Open settings" variant="primary" onClick={() => { onClose(); onNavigate({ name: "settings", page: "sync" }); }} /></>}>
+    return <BasedDialog open onClose={onClose} title={heading} actions={settings}>
       <Banner status="info" title="Invalid sharing address" description="Check the sync server address and its public sharing URL." />
     </BasedDialog>;
   }
   if (!config || !api) {
     return (
-      <BasedDialog open onClose={onClose} title={heading} actions={<>{done}<BasedButton label="Open settings" variant="primary" onClick={() => { onClose(); onNavigate({ name: "settings", page: "sync" }); }} /></>}>
-        <Banner status="info" title="Sharing needs a sync server" description="Pages are shared through your own based-server. Connect one in Settings → Sync & server to publish this page or share a link. Nothing leaves this device until you do." />
+      <BasedDialog open onClose={onClose} title={heading} actions={settings}>
+        <Banner status="info" title="Sharing needs a sync server" description="Pages are shared through your own server. Nothing leaves this device until you connect one." />
       </BasedDialog>
     );
   }
@@ -354,7 +354,7 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
     ? `Links open for anyone you send them to, through ${host}. Everything else on your server stays private.`
     : local
       ? "This server runs on this computer only, so links won't open anywhere else."
-      : tailnet ? "Your server is only in your Tailscale network. Links open only on devices in that network. To share with anyone, turn on the public share gate (see the server guide)." : undefined;
+      : tailnet ? "Links open only on devices in your Tailscale network. To share with anyone, turn on the public share gate (see the server guide)." : undefined;
 
   // Nur sagen, wenn es zählt: ein Link mit mehr als Lesen, eine offene Einladung oder schon eingeladene Personen.
   const guestHint = (general.mode === "link" && general.role !== "view") || invites.length > 0 || (access?.people.length ?? 0) > 0 ? guestAppHint(guestApp) : undefined;
@@ -392,7 +392,7 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
       ) : null}
 
       <List density="compact" hasDividers edge="flush" header={<Text type="label">People with access</Text>}>
-        <ListItem label="You" description="Owner" endContent={<Text type="supporting" color="secondary">{SHARE_ROLE_LABEL.full}</Text>} />
+        <ListItem label="You" endContent={<Text type="supporting" color="secondary">Owner</Text>} />
         {(access?.people ?? []).map((p) => (
           <ListItem key={p.id} label={p.name} description={p.inherited ? "From a page above" : undefined}
             endContent={p.inherited ? <Text type="supporting" color="secondary">{SHARE_ROLE_LABEL[p.role]}</Text> : (
@@ -404,7 +404,7 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
             )} />
         ))}
         {invites.map((l) => (
-          <ListItem key={l.id} label={l.label ?? "Invite link"} description={`Invited · hasn't joined yet${l.inherited ? " · from a page above" : ""}`}
+          <ListItem key={l.id} label={l.label ?? "Invite link"} description={`Invited${l.inherited ? " · from a page above" : ""}`}
             endContent={l.inherited ? <Text type="supporting" color="secondary">{SHARE_ROLE_LABEL[l.role]}</Text> : (
               <BasedMenu variant="ghost" align="end" label={SHARE_ROLE_LABEL[l.role]} items={[
                 ...(paths[l.id] ? [{ label: "Copy invite link", onSelect: () => void copy(full(paths[l.id]!)).then((ok) => setStatus(ok ? "Invite link copied." : COPY_FAILED)) }] : []),
@@ -425,7 +425,7 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
             ) : (
               <>
                 <BasedMenu label={general.mode === "link" ? "Anyone with the link" : "Only people invited"} items={[
-                  { label: "Only people invited", description: "Nobody else can open it", onSelect: () => { if (general.mode === "link") setGeneral(null); } },
+                  { label: "Only people invited", onSelect: () => { if (general.mode === "link") setGeneral(null); } },
                   { label: "Anyone with the link", description: "No account needed", onSelect: () => { if (general.mode !== "link") setGeneral("view"); } },
                 ]} />
                 {general.mode === "link" ? (
@@ -442,22 +442,21 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
   const publishTab = (
     <section className="share-section" aria-label="Publish to web">
       <VStack gap={2}>
-        <Text type="label" display="block">Publish to web</Text>
         {published && publishedURL ? (
           <>
-            <Text type="supporting" color="secondary" display="block">Anyone with the link can read this page and its sub-pages. It's read-only and needs no account.</Text>
+            <Text type="supporting" color="secondary" display="block">Anyone with the link can read this page and its sub-pages, without an account.</Text>
             <Text type="code" display="block" data-testid="share-published-url" className="share-url">{publishedURL}</Text>
             <HStack gap={2} wrap="wrap" vAlign="center">
               <Link href={publishedURL} target="_blank">Open</Link>
               <BasedButton label="Unpublish" variant="danger" disabled={busy} onClick={() => void act(async () => { await revoke(published.id); setStatus("Unpublished. The public link stops working."); })} />
             </HStack>
-            <BasedCheck label="Allow embeds on this published page" description="Shows embedded videos, maps and other sites in a sandboxed frame. Off: they appear as links, and the page loads nothing from other sites."
+            <BasedCheck label="Allow embeds on this published page" description="Off: embeds appear as links, and the page loads nothing from other sites."
               checked={published.allowEmbeds === true} disabled={busy}
               onChange={(v) => void act(async () => { await api.setEmbeds(published.id, v); })} />
           </>
         ) : (
           <>
-            <Text type="supporting" color="secondary" display="block">Make a read-only copy of this page and its sub-pages readable on the web, without an account.</Text>
+            <Text type="supporting" color="secondary" display="block">Anyone with the link can read this page and its sub-pages, without an account.</Text>
             <HStack gap={2}>
               <BasedButton label="Publish" variant="primary" disabled={!ready} onClick={() => void act(async () => {
                 const l = await api.publish(pageID);
@@ -471,10 +470,10 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
   );
 
   return (
-    <BasedDialog open onClose={onClose} title={heading} subtitle={`Through ${host}`} width={540} busy={busy} onSubmit={copyLink} testID="share-panel"
+    <BasedDialog open onClose={onClose} title={heading} {...(publicURL ? {} : { subtitle: `Through ${host}` })} width={540} busy={busy} onSubmit={copyLink} testID="share-panel"
       actions={<>
         <span className="share-foot" role="status" data-testid="share-status">
-          {status ? <Text type="supporting" color="secondary">{status}</Text> : <BasedHints hints={[{ keys: "Enter", label: "invite" }, { keys: "Escape", label: "close" }]} />}
+          {status ? <Text type="supporting" color="secondary">{status}</Text> : null}
         </span>
         <BasedButton label="Copy link" keys="Mod+Enter" disabled={!ready} onClick={copyLink} />
       </>}>

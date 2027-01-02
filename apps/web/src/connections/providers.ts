@@ -9,7 +9,8 @@
 // Eine Regel für alle, hier an einer Stelle statt in jeder Quelle:
 //   1. Name = Anbieter + Teil („Gmail“, „Google Contacts“, „iCloud Mail and Calendar“).
 //   2. Ein Abo über einen Link heißt „… calendar link“ und ist „Read only“ – nie wie der Kalender des Anbieters.
-//   3. Der Satz darunter sagt, was verbunden wird; `worksIn` sagt, wo es danach wirkt.
+//   3. Die Zeile darunter sagt in unter 50 Zeichen, was verbunden wird; `worksIn`, `access` und `how` stehen mit dem
+//      Satz des Anbieters erst am offenen Angebot.
 //
 // Die Kennungen der Angebote bleiben, wie sie sind (`calendar:google`, `account:icloud`, `mail` …): andere Bereiche
 // öffnen damit einen Dialog (./intent.ts), und bestehende Verbindungen zeigen darüber ihr Logo. Gespeichert wird hier
@@ -19,17 +20,17 @@ import type { ConnectionItem, ConnectionOffer, ConnectionPart } from "./sources.
 export interface ProviderFamily {
   id: string;
   name: string;
-  /** Ein Satz unter der Überschrift: wie viele Anmeldungen dieser Anbieter braucht und warum. */
+  /** Am offenen Angebot: wie viele Anmeldungen dieser Anbieter braucht und warum. */
   note: string;
 }
 
 /** Reihenfolge der Anbieter im Marktplatz. */
 export const PROVIDER_FAMILIES: readonly ProviderFamily[] = [
-  { id: "google", name: "Google", note: "Gmail can include Calendar, Contacts and Workspace tools in one sign-in. You can also connect Contacts or Workspace tools separately." },
-  { id: "icloud", name: "iCloud", note: "One app password covers mail and calendars. Contact sync is switched on afterwards in the account’s menu, without another sign-in." },
-  { id: "microsoft", name: "Outlook", note: "For Outlook.com, Hotmail and Microsoft 365. You sign in on Microsoft’s own page." },
+  { id: "google", name: "Google", note: "Gmail can include Calendar, Contacts and Workspace tools in one sign-in." },
+  { id: "icloud", name: "iCloud", note: "One app password covers mail and calendars. Turn on contact sync later in the account’s menu." },
+  { id: "microsoft", name: "Outlook", note: "For Outlook.com, Hotmail and Microsoft 365." },
   { id: "infomaniak", name: "Infomaniak", note: "Mail needs a device password for each address. Calendar and Contacts share one application password." },
-  { id: "fastmail", name: "Fastmail", note: "One app password covers mail and calendars. Contact sync is switched on afterwards in the account’s menu, without another sign-in." },
+  { id: "fastmail", name: "Fastmail", note: "One app password covers mail and calendars. Turn on contact sync later in the account’s menu." },
 ];
 
 export const PART_LABEL: Record<ConnectionPart, string> = { mail: "Mail", calendar: "Calendar", contacts: "Contacts", files: "Files", tools: "Agent tools", models: "AI models" };
@@ -44,39 +45,39 @@ const link = (provider: string | undefined, name: string, purpose: string, keywo
   ...(provider ? { provider } : {}), name, purpose, connects: ["calendar"], worksIn: "Calendar and Home", access: "read", how: LINK,
   keywords: ["calendar", "subscribe", "subscription", "link", "ical", "ics", "webcal", "read only", "events", "agenda", ...keywords],
 });
-const contacts = (provider: string, name: string, how: string, extra = ""): Listing => ({
-  provider, name, purpose: `Sync your contacts with People in both directions.${extra}`,
+const contacts = (provider: string, name: string, how: string): Listing => ({
+  provider, name, purpose: "Two-way sync with People",
   connects: ["contacts"], worksIn: "People", access: "write", how, keywords: ["contacts", "people", "address book", "carddav", "phone"],
 });
 
 /** Je Angebot (Kennung): wie es im Marktplatz heißt, was es verbindet und wo es wirkt. */
 export const LISTINGS: Readonly<Record<string, Listing>> = {
   // Google
-  "mail:google": { provider: "google", name: "Gmail", purpose: "Read, answer and send your Gmail in Mail. Calendar and Contacts can share the sign-in.", connects: ["mail", "contacts"], worksIn: "Mail", access: "write", how: "Sign in with Google", keywords: ["gmail", "google", "mail", "email", "inbox"] },
+  "mail:google": { provider: "google", name: "Gmail", purpose: "Read and send Gmail in Mail", connects: ["mail", "contacts"], worksIn: "Mail", access: "write", how: "Sign in with Google", keywords: ["gmail", "google", "mail", "email", "inbox"] },
   // Der Kalender selbst, lesen und schreiben (calendar/googleCalendar.tsx); der Nur-Lesen-Link bleibt „… calendar link“.
-  "caldav:google": { provider: "google", name: "Google Calendar", purpose: "Your Google calendars in Calendar and on Home: read, add, change and delete events. Uses the Google sign-in of Gmail.", connects: ["calendar"], worksIn: "Calendar and Home", access: "write", how: "Sign in with Google", keywords: ["google", "calendar", "gcal", "gmail", "events", "agenda", "caldav", "write"] },
+  "caldav:google": { provider: "google", name: "Google Calendar", purpose: "Read and edit your Google calendars", connects: ["calendar"], worksIn: "Calendar and Home", access: "write", how: "Sign in with Google", keywords: ["google", "calendar", "gcal", "gmail", "events", "agenda", "caldav", "write"] },
   "contacts:google": { ...contacts("google", "Google Contacts", "Sign in with Google"), keywords: ["google", "contacts", "people", "address book", "phone"] },
-  [GOOGLE_WORKSPACE]: { provider: "google", name: "Google Workspace tools", purpose: "Drive, Docs, Sheets, Slides, Gmail, Tasks and Calendar (create and change events) as tools for chat and agents.", connects: ["files", "calendar", "tools"], worksIn: "Chat, agents and Drive", access: "write", how: "Sign in with Google", keywords: ["google", "workspace", "drive", "docs", "sheets", "slides", "calendar", "tasks", "gmail", "files", "documents", "mcp", "tools", "agent", "write", "edit"] },
-  "calendar:google": link("google", "Google calendar link", "Subscribe to one Google calendar by its secret iCal link. Based shows its events and cannot change them.", ["google", "gcal"]),
+  [GOOGLE_WORKSPACE]: { provider: "google", name: "Google Workspace tools", purpose: "Drive, Docs, Sheets and more", connects: ["files", "calendar", "tools"], worksIn: "Chat, agents and Drive", access: "write", how: "Sign in with Google", keywords: ["google", "workspace", "drive", "docs", "sheets", "slides", "calendar", "tasks", "gmail", "files", "documents", "mcp", "tools", "agent", "write", "edit"] },
+  "calendar:google": link("google", "Google calendar link", "Shows events, cannot change them", ["google", "gcal"]),
   // iCloud
-  "account:icloud": { provider: "icloud", name: "iCloud Mail and Calendar", purpose: "Your iCloud mail and calendars, read and write. Contacts can be added without another sign-in.", connects: ["mail", "calendar", "contacts"], worksIn: "Mail, Calendar and People", access: "write", how: "1 app password", keywords: ["icloud", "apple", "mail", "calendar", "caldav", "imap", "me.com", "contacts", "carddav"] },
-  "contacts:icloud": { ...contacts("icloud", "iCloud Contacts", "App password", " Only needed without iCloud Mail and Calendar."), keywords: ["icloud", "apple", "contacts", "people", "address book", "carddav", "phone"] },
-  "calendar:icloud": link("icloud", "iCloud calendar link", "Subscribe to one public iCloud calendar by its link. Based shows its events and cannot change them.", ["icloud", "apple"]),
+  "account:icloud": { provider: "icloud", name: "iCloud Mail and Calendar", purpose: "Read and write mail and calendars", connects: ["mail", "calendar", "contacts"], worksIn: "Mail, Calendar and People", access: "write", how: "1 app password", keywords: ["icloud", "apple", "mail", "calendar", "caldav", "imap", "me.com", "contacts", "carddav"] },
+  "contacts:icloud": { ...contacts("icloud", "iCloud Contacts", "App password"), keywords: ["icloud", "apple", "contacts", "people", "address book", "carddav", "phone"] },
+  "calendar:icloud": link("icloud", "iCloud calendar link", "Shows events, cannot change them", ["icloud", "apple"]),
   // Outlook
   "contacts:microsoft": { ...contacts("microsoft", "Outlook Contacts", "Sign in with Microsoft"), keywords: ["outlook", "microsoft", "hotmail", "live", "office", "365", "exchange", "contacts", "people", "address book", "phone"] },
   // Infomaniak
-  "mail:infomaniak": { provider: "infomaniak", name: "Infomaniak Mail", purpose: "Read, answer and send the mail of an Infomaniak address, including your own domain.", connects: ["mail"], worksIn: "Mail", access: "write", how: "Device password", keywords: ["infomaniak", "ksuite", "ik.me", "ikmail", "etik", "imap", "mail", "email"] },
-  "caldav:infomaniak": { provider: "infomaniak", name: "Infomaniak Calendar", purpose: "Your Infomaniak calendars (kSuite, my kSuite), read and write.", connects: ["calendar"], worksIn: "Calendar and Home", access: "write", how: "Application password", keywords: ["infomaniak", "ksuite", "calendar", "caldav", "write", "ik.me", "events"] },
+  "mail:infomaniak": { provider: "infomaniak", name: "Infomaniak Mail", purpose: "Read and send mail, also on your own domain", connects: ["mail"], worksIn: "Mail", access: "write", how: "Device password", keywords: ["infomaniak", "ksuite", "ik.me", "ikmail", "etik", "imap", "mail", "email"] },
+  "caldav:infomaniak": { provider: "infomaniak", name: "Infomaniak Calendar", purpose: "Read and write kSuite calendars", connects: ["calendar"], worksIn: "Calendar and Home", access: "write", how: "Application password", keywords: ["infomaniak", "ksuite", "calendar", "caldav", "write", "ik.me", "events"] },
   "contacts:infomaniak": { ...contacts("infomaniak", "Infomaniak Contacts", "Application password"), keywords: ["infomaniak", "ksuite", "contacts", "people", "address book", "carddav", "phone"] },
   // Fastmail
-  "account:fastmail": { provider: "fastmail", name: "Fastmail Mail and Calendar", purpose: "Your Fastmail mail and calendars, read and write. Contacts can be added without another sign-in.", connects: ["mail", "calendar", "contacts"], worksIn: "Mail, Calendar and People", access: "write", how: "1 app password", keywords: ["fastmail", "mail", "calendar", "caldav", "imap", "email"] },
-  "contacts:fastmail": { ...contacts("fastmail", "Fastmail Contacts", "App password", " Only needed without Fastmail Mail and Calendar."), keywords: ["fastmail", "contacts", "people", "address book", "carddav", "phone"] },
+  "account:fastmail": { provider: "fastmail", name: "Fastmail Mail and Calendar", purpose: "Read and write mail and calendars", connects: ["mail", "calendar", "contacts"], worksIn: "Mail, Calendar and People", access: "write", how: "1 app password", keywords: ["fastmail", "mail", "calendar", "caldav", "imap", "email"] },
+  "contacts:fastmail": { ...contacts("fastmail", "Fastmail Contacts", "App password"), keywords: ["fastmail", "contacts", "people", "address book", "carddav", "phone"] },
   // Ohne festen Anbieter
-  mail: { name: "Other email account", purpose: "Any other mailbox with IMAP and SMTP, for example Outlook or your own domain.", connects: ["mail"], worksIn: "Mail", access: "write", how: "Password or app password", keywords: ["imap", "smtp", "mail", "email", "outlook", "gmx", "yahoo", "own domain"] },
-  "caldav:other": { name: "Other calendar account", purpose: "Nextcloud, mailbox.org and other calendars with a CalDAV address, read and write.", connects: ["calendar"], worksIn: "Calendar and Home", access: "write", how: "CalDAV address and password", keywords: ["calendar", "caldav", "manual", "manuell", "nextcloud", "mailbox.org", "write", "events"] },
-  "contacts:carddav": { name: "Other contacts account", purpose: "Nextcloud, mailbox.org and other address books with CardDAV. Syncs with People in both directions.", connects: ["contacts"], worksIn: "People", access: "write", how: "Server address and password", keywords: ["contacts", "people", "address book", "carddav", "nextcloud", "owncloud", "mailbox.org", "phone"] },
-  "github:issues": { name: "GitHub issues and pull requests", purpose: "Issues become tasks of a project, with pull requests, CI status, labels and comments. Changes on GitHub need your confirmation.", connects: ["tools"], worksIn: "Tasks and agents", access: "write", how: "Access token", keywords: ["github", "issues", "pull request", "ci", "checks", "labels", "repository", "tasks"] },
-  "calendar:ics": link(undefined, "Calendar link", "Subscribe to any calendar by its iCal (.ics) link, for example Outlook. Based shows its events and cannot change them.", ["outlook", "other"]),
+  mail: { name: "Other email account", purpose: "Any mailbox with IMAP and SMTP", connects: ["mail"], worksIn: "Mail", access: "write", how: "Password or app password", keywords: ["imap", "smtp", "mail", "email", "outlook", "gmx", "yahoo", "own domain"] },
+  "caldav:other": { name: "Other calendar account", purpose: "Nextcloud, mailbox.org and other CalDAV", connects: ["calendar"], worksIn: "Calendar and Home", access: "write", how: "CalDAV address and password", keywords: ["calendar", "caldav", "manual", "manuell", "nextcloud", "mailbox.org", "write", "events"] },
+  "contacts:carddav": { name: "Other contacts account", purpose: "Nextcloud, mailbox.org and other CardDAV", connects: ["contacts"], worksIn: "People", access: "write", how: "Server address and password", keywords: ["contacts", "people", "address book", "carddav", "nextcloud", "owncloud", "mailbox.org", "phone"] },
+  "github:issues": { name: "GitHub issues and pull requests", purpose: "Issues as tasks, with pull requests and CI", connects: ["tools"], worksIn: "Tasks and agents", access: "write", how: "Access token", keywords: ["github", "issues", "pull request", "ci", "checks", "labels", "repository", "tasks"] },
+  "calendar:ics": link(undefined, "Calendar link", "Shows events, cannot change them", ["outlook", "other"]),
 };
 
 const ORDER = Object.keys(LISTINGS);
@@ -159,7 +160,7 @@ export function newRow(want: { id?: string | undefined; offer: Pick<ConnectionOf
   return parts.length || mine.length === 1 ? mine[0] : undefined;
 }
 
-/** Wo eine neue Verbindung jetzt wirkt und wo man sie wieder trennt: nach dem Verbinden, für jedes Angebot gleich. */
+/** Wo eine neue Verbindung jetzt wirkt: nach dem Verbinden, für jedes Angebot gleich. */
 export function afterConnect(offer: Pick<ConnectionOffer, "worksIn"> & { id?: string }, added?: Pick<ConnectionItem, "state" | "stateText" | "serviceStates" | "finishInEdit" | "calendarRead">): string {
   const mail = isMailOffer(offer.id);
   const state = mail ? added?.serviceStates?.mail ?? added?.state : added?.state;
@@ -168,5 +169,5 @@ export function afterConnect(offer: Pick<ConnectionOffer, "worksIn"> & { id?: st
   // Adressbücher beginnen angehalten; ihre Meldung nennt den nächsten Schritt schon (E8-032)
   if (state === "paused" || (!added && offer.id?.startsWith("contacts:"))) return "";
   if ((added?.finishInEdit && offer.id?.startsWith("account:")) || (!mail && added?.calendarRead?.empty) || state === "connecting") return "";
-  return `${offer.worksIn ? `It now works in ${offer.worksIn}. ` : ""}Manage or remove it in its row.`;
+  return offer.worksIn ? `It now works in ${offer.worksIn}.` : "";
 }

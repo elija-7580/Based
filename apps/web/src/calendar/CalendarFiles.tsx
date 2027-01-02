@@ -52,11 +52,11 @@ export function CalendarFiles({ client, visible, year, writable, close }: {
       {writable && file ? <BasedButton label="Import to Based" variant="primary" busy={busy} disabled={!rows.length || rows.length > 500} onClick={apply} /> : null}</>}>
     <div className="calendar-transfer">
       <strong>Export the visible dates</strong>
-      <p className="t-desc">{plural(visible.length, "appointment")} from visible calendars. Includes titles, times and locations. Guest lists and task links stay in Based.</p>
+      <p className="t-desc">{plural(visible.length, "appointment")}, without guests and task links</p>
       <BasedButton label="Download .ics" disabled={busy || !visible.length} onClick={download} />
       {writable ? <>
         <strong>Import appointments</strong>
-        <p className="t-desc">Imports up to 500 appointments starting in the selected year. Repeated events become individual copies. Guests and reminders are omitted.</p>
+        <p className="t-desc">Up to 500 from one year. Repeats become single copies; guests and reminders are left out.</p>
         <input hidden type="file" ref={picker} accept=".ics,text/calendar" onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f); e.target.value = ""; }} />
         <BasedButton label="Choose .ics file" onClick={() => picker.current?.click()} disabled={busy} />
         {file ? <>

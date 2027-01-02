@@ -53,21 +53,21 @@ export function ActivityRetention({ server, onChanged }: { server: SyncConfig; o
   };
   const effect = years === "0" ? "Nothing is deleted from now on."
     : `Entries older than ${retentionLabel(Number(years))} are deleted now, and from then on once a week. ${waiting ? "Counting how many that is…" : expired === undefined ? "Based couldn't count them. Deleted entries can't be brought back. Export the log first if you need them." : expired ? `${expired.toLocaleString("en")} ${expired === 1 ? "entry goes" : "entries go"} right away and can't be brought back. Export the log first if you need ${expired === 1 ? "it" : "them"}.` : "No entry is that old yet."}`;
-  const who = !now.canChange ? " Only the owner of this server can change this." : now.hasAccount ? "" : " To change this, create your account on this server first.";
+  const who = !now.canChange ? ". Only the owner can change this." : now.hasAccount ? "" : ". Create your account on this server to change this.";
   return <>
-    <Row label="Keep entries" hint={<span data-testid="activity-retention">{now.years ? `For ${retentionLabel(now.years)}. Older entries are deleted once a week.` : "Forever. Nothing is deleted."}{who}</span>}>
+    <Row label="Keep entries" hint={<span data-testid="activity-retention">{now.years ? `For ${retentionLabel(now.years)}. Older entries are deleted once a week.` : "Forever"}{who}</span>}>
       {now.canChange && now.hasAccount ? <BasedButton label="Change…" ariaLabel="Change how long entries are kept" onClick={() => { setYears(String(now.years)); setPassword(""); setError(""); second.reset(); setOpen(true); void load(true); }} /> : null}
     </Row>
     {open ? (
       <BasedDialog open form busy={busy} onClose={() => { if (!busy) setOpen(false); }} onSubmit={() => void save()} title="Keep entries" testID="retention-dialog"
-        subtitle="Applies to the activity log of this server. The change itself is recorded in the log."
+        subtitle="The change itself is recorded in the log."
         actions={<>
           <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => setOpen(false)} />
           <BasedButton label={deletes && !waiting && expired !== 0 ? "Save and delete" : "Save"} variant={deletes && !waiting && expired !== 0 ? "danger" : "primary"} busy={busy} disabled={same || waiting || !password || second.missing} onClick={() => void save()} keys="Mod+Enter" />
         </>}>
         <BasedPicker label="Keep" value={years} onChange={(id) => { setYears(id); setError(""); }} options={RETENTION_OPTIONS} testID="retention-years" />
-        <p className="t-desc" data-testid="retention-effect" aria-live="polite">{same ? "This is the current setting." : effect}</p>
-        <BasedField label="Your password" type="password" autoComplete="current-password" value={password} onChange={(v) => { setPassword(v); setError(""); }} disabled={busy} hint="The password of your account on this server." />
+        <p className="t-desc" data-testid="retention-effect" aria-live="polite">{same ? "" : effect}</p>
+        <BasedField label="Your password" type="password" autoComplete="current-password" value={password} onChange={(v) => { setPassword(v); setError(""); }} disabled={busy} />
         {second.field({ disabled: busy, onEnter: () => void save() })}
         {error ? <p role="alert" className="dialog-error">{error}</p> : null}
       </BasedDialog>

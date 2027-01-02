@@ -74,21 +74,21 @@ export function brainHint(step: BrainStep, s: BrainStatus | undefined, o: { loca
   switch (step) {
     case "no-server":
       return o.desktop
-        ? "Needs the local server. Turn it on in Sync & server."
-        : "Needs a Based server. Connect one in Sync & server.";
+        ? "Needs the local server."
+        : "Needs a Based server.";
     case "no-model":
       return "This server has no model for search by meaning.";
     case "off":
-      return `Off. Connected apps find pages by shared words. Turn it on to also find pages that mean the same, in any language. Based downloads a model once${size ? ` (${size})` : ""} from huggingface.co${o.local ? " and runs it on this Mac" : ""}.`;
+      return `Also finds pages that mean the same, in any language. Downloads a model once${size ? ` (${size})` : ""} from huggingface.co${o.local ? " and runs it on this Mac" : ""}.`;
     case "downloading": {
       const pct = s ? brainPercent(s) : undefined;
       return `Downloading the model${size ? ` (${size})` : ""}…${pct === undefined ? "" : ` ${pct} %`}`;
     }
     case "indexing":
       if (!s?.ready && !s?.pending) return "Loading the model…";
-      return `Indexing your pages… ${count(s?.pending ?? 0, "page")} to go.${s?.ready ? " Search by meaning already works for the pages done so far." : ""}`;
+      return `Indexing your pages… ${count(s?.pending ?? 0, "page")} to go.`;
     case "ready":
-      return `Ready. ${count(s?.pages ?? 0, "page")} in ${count(s?.sections ?? 0, "section")}, ${megabytes(s?.bytes) || "less than 1 MB"} on ${o.local ? "this Mac" : "the server"}.`;
+      return "";
     case "error":
       return `Couldn't turn it on: ${s?.error ?? "unknown error"}.`;
   }

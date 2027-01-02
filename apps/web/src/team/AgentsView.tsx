@@ -9,7 +9,6 @@ import { useFollowUp } from "./followUp.js";
 import { composerDraft } from "../shell/composerDraft.js";
 import { EmptyDesk } from "../screens/Desk.js";
 import { circleOf, StatusCircle } from "@based/ui";
-import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { isRunFinished, toMs, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
 import { RunWrittenPages, useRunWritten } from "../home/RunWritten.js";
 import { agentDetail, approvalText, runLanes } from "@based/brain/home";
@@ -176,13 +175,13 @@ export function AgentsView(p: Props) {
       <div className="agents-grid">
         <nav className="agents-col agents-who" aria-label="Choose an agent">
           <BasedChoiceRow as="div" title="All agents" selected={!agent} onSelect={() => choose(undefined)} tone={waiting ? "danger" : working ? "active" : "muted"}
-            detail={waiting ? `${waiting} ${waiting === 1 ? "needs" : "need"} you` : working ? <span data-testid="team-working">{working} working</span> : "Nobody is working"} testID="team-all" />
+            detail={waiting ? `${waiting} ${waiting === 1 ? "needs" : "need"} you` : working ? <span data-testid="team-working">{working} working</span> : undefined} testID="team-all" />
           <ul className="agents-list" aria-label="Agents" data-testid="team-agents">
             {agents.map((a) => (
               <BasedChoiceRow key={a.id} title={a.name} selected={a.id === agent?.id} onSelect={() => choose(a.id)} tone={TONE[a.presence]} count={a.open}
                 {...(target === a.id ? { tabIndex: -1 } : {})}
                 data={{ presence: a.presence, item: a.id, object: `agent:${a.id}`, target: target === a.id ? "" : undefined }}
-                detail={<span data-testid="team-agent-now" title={a.leads?.map(p => p.name).join(" · ") || a.now?.title || a.detail}>
+                detail={a.presence === "idle" && !leadLabel(a) ? undefined : <span data-testid="team-agent-now" title={a.leads?.map(p => p.name).join(" · ") || a.now?.title || a.detail}>
                   {a.presence === "idle" ? leadLabel(a) : `${PRESENCE_LABEL[a.presence]}${a.presence === "working" && a.now ? ` · ${elapsed(now - a.now.startedAt)}` : ""}${a.now ? ` · ${a.now.title}` : ""}`}
                 </span>} />
             ))}
@@ -191,13 +190,13 @@ export function AgentsView(p: Props) {
         </nav>
 
         <section className="agents-col agents-tasks" aria-label="Agent tasks">
-          <header className="agents-bar" data-testid="team-agent-bar">
-            <div className="agents-bar-text">
-              <h2 className="t-section">{agent?.name ?? "All agents"}</h2>
-              <p className="t-desc" title={agent?.detail}>{agent ? <>{agent.detail}{agent.model ? <> · <ModelName model={agent.model} /></> : null}</> : `${all} ${all === 1 ? "task" : "tasks"}`}</p>
-            </div>
-            {agent ? <>
-              <Spark a={agent} />
+          {/* Nur für einen gewählten Agenten: „All agents“ und die Rolle stehen schon in der Spalte daneben. */}
+          {agent ? <header className="agents-bar" data-testid="team-agent-bar">
+              <div className="agents-bar-text">
+                <h2 className="t-section" title={agent.detail || undefined}>{agent.name}</h2>
+                {agent.model ? <p className="t-desc"><ModelName model={agent.model} /></p> : null}
+              </div>
+              {agent.spark.some((d) => d.done + d.failed + d.other) ? <Spark a={agent} /> : null}
               <span className="agents-bar-actions">
                 {agent.leads?.length ? <BasedMenu label={agent.leads.length === 1 ? "Project" : "Projects"} variant="ghost" items={[
                   ...agent.leads.map(project => ({ label: project.name, description: project.goal || "Project chat", onSelect: () => onNavigate({ name: "chat", projectID: project.id }) })),
@@ -210,18 +209,14 @@ export function AgentsView(p: Props) {
                 {agent.main
                   ? <BasedIconButton label="Main agent settings" tooltip="Settings" icon={<Icon name="settings" size={16} />} onClick={() => onNavigate({ name: "settings", page: "agent-work" })} />
                   : readOnly ? null : <BasedIconButton label={`Edit ${agent.name}`} tooltip="Edit agent" icon={<Icon name="settings" size={16} />} onClick={() => p.onEdit(agent.id)} />}
-                {readOnly ? null : <BasedButton label="Assign" {...(approving ? {} : { keys: ACTION_KEYS.assign })} ariaLabel={`Assign a task to ${agent.name}`} onClick={assign} />}
               </span>
-            </> : null}
-          </header>
+          </header> : null}
           <div className="agents-note">{composing ? null : <ModelState context="team" ready={ui.ready} testID="team-no-model" onSetup={onNavigate} />}</div>
           {all === 0 ? (
-            <BasedEmpty figure={<EmptyDesk area="agents" />} title={agent ? `${agent.name} has no tasks yet` : "No tasks yet"} description="Assign a task and follow its steps here."
-              {...(readOnly ? {} : { action: { label: "Assign task", onClick: assign } })} />
+            <BasedEmpty figure={<EmptyDesk area="agents" />} title={agent ? `${agent.name} has no tasks yet` : "No tasks yet"} {...(readOnly || composing ? {} : { action: { label: "Assign task", onClick: assign } })} />
           ) : <>
-            <div className="agents-cols t-meta" aria-hidden="true"><span>Task</span>{agent ? null : <span className="agents-cols-agent">Agent</span>}<span>When</span></div>
             <div ref={list} className="agents-groups" role="group" aria-label="Tasks by status" tabIndex={0} data-list-keys="" data-arrow-nav="off" data-testid="team-work" data-one={agent ? "" : undefined}>
-              {groups.map((g) => (
+              {groups.filter((g) => g.total).map((g) => (
                 <section key={g.id} aria-label={g.label} data-native-first={g.id === "needsYou" && g.total && !agent ? "" : undefined}>
                   <BasedGroupHead label={g.label} count={g.total} open={!closed.includes(g.id)} controls={`agents-${g.id}`} tone={g.id === "needsYou" && g.total ? "danger" : "muted"}
                     onToggle={() => setClosed((c) => (c.includes(g.id) ? c.filter((x) => x !== g.id) : [...c, g.id]))} />
@@ -256,8 +251,7 @@ export function AgentsView(p: Props) {
                 list.current?.focus({ preventScroll: true });
               }} />
           </div>
-          {composing ? null : item ? <Preview key={item.id} {...p} item={item} asking={asking} onAsk={(on) => { if (on) setPicked(item.id); setAsking(on); }} onOpen={() => open(item)} onRun={setPicked} />
-            : <p className="t-desc agents-nothing">Choose a task to see its steps and result.</p>}
+          {composing ? null : item ? <Preview key={item.id} {...p} item={item} asking={asking} onAsk={(on) => { if (on) setPicked(item.id); setAsking(on); }} onOpen={() => open(item)} onRun={setPicked} /> : null}
         </aside>
       </div>
     </div>
@@ -322,7 +316,7 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
     <RunWait run={r} now={now} running={snap.runs.filter((x) => x.data.status === "running" && x.data.kind !== "chat" && x.data.kind !== "main").length} />
     {approvals.length ? approvals.map((a) => <section key={a.callID} aria-label="Needs you" className="agents-approval">
       <RunApproval client={client} snap={snap} run={d.run} approval={a} agents={rt.agents} onNavigate={onNavigate} onError={setError} />
-    </section>) : r.status === "needsYou" && r.approval ? <p>{approvalText(r.approval.name, r.approval.arguments, askedPage(r.approval.arguments))}. Open the run to decide.</p> : null}
+    </section>) : r.status === "needsYou" && r.approval ? <p>{approvalText(r.approval.name, r.approval.arguments, askedPage(r.approval.arguments))}</p> : null}
     {r.result && ended ? <section aria-label={r.status === "failed" ? "What went wrong" : "Result"}>
       <h3 className="t-label">{r.status === "failed" ? "What went wrong" : "Result"}</h3>
       {written?.pageOnly ? <RunWrittenPages client={client} written={written} readOnly={readOnly} onOpenPage={(id) => onNavigate({ name: "page", id })} />
@@ -360,6 +354,8 @@ function Steps({ client, run, now }: { client: StoreClient; run: Rec<RunData>; n
   const events = useRunEvents(client, r.chatID, isRunFinished(r.status));
   const { steps } = runLanes(events, { startMs: start, endMs: end, nowMs: now });
   const time = (ms: number | undefined) => <span className="t-meta">{ms === undefined ? "" : clock(ms)}</span>;
+  // Beginn und Ende allein sagt schon der Zustand im Kopf.
+  if (!steps.length) return null;
   return <section aria-label="Steps">
     <h3 className="t-label">Steps</h3>
     <ol className="agents-steps" data-testid="agents-steps">

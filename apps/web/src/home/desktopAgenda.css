@@ -3,7 +3,6 @@
 
 html:not([data-phone]) .home .home-agenda[data-agenda-view] {
   .agenda-date { align-items: center; }
-  .agenda-date [role="status"] { flex-basis: 100%; }
   .agenda-date .astryx-button { padding-inline: var(--space-2); color: var(--muted); }
   &[data-agenda-view="work"] .agenda-strip li[data-today] button:not(:hover) {
     background: transparent;

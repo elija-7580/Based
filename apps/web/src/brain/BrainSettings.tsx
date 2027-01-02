@@ -53,6 +53,7 @@ function SkillsSection({ client: store, state, navigate }: SettingsSectionProps)
   const [status, reload] = useBrainStatus(client, state.outline);
   const [skills, setSkills] = useState<SkillRecord[]>([]);
   const [message, setMessage] = useState<string>();
+  const [corrected, setCorrected] = useState(() => brainSettings().corrections().length > 0);
   const file = useRef<HTMLInputElement>(null);
   // AI-Schalter: automatische Skill-Auswahl und Korrekturen gehören zum Chat; Skills selbst bleiben (MCP liest sie).
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
@@ -102,31 +103,31 @@ function SkillsSection({ client: store, state, navigate }: SettingsSectionProps)
         {ai ? (
           <Switch
             label="Pick skills automatically"
-            description="While you type, Based picks up to two matching skills on this device. Remove or swap them before sending — Based learns from that."
+            description="Up to two per message, picked on this device. You can change them before sending."
             value={settings.skills.auto}
             onChange={(on) => brainSettings().update((s) => ({ ...s, skills: { auto: on } }))}
             labelPosition="start" labelSpacing="spread" width="100%"
           />
         ) : null}
-        <Row label="Import skills" hint="SKILL.md files or ZIPs in the Agent Skills format (as used by Claude Code)">
+        <Row label="Import skills" hint="SKILL.md files or ZIPs">
           <input ref={file} type="file" accept=".md,.zip" multiple hidden data-testid="skill-import-input" onChange={(e) => { void importFiles(e.target.files); e.target.value = ""; }} />
           <BasedButton label="Import…" onClick={() => file.current?.click()} />
         </Row>
         {message ? <Text type="supporting" color="secondary" role="status">{message}</Text> : null}
-        {ai ? (
-          <Row label="Corrections" hint="Skills you removed or swapped are remembered as examples on this device">
-            <BasedButton label="Forget corrections" variant="ghost" onClick={() => { brainSettings().clearCorrections(); setMessage("Corrections forgotten."); }} />
+        {ai && corrected ? (
+          <Row label="Corrections" hint="Skills you removed or swapped, kept on this device">
+            <BasedButton label="Forget corrections" variant="ghost" onClick={() => { brainSettings().clearCorrections(); setCorrected(false); setMessage("Corrections forgotten."); }} />
           </Row>
         ) : null}
       </Group>
       <Group>
         {skills.length === 0 ? (
-          <Row label="No skills yet" hint="Import a SKILL.md, or add a row to the Skills database in Agent Brain." />
+          <Row label="No skills yet" />
         ) : skills.map((s) => (
           <Switch key={s.id} label={s.name} description={s.description} value={s.enabled} labelPosition="start" labelSpacing="spread" width="100%"
             onChange={(on) => enable(s, on)} />
         ))}
-        <Row label="Agent Brain" hint="Skills and memories are databases in your workspace — they sync like every page and can't be deleted.">
+        <Row label="Agent Brain" hint="Your skills and memories as databases">
           {status?.exists && status.rootID ? <BasedButton label="Open" variant="ghost" onClick={() => navigate({ name: "page", id: status.rootID! })} /> : null}
           {skills.length > 0 ? <BasedButton label="Export all (ZIP)" variant="ghost" onClick={exportAll} /> : null}
         </Row>
@@ -138,8 +139,8 @@ function SkillsSection({ client: store, state, navigate }: SettingsSectionProps)
 /** Was für Läufe gilt, die ganz am eigenen Server laufen. */
 const SERVER_RUNS: Record<RedactSyncState, string> = {
   none: "",
-  synced: "The same setting applies to agent runs on your Based server and on your other devices. An agent there still sees what it opens itself, such as files and websites. ",
-  failed: "The same setting applies to agent runs on your Based server and on your other devices. ",
+  synced: "Also applies to runs on your server and your other devices, except for what an agent opens there itself. ",
+  failed: "Also applies to runs on your server and your other devices. ",
   old: "Agent runs on your Based server are not redacted until you update the server. ",
 };
 
@@ -164,16 +165,15 @@ export function PrivacySection({ client: store }: SettingsSectionProps) {
         <Unsaved />
         <Switch
           label="Redact sensitive details"
-          description="Before anything goes to an AI provider — your message, pages, search results and tool output — Based replaces names, emails, phone numbers, IBANs, card numbers, addresses and keys with placeholders and puts the real values back into the answer. Models on this computer are left alone."
+          description="AI providers get placeholders instead of names, emails, numbers and keys. Models on this computer see everything."
           value={r.enabled} onChange={(on) => update({ enabled: on })} labelPosition="start" labelSpacing="spread" width="100%"
         />
         <Switch
           label="Ask before sending sensitive details"
-          description="When your message contains details like these, Based shows what it found and lets you send anyway, redact and send, or use a model on this computer."
           value={r.check === true} onChange={(on) => update({ check: on })} labelPosition="start" labelSpacing="spread" width="100%"
         />
-        <Text type="supporting" color="secondary">Detection uses rules and checksums, without a model. It is best effort, not a guarantee, and does not cover images. {SERVER_RUNS[server]}With a ChatGPT or Claude plan, chats redact only your message: the agent reads pages itself, and Based stops it from saving placeholders.</Text>
-        {server === "failed" ? <Text type="supporting" color="secondary" role="status">Your Based server can’t be reached. Until it is, agent runs there keep the setting they had.</Text> : null}
+        <Text type="supporting" color="secondary">Best effort, not a guarantee, and not for images. With a ChatGPT or Claude plan only your message is redacted, not the pages the agent reads. {SERVER_RUNS[server]}</Text>
+        {server === "failed" ? <Text type="supporting" color="secondary" role="status">Your server can’t be reached. Runs there keep the setting they had.</Text> : null}
       </Group>
       <Group>
         <Row label="What to redact" />
@@ -182,7 +182,7 @@ export function PrivacySection({ client: store }: SettingsSectionProps) {
             <Switch key={k} label={REDACT_KIND_LABELS[k]} value={r.kinds.includes(k)} onChange={(on) => update({ kinds: on ? [...r.kinds, k] : r.kinds.filter((x) => x !== k) })} />
           ))}
         </div>
-        <TextArea label="Names to redact" description={`One per line. People from your memories are included${known.length ? ` (${known.length})` : ""}.`} value={names}
+        <TextArea label="Names to redact" description="One per line. People from your memories are included." value={names}
           onChange={(v) => { setNames(v); update({ names: namesIn(v) }); }} />
       </Group>
       <Group>
@@ -210,15 +210,15 @@ function MemoriesSection({ client: store, state, navigate }: SettingsSectionProp
     reload();
   };
   const learnedHint = learned.count === 0
-    ? "Nothing yet. Your writing style shows up here once there is enough text you wrote yourself."
-    : `${learned.review > 0 ? `${learned.review} private ${learned.review === 1 ? "topic waits" : "topics wait"} as “To review” and ${learned.review === 1 ? "is" : "are"} not used yet. ` : ""}Each memory links the page it came from.`;
+    ? "Not enough text you wrote yourself yet."
+    : `${learned.review > 0 ? `${learned.review} private ${learned.review === 1 ? "topic waits" : "topics wait"} as “To review” and ${learned.review === 1 ? "is" : "are"} not used yet.` : ""}`;
   return (
     <Group>
       <Unsaved />
       {ai ? (
         <Switch
           label="Remember what I decide"
-          description="When you decide something in a chat or say how you want it, Based saves it and tells you, with Undo. Chats and agents then follow it instead of asking again. If you change your mind, the new decision replaces the old one. Costs one short model call per message that sounds like a decision."
+          description="Saves decisions from chats and tells you, with Undo. Costs a short model call per decision."
           value={settings.memories.decide !== false} onChange={(on) => brainSettings().update((s) => ({ ...s, memories: { ...s.memories, decide: on } }))}
           labelPosition="start" labelSpacing="spread" width="100%"
         />
@@ -226,7 +226,7 @@ function MemoriesSection({ client: store, state, navigate }: SettingsSectionProp
       {ai ? (
         <Switch
           label="Suggest other facts from chats"
-          description="After an answer, the chat model also proposes facts about you, your work and people. Nothing is saved until you click Save. Costs one short model call per answer."
+          description="Saved only when you click Save. Costs a short model call per answer."
           value={settings.memories.suggest} onChange={(on) => brainSettings().update((s) => ({ ...s, memories: { ...s.memories, suggest: on } }))}
           labelPosition="start" labelSpacing="spread" width="100%"
         />
@@ -234,7 +234,7 @@ function MemoriesSection({ client: store, state, navigate }: SettingsSectionProp
       {ai ? (
         <Switch
           label="Learn how I write"
-          description="Once a week, Based reads samples of what you wrote and notes your style, so Ask AI writes in your voice. It does not save facts from your pages; chats and agents find those by searching. Costs one short model call a week."
+          description="Reads samples of your text once a week and notes only your style. Costs a short model call a week."
           value={settings.memories.learn === true} onChange={(on) => brainSettings().update((s) => ({ ...s, memories: { ...s.memories, learn: on } }))}
           labelPosition="start" labelSpacing="spread" width="100%"
         />
@@ -245,9 +245,9 @@ function MemoriesSection({ client: store, state, navigate }: SettingsSectionProp
           {learned.count > 0 ? <BasedButton label="Forget…" variant="ghost" onClick={() => setForgetting(true)} /> : null}
         </Row>
       ) : null}
-      <Row label="Saved memories" hint={ai ? "Agents read them as context; edit or delete rows in the Memories database." : "MCP clients read them as context; edit or delete rows in the Memories database."}>
-        <Value testID="memory-count">{status?.memories ?? 0}</Value>
-        {status?.exists && status.rootID ? <BasedButton label="Open Agent Brain" variant="ghost" onClick={() => navigate({ name: "page", id: status.rootID! })} /> : null}
+      <Row label="Saved memories" hint={ai ? "Agents read them as context." : "MCP clients read them as context."}>
+        <Value testID="memory-count">{status?.memories || "None yet"}</Value>
+        {status?.exists && status.rootID ? <BasedButton label="Edit in Agent Brain" variant="ghost" onClick={() => navigate({ name: "page", id: status.rootID! })} /> : null}
       </Row>
       <BasedConfirm open={forgetting} onClose={() => setForgetting(false)} title="Forget what Based learned?"
         description={`${learned.count} ${learned.count === 1 ? "memory" : "memories"} learned from your notes, including your writing style, ${learned.count === 1 ? "moves" : "move"} to the Trash. Memories you saved yourself stay.`}
@@ -285,17 +285,16 @@ function AnywhereSection(_: SettingsSectionProps) {
     <Group>
       <Switch
         label="Write anywhere on this Mac"
-        description="A shortcut opens a small Based window in any app. Based reads the text field you are in at that moment — never in the background, never password fields — and writes there in your voice. The text goes to your AI provider like a chat message."
+        description="Reads the text field you are in when you press the shortcut, never password fields. The text goes to your AI provider."
         value={on} onChange={(v) => { brainSettings().update((s) => ({ ...s, anywhere: v })); if (v) check(true); }}
         labelPosition="start" labelSpacing="spread" width="100%"
       />
       {on ? (
-        <Row label="Shortcut" hint={shortcutError ? `This shortcut can't be used: ${shortcutError}. Choose another one.` : "Works in every app, also here to try it. If nothing opens, macOS or another app uses it: choose another one."}>
+        <Row label="Shortcut" hint={shortcutError ? `This shortcut can't be used: ${shortcutError}. Choose another one.` : "If nothing opens, another app uses it: choose another one."}>
           <BasedPicker label="Shortcut" brief value={anywhereShortcut(settings.anywhereShortcut)} options={ANYWHERE_SHORTCUTS.map((k) => ({ id: k.id, label: visibleKeys(k.keys) }))}
             onChange={(id) => brainSettings().update((s) => ({ ...s, anywhereShortcut: id }))} testID="anywhere-shortcut" />
         </Row>
       ) : null}
-      {on && trusted === true ? <Row label="Accessibility access" hint="Based can read and fill the text field you are in."><Value testID="anywhere-access">Allowed</Value></Row> : null}
       {on && trusted === false ? (
         <>
           <Row label="Needs Accessibility access" hint={ACCESS_HINT}>

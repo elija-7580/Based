@@ -67,10 +67,10 @@ export function VersionCheck({ target: { source, url, token } }: { target: Codin
     </div>
     {active?.error && <p role="status">{active.error}</p>}
     {value?.failed ? <p role="status">Daily check failed. Check the account folder and try again.</p>
-      : value?.enabled && value.next !== null && <p className="t-meta">Next check · {new Date(value.next).toLocaleString()}</p>}
+      : value?.enabled && value.next !== null && <p className="t-meta">Next check · {new Date(value.next).toLocaleString("en-US")}</p>}
     {current?.error && <p role="status">{current.error}</p>}
     {report && <>
-      <p className="t-meta" role="status">{name} · Checked {new Date(report.checkedAt).toLocaleString()}</p>
+      <p className="t-meta" role="status">{name} · Checked {new Date(report.checkedAt).toLocaleString("en-US")}</p>
       <ul className="group lines">{report.programs.map(p => <li className="row" key={p.name}>
         <div className="grow">
           <strong>{p.name} {p.installed}</strong>
@@ -87,7 +87,7 @@ export function ProgramVersions() {
   const local = connection?.source === "local" ? connection : undefined;
   if (!local && !sync?.url) return null;
   return <section aria-label="Program updates">
-    <p className="t-desc">Compare Claude Code, Codex and OpenCode with their public GitHub releases. Daily checks run on the selected computer while Based is running. Checking installs nothing.</p>
+    <p className="t-desc">Compares Claude Code, Codex and OpenCode with their GitHub releases. Installs nothing.</p>
     {local && <VersionCheck target={local} />}
     {sync?.url && sync.url !== local?.url && <VersionCheck target={{ url: sync.url, token: sync.token, source: "server" }} />}
   </section>;

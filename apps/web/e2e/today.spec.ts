@@ -2,11 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
 import { installMailFake } from "./mail-fake.js";
+import { classicHome } from "./classic-home.js";
+
+// This spec is about the classic Home; Daily Home has its own (daily-home.spec.ts).
+test.beforeEach(({ context }) => classicHome(context));
 
 async function start(page: Page) {
   await page.setViewportSize({ width: 900, height: 600 });
   await page.goto("/#home");
-  await expect(page.getByTestId("home-empty")).toBeVisible();
+  // Ist die Mail schon gelesen, steht statt „Nothing open“ ihre Zeile da.
+  await expect(page.getByTestId("home-empty").or(page.getByTestId("home-list")).first()).toBeVisible();
   await expect(page.getByTestId("home").getByRole("heading", { level: 2, name: "Work list" })).toHaveCount(1);
   await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "seedDueTasks" }));
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Home" }).click();
@@ -131,7 +136,7 @@ test("Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung", 
   await expect(planner).toContainText("codex login");
   await expect(page.getByTestId("home-empty").getByRole("button", { name: "Connect apps" })).toBeVisible();
   await page.setViewportSize({ width: 900, height: 600 });
-  await expect(page.getByTestId("home-empty").getByRole("button", { name: "Open inbox" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("home-empty").getByRole("button", { name: "Connect apps" })).toBeInViewport({ ratio: 1 });
   await expect(planner.getByText("Set up a model")).toHaveCount(0);
   ready = true;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));

@@ -100,7 +100,6 @@ export function RunRowBody({ client, runID, readOnly }: { client: StoreClient; r
       <RunWait run={r} now={now} />
       {approvals.map((a) => (
         <section key={a.callID} className="panel-box needs" aria-label="Needs you">
-          <strong>Needs you</strong>
           {writable ? <RunApproval client={client} snap={snap} run={d.run} approval={a} agents={rt.agents} onNavigate={go} onError={setError} /> : <ApprovalDetails input={a.input} />}
         </section>
       ))}

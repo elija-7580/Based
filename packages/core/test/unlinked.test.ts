@@ -1,7 +1,7 @@
 // BSD-90: unverlinkte Erwähnungen finden (ganze Wörter, Groß/klein, nicht in der Seite selbst, nicht in Erwähnungen)
 // und verlinken (Lauf wird zur Seiten-Erwähnung, Rest bleibt, ein Undo-Schritt).
 import { describe, expect, it } from "vitest";
-import { linkUnlinkedMention, MemoryPersistence, plainText, unlinkedMentions, WorkspaceStore, ZERO_STAMP, type WireRecord } from "../src/index.js";
+import { linkUnlinkedMention, MemoryPersistence, plainText, runAtOnce, unlinkedMentions, unlinkedMentionSteps, WorkspaceStore, ZERO_STAMP, type WireRecord } from "../src/index.js";
 
 const stamp = ZERO_STAMP;
 const block = (id: string, parent: string, sk: string, type: string, text?: unknown): WireRecord => ({ kind: "block", data: { id, type, parent, sk, createdAt: 0, updatedAt: 0, stamp, ...(text !== undefined ? { text } : {}) } as never });
@@ -25,6 +25,18 @@ describe("Unverlinkte Erwähnungen (BSD-90)", () => {
     expect(found.map((f) => [f.blockID, f.start, f.length])).toEqual([["n1", 8, 7], ["n2", 19, 7]]);
     expect(found[0]!.pageID).toBe("other");
     expect(found[0]!.snippet).toContain("roadmap for Q1");
+  });
+
+  it("zählt einen Block nur einmal, auch wenn ihn zwei Scan-Portionen liefern", () => {
+    const store = setup();
+    const expected = unlinkedMentions(store, "target");
+    const scan = store.scanSteps.bind(store);
+    store.scanSteps = function* (terms, each, opts) {
+      yield* scan(terms, each, opts);
+      yield;
+      yield* scan(terms, each, opts);
+    };
+    expect(runAtOnce(unlinkedMentionSteps(store, "target"))).toEqual(expected);
   });
 
   it("verlinkt eine Stelle als Erwähnung, Text bleibt gleich, ein Undo-Schritt", () => {

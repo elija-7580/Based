@@ -21,15 +21,14 @@ const taskID = async (page: Page, title: string) => (await agents<{ id: string; 
 test("9: Eine neue Aufgabe ohne Eingabe bleibt nicht zurück", async ({ page }) => {
   await start(page);
   await seedTasks(page);
-  const count = page.getByTestId("tasks-count"), rows = page.getByTestId("tasks-tracker").locator(".dbui-vrow[data-row-id]");
-  await expect(count).toHaveText("4 open");
+  const rows = page.getByTestId("tasks-tracker").locator(".dbui-vrow[data-row-id]");
+  await expect(rows).toHaveCount(4);
   const add = page.getByTestId("area-topbar").getByRole("button", { name: /^New task/ });
   await add.click();
   await expect(rows).toHaveCount(5);
   await page.waitForFunction(() => document.activeElement?.matches("input,textarea,[contenteditable=true]"));
   await page.keyboard.press("Escape");
   await expect(rows).toHaveCount(4);
-  await expect(count).toHaveText("4 open");
   // Mit Namen bleibt sie, auch wenn danach Escape kommt
   await add.click();
   await page.waitForFunction(() => document.activeElement?.matches("input,textarea,[contenteditable=true]"));
@@ -37,7 +36,7 @@ test("9: Eine neue Aufgabe ohne Eingabe bleibt nicht zurück", async ({ page }) 
   await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");
   await expect(rows.filter({ hasText: "Call the venue" })).toHaveCount(1);
-  await expect(count).toHaveText("5 open");
+  await expect(rows).toHaveCount(5);
 });
 
 test("9: Eine neue Karte im Board, die niemand anfasst, geht mit dem Schließen", async ({ page }) => {
@@ -123,6 +122,7 @@ test("56, 60, 61: Läufe – schmal heißt die Liste Liste, Karten zeigen den Gr
 test("13, 58: Am Projekt öffnet „Assign task“ das Formular mit dem Projekt, und das Budget sieht änderbar aus", async ({ page }) => {
   await start(page, "#home");
   const made = await agents<{ id: string }>(page, { op: "createProject", name: "Garden party", goal: "Forty guests in May" });
+  await agents(page, { op: "updateProject", id: made.id, patch: { budgetEUR: 20 } });
   await go(page, "#project-" + made.id);
   await expect(page.getByTestId("project-budget-text").locator("svg")).toBeVisible();
   await page.getByRole("button", { name: "Assign task" }).click();
@@ -143,7 +143,8 @@ test("13, 58: Am Projekt öffnet „Assign task“ das Formular mit dem Projekt,
 test("59: Projekte – gleich hohe Zeilen mit einer Zeile Name und einer Zeile Ziel", async ({ page }) => {
   await start(page, "#home");
   const goal = "Everything stands before the first frost, costs less than a new one and needs no weekly care from anybody";
-  await agents(page, { op: "createProject", name: "Rebuild the greenhouse with recycled windows and an automatic watering system", goal });
+  const long = await agents<{ id: string }>(page, { op: "createProject", name: "Rebuild the greenhouse with recycled windows and an automatic watering system", goal });
+  await agents(page, { op: "updateProject", id: long.id, patch: { status: "paused" } });
   await agents(page, { op: "createProject", name: "Kitchen" });
   await agents(page, { op: "createProject", name: "Garden", goal: "Green" });
   await go(page, "#team-projects");
@@ -152,7 +153,7 @@ test("59: Projekte – gleich hohe Zeilen mit einer Zeile Name und einer Zeile Z
   const heights = await rows.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
   expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1);
   // Name und Stand stehen auf einer Linie
-  const off = await rows.first().evaluate((el) => {
+  const off = await rows.filter({ hasText: "Rebuild the greenhouse" }).evaluate((el) => {
     const mid = (s: string) => { const r = el.querySelector(s)!.getBoundingClientRect(); return r.top + r.height / 2; };
     return Math.abs(mid(".portfolio-name .backlink-title") - mid(".portfolio-progress > :first-child"));
   });

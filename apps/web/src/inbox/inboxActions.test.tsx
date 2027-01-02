@@ -7,14 +7,17 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { redoNext, takeStep, undoNext } from "../shell/pageUndo.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
+import { mount } from "../shell/testDom.js";
+import type { InboxEntry } from "@based/brain";
 import { CaptureDialog } from "./CaptureDialog.js";
+import { RetryAll } from "./FailedTasks.js";
 import { NotificationsScreen } from "./NotificationsScreen.js";
-import { SuggestionQueue } from "./ForYouScreen.js";
+import { rowLine, SuggestionQueue } from "./ForYouScreen.js";
 
 const saved = vi.hoisted(() => ({ save: vi.fn() }));
 vi.mock("./capture.js", async (original) => ({ ...await original<object>(), saveCapture: saved.save }));
-const head = vi.hoisted(() => ({ more: [] as { label?: string; onSelect?: () => void }[] }));
-vi.mock("../shell/AreaActions.js", () => ({ AreaActions: (p: { more: typeof head.more }) => { head.more = p.more; return null; } }));
+const head = vi.hoisted(() => ({ more: [] as { label?: string; description?: string; onSelect?: () => void }[], count: undefined as unknown }));
+vi.mock("../shell/AreaActions.js", () => ({ AreaActions: (p: { more: typeof head.more; count?: unknown }) => { head.more = p.more; head.count = p.count; return null; } }));
 vi.mock("./ticker.js", () => ({ inboxTicker: () => ({ tick: async () => true }) }));
 vi.mock("../tasks/runtime.js", () => {
   const ui = { ready: false, approvals: [] };
@@ -144,7 +147,7 @@ it("For you clears only visible results, preserving hidden routines and outstand
   const asked: Q[] = [], s = state([note(0), question, routine]);
   await screen(client(async q => { asked.push(q); return q.ids ?? []; }, s), s);
   expect(list().querySelectorAll("[role=option]")).toHaveLength(2);
-  await act(async () => head.more.find(m => m.label === "Clear all shown")!.onSelect!());
+  await act(async () => head.more.find(m => m.label === "Clear all")!.onSelect!());
   expect(asked.filter(q => q.op === "inboxDone" || q.op === "inboxClear")).toEqual([{ op: "inboxDone", ids: ["n0"] }]);
 });
 
@@ -157,4 +160,42 @@ it("All protects questions even when a later status update heads the group", asy
   await press(list(), "1");
   await act(async () => head.more.find(m => m.label?.startsWith("Clear all"))!.onSelect!());
   expect(asked.find(q => q.op === "inboxClear")).toMatchObject({ scope: { keep: ["n0", "n1"] } });
+});
+
+it("v13, Punkt 15: gleicher Grund steht einmal, „Retry all“ trifft jede Aufgabe; der Kopf zählt und erklärt nichts", async () => {
+  const failed = (i: number) => { const n = note(i); return { ...n, data: { ...n.data, kind: "runFailed", title: "Main agent could not finish", body: "The model did not answer.", actor: { kind: "agent", name: "Main agent" } } }; };
+  const runs = [0, 1].map((i) => ({ id: "r" + i, createdAt: nowS, updatedAt: nowS, data: { kind: "subagent", status: "failed", agentID: "a", title: "Bed " + i, result: "The model did not answer." } }));
+  const asked: (Q & { attempt?: number })[] = [], s = state([failed(0), failed(1)], { runs });
+  await screen(client(async (q) => { asked.push(q); return []; }, s), s);
+  const rows = [...list().querySelectorAll("[role=option]")];
+  expect(rows).toHaveLength(1);
+  expect(rows[0]!.textContent).toContain("2 tasks failed");
+  expect(head.count).toBeUndefined();
+  expect(head.more.filter((m) => m.description)).toEqual([]);
+  await act(async () => (rows[0] as HTMLElement).click());
+  const detail = host.querySelector("[data-testid=notifications-detail]")!;
+  expect(detail.textContent!.split("The model did not answer.")).toHaveLength(2);
+  expect([...detail.querySelectorAll("nav button")].map((b) => b.textContent)).toEqual(["Bed 0", "Bed 1"]);
+  await act(async () => { [...detail.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Retry all"))!.click(); });
+  expect(asked.filter((q) => q.op === "retryRun").map((q) => q.id)).toEqual(["r0", "r1"]);
+});
+
+it("failed for want of a model: the setup stands where „Retry all“ would only fail again", async () => {
+  const result = "No model is set up. Settings → Models: sign in to a plan or add a key.";
+  const items = [0, 1].map((i) => ({ id: "n" + i, kind: "runFailed", title: "Bed " + i, target: { type: "run", id: "r" + i } })) as unknown as InboxEntry[];
+  const runs = [0, 1].map((i) => ({ id: "r" + i, createdAt: nowS, updatedAt: nowS, data: { kind: "subagent", status: "failed", agentID: "a", title: "Bed " + i, result } }));
+  const s = state([], { runs }), go = vi.fn();
+  const view = mount(<RetryAll items={items} client={client(async () => [], s)} state={s} onNavigate={go} />);
+  try {
+    await vi.waitFor(() => expect(view.button("Set up a model")).toBeDefined());
+    expect(view.button("Retry all")).toBeUndefined();
+    view.press("Set up a model");
+    expect(go).toHaveBeenCalledWith({ name: "settings", page: "agents" });
+  } finally { view.unmount(); }
+});
+
+it("v13, Punkt 15: eine vorgeschlagene Routine nennt ihre Zeit in der Zeile nur einmal", () => {
+  const routine = (source: string, summary: string) => rowLine({ kind: "routine", source, status: "open", title: "Briefing", importance: 1, summary, routine: { when: "daily 07:00" } } as never);
+  expect(routine("rules", "Daily at 07:00: today's meetings.")).toBe("Daily at 07:00: today's meetings.");
+  expect(routine("agent", "Seen four times.")).toBe("Daily at 07:00 · Seen four times.");
 });

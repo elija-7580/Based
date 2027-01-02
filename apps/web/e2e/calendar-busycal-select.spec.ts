@@ -179,7 +179,7 @@ for (const theme of ["light", "dark"] as const) {
     await field.fill("todo Rechnung schreiben morgen");
     await expect(preview).toContainText("Rechnung schreiben");
     await expect(preview).toContainText("Task");
-    await expect(preview).toContainText("Due Fri, 15 Jan 2027");
+    await expect(preview).toContainText("Due Fri, Jan 15, 2027");
     for (const size of SIZES) {
       await page.setViewportSize(size);
       expect(await noSideScroll(page)).toBe(true);
