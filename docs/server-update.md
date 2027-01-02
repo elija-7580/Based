@@ -35,7 +35,9 @@ und neuer Version, den Rest macht der Server. Auf dem Mac braucht es dafür wede
 
 **Beim Senden muss Based offen bleiben.** Endet die App vorher oder reißt die Verbindung ab, hört die Übertragung auf, und auf
 dem Server ändert sich nichts: Das Update beginnt dort erst, wenn das ganze Paket angekommen und geprüft ist. Beim nächsten
-Öffnen sagt die App, dass nichts begonnen hat, und bietet das Update wieder an. „Install and Restart“ für die App wartet so lange.
+Öffnen sagt die App, dass nichts begonnen hat, und bietet das Update wieder an. „Install and Restart“ für die App wartet,
+solange wirklich übertragen wird. Bevor die App „nichts begonnen“ meldet, fragt sie ein zweites Mal: Der Server prüft ein angekommenes
+Paket vielleicht noch.
 
 Danach läuft der Auftrag losgelöst von der Verbindung. Die App darf schließen, der Mac schlafen, das Netz wegfallen: Beim nächsten
 Öffnen fragt sie den Server nach dem wahren Stand. Während des Neustarts steht am Sync „Server updating“ statt „Offline“.

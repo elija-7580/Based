@@ -22,16 +22,13 @@ export const SERVER_UPDATE_KEY = "based.serverUpdate";
 export const SERVER_UPDATE_MAX_MS = 3_600_000;
 /** Schritt, solange der neue Stand noch übertragen wird: Am Server hat sich nichts geändert, und die App muss offen bleiben. */
 export const SERVER_UPDATE_SENDING = "sending";
-export const serverUpdateIs = (sending: boolean): boolean => {
-  const mark = (globalThis.localStorage?.getItem(SERVER_UPDATE_KEY) ?? "").split("|");
-  return (mark[4] === SERVER_UPDATE_SENDING) === sending && Date.now() - Number(mark[0]) < SERVER_UPDATE_MAX_MS;
-};
 type Shown = Pick<StatusInfo, "state" | "detail">;
 
 /** Der Server startet wegen des Updates neu: keine Antwort (oder 5xx vom Webserver davor) ist dann kein Fehler. */
 export function serverRestarting(status: Shown): boolean {
   if (status.state !== "offline" && !/^HTTP 5/.test(status.state === "error" ? status.detail ?? "" : "")) return false;
-  return serverUpdateIs(false);
+  const mark = (globalThis.localStorage?.getItem(SERVER_UPDATE_KEY) ?? "").split("|");
+  return mark[4] !== SERVER_UPDATE_SENDING && Date.now() - Number(mark[0]) < SERVER_UPDATE_MAX_MS;
 }
 export const syncLabel = (status: Shown): string => (serverRestarting(status) ? "Server updating" : SYNC_LABEL[status.state]);
 

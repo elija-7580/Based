@@ -4,7 +4,6 @@
 // ($APPDATA/pre-update). Geschrieben wird atomar (.tmp, dann umbenennen).
 import { PRE_UPDATE_DIR, type BackupTarget, type PreUpdateResult, writePreUpdateBackup } from "@based/core";
 import type { ExportFile } from "../worker/interop.js";
-import { serverUpdateIs } from "../shell/syncText.js";
 import { nextMessage } from "../worker/nextMessage.js";
 
 /** Archiv des ganzen Workspaces (main.tsx setzt es: Store-Tab → „Export → Based archive“). */
@@ -32,9 +31,14 @@ export function setSyncAgain(now: (() => Promise<boolean>) | undefined): void {
 /** `true`: abgeglichen (oder es gibt nichts abzugleichen). */
 export const syncAgain = async (): Promise<boolean> => (await sync?.()) ?? true;
 export const updateNotice = (message: string) => tell?.(message);
+/** Überträgt der Sidecar gerade einen neuen Stand an den Server (serverUpdate.ts)? Der Merker allein sagt das nicht. */
+let serverSending = false;
+export function setServerSending(sending: boolean): void {
+  serverSending = sending;
+}
 export const readyToRestart = async (): Promise<string | true> => {
   // Mit der App endete auch die Übertragung an den Server.
-  if (serverUpdateIs(true)) return "A new version is being sent to your server. Try again when it’s sent.";
+  if (serverSending) return "A new version is being sent to your server. Try again when it’s sent.";
   return (await restartCheck?.()) ?? true;
 };
 

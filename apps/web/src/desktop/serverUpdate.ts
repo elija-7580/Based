@@ -11,7 +11,7 @@ import { askUser, showMessage } from "../shell/prompts.js";
 import { syncConfig } from "../shell/storage.js";
 import { SERVER_UPDATE_KEY, SERVER_UPDATE_MAX_MS, SERVER_UPDATE_SENDING } from "../shell/syncText.js";
 import { localServer } from "./localServer.js";
-import { syncAgain } from "./preUpdate.js";
+import { setServerSending, syncAgain } from "./preUpdate.js";
 import { askText, type Check, NO_RESULT, NOT_SENT, problemText, resultText, type ServerState } from "./serverUpdateText.js";
 
 const KNOWN_KEY = "based.serverUpdateKnown";
@@ -91,10 +91,15 @@ async function connectedAgain(): Promise<void> {
   }
 }
 
+/** Die Übertragung riss ab, und auf dem Server hat nichts begonnen. */
+function notSent(server: ServerState): boolean {
+  const { to, step, before } = marker();
+  return step === SERVER_UPDATE_SENDING && server.commit !== to && !(server.last?.to === to && server.last.at !== before);
+}
+
 async function finish(server: ServerState): Promise<void> {
-  const { to, date, step, before } = marker();
-  const arrived = server.commit === to || (server.last?.to === to && server.last.at !== before);
-  const result = step === SERVER_UPDATE_SENDING && !arrived ? NOT_SENT : resultText(server, to, date, before);
+  const { to, date, before } = marker();
+  const result = notSent(server) ? NOT_SENT : resultText(server, to, date, before);
   const runs = server.commit === to || (!server.interrupted && server.last?.outcome !== "down");
   if (result !== NOT_SENT && runs) {
     set({ phase: "running", step: "clean" });
@@ -116,11 +121,15 @@ let watching = false;
 async function watch(): Promise<void> {
   if (watching) return;
   watching = true;
+  let askedAgain = false;
   try {
     for (;;) {
       const now = await run("server-update-status");
+      setServerSending(!!now?.sending);
       if (now?.server?.active) reached(now.server.step);
       else if (now?.sending) set({ phase: "starting" });
+      // Ist das Paket angekommen, prüft der Server es erst und meldet so lange nichts: einmal später nachfragen.
+      else if (now?.server && notSent(now.server) && !askedAgain) askedAgain = true;
       else if (now?.server) return await finish(now.server);
       else set({ phase: "running", step: "wait" });
       if (!(Date.now() - marker().at < SERVER_UPDATE_MAX_MS)) {
@@ -139,6 +148,8 @@ async function watch(): Promise<void> {
 export function resumeServerUpdate(): void {
   const { to, step } = marker();
   if (!supported() || !to) return;
+  // Bis zur ersten Antwort ist offen, ob der Sidecar noch überträgt (nur die Seite wurde neu geladen).
+  setServerSending(step === SERVER_UPDATE_SENDING);
   set(step === SERVER_UPDATE_SENDING ? { phase: "starting" } : { phase: "running", step: step || "wait" });
   void watch();
 }
@@ -148,7 +159,9 @@ async function start(check: Check): Promise<void> {
   // Schon vor der Übertragung merken: Wird die App jetzt neu geladen oder beendet, weiß sie danach davon.
   mark({ at: Date.now(), from: server.commit, to: offer.commit, date: offer.date, step: SERVER_UPDATE_SENDING, before: server.last?.at ?? 0 });
   set({ phase: "starting", check });
+  setServerSending(true);
   const r = await run("server-update-start", { BASED_UPDATE_COMMIT: offer.commit, BASED_UPDATE_FROM: server.commit });
+  setServerSending(false);
   // Riss die Verbindung ab, weiß nur der Server, ob es läuft.
   if (r?.ok) reached("start");
   if (r?.ok || r?.problem === "unreachable") return void watch();

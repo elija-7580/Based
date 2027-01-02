@@ -10,10 +10,11 @@ import { fetchManifest, openManifest, PUBLIC_KEY, relation } from "../sidecar/se
 import { reason, SSH_OPTIONS } from "../sidecar/server-update/remote.mjs";
 import { confirmed, envelope, folder, manifest, NEW, OLD, OLDEST, OTHER, part, rig, sha, signer, SOURCE, WEB } from "./server-update-rig.mjs";
 
-async function appears(file) {
-  for (let i = 0; i < 500 && !existsSync(file); i++) await new Promise((f) => setTimeout(f, 20));
-  assert.ok(existsSync(file), file);
+async function eventually(ok, what) {
+  for (let i = 0; i < 500 && !ok(); i++) await new Promise((f) => setTimeout(f, 20));
+  assert.ok(ok(), what);
 }
+const appears = (file) => eventually(() => existsSync(file), file);
 
 test("Einstellungen: dieselbe Datei wie scripts/update.sh, ohne sie auszuführen", () => {
   assert.deepEqual(parseUpdateEnv("# Server\nexport BASED_UPDATE_HOST=root@my-server   # ssh\nBASED_UPDATE_DIR='/srv/based'\nBASED_UPDATE_WEB_URL=https://x\n"), { host: "root@my-server", dir: "/srv/based" });
@@ -175,18 +176,17 @@ test("Aktualisieren: läuft auf dem Server weiter, auch wenn die App nicht mehr 
   assert.equal(readFileSync(join(r.server, "seen"), "utf8").trim().replace(/^\s*\d+ /, ""), WEB.toString());
   // Ein zweites Update daneben geht nicht, auch nicht von einem anderen Mac.
   assert.deepEqual(await r.run("server-update-start", confirmed), { ok: false, problem: "busy" });
-  writeFileSync(join(r.server, "go"), "ok");
+  r.finish("ok");
   const after = await r.until((x) => !x.server.active);
   assert.deepEqual([after.server.commit, after.server.last.state, after.server.last.to], [NEW, "done", NEW]);
   // Nichts bleibt liegen.
-  await new Promise((f) => setTimeout(f, 300));
-  assert.deepEqual(readdirSync(r.server).filter((f) => f.startsWith(".app-update")), []);
+  await eventually(() => !readdirSync(r.server).some((f) => f.startsWith(".app-update")), "Ordner des Auftrags weggeräumt");
 });
 
 test("Aktualisieren: geht der neue Stand nicht, läuft wieder der alte, und das steht da", async (t) => {
   const r = await rig(t);
   await r.run("server-update-start", confirmed);
-  writeFileSync(join(r.server, "go"), "fail");
+  r.finish("fail");
   const after = await r.until((x) => !x.server.active);
   assert.deepEqual([after.server.commit, after.server.last.state, after.server.last.outcome], [OLD, "failed", "returned"]);
 });

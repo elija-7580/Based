@@ -4,7 +4,7 @@
 // Attrappe für die Tests des Server-Updates: signiertes Paket, `ssh` im PATH und ein Ordner als Server.
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -16,7 +16,8 @@ export const sha = (b) => createHash("sha256").update(b).digest("hex");
 
 export function folder(t) {
   const dir = mkdtempSync(join(tmpdir(), "based-server-update-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // Ein Auftrag im Hintergrund legt vielleicht gerade noch etwas an: dann noch einmal.
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
   return dir;
 }
 
@@ -44,14 +45,15 @@ export const envelope = (s, m = manifest()) => { const text = JSON.stringify(m);
 
 // ---- Ganzer Weg mit Attrappe: `ssh` führt den Befehl hier aus, der „Server“ ist ein Ordner, docker und Co. sind nachgestellt.
 
+// Der Fortschritt erscheint fertig geschrieben, wie beim echten Skript, und „build“ erst, wenn „seen“ daliegt: Darauf warten die Tests.
 export const UPDATE_SERVER = `#!/bin/bash
 [ "$1" = update ] || exit 2
 shift; while [ $# -gt 0 ]; do case "$1" in --dir) D=$2 ;; --commit) C=$2 ;; --source) S=$2 ;; --web) W=$2 ;; esac; shift 2; done
 old=$(cat "$D/src/.deployed-commit")
-put() { echo "$1 $2 $3 $old $C $(date +%s) -" > "$D/.update-progress"; }
+put() { echo "$1 $2 $3 $old $C $(date +%s) -" > "$D/.update-progress.new"; mv -f "$D/.update-progress.new" "$D/.update-progress"; }
 mkdir "$D/locked"
-put running build -
 echo "$(cat "$S" | wc -c) $(cat "$W")" > "$D/seen"
+put running build -
 for i in $(seq 1 100); do [ -e "$D/go" ] && break; sleep 0.1; done
 if [ "$(cat "$D/go")" = fail ]; then put failed restart returned; else echo "$C" > "$D/src/.deployed-commit"; put "done" clean updated; fi
 rmdir "$D/locked"
@@ -93,7 +95,9 @@ export async function rig(t, { files = [["deploy/update-server.sh", Buffer.from(
   };
   const run = (action, values = {}, more = {}, io = {}) => serverUpdate(action, values, { ...io, home, key: s.key, fetch: fetcher, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...env, ...more } });
   const until = async (ok) => { for (let i = 0; i < 100; i++) { const r = await run("server-update-status"); if (ok(r)) return r; await new Promise((f) => setTimeout(f, 100)); } assert.fail("nicht fertig geworden"); };
-  return { dir, server, bin, s, served, loaded, run, until, script, home };
+  /** Lässt das wartende Update enden: „ok“ oder „fail“. */
+  const finish = (how) => { writeFileSync(join(server, "go.new"), how); renameSync(join(server, "go.new"), join(server, "go")); };
+  return { finish, dir, server, bin, s, served, loaded, run, until, script, home };
 }
 export const confirmed = { BASED_UPDATE_COMMIT: NEW, BASED_UPDATE_FROM: OLD };
 

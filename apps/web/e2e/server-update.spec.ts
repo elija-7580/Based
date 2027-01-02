@@ -236,7 +236,7 @@ test("Server update: reopened while sending, the app keeps it and says when noth
   await expect(step).toHaveText("Sending the new version", { timeout: 30_000 });
   await expect(page.getByRole("button", { name: "Update server…" })).toHaveCount(0);
   remote.sending = false; // abgebrochen: am Server kam nichts an
-  await expect(page.getByTestId("prompt-text")).toContainText("wasn’t sent completely, so nothing changed", { timeout: 15_000 });
+  await expect(page.getByTestId("prompt-text")).toContainText("wasn’t sent completely, so nothing changed", { timeout: 30_000 });
   await page.getByRole("button", { name: "OK" }).click();
   await expect(page.getByRole("button", { name: "Update server…" })).toBeVisible();
   sent.go();

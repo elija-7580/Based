@@ -191,9 +191,34 @@ it("neu geladen während der Übertragung: erst weiter „sending“, und kam ni
   m.resumeServerUpdate();
   await ticks();
   expect([m.serverUpdates.get().phase, h.shown]).toEqual(["starting", []]);
-  await vi.advanceTimersByTimeAsync(7000);
+  await vi.advanceTimersByTimeAsync(13_000);
   expect(h.shown).toEqual([expect.stringContaining("wasn’t sent completely, so nothing changed")]);
   expect([m.serverUpdates.get().phase, localStorage.getItem(SERVER_UPDATE_KEY)]).toEqual(["idle", null]);
+});
+
+it("Install and Restart wartet nur, solange wirklich übertragen wird, nicht wegen eines alten Merkers", async () => {
+  localStorage.setItem(SERVER_UPDATE_KEY, `${Date.now()}|${OLD}|${NEW}|0|sending|0`);
+  const m = await load(), { readyToRestart } = await import("./preUpdate.js");
+  const silent = { ok: true, configured: true, target: "t1", problem: "unreachable" };
+  h.answers = [{ ...silent, sending: true }, silent, { ...silent, problem: "denied" }];
+  m.resumeServerUpdate();
+  await ticks();
+  expect(await readyToRestart()).toContain("being sent to your server");
+  await vi.advanceTimersByTimeAsync(6000);
+  expect([await readyToRestart(), h.shown]).toEqual([true, []]);
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(await readyToRestart()).toBe(true);
+});
+
+it("neu geöffnet, während der Server das Paket noch prüft: erst die zweite Antwort entscheidet", async () => {
+  localStorage.setItem(SERVER_UPDATE_KEY, `${Date.now()}|${OLD}|${NEW}|0|sending|0`);
+  const m = await load();
+  h.answers = [status(), status({ active: true, step: "start" })];
+  m.resumeServerUpdate();
+  await ticks();
+  expect([m.serverUpdates.get().phase, h.shown]).toEqual(["starting", []]);
+  await vi.advanceTimersByTimeAsync(6000);
+  expect([m.serverUpdates.get().phase, m.serverUpdates.get().step, h.shown]).toEqual(["running", "start", []]);
 });
 
 it("neu geladen, und die Übergabe hat noch geklappt: das Ergebnis zählt", async () => {
