@@ -24,7 +24,7 @@ import type { NotionTransport } from "../notion-api/client.js";
 import { at, jarr, jstr } from "../notion-api/crawler.js";
 import { convertNotionFormula, SOME_COLUMNS } from "../notion-api/mapper.js";
 import { Formula, referencedProperties, type FormulaExpr } from "../../query/formula.js";
-import { cleanTitle, csvText, guessType, NotionHTMLImporter, numberFormat, optionValues, parseNotionNumber, people } from "../notion-html.js";
+import { cleanTitle, csvText, guessType, NotionHTMLImporter, numberFormat, optionValues, parseNotionNumber, people, SHOWN_NUMBER } from "../notion-html.js";
 import type { NotionExportIndex } from "../notion-hybrid/export-index.js";
 import { plain, type Run } from "../runs.js";
 import { columnFromName, describedIcon, describedID, describedProperties, finishIDs, OfflineFindings, propertyJSON, propertyNamed, sourceName, squash, viewJSON,
@@ -114,9 +114,6 @@ function richJSON(runs: readonly Run[], alias: (id: string) => string): JSONValu
     return { ...base, type: "text", text: { content: r.t, ...(page !== undefined ? { link: { url: page } } : {}) } };
   });
 }
-
-/** Eine Zahl, wie Notion sie zeigt – strenger als `parseNotionNumber`, das aus jedem Text Ziffern sammelt. */
-const NUMBER = /^[-+]?(?:R\$|CHF|[$€£¥₹₩₽₺])?\s?[-+]?(?:0|[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d*)(?:\.\d+)?(?:e[-+]?\d+)?\s?[%€]?$/i;
 
 /** Datum einer Zelle. „5. Januar, 15:00 → 17:00“ nennt den Tag nur einmal. */
 function cellDate(raw: string): { date: DateValue | undefined; complete: boolean } {
@@ -524,7 +521,7 @@ class Assembly {
           if (f !== undefined) p.format ??= f === "numberWithCommas" ? "number_with_commas" : f;
         }
         if (p.type === "formula" || p.type === "rollup") {
-          p.result = filled.length === 0 ? p.declared ?? "string" : filled.every(hasCheckbox) ? "boolean" : filled.every((c) => NUMBER.test(cellText(c))) ? "number"
+          p.result = filled.length === 0 ? p.declared ?? "string" : filled.every(hasCheckbox) ? "boolean" : filled.every((c) => SHOWN_NUMBER.test(cellText(c))) ? "number"
             : filled.every((c) => c.node.first((n) => n.tag === "time") !== undefined && cellDate(cellText(c)).complete) ? "date" : "string";
         }
         if (p.type === "select" || p.type === "multi_select" || p.type === "status") {

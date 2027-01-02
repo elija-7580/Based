@@ -2301,6 +2301,9 @@ export function parseNotionNumber(raw: string): number | undefined {
   return pct ? d / 100 : d;
 }
 
+/** Eine Zahl, wie Notion sie zeigt – strenger als `parseNotionNumber`, das aus jedem Text Ziffern sammelt: „Room 3“ ist keine. */
+export const SHOWN_NUMBER = /^[-+]?(?:R\$|CHF|[$€£¥₹₩₽₺])?\s?[-+]?(?:0|[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d*)(?:\.\d+)?(?:e[-+]?\d+)?\s?[%€]?$/i;
+
 export function guessType(cells: HTMLNode[]): string {
   const hasCheckbox = (c: HTMLNode) => c.first((n) => n.has("checkbox")) !== undefined;
   const nonEmpty = cells.filter((c) => c.textContent !== "" || hasCheckbox(c));
@@ -2315,7 +2318,7 @@ export function guessType(cells: HTMLNode[]): string {
   if (nonEmpty.every((c) => c.first((n) => n.has("email-value")) !== undefined)) return "email";
   if (nonEmpty.every((c) => c.first((n) => n.has("phone-value")) !== undefined)) return "phone";
   if (nonEmpty.every((c) => c.first((n) => n.tag === "a" && !(n.attr("href") ?? "").includes("://") && (n.attr("href") ?? "").toLowerCase().includes(".html")) !== undefined)) return "relation";
-  if (nonEmpty.every((c) => parseNotionNumber(c.textContent) !== undefined && c.elements.every((e) => e.tag === "span" || e.tag === "br"))) return "number";
+  if (nonEmpty.every((c) => SHOWN_NUMBER.test(trimSpaces(c.textContent)) && c.elements.every((e) => e.tag === "span" || e.tag === "br"))) return "number";
   return "text";
 }
 

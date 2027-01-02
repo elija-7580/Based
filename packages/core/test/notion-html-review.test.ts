@@ -337,4 +337,14 @@ describe("Eigener HTML-Export und zurück", () => {
     importNotionItems(s, [{ files: new ImportFiles([[zip.name, zip.data]]), path: zip.name }]);
     expect([...s.blocks.values()].filter((b) => b.type === "page").map((b) => titleOf(s, b.id)).sort()).toEqual(["Other", "index"]);
   });
+
+  it.each([
+    [["Room 3", "Room 12"], "text", "Room 3"], [["3", "Room 12"], "text", "3"], [["1-2", "3"], "text", "1-2"],
+    [["$1,200.50", "$3"], "number", 1200.5], [["25%", "3%"], "number", 0.25], [["CHF 7", "CHF 8"], "number", 7], [["12 €", "3 €"], "number", 12],
+  ])("Kopf ohne Typsymbol, Zellen %j: Spalte ist %s, nichts geht verloren", ([a, b], type, first) => {
+    const grid = table([NAME, ["Place", ""]], [[h(2), "", "Oak", a!], [h(3), "", "Elm", b!]]);
+    const { s } = load({ [`Trees ${h(1)}.html`]: page(h(1), "Trees", box(h(1), "Trees", grid)) });
+    const d = dbNamed(s, "Trees"), v = value(s, d, h(2), "Place");
+    expect([d.properties.find((p) => p.name === "Place")!.type, type === "text" ? plainText(v as never) : v]).toEqual([type, first]);
+  });
 });
