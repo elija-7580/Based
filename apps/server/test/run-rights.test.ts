@@ -3,8 +3,7 @@
 import { appendFileSync } from "node:fs";
 import { addProperty, pv, setValue, type Block } from "@based/core";
 import { expect, it, vi } from "vitest";
-import { routeOfView, type ViewContext } from "../../web/src/chat/viewContext.js";
-import { ACCESS, OWN_LOGIN, rightsWorld, type Access, type Outcome, type RightsWorld } from "./run-rights-world.js";
+import { ACCESS, openedPage, OWN_LOGIN, rightsWorld, type Access, type Outcome, type RightsWorld, type ViewContext } from "./run-rights-world.js";
 import { device, sharer } from "./run-helpers.js";
 
 vi.mock("node:crypto", async original => (await import("./scrypt-once.js")).scryptOnce(await original()));
@@ -86,8 +85,9 @@ it.each(ACCESS.flatMap(access => OPENED.map(([open, others, view]) => [access, o
   expect(outcome).toEqual({ starts: true, tools: true, mail: true, message: "" });
   if (access !== "key") return;
   const sent = s.bodies.slice(seen).join("\n");
-  const shown = routeOfView(context.key);
-  expect(sent).toContain(shown?.name === "page" && shown.id);
+  const shown = openedPage(context);
+  expect(shown).toBeTruthy();
+  expect(sent).toContain(shown);
   expect(sent).not.toContain(FOREIGN_TEXT);
 }, 60_000);
 
