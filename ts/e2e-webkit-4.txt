@@ -1,4 +1,4 @@
-success 66e852ffa6989b3fca035d5977b67ba8e41b69d6
+success 7541762d20967c4eb78ad8fff8b131d23db2e1ad
   -  225 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
   -  226 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
   -  227 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
@@ -39,23 +39,23 @@ success 66e852ffa6989b3fca035d5977b67ba8e41b69d6
   -  262 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
   -  263 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
   -  264 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  221 [webkit] › e2e/welcome.spec.ts:48:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (7.7s)
-  ✓  265 [webkit] › e2e/welcome.spec.ts:119:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (2.9s)
-  ✓  266 [webkit] › e2e/welcome.spec.ts:144:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (1.9s)
-  ✓  267 [webkit] › e2e/welcome.spec.ts:156:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (3.0s)
-  ✓  268 [webkit] › e2e/welcome.spec.ts:195:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (5.4s)
-  ✓  269 [webkit] › e2e/welcome.spec.ts:230:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (6.3s)
-  ✓  270 [webkit] › e2e/welcome.spec.ts:269:1 › Vorlagen auch später über ⌘N: Journal (2.2s)
-  ✓  271 [webkit] › e2e/welcome.spec.ts:284:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (4.5s)
-  ✓  272 [webkit] › e2e/welcome.spec.ts:306:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (7.8s)
-  ✓  273 [webkit] › e2e/welcome.spec.ts:335:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (5.0s)
-  ✓  274 [webkit] › e2e/welcome.spec.ts:385:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (2.6s)
-  ✓  275 [webkit] › e2e/welcome.spec.ts:403:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (2.7s)
-  ✓  276 [webkit] › e2e/welcome.spec.ts:434:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (5.3s)
-  ✓  277 [webkit] › e2e/welcome.spec.ts:473:1 › choosing an existing workspace starts no worker before credentials are checked (2.2s)
-  ✓  278 [webkit] › e2e/welcome.spec.ts:500:1 › First launch: Skip leads to the choice, then home with bottom navigation and project chat (5.7s)
-  ✓  279 [webkit] › e2e/welcome.spec.ts:539:1 › Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen (4.1s)
-  ✓  280 [webkit] › e2e/welcome.spec.ts:602:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (3.4s)
+  ✓  220 [webkit] › e2e/welcome.spec.ts:48:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (9.0s)
+  ✓  265 [webkit] › e2e/welcome.spec.ts:119:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (3.2s)
+  ✓  266 [webkit] › e2e/welcome.spec.ts:144:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (2.1s)
+  ✓  267 [webkit] › e2e/welcome.spec.ts:156:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (3.3s)
+  ✓  268 [webkit] › e2e/welcome.spec.ts:195:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (6.0s)
+  ✓  269 [webkit] › e2e/welcome.spec.ts:230:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (6.7s)
+  ✓  270 [webkit] › e2e/welcome.spec.ts:269:1 › Vorlagen auch später über ⌘N: Journal (2.4s)
+  ✓  271 [webkit] › e2e/welcome.spec.ts:284:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (4.8s)
+  ✓  272 [webkit] › e2e/welcome.spec.ts:306:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (8.3s)
+  ✓  273 [webkit] › e2e/welcome.spec.ts:335:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (5.5s)
+  ✓  274 [webkit] › e2e/welcome.spec.ts:385:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (3.3s)
+  ✓  275 [webkit] › e2e/welcome.spec.ts:403:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (3.0s)
+  ✓  276 [webkit] › e2e/welcome.spec.ts:434:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (5.9s)
+  ✓  277 [webkit] › e2e/welcome.spec.ts:473:1 › choosing an existing workspace starts no worker before credentials are checked (2.4s)
+  ✓  278 [webkit] › e2e/welcome.spec.ts:500:1 › First launch: Skip leads to the choice, then home with bottom navigation and project chat (6.6s)
+  ✓  279 [webkit] › e2e/welcome.spec.ts:539:1 › Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen (4.5s)
+  ✓  280 [webkit] › e2e/welcome.spec.ts:602:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (3.6s)
 
   58 skipped
-  222 passed (10.4m)
+  222 passed (11.4m)
