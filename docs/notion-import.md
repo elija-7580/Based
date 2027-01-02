@@ -48,7 +48,8 @@ Seiten über die API.
   auf beiden Seiten einmal vorkommt. Umlaute, Emojis und Satzzeichen unterscheiden Titel. Eine in Based geänderte Zeile ohne
   Notion-ID gilt nur als dieselbe, wenn die Quelle sie noch mit den Werten des letzten Imports nennt; sonst bleibt sie stehen,
   und die Zeile der Quelle kommt als neue dazu. Gleichnamige Datenbanken unterscheidet ihr Inhalt, nicht Name, Spalten oder
-  Reihenfolge; ohne eindeutige Übereinstimmung entsteht eine neue. Der Bericht zählt Erkanntes („Recognized …“) und Offenes
+  Reihenfolge; ohne eindeutige Übereinstimmung entsteht eine neue,
+  und die bisherige bleibt mit ihren Zeilen auch in späteren Importen stehen. Der Bericht zählt Erkanntes („Recognized …“) und Offenes
   („… can’t be told apart …“, „… added as new …“). Code: `reimport-rows.ts`, `reimport-adopt.ts`, `row-files.ts`.
 - In Based auf eine andere Seite verschobene Blöcke bleiben dort, die alte Seite steht als `conflict` im Bericht. Verschiebt
   Notion einen Block, zieht er um, außer er wurde in Based geändert.
