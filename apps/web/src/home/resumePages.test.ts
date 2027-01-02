@@ -12,7 +12,7 @@ afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
 it("ranks confirmed work ahead of later visits without reordering the sidebar or storing titles", async () => {
   recentPages.touch("draft", 1);
   const request = vi.fn().mockResolvedValue(undefined);
-  const page = new PageReplica({ request } as unknown as StoreClient, { pageID: "draft", records: [], node: "local" });
+  const page = new PageReplica({ request, refused: new Map() } as unknown as StoreClient, { pageID: "draft", records: [], node: "local" });
   createPage(page.store, { title: "A private draft" });
   await Promise.resolve();
   expect(request).toHaveBeenCalledWith(expect.objectContaining({ type: "applyLocal" }));
@@ -30,7 +30,7 @@ it("ranks confirmed work ahead of later visits without reordering the sidebar or
 it("does not promote failed writes or add pages absent from history", async () => {
   recentPages.touch("draft", 1);
   const request = vi.fn().mockRejectedValue(new Error("read only"));
-  const page = new PageReplica({ request } as unknown as StoreClient, { pageID: "draft", records: [], node: "local" });
+  const page = new PageReplica({ request, refused: new Map() } as unknown as StoreClient, { pageID: "draft", records: [], node: "local" });
   createPage(page.store, { title: "Rejected" });
   await Promise.resolve();
   expect(page.lastError).toBe("read only");

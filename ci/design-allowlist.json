@@ -2,7 +2,7 @@
   "note": "BSD-348: Bestand, darf nur schrumpfen (node ci/design-guard.mjs --shrink)",
   "totals": {
     "px": 111,
-    "button": 215,
+    "button": 214,
     "astryx": 118,
     "popup": 46
   },
@@ -57,9 +57,6 @@
     },
     "apps/web/src/components/NewPalette.tsx": {
       "popup": 1
-    },
-    "apps/web/src/components/Notice.tsx": {
-      "button": 1
     },
     "apps/web/src/components/NotionHybrid.tsx": {
       "button": 4

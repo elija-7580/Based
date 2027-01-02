@@ -98,7 +98,7 @@ html[data-phone] :is(dialog, [role="dialog"]) {
   max-height: calc(var(--phone-viewport, 100dvh) - 2 * max(var(--touch-top), var(--touch-bottom)));
 }
 
-html[data-phone] .based-toast {
+html[data-phone] :is(.based-toast, .app-notice) {
   max-width: calc(100% - var(--space-6));
   bottom: calc(var(--space-8) + var(--space-6) + var(--safe-bottom));
 }
