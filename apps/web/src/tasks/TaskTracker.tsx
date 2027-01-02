@@ -49,7 +49,7 @@ export function taskCount(store: WorkspaceStore, databaseID: string, excludeRows
 }
 
 /** Woran der Fokus in einer Ansicht hängt: das Raster der Tabelle oder eine Karte, Listenzeile, ein Kalendereintrag, Balken. */
-const FOCUS_ITEMS = "[role=grid], .dbui-card-open, .dbui-list-title, .dbui-cal-entry, .dbui-tl-bar";
+const FOCUS_ITEMS = "[role$=grid], .dbui-card-open, .dbui-list-title, .dbui-cal-entry, .dbui-tl-bar";
 /** Hier gehören Buchstaben dem Feld, nicht dem Bereich. */
 const TYPING = "input, textarea, select, [contenteditable=''], [contenteditable=true], [role=menu], [role=listbox], [role=dialog], .dbui-popover, [data-testid=row-peek]";
 
@@ -57,7 +57,7 @@ const TYPING = "input, textarea, select, [contenteditable=''], [contenteditable=
 function focusedRow(root: HTMLElement): string | undefined {
   const a = document.activeElement as HTMLElement | null;
   if (!a || !root.contains(a)) return undefined;
-  const cell = a.matches("[role=grid]") ? document.getElementById(a.getAttribute("aria-activedescendant") ?? "") : a;
+  const cell = a.matches("[role$=grid]") ? document.getElementById(a.getAttribute("aria-activedescendant") ?? "") : a;
   return cell?.closest<HTMLElement>("[data-row-id]")?.dataset.rowId;
 }
 
@@ -134,7 +134,7 @@ function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore,
     return;
   }
   // Öffnet die Tabelle gerade ein Feld, gehören die Zeichen schon dem Feld (auch wenn sie noch am Raster ankommen).
-  if (target.closest(TYPING) || root.querySelector("[role=grid][data-editing]")) return;
+  if (target.closest(TYPING) || root.querySelector("[role$=grid][data-editing]")) return;
   const done = () => { e.preventDefault(); e.stopPropagation(); };
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   const a = document.activeElement as HTMLElement | null;
@@ -143,7 +143,7 @@ function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore,
     done();
     if (inView) a.dispatchEvent(new KeyboardEvent("keydown", { key: key === "j" ? "ArrowDown" : "ArrowUp", bubbles: true, cancelable: true }));
     else focusView(root);
-  } else if (key === "Enter" && !e.shiftKey && inView && a.matches("[role=grid]")) {
+  } else if (key === "Enter" && !e.shiftKey && inView && a.matches("[role$=grid]")) {
     // Tabelle: Enter auf dem Namen öffnet die Aufgabe (Leertaste der Tabelle); der Name ändert sich mit F2 (Buchstaben sind hier Befehle und schreiben nicht).
     if (!document.getElementById(a.getAttribute("aria-activedescendant") ?? "")?.classList.contains("title")) return;
     done();
@@ -178,7 +178,7 @@ function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore,
     done();
     setValue(store, row, to.propertyID, pv("status", to.optionID));
     // Im Board wandert die Karte in eine andere Spalte und wird neu gebaut: der Fokus geht mit, sonst ist die nächste Taste tot.
-    if (inView && !a.matches("[role=grid]")) followRow(root, row, a);
+    if (inView && !a.matches("[role$=grid]")) followRow(root, row, a);
   } else if (key === "x" && !readOnly) {
     // Markieren wie der Haken vor der Zeile; Shift+X markiert bis zur zuletzt markierten Zeile.
     const row = focusedRow(root);
@@ -360,7 +360,7 @@ export function TaskTracker({ client, state, onCount, onNav, scope, showIssues, 
     if (!createRow.current?.()) { setCreateError(true); return; }
     setCreateError(false);
     const rowID = store?.children(parent).at(-1);
-    if (rowID && rowID !== last && body.current?.querySelector("[role=grid]")) {
+    if (rowID && rowID !== last && body.current?.querySelector("[role$=grid]")) {
       const t = (typeAhead = { rowID, until: performance.now() + TYPE_AHEAD_MS, keys: [] });
       requestAnimationFrame(() => flushTypeAhead(t));
     }

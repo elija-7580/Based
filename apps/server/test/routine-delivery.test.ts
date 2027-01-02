@@ -16,6 +16,18 @@ import { auth, startApp } from "./helpers.js";
 const apps: { close(): Promise<void> }[] = [];
 afterEach(async () => { for (const app of apps.splice(0)) await app.close(); vi.restoreAllMocks(); });
 
+/** Mehr als genug: Die Warteschlange braucht je zwei Läufe einen Durchgang. */
+const MAX_TURNS = 50;
+
+/**
+ * Wartet in Durchgängen der Ereignisschleife statt in Millisekunden. Hält die Maschine den Prozess an (langsame Platte,
+ * volle CPU), lief sonst die Frist von `vi.waitFor` ab, bevor der schon gestellte Anstoß (`setImmediate`) drankam. Ein
+ * verlorener Anstoß fällt weiter auf: Der nächste Takt kommt hier erst nach einer Stunde.
+ */
+async function eventLoopUntil(reached: () => boolean): Promise<void> {
+  for (let turn = 0; turn < MAX_TURNS && !reached(); turn++) await new Promise<void>((resolve) => { setImmediate(resolve); });
+}
+
 it("delivers clock, row, calendar, capture and mail across a restart during settling", async () => {
   let now = Date.UTC(2026, 11, 17, 5);
   vi.spyOn(Date, "now").mockImplementation(() => now);
@@ -49,7 +61,9 @@ it("delivers clock, row, calendar, capture and mail across a restart during sett
   expect(after.scheduler.mailReceived(mail)).toBe(1);
   expect(after.scheduler.mailReceived(mail)).toBe(0);
   await after.scheduler.cycle();
-  await vi.waitFor(() => expect(current.runs().filter((r) => r.data.status === "done")).toHaveLength(5));
+  const done = () => current.runs().filter((r) => r.data.status === "done");
+  await eventLoopUntil(() => done().length === 5);
+  expect(done()).toHaveLength(5);
   expect(current.runs().map((r) => causeOf(r.data)?.event ?? "clock").sort()).toEqual(["calendar.event", "capture.received", "clock", "mail.received", "row.changed"]);
   expect(current.runs().find((r) => r.name === "Clock")?.data).toMatchObject({ budgetEUR: 0.25, trigger: { missed: 1 } });
   expect(current.runs().every((r) => typeof r.data.budgetEUR === "number")).toBe(true);

@@ -17,7 +17,7 @@ import { openExportFiles, packedPartBytes } from "./zip-files.js";
 export interface Offline { client: NotionClient; source: OfflineNotionSource }
 
 /** Der Export ist die einzige Quelle für Inhalt: nichts gilt als „danach bearbeitet“, nichts als „nur im Export“. */
-export const OFFLINE_OPTIONS: HybridImportOptions = { exportOnly: false, exportSkewHours: -1e6 };
+export const OFFLINE_OPTIONS: HybridImportOptions = { exportOnly: false, exportSkewHours: -1e6, templates: false };
 
 export function readDescription(p: string): NonNullable<Marker["describe"]> {
   const path = resolve(p);

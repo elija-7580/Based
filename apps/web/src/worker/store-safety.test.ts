@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Der Store-Worker sagt nur „gespeichert“ oder „gelöscht“, wenn es stimmt (Astra E18).
-import { createPage, type WorkspaceStore } from "@based/core";
-import { openWorkspace } from "@based/sync";
+import { createPage, plainText, type WorkspaceStore } from "@based/core";
+import { openWorkspace, PUSHED_KEY, SERVER_KEY, type SqlitePersistence } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, expect, it, vi } from "vitest";
 import { StoreClient } from "./client.js";
@@ -92,4 +92,52 @@ it("E18-007: ein anderes Fenster hat die letzte Antwort ersetzt, bei gleicher L�
   await chat.handle({ op: "save", id: made.id, base: 0, events: said("better") });
   await expect((async () => chat.handle({ op: "save", id: made.id, base: 0, events: said("late"), expectedEvents: mine.events.length, revision: mine.revision }))()).rejects.toThrow("changed elsewhere");
   expect(JSON.stringify((await chat.handle({ op: "load", id: made.id }) as { events: unknown[] }).events)).toContain("better");
+});
+
+it("volle Platte: Was der Server über Echtzeit-Text bestätigt, gilt danach als gemeinsamer Stand und nicht als eigene Änderung", async () => {
+  const t = await setup(), { persistence } = (t.host as unknown as { ws: { persistence: SqlitePersistence } }).ws;
+  const page = await t.client.openPage(t.home), block = page.store.children("b:" + t.home)[0]!;
+  page.store.setText(block, "milk");
+  await t.client.settled();
+  // Bis hierher hat der Server alles
+  persistence.setMetas({ [SERVER_KEY]: "https://based.test", [PUSHED_KEY]: String(persistence.maxSeq()) });
+  const shared = () => { const first = persistence.bases(block)[0]?.record; return first?.kind === "block" ? plainText(first.data.text) : undefined; };
+
+  // Die erste Änderung wartet schon auf Platz, da bestätigt der Server sie
+  t.disk(true);
+  page.store.setText(block, "milk tea");
+  const noted = t.client.liveTextSent([[block, "milk tea"]], true);
+  await vi.waitFor(() => expect(t.store.isReadOnly).toBe(true));
+  t.disk(false);
+  await noted;
+  await vi.waitFor(() => expect(t.client.unsavedWrites).toBe(0), 6000);
+  expect([plainText(t.store.blocks.get(block)?.text), shared()]).toEqual(["milk tea", "milk tea"]);
+
+  // Voll wird sie genau bei der Bestätigung: Der Store hat davon noch nichts gemerkt
+  page.store.setText(block, "milk tea bread");
+  await t.client.settled();
+  t.disk(true);
+  await t.client.liveTextSent([[block, "milk tea bread"]], true);
+  t.disk(false);
+  expect(shared()).toBe("milk tea bread");
+  persistence.setMeta("later", "1");
+  expect(shared()).toBe("milk tea bread");
+});
+
+it("volle Platte: Solange Getipptes auf Platz wartet, geht kein Echtzeit-Text auf (der Stand des Servers ersetzte es)", async () => {
+  const t = await setup();
+  const page = await t.client.openPage(t.home), block = page.store.children("b:" + t.home)[0]!;
+  // Verbunden und sonst nichts offen
+  Object.assign(t.host, { sync: { stop: () => undefined, syncNow: async () => undefined, goneItems: () => undefined, textArriving: () => false }, syncState: "synced" });
+  const { persistence } = (t.host as unknown as { ws: { persistence: SqlitePersistence } }).ws;
+  persistence.setMeta(PUSHED_KEY, String(persistence.maxSeq()));
+  expect(await t.client.pendingLocal(t.home)).toBe(false);
+
+  t.disk(true);
+  page.store.setText(block, "not saved yet");
+  await vi.waitFor(() => expect(t.store.isReadOnly).toBe(true));
+  expect(await t.client.pendingLocal(t.home)).toBe(true);
+  t.disk(false);
+  await vi.waitFor(() => expect(t.client.unsavedWrites).toBe(0), 6000);
+  expect(plainText(t.store.blocks.get(block)?.text)).toBe("not saved yet");
 });

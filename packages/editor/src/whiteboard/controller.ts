@@ -3,7 +3,7 @@
 // lebt bis zum Loslassen nur hier als Vorschau; erst dann geht sie als ein Schritt in die Sitzung (ein Undo-Schritt,
 // ein Schreiben in den Store).
 import {
-  backZ, BoardIndex, centerOn, DEFAULT_CAMERA, duplicateObjects, encodeInk, fitCamera, frontZs, hitHandle, inkObjectGeometry, inkPointsOf, isConnector, isShape, nudgeDelta, objectBounds,
+  backZ, BoardIndex, centerOn, DEFAULT_CAMERA, duplicateObjects, encodeInk, fitCamera, focusOrder, frontZs, hitHandle, inkObjectGeometry, inkPointsOf, isConnector, isShape, nudgeDelta, objectBounds,
   objectsInRect, panBy, pointInPolygon, readingOrder, recognizeShape, rectContains, rectFromPoints, resizeRect, scaleInto, screenToWorld, selectionBounds, shareInside, simplifyInk, unionRect,
   toggleTask, visibleRect, worldRectToScreen, zoomByWheel, zoomStep, zoomTo,
   BOARD_FILL_COLORS, BOARD_HIGHLIGHT_COLORS, BOARD_HIGHLIGHT_WIDTHS, BOARD_PEN_WIDTHS, BOARD_STROKE_COLORS, boardFileParts, FILE_CARD_SIZE, IMAGE_MAX_SIDE, PDF_PAGE_WIDTH, PREVIEW_SIZES,
@@ -546,7 +546,7 @@ export class BoardController {
     if (n === 0) this.announcement = "Nothing selected";
     else if (n === 1) {
       const o = this.session.get([...this.selection][0]!);
-      const order = readingOrder(this.session.objects);
+      const order = focusOrder(this.session.objects);
       this.announcement = o ? `${describeObject(o)}, ${order.indexOf(o.id) + 1} of ${order.length}` : "";
     } else this.announcement = `${n} objects selected`;
   }
@@ -576,9 +576,9 @@ export class BoardController {
     if (r) this.reveal(r);
   }
 
-  /** Tab / ⇧Tab: nächstes Objekt in Leserichtung. */
+  /** Tab / ⇧Tab: nächstes Objekt, erst die Frames, dann der Rest in Leserichtung. */
   focusNext(dir: 1 | -1): boolean {
-    const order = readingOrder(this.session.objects);
+    const order = focusOrder(this.session.objects);
     if (order.length === 0) return false;
     const cur = this.selection.size === 1 ? order.indexOf([...this.selection][0]!) : -1;
     const next = cur < 0 ? (dir > 0 ? 0 : order.length - 1) : cur + dir;
@@ -1382,6 +1382,8 @@ export class BoardController {
       if (k === "=" || k === "+") { this.zoomIn(); return true; }
       if (k === "-") { this.zoomOut(); return true; }
       if (k === "0") { this.fit(); return true; }
+      // Wie der Knopf „Present“. Ohne Frames gibt es ihn nicht, dann bleibt auch die Taste frei.
+      if (k === "Enter" && !e.shift && !e.alt) { this.present(0); return this.presenting !== undefined; }
       if (k === "]") { return e.alt ? this.reorder("front") : false; }
       if (k === "[") { return e.alt ? this.reorder("back") : false; }
       return false;

@@ -115,7 +115,7 @@ export class InboxStore {
       else if (b.type === SUGGESTION_TYPE) { const d = dataOf<SuggestionData>(b, SUGGESTION_TYPE); if (d) suggestions.push(recOf(b, d)); }
       // Antworten von Agenten auf @Erwähnungen (gleicher Durchgang, kein zweiter Scan der Wurzel)
       else if (b.type === COMMENT_TYPE) { const d = dataOf<CommentData>(b, COMMENT_TYPE); if (d && typeof d.runID === "string" && d.author !== "me") replies.push(recOf(b, d)); }
-      else if (b.type === PAGE_COMMENT_TYPE) { const d = dataOf<PageCommentData>(b, PAGE_COMMENT_TYPE); if (d && d.author !== "owner") comments.push(recOf(b, d)); }
+      else if (b.type === PAGE_COMMENT_TYPE) { const d = dataOf<PageCommentData>(b, PAGE_COMMENT_TYPE); if (d && d.author !== "owner" && d.source === undefined) comments.push(recOf(b, d)); }
     }
     notifications.sort((a, b) => b.data.at - a.data.at || (a.id < b.id ? -1 : 1));
     suggestions.sort((a, b) => b.data.importance - a.data.importance || b.data.createdAt - a.data.createdAt || (a.id < b.id ? -1 : 1));

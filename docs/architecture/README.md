@@ -30,7 +30,10 @@ in `apps/web/e2e/`. Für die Wahl des Prüflaufs siehe [AGENTS.md](../../AGENTS.
    gleich bleiben. `recoverWrites` (`packages/sync/src/writes.ts`) prüft nach 1, 2, 5, 15 und dann alle 30 Sekunden, ob
    die Datei wieder annimmt. Ein Neustart ist nicht nötig. Eine beschädigte Datei wird nicht weiter beschrieben.
 3. **App:** Tippen geht weiter; die Eingaben warten im Worker und werden gespeichert, sobald es geht. Ein Hinweis steht
-   auf dem Bildschirm. Wird die App vorher geschlossen, fehlen diese wartenden Eingaben.
+   auf dem Bildschirm. Wird die App vorher geschlossen, fehlen diese wartenden Eingaben. Solange etwas wartet, geht
+   kein Echtzeit-Text neu auf: Der ältere Stand des Servers ersetzte sonst das Getippte. Was der Server in dieser Zeit
+   über eine schon offene Verbindung bestätigt, wird in derselben Reihenfolge nachgetragen und gilt danach als
+   gemeinsame Ausgangsversion.
 4. **Server:** Schreiben wird mit 507 abgelehnt, Lesen geht weiter, `/health` meldet `readOnly: true`. Die Geräte
    behalten ihre Änderungen und reichen sie nach.
 

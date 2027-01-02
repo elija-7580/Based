@@ -90,6 +90,8 @@ for (const [width, height] of [[1280, 820], [393, 852]] as const) {
     await page.locator("body").click({ position: { x: 5, y: height - 5 } }); // der Browser fragt nur nach einer Eingabe
     await page.reload();
     expect(asked).toEqual(["beforeunload"]);
+    // Auch nach dem Neuladen steht der Hinweis. Ohne dieses Warten endete der Test, während `route` den Worker noch holte.
+    await expect(notice(page)).toHaveAttribute("data-kind", "full");
   });
 }
 

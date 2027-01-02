@@ -1,28 +1,13 @@
 // HTML lesen (Swift BasedCore Interop/HTMLImport.swift: HTMLNode, HTMLParser) und Hilfen für Text und URLs.
 // Nachsichtiger Scanner über Unicode-Skalare, schließt <p>/<li> implizit wie Browser.
 
-/** Swift `CharacterSet.whitespacesAndNewlines` (Zs, Tab, Zeilenumbrüche). */
-const WS = /[\p{Zs}\t\n\v\f\r\u0085\u2028\u2029]/u;
-/** Swift `CharacterSet.newlines`. */
-const NL = /[\n\v\f\r\u0085\u2028\u2029]/u;
+import { trimWS, trimSpaces } from "./trim.js";
+
 const ALPHA = /\p{Alphabetic}/u;
 const WHITE = /\p{White_Space}/u;
 
-function trimSet(s: string, set: RegExp): string {
-  const cps = Array.from(s);
-  let a = 0, b = cps.length;
-  while (a < b && set.test(cps[a]!)) a++;
-  while (b > a && set.test(cps[b - 1]!)) b--;
-  return cps.slice(a, b).join("");
-}
-/** Swift `trimmingCharacters(in: .whitespacesAndNewlines)`. */
-export const trimWS = (s: string) => trimSet(s, WS);
-/** Swift `trimmingCharacters(in: .newlines)`. */
-export const trimNewlines = (s: string) => trimSet(s, NL);
-/** Swift `trimmingCharacters(in: .whitespaces)` (ohne Zeilenumbrüche). */
-export const trimSpaces = (s: string) => trimSet(s, /[\p{Zs}\t]/u);
-export const isBlank = (s: string) => trimWS(s).length === 0;
-
+export { pageIDFromLink } from "./page-link.js";
+export { isBlank, trimNewlines, trimSpaces, trimWS } from "./trim.js";
 /** Swift `Character`s (Graphem-Cluster); robust gegen große Texte, siehe ../graphemes.ts. */
 export { graphemes } from "../graphemes.js";
 
@@ -351,46 +336,3 @@ export function sanitizeURL(s: string, allowDataImages = false): string {
 }
 
 export const pageURL = (id: string) => `based://page/${id}`;
-
-/** Grobe Nachbildung von Foundation `URL(string:)`: RFC-3986-Zerlegung, ungültige Zeichen → keine URL. */
-function parseURL(s: string): { scheme?: string; host?: string; path: string; fragment?: string } | undefined {
-  if (!s || /[\s"<>\\^`{|}]/u.test(s) || /[^\x21-\x7e]/.test(s)) return undefined;
-  const m = /^(?:([A-Za-z][A-Za-z0-9+\-.]*):)?(?:\/\/([^/?#]*))?([^?#]*)(?:\?[^#]*)?(?:#(.*))?$/.exec(s);
-  if (!m) return undefined;
-  const r: { scheme?: string; host?: string; path: string; fragment?: string } = { path: m[3] ?? "" };
-  if (m[1] !== undefined) r.scheme = m[1];
-  if (m[2] !== undefined) {
-    const auth = m[2].replace(/^.*@/, "").replace(/:\d*$/, "");
-    if (auth) r.host = auth;
-  }
-  if (m[4] !== undefined) r.fragment = m[4];
-  return r;
-}
-
-function lastPathComponent(path: string): string {
-  if (!path) return "";
-  const parts = path.split("/").filter(Boolean);
-  if (parts.length === 0) return "/";
-  try { return decodeURIComponent(parts[parts.length - 1]!); } catch { return parts[parts.length - 1]!; }
-}
-
-/** Seiten-ID aus `based://page/<id>`, Notion-URL (`…-<32 hex>`) oder roher ID (Swift `PageLink.id(from:)`). */
-export function pageIDFromLink(raw: string): string | undefined {
-  const s = trimWS(raw);
-  let candidate = s;
-  const u = parseURL(s);
-  if (u) {
-    if (u.scheme === "based") {
-      candidate = u.host === "page" || u.host === "block" ? lastPathComponent(u.path) : (u.host ?? lastPathComponent(u.path));
-    } else if (u.fragment) {
-      candidate = u.fragment;
-    } else if (lastPathComponent(u.path) && u.scheme !== undefined) {
-      candidate = lastPathComponent(u.path);
-    }
-  }
-  const m = /[0-9a-fA-F]{32}$/.exec(candidate);
-  if (m) candidate = m[0];
-  const hex = candidate.replaceAll("-", "").toLowerCase();
-  if (hex.length !== 32 || !/^[0-9a-f]+$/.test(hex)) return candidate ? candidate : undefined;
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
-}

@@ -5,14 +5,14 @@
 import { briefText, fixed, fromNamed, said } from "@based/brain";
 import { dueRule, dueState, finishedSince, personalPriorities, projectOnlyRows, type BriefingSource, type FinishedQuery } from "@based/brain/home";
 import { WORKSPACE_EVENT, workspaceEventByID, workspaceEventIndex, workspaceEventsOfTask, workspaceCalendarRevision, importAppointments, workspaceEvents, changeWorkspaceEvent, type EventChange } from "@based/brain/calendar";
-import { canonicalEqual, ensureWorkspaceRuns, isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type JSONValue, type StoreChange, type WorkspaceStore } from "@based/core";
+import { canonicalEqual, ensureWorkspaceRuns, isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type JSONValue, type NotionComment, type StoreChange, type WorkspaceStore } from "@based/core";
 import { pendingReviews, requestStates } from "../inbox/approval.js";
 import { projectConflict } from "../home/projectFields.js";
 import { withAllowed } from "../home/projectPolicy.js";
 import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  briefingScope, readBriefing, changeProjectWorkflow, type ProjectWorkflowAction, cleanScope, codingBrief, codingTask, followCodingRun, handInCodingRun, startCodingRun, type CodingRunSession, type RunCoding, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, runWritten, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  commentPage, commentPages, writeNotionComments, briefingScope, readBriefing, changeProjectWorkflow, type ProjectWorkflowAction, cleanScope, codingBrief, codingTask, followCodingRun, handInCodingRun, startCodingRun, type CodingRunSession, type RunCoding, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, runWritten, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectData, type ProjectStatus, type RunApproval, type RunData, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent, type CheckInSettings } from "@based/brain";
 
 /** Löschen und Verwandtes, das ⌘Z zurückholt. */
@@ -154,6 +154,8 @@ export type AgentAction =
   | { op: "runSchedule"; id: string }
   /** Kommentare und Verlauf einer Aufgabe (11.12.2026, brain agents/taskComments.ts): @Agent im Kommentar startet einen Lauf. */
   | { op: "pageDiscussion"; pageID: string; message?: { body: string; threadID?: string; anchor?: CommentAnchor } }
+  /** Kommentare aus Notion (#900): Seiten und Blöcke nennen, gelesene Kommentare schreiben. */
+  | { op: "notionComments"; call: { k: "pages"; ids?: readonly string[] } | { k: "page"; id: string; withBlocks: boolean } | { k: "write"; pageID: string; comments: readonly NotionComment[] } }
   | { op: "changePageComment"; pageID: string; id: string; change: CommentChange }
   | { op: "changeTaskComment"; id: string; body?: string }
   | { op: "taskComment"; rowID: string; body: string }
@@ -514,6 +516,13 @@ export class AgentHost {
           return result;
         });
         return { canComment: !this.store.isReadOnly, comments: pageDiscussion(this.store, a.pageID, commentOwner(!this.store.isReadOnly)) };
+      }
+      case "notionComments": {
+        if (this.store.userID !== "me") throw new Error("Only the workspace owner can import comments.");
+        const c = a.call;
+        if (c.k === "pages") return commentPages(this.store, c.ids);
+        if (c.k === "page") return commentPage(this.store, c.id, c.withBlocks);
+        return this.checked(() => writeNotionComments(this.store, c.pageID, c.comments));
       }
       case "changePageComment": case "changeTaskComment": return this.remove(a);
       case "taskComment": return this.checked(() => addTaskComment(s, a.rowID, a.body));

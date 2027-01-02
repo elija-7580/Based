@@ -1,7 +1,7 @@
 // Relationen schreiben (portiert aus BasedCore Store/DatabaseOps.swift `setRelation`) mit „Limit to 1 page“
 // im Kern erzwungen (BSD-125): gilt damit für UI, Agenten, Import und MCP gleichermaßen.
 import type { Block, PropertySchema, PropertyValue, WireRecord } from "../model/records.js";
-import { databaseOfRow, propertyById } from "../query/engine.js";
+import { databaseOfRow, propertyById } from "../query/rows.js";
 import type { Tx, WorkspaceStore } from "./store.js";
 
 function relationIDs(v: PropertyValue | undefined): string[] {
@@ -78,6 +78,37 @@ export function setRelation(store: WorkspaceStore, rowID: string, propertyID: st
 export function singleRelations(store: WorkspaceStore, rowID: string): (propertyID: string) => boolean {
   const db = databaseOfRow(store, rowID);
   return (id) => (db && propertyById(db, id))?.relation?.limitOne === true;
+}
+
+/**
+ * Rückgängig: Hat jemand in einer Relation die Wahl `expect` durch eine ganz andere ersetzt (`current`), gilt dessen Wahl.
+ * Zusammengeführt stünden sonst beide darin. Wurde nur etwas ergänzt, ist nichts ersetzt.
+ */
+export function replacedRelation(expect: WireRecord | undefined, restore: WireRecord | undefined, current: WireRecord | undefined): boolean {
+  if (expect?.kind !== "block" || restore?.kind !== "block" || current?.kind !== "block") return false;
+  return Object.keys(expect.data.values ?? {}).some((p) => {
+    const [was, back, now] = [expect, restore, current].map((r) => relationIDs(r.data.values?.[p])) as [string[], string[], string[]];
+    const apart = (a: string[], b: string[]) => { const s = new Set(b); return a.length > 0 && b.length > 0 && !a.some((id) => s.has(id)); };
+    return apart(was, back) && apart(was, now) && apart(back, now);
+  });
+}
+
+/** `next`, aber ob eine Relation darin auf `rows` zeigt, bleibt wie in `current`. `undefined`: nichts zu ändern. */
+export function keepingLinks(next: WireRecord | undefined, current: WireRecord | undefined, rows: ReadonlySet<string>): WireRecord | undefined {
+  if (next?.kind !== "block" || current?.kind !== "block") return undefined;
+  const values: Record<string, PropertyValue> = { ...next.data.values };
+  let changed = false;
+  for (const p of new Set([...Object.keys(values), ...Object.keys(current.data.values ?? {})])) {
+    const now = relationIDs(current.data.values?.[p]), want = relationIDs(values[p]), has = new Set(now), wants = new Set(want);
+    if (![...now, ...want].some((id) => rows.has(id) && has.has(id) !== wants.has(id))) continue;
+    changed = true;
+    const ids = [...want.filter((id) => !rows.has(id) || has.has(id)), ...now.filter((id) => rows.has(id) && !wants.has(id))];
+    if (ids.length) values[p] = relationValue(ids);
+    else delete values[p];
+  }
+  if (!changed) return undefined;
+  const { values: _, ...data } = next.data;
+  return { kind: "block", data: Object.keys(values).length ? { ...data, values } : data } as WireRecord;
 }
 
 /** Zeilen, deren Verweise sich zwischen diesen Ständen einer Zeile unterscheiden: Nur ihre Gegenseite kann abweichen. */

@@ -1,7 +1,7 @@
 // BSD-153: Nachrichten zwischen UI (Hauptthread) und Store-Worker. Der WorkspaceStore liegt im Worker (SQLite-WASM
 // auf OPFS braucht einen Dedicated Worker); die UI bekommt Snapshots und Änderungen und schickt Befehle, die der
 // Worker als Transaktionen ausführt. Alles hier ist strukturiert klonbar (keine Klassen, keine Funktionen).
-import type { Block, DriveSnapshot, DropZone, GraphFilter, HistoryStats, HistoryVersion, HybridPageContent, HybridStructureWire, Outline, PageGraph, RecordKeyString, RichText, SearchFilters, SearchSort, StarterTemplateID, WireRecord } from "@based/core";
+import type { Block, DriveSnapshot, DropZone, GraphFilter, HistoryStats, HistoryVersion, HybridPageContent, HybridStructureWire, ImportPlace, Outline, PageGraph, RecordKeyString, RichText, SearchFilters, SearchSort, StarterTemplateID, WireRecord } from "@based/core";
 import type { GoneItem, LiveText } from "@based/sync";
 import type { ImportPayload, PackedImportPayload } from "./importer.js";
 import type { PageExportFormat, HTMLExportChoice, WorkspaceExportFormat } from "./interop.js";
@@ -11,6 +11,7 @@ import type { DriveAction } from "./drive.js";
 import type { BrainAction } from "./brain.js";
 import type { AgentSnapshot, ChatInfo, domain } from "@based/brain";
 import type { BootWait } from "./bootSteps.js";
+import type { Aside } from "./unsavedEdits.js";
 
 export interface SyncConfig {
   url: string;
@@ -138,8 +139,6 @@ export type Command =
   | { op: "pageAncestors"; id: string }
   /** Weiß dieses Gerät, dass es die Seite gab und sie gelöscht wurde? Sonst ist sie vielleicht nur noch nicht hier. */
   | { op: "pageDeleted"; id: string }
-  /** Die Seite ist hier, ihr Text aber noch unterwegs (neues Gerät). Nur zu fragen, solange `StatusInfo.arriving` gesetzt ist. */
-  | { op: "textArriving"; id: string }
   /** Text dieses Geräts, den der Server nicht hat oder nicht annahm (Gast, dessen Zugang sich ändert); eine Zeile je Block. */
   | { op: "unsentText" }
   | { op: "linkedTask"; from: string; title: string }
@@ -250,6 +249,8 @@ export interface PageRecords {
   propertyRecords?: boolean;
   /** Die Zeilen kommen ohne ihren Inhalt (`rowContents` holt ihn). */
   flat?: boolean;
+  /** Der Text der Seite ist noch unterwegs (neues Gerät); danach gilt `pageChanges.waiting`. Ein älterer Store-Tab sagt nichts dazu. */
+  waiting?: boolean;
 }
 
 /** Eine Seite für Erwähnungen, das @-Menü und Backlinks (Titel, Icon, Papierkorb). */
@@ -351,7 +352,7 @@ export type Request =
   | { type: "rowContents"; pageID: string; ids: string[] }
   | { type: "closePage"; pageID: string }
   /** Änderungen aus einer Seiten-Replik (Editor) übernehmen. */
-  | { type: "applyLocal"; pageID: string; expected?: WireRecord[]; upserts: WireRecord[]; deletions: RecordKeyString[]; derived?: boolean; /** Blöcke, deren Text dieses Fenster selbst über Echtzeit-Text schickt */ live?: string[]; /** Blöcke, deren Text es gleich selbst schickt (ihr Echtzeit-Text kommt noch vom Server) */ soon?: string[]; /** Von `soon` seither so weit: Das Getippte steht im Y.Doc */ bound?: string[]; /** Welches Fenster (zu `soon`, `bound`) */ window?: number; /** Dabei übernommene Änderungen aus `apartTake` */ apart?: number[]; /** BSD-416: nur übernehmen, was neuer ist (Nachholen aus dem Journal) */ lww?: boolean; /** Mit `seen`: wann `deletions` gelöscht wurden (Date.now()). So viel zählen sie beim Abgleich, nicht wie eben erst gelöscht. */ at?: number; /** Mit `lww`: Stempel der eigenen Fassungen; gilt nur, wo inzwischen nichts anderes geschah (unsaved.ts) */ seen?: string[] }
+  | { type: "applyLocal"; pageID: string; expected?: WireRecord[]; upserts: WireRecord[]; deletions: RecordKeyString[]; /** Zu Zurückgeholtem der Stand vor dem Löschen. Gibt es den Record hier noch oder wieder, zählt er zu `expected`. */ restored?: WireRecord[]; /** Eine einzelne Eingabe auf einem Stand, der vom Worker kam: Lehnt er sie ab, darf er sie für dieses Fenster beiseitelegen (aside.ts). Ältere kennen es nicht und lehnen nur ab. */ aside?: number; /** Nimmt diese unberührte neue Zeile zurück: nur, wenn nirgends etwas auf sie zeigt */ discards?: string; derived?: boolean; /** Blöcke, deren Text dieses Fenster selbst über Echtzeit-Text schickt */ live?: string[]; /** Blöcke, deren Text es gleich selbst schickt (ihr Echtzeit-Text kommt noch vom Server) */ soon?: string[]; /** Von `soon` seither so weit: Das Getippte steht im Y.Doc */ bound?: string[]; /** Welches Fenster (zu `soon`, `bound`) */ window?: number; /** Dabei übernommene Änderungen aus `apartTake` */ apart?: number[]; /** BSD-416: nur übernehmen, was neuer ist (Nachholen aus dem Journal) */ lww?: boolean; /** Mit `seen`: wann `deletions` gelöscht wurden (Date.now()). So viel zählen sie beim Abgleich, nicht wie eben erst gelöscht. */ at?: number; /** Mit `lww`: Stempel der eigenen Fassungen; gilt nur, wo inzwischen nichts anderes geschah (unsaved.ts) */ seen?: string[]; /** Zu `seen`: dieselben Fassungen mit Record und Inhalt (`versionKey`) */ versions?: string[] }
   | { type: "setSync"; sync?: SyncConfig; decline?: string }
   | { type: "syncNow" }
   /** Zustimmung zu `StatusInfo.serverChange`: `to` muss die dort genannte Adresse sein. Antwort: ob sie galt. */
@@ -368,6 +369,8 @@ export type Request =
   /** BSD-317: Hybrid-Notion-Import – Struktur schreiben, Warteschlange lesen, Seiteninhalt einsetzen (packages/core, notion-hybrid). */
   | { type: "hybridStructure"; wire: HybridStructureWire; parent?: string; assets?: ImportedAssets }
   | { type: "hybridPending" }
+  /** #898: Wohin die Zeilen eines Importberichts zeigen, je Zeile eine Liste. */
+  | { type: "importPlaces"; places: ImportPlace[][] }
   | { type: "hybridContent"; batch: HybridPageContent[]; assets?: ImportedAssets }
   /** Vorlage als Datei zum Weitergeben, und Vorlagen aus so einer Datei; Antwort: `ExportFile` bzw. die neuen Kennungen. */
   | { type: "exportTemplate"; template: string }
@@ -446,7 +449,7 @@ export type Request =
   /** Stand schon im Y.Doc. */
   | { type: "apartDone"; keys: number[] }
   /** Über Yjs hinausgegangene Texte; `confirmed`: Der Server hat sie. */
-  | { type: "liveTextSent"; texts: readonly LiveText[]; confirmed: boolean }
+  | { type: "liveTextSent"; texts: readonly LiveText[]; confirmed: boolean; /** Wann es ankam (setzt der Worker) */ at?: number }
   /** BSD-220: Y-Zustand einer Dokument-Wurzel speichern (Antwort: true). */
   | { type: "ydocSave"; rootID: string; state: Uint8Array }
   /** Without allow, this only reads the session setting and local installation status. */
@@ -526,7 +529,7 @@ export interface InitResult {
 
 export type Event =
   | { type: "reply"; id: number; ok: true; result: unknown }
-  | { type: "reply"; id: number; ok: false; error: string; cancelled?: boolean }
+  | { type: "reply"; id: number; ok: false; error: string; cancelled?: boolean; /** Abgelehnt, aber beiseitegelegt. Nur auf `applyLocal` mit `aside`, dann ohne `notice`. */ aside?: Aside }
   /** Seitenleisten-Struktur (vollständig, nur wenn sie sich ändert). */
   | { type: "outline"; outline: Outline }
   /** Titel: vollständig (`full`) oder nur geänderte (`""` = gelöscht). */
@@ -553,7 +556,7 @@ export type Event =
   | { type: "objects" }
   /** Änderungen an einer offenen Seite (für die Replik im Hauptthread). */
   /** `corrected`: gilt im Fenster auch gegen einen neueren Stempel, weil der Worker dessen Fassung nicht angenommen hat. */
-  | { type: "pageChanges"; pageID: string; upserts: WireRecord[]; deletions: RecordKeyString[]; corrected?: RecordKeyString[] }
+  | { type: "pageChanges"; pageID: string; upserts: WireRecord[]; deletions: RecordKeyString[]; corrected?: RecordKeyString[]; /** wie `PageRecords.waiting`; fehlt es, bleibt es, wie es war */ waiting?: boolean }
   /** BSD-231: Fortschritt beim Laden eines lokalen Modells; `done` am Ende, `error` beim Scheitern/Abbruch. */
   | { type: "localModelProgress"; id: string; loaded: number; total: number; done?: boolean; error?: string }
   /**

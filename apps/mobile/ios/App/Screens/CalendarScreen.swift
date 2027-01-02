@@ -84,7 +84,7 @@ struct CalendarScreen: View {
     }
 
     private func head(_ model: CalendarModel) -> some View {
-        ScreenControls(store: store, part: .calendar, name: model.searching == true ? "Results" : model.title, views: model.views, tools: model.tools, find: "Search events", searches: searches) {
+        ScreenControls(store: store, part: .calendar, name: model.searching == true ? "Results" : model.title, short: model.searching == true ? nil : DayName.short(model.title), views: model.views, tools: model.tools, find: "Search events", searches: searches) {
             searches.toggle()
             if !searches { store.act(.calendar, "search", "") }
         } extra: { if !below { today(model) } }
@@ -124,11 +124,8 @@ struct CalendarScreen: View {
             .padding(.horizontal, 16)
             if let empty = model.empty { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "calendar") { store.act(.calendar, "clear") }.frame(maxHeight: .infinity) } else {
                 // The columns are as wide as the screen allows: beyond this size a number would only be cut ("2…"). The list has room for every size.
-                VStack(spacing: 0) {
-                    if model.layout == .day { WeekStrip(store: store, model: model).padding(.horizontal, 8).padding(.bottom, 8) }
-                    HourGrid(store: store, model: model, count: model.layout == .day ? 1 : max(2, model.columns)).id(model.layout == .day ? 1 : model.columns)
-                }
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                HourGrid(store: store, model: model, count: model.layout == .day ? 1 : max(2, model.columns)).id(model.layout == .day ? 1 : model.columns)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
         }
     }
@@ -191,19 +188,23 @@ enum DayName {
     static func spoken(_ day: Int) -> String { text(day, "EEEE, d MMMM") }
     static func name(_ day: Int) -> String { text(day, "EEE") }
     static func number(_ day: Int) -> String { text(day, "d") }
+    /// "Dec 2026" for "December 2026".
+    static func short(_ month: String) -> String { month.split(separator: " ").map { $0.prefix(1).allSatisfy(\.isLetter) ? $0.prefix(3) : $0 }.joined(separator: " ") }
     static func clock(_ minute: Int) -> String { String(format: "%02d:%02d", minute / 60, minute % 60) }
 }
 
 /// The week of the chosen day. Pushed sideways, it shows the week before or after.
-private struct WeekStrip: View {
-    let store: ScreenStore
+struct WeekStrip: View {
     let model: CalendarModel
+    /// The day the hours below stand at. The workspace may not have answered yet.
+    let day: Int
+    let choose: (Int) -> Void
     @State private var forward = true
 
     var body: some View {
-        let first = model.week(of: model.day)
+        let first = model.week(of: day)
         HStack(spacing: 0) {
-            ForEach(first..<first + 7, id: \.self) { day in cell(day) }
+            ForEach(first..<first + 7, id: \.self) { cell($0) }
         }
         .id(first)
         .transition(.push(from: forward ? .trailing : .leading))
@@ -213,18 +214,15 @@ private struct WeekStrip: View {
         .contentShape(Rectangle())
         .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
             guard abs(drag.translation.width) > 40, abs(drag.translation.width) > abs(drag.translation.height) * 1.5 else { return }
-            Haptics.shared.play(.selection)
-            store.act(.calendar, "day", model.day + (drag.translation.width < 0 ? 7 : -7))
+            choose(day + (drag.translation.width < 0 ? 7 : -7))
         })
-        .onChange(of: model.day) { old, new in forward = new > old }
+        .onChange(of: day) { old, new in forward = new > old }
     }
 
     private func cell(_ day: Int) -> some View {
-        let chosen = day == model.day, today = day == model.today, weekend = [0, 6].contains(CalendarModel.weekday(day)), count = model.marks[String(day)] ?? 0
+        let chosen = day == self.day, today = day == model.today, weekend = [0, 6].contains(CalendarModel.weekday(day)), count = model.marks[String(day)] ?? 0
         return Button {
-            guard !chosen else { return }
-            Haptics.shared.play(.selection)
-            store.act(.calendar, "day", day)
+            if !chosen { choose(day) }
         } label: {
             VStack(spacing: 4) {
                 Text(String(DayName.name(day).prefix(1))).font(.caption2.weight(.semibold)).foregroundStyle(Palette.quiet)

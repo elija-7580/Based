@@ -47,6 +47,8 @@ export interface WPage {
   icon?: JSONValue;
   cover?: JSONValue;
   extraHTML?: string;
+  /** Datenbankvorlage: steht weder in der Suche noch in der Zeilenabfrage, nur in `data_sources/{id}/templates`. */
+  template?: boolean;
 }
 
 export interface WDatabase {
@@ -62,6 +64,8 @@ export interface WDatabase {
   edited: string;
   /** ID des Blocks im Export, falls sie von der Datenbank-ID abweicht. */
   divID?: string;
+  /** Wie `data_sources/{id}/templates` sie nennt; lesbar sind nur die, deren Seite geteilt ist. */
+  templates?: { id: string; name: string; is_default: boolean }[];
 }
 
 export class World {
@@ -77,6 +81,10 @@ export class World {
   viewsByLinkedContainer = true;
   /** Anfragen, deren Pfad so beginnt, scheitern dauerhaft mit 502 („*“: alle). */
   readonly broken = new Set<string>();
+  /** Offene Kommentare je Seite oder Block, wie `comments?block_id=` sie nennt (älteste zuerst). */
+  readonly comments = new Map<string, JSONValue[]>();
+  /** `false`: der Integration fehlt das Recht „Read comments“ (403). */
+  canReadComments = true;
   /** Verknüpfte Container, von denen die API nichts weiß (404). */
   readonly hidden = new Set<string>();
   /** So viele Anfragen `views?database_id=` liefen höchstens gleichzeitig. */
@@ -109,6 +117,22 @@ export class World {
   row(db: WDatabase, id: string, title: string, o: Partial<WPage> = {}): WPage {
     db.rows.push(id);
     return this.page(id, title, { row: db.ds, ...o });
+  }
+
+  /** Vorlage einer Datenbank; mit `shared: false` nennt Notion sie, gibt ihre Seite aber nicht heraus. */
+  template(db: WDatabase, id: string, name: string, o: Partial<WPage> & { isDefault?: boolean } = {}): WPage {
+    const { isDefault, ...page } = o;
+    (db.templates ??= []).push({ id, name, is_default: isDefault === true });
+    return this.page(id, name, { row: db.ds, inZip: false, template: true, ...page });
+  }
+
+  /** Ein Kommentar an einer Seite oder einem Block; gleiche `discussion` = gleiches Gespräch. */
+  comment(on: string, id: string, discussion: string, text: string, o: { by?: string; at?: string; more?: Record<string, JSONValue> } = {}) {
+    const at = o.at ?? "2026-09-01T10:00:00.000Z", list = this.comments.get(on) ?? [];
+    this.comments.set(on, [...list, {
+      object: "comment", id, parent: this.pages.has(on) ? { type: "page_id", page_id: on } : { type: "block_id", block_id: on }, discussion_id: discussion,
+      created_time: at, last_edited_time: at, created_by: { object: "user", id: USER }, rich_text: rt(text), display_name: { type: "user", resolved_name: o.by ?? "Mira" }, ...o.more,
+    }]);
   }
 
   // MARK: API
@@ -167,11 +191,16 @@ export class World {
     const b = (body ?? {}) as { [k: string]: JSONValue };
     const cursor = (typeof b.start_cursor === "string" ? b.start_cursor : undefined) ?? query.get("start_cursor");
     const parts = path.split("/");
+    if (method === "GET" && path === "comments") {
+      this.count("comments");
+      const on = query.get("block_id") ?? "", page = this.pages.get(on) ?? this.findBlock(on)?.page;
+      return page?.shared ? list(this.comments.get(on) ?? [], query.get("start_cursor")) : undefined;
+    }
     if (method === "GET" && path === "users") { this.count("users"); return list([{ object: "user", id: USER, name: "Elija", type: "person" }]); }
     if (method === "POST" && path === "search") {
       this.count("search");
       const all: { edited: string; o: JSONValue }[] = [];
-      for (const p of this.pages.values()) if (p.shared) all.push({ edited: p.edited, o: this.pageObject(p) });
+      for (const p of this.pages.values()) if (p.shared && p.template !== true) all.push({ edited: p.edited, o: this.pageObject(p) });
       for (const d of this.databases.values()) {
         if (d.shared) all.push({ edited: d.edited, o: { object: "data_source", id: d.ds, last_edited_time: d.edited, parent: { type: "database_id", database_id: d.id }, database_parent: this.dbParent(d), title: rt(d.title) } });
       }
@@ -208,6 +237,12 @@ export class World {
       if (method === "GET" && parts.length === 2) {
         this.count("dataSource");
         return { object: "data_source", id: d.ds, parent: { type: "database_id", database_id: d.id }, title: rt(d.title), properties: d.properties, last_edited_time: d.edited };
+      }
+      if (method === "GET" && parts[2] === "templates") {
+        this.count("templates");
+        const start = Number(query.get("start_cursor") ?? "0"), size = Number(query.get("page_size") ?? "100"), all = d.templates ?? [];
+        const more = start + size < all.length;
+        return { templates: all.slice(start, start + size), has_more: more, next_cursor: more ? String(start + size) : null };
       }
       if (method === "POST" && parts[2] === "query") {
         this.count("rows");
@@ -272,6 +307,7 @@ export class World {
           this.openViews -= 1;
         }
         const r = this.answer(method, path, u.searchParams, body === undefined ? undefined : (JSON.parse(body) as JSONValue));
+        if (path === "comments" && !this.canReadComments) return { status: 403, headers: {}, body: enc.encode(JSON.stringify({ object: "error", code: "restricted_resource", message: "Insufficient permissions for this endpoint." })) };
         if (r === undefined) return { status: 404, headers: {}, body: enc.encode(JSON.stringify({ object: "error", code: "object_not_found", message: `Could not find ${method} ${path}` })) };
         return { status: 200, headers: {}, body: enc.encode(JSON.stringify(r)) };
       },

@@ -14,7 +14,7 @@ import {
   deleteTeamspace,
   duplicatePages,
   fold,
-  libraryItems, libraryTypeFor, setLibraryType,
+  libraryTypeFor, setLibraryType,
   buildRowMatcher, rowMatch, setRowMatch, clearRowMatch,
   renameTeamspace,
   setTeamspaceIcon,
@@ -44,9 +44,8 @@ import {
   renamePage,
   renameWorkspace,
   setWorkspaceIcon,
-  unlinkedMentions,
   restorePages,
-  SearchIndex,
+  type SearchIndex,
   setFavorite,
   subtree,
   structureSignature,
@@ -68,6 +67,7 @@ import {
   type StoreChange,
   type WireRecord,
   mergeBlockEdit,
+  singleRelations,
   mergeConcurrentBlock,
   WorkspaceStore,
   assetIDsInStore,
@@ -88,6 +88,7 @@ import {
   setValues,
   type Stamp,
   isTaskTracker,
+  emptyInside, pointedAt, withoutRow,
 } from "@based/core";
 import { AssetError, AssetSync, limitedFetch, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSH_ALL_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_RUNS_KEY, SERVER_CHANGE_PAUSED, SYNC_RECEIVING, SYNC_WAITING, recoverWrites, SyncClient, type WriteRecovery, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
 import type { AssetStore, StoredAsset } from "./assets.js";
@@ -106,7 +107,8 @@ import type { domain, localModels } from "@based/brain";
 import { nextMessage } from "./nextMessage.js";
 import { type ImportedAssets, BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, type MeetingListItem, type StoreInfo } from "./protocol.js";
 import { keepCopy, stillValid } from "./unsaved.js";
-import type { UnsavedEdit } from "./unsavedEdits.js";
+import { EditSetAside, REFUSED, type UnsavedEdit } from "./unsavedEdits.js";
+import { setAside } from "./aside.js";
 import { ApartText, type SavedEdit, sameText, withEdit } from "./apart.js";
 import { diskFull, plainError } from "./diskFull.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords, TemplateSource } from "./protocol.js";
@@ -227,6 +229,9 @@ const FILES_CHECK_MS = 3_000;
 
 /** Kommt diese Zeile einer offenen Datenbank ohne ihren Inhalt? Vorlagen nicht: Eine neue Zeile kopiert sie. */
 const comesEmpty = (row: Block | undefined) => row?.type === "page" && !row.props?.isTemplate && !row.props?.databaseID;
+
+/** So viele gelöschte Records merkt sich der Worker, falls ein Fenster sie zurückholt. */
+const DELETED_KEPT = 2000;
 
 export class StoreHost {
   ws: OpenedWorkspace | undefined;
@@ -374,7 +379,7 @@ export class StoreHost {
   /** Eine Anfrage der UI. Antworten gehen als `reply` mit derselben ID zurück. */
   async handle(msg: RequestMessage): Promise<void> {
     const reply = (result: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: true, result });
-    const fail = (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: plainError(e) });
+    const fail = (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: plainError(e), ...(e instanceof EditSetAside ? { aside: e.aside } : {}) });
     // Antwort außerhalb der Schlange: Warten auf Dateien, Netz oder ein Modell hält keine andere Anfrage auf.
     const later = (result: Promise<unknown>) => void result.then(reply, fail).then(() => { if (!this.stopped) this.flush(); });
     // Lange Arbeit: Was in eine Zeitscheibe passt, ist sofort beantwortet; der Rest läuft in Stücken neben den Anfragen.
@@ -450,7 +455,7 @@ export class StoreHost {
         case "customers": reply(await this.f.customersRequest(this.store, msg.q)); break;
         // ADR 0017 Stufe B: Mit Laden nach Bedarf müsste jede Seitenöffnung die ganze Datei absuchen (gemessen 1 s bei
         // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
-        case "unlinkedMentions": reply(this.store.isPartial ? [] : unlinkedMentions(this.store, msg.pageID).map((m) => ({ ...m, pageTitle: titleOf(this.store, m.pageID) || "Untitled" }))); break;
+        case "unlinkedMentions": reply(this.store.isPartial ? [] : this.f.unlinkedMentions(this.store, msg.pageID).map((m) => ({ ...m, pageTitle: titleOf(this.store, m.pageID) || "Untitled" }))); break;
         case "applyLocal":
           this.history?.finishOpened(msg.pageID); // der Stand vor der Änderung steht im Verlauf, bevor sie gespeichert ist
           if (this.held.length || !this.edit(msg)) this.held.push(msg);
@@ -474,6 +479,7 @@ export class StoreHost {
         case "importAsset": reply(await this.importAsset(msg.run, msg.bytes, msg.name, msg.mime)); break;
         case "hybridStructure": reply(this.hybridStructure(await transfer(), msg.wire, msg.parent, msg.assets)); break;
         case "hybridPending": reply(this.f.hybridPending(this.store)); break;
+        case "importPlaces": { const { resolveImportPlaces } = await transfer(); reply(msg.places.map((p) => resolveImportPlaces(this.store, p))); break; }
         case "hybridContent": reply(this.hybridContent(await transfer(), msg.batch, msg.assets)); break;
         case "discardImport": reply(await this.discardImport(msg.run)); break;
         case "exportTemplate": reply(await (await transfer()).exportTemplate(this.store, msg.template, this.exportAssets())); break;
@@ -481,7 +487,7 @@ export class StoreHost {
         case "exportPage": reply(await (await transfer()).exportPage(this.store, msg.pageID, msg.format, this.exportAssets(), msg.html)); break;
         case "exportWorkspace": later(transfer().then((t) => t.exportWorkspace(this.store, msg.format, this.exportAssets(), msg.html, (work) => this.inSlices(op, work)))); break;
         case "printPage": reply(await (await transfer()).printPage(this.store, msg.pageID, this.exportAssets(), msg.css)); break;
-        case "library": reply(libraryItems(this.store, msg.includeCRM)); break;
+        case "library": reply(this.f.libraryItems(this.store, msg.includeCRM)); break;
         case "graph": answer(this.graphWork(msg.filter)); break;
         case "history": reply(this.historyAction(msg.action)); break;
         case "assetPut": reply(await this.assetPut(msg.bytes, msg.name, msg.mime)); break;
@@ -508,8 +514,10 @@ export class StoreHost {
         case "apartTake": this.apart?.bound(msg); reply(this.apart?.take(msg.keys) ?? []); break;
         case "apartDone": this.apart?.done(msg.keys); reply(true); break;
         case "liveTextSent":
-          this.ws?.persistence.sentLive(msg.texts, msg.confirmed);
-          reply(true);
+          msg.at = Date.now();
+          // Der Reihe nach: Wartet der Text davor noch auf Platz, gäbe es hier nichts, worauf sich das bezieht.
+          if (this.held.length || !this.noteSent(msg)) this.held.push(msg);
+          else reply(true);
           break;
         case "liveTextWaiting":
           if (msg.waiting) this.liveTextTabs.add(msg.tab);
@@ -583,6 +591,8 @@ export class StoreHost {
     }
     const ws = this.ws;
     if (!ws || !this.sync) return false;
+    // Platte voll: Was hier getippt wurde, wartet noch und steht in keinem Change-Log.
+    if (ws.store.isReadOnly || this.held.length > 0) return true;
     // Serverstand unklar (weg, anderer Server, aus einer Sicherung) oder der ganze Stand geht erst noch hinaus: der
     // Text des Servers kann älter sein als der hiesige.
     if (this.sync.serverChange || this.syncState === "offline" || this.syncState === "error" || ws.persistence.metaInt(PUSH_ALL_KEY) > 0) return true;
@@ -739,7 +749,7 @@ export class StoreHost {
     if (this.assets.status().failed > 0) this.assets.dropFailed(assetIDsInStore(store));
     this.startHistory();
     this.writes = recoverWrites(store, (readOnly) => {
-      const waiting = this.held.length > 0;
+      const waiting = this.held.some((m) => m.type === "applyLocal");
       const all = readOnly || this.saveHeld();
       this.postStatus();
       const full = diskFull(store.writeFailure?.message);
@@ -840,7 +850,6 @@ export class StoreHost {
       }
       case "pageAncestors": return pageAncestors(store, c.id);
       case "pageDeleted": return !store.blocks.has(c.id) && this.ws?.persistence.change(`block:${c.id}` as RecordKeyString)?.deleted === true;
-      case "textArriving": return this.sync?.textArriving(c.id) === true;
       case "unsentText": return this.unsentText();
       case "addWelcomeGuides": return this.f.addWelcomeGuides(store, c.parent);
       case "addStarterTemplate": return this.f.addStarterTemplate(store, c.template);
@@ -1365,7 +1374,7 @@ export class StoreHost {
     for (const pageID of this.syncedDirty) this.refreshSyncedDeps(pageID);
     this.syncedDirty.clear();
     for (const [pageID, d] of this.pageDelta) {
-      if (d.upserts.size || d.deletions.size) this.opts.post({ type: "pageChanges", pageID, upserts: [...d.upserts.values()], deletions: [...d.deletions], ...(d.corrected ? { corrected: [...d.corrected] } : {}) });
+      this.opts.post({ type: "pageChanges", pageID, upserts: [...d.upserts.values()], deletions: [...d.deletions], waiting: this.textWaits(pageID), ...(d.corrected ? { corrected: [...d.corrected] } : {}) });
     }
     this.pageDelta.clear();
     const chats = this.chatHost?.takeList();
@@ -1378,6 +1387,16 @@ export class StoreHost {
   }
 
   // MARK: Offene Seiten (Repliken im Hauptthread)
+
+  private textWaits(pageID: string): boolean {
+    return this.sync?.textArriving(pageID) === true;
+  }
+
+  /** Den offenen Seiten sagen, ob ihr Text noch aussteht, auch wenn sich kein Record ändert. */
+  private tellWaiting() {
+    for (const pageID of this.openPages.keys()) this.deltaOf(pageID);
+    this.scheduleFlush();
+  }
 
   private belongsTo(key: RecordKeyString, pageID: string): boolean {
     const store = this.store;
@@ -1752,10 +1771,16 @@ export class StoreHost {
     return { found: true, records };
   }
 
-  private notePageChange(pageID: string, key: RecordKeyString, corrected = false) {
-    const keys = this.openPages.get(pageID)!;
+  /** Was `flush` den Fenstern zu dieser Seite schickt. */
+  private deltaOf(pageID: string) {
     let d = this.pageDelta.get(pageID);
     if (!d) this.pageDelta.set(pageID, (d = { upserts: new Map(), deletions: new Set() }));
+    return d;
+  }
+
+  private notePageChange(pageID: string, key: RecordKeyString, corrected = false) {
+    const keys = this.openPages.get(pageID)!;
+    const d = this.deltaOf(pageID);
     const r = this.store.record(key);
     if (r) {
       keys.add(key);
@@ -1906,7 +1931,7 @@ export class StoreHost {
     }
     this.syncedDeps.set(pageID, deps);
     this.history?.pageOpenedLater(pageID);
-    return { pageID, node: store.clock.node, records, propertyRecords: store.propertyRecords, ...(flat ? { flat } : {}) };
+    return { pageID, node: store.clock.node, records, propertyRecords: store.propertyRecords, ...(flat ? { flat } : {}), waiting: this.textWaits(pageID) };
   }
 
   // MARK: Seiten-Angaben, Seitensuche und Backlinks (Erwähnungen im Editor)
@@ -2022,7 +2047,7 @@ export class StoreHost {
    * Der getippte Text zählt damit weiter als ungespeichert (Nachfrage beim Schließen, Sicherung im Journal) und wird
    * nachgeholt, sobald Schreiben wieder geht. Reihenfolge bleibt erhalten.
    */
-  private held: Extract<RequestMessage, { type: "applyLocal" }>[] = [];
+  private held: Extract<RequestMessage, { type: "applyLocal" | "liveTextSent" }>[] = [];
 
   /**
    * Nur der Text widerspricht sich, weil gerade etwas von einem anderen Gerät kam oder das Fenster über Yjs schreibt:
@@ -2033,7 +2058,7 @@ export class StoreHost {
     if (!live.includes(ours.data.id) && Date.now() - (this.fromSync.get(ours.data.id) ?? 0) > SYNC_JUST_NOW_MS) return undefined;
     const { text: _, ...rest } = ours.data;
     const others = { kind: "block", data: now.data.text === undefined ? rest : { ...rest, text: now.data.text } } as WireRecord;
-    return mergeBlockEdit(before, others, now) && mergeConcurrentBlock(before, ours, now);
+    return mergeBlockEdit(before, others, now, singleRelations(this.store, ours.data.id)) && mergeConcurrentBlock(before, ours, now);
   }
 
   /**
@@ -2053,9 +2078,52 @@ export class StoreHost {
     }) };
   }
 
+  /** Nimmt die Bearbeitung die Zeile selbst zurück, steht hier noch nichts in ihr, und zeigt nichts auf sie? Absätze allein gehen erst nach ihr. */
+  private discardable(msg: Extract<RequestMessage, { type: "applyLocal" }>, rowID: string): boolean {
+    return msg.deletions.includes(`block:${rowID}`) && emptyInside(this.store, rowID) && !pointedAt(this.store, rowID)
+      && !this.writtenMeanwhile(msg, [rowID, ...this.store.children("b:" + rowID)]);
+  }
+
+  /**
+   * Wartete die Rücknahme auf Speicher, kann ein anderes Fenster inzwischen in die Aufgabe geschrieben oder auf sie
+   * verwiesen haben. Das wartet noch hinter ihr. Ein unverändertes Feld, das sie schon nannte (Gegenseite), zählt nicht.
+   * Ein geändertes schon: Im Zweifel bleibt die leere Aufgabe stehen.
+   * Andere Rücknahmen rechnen ihre Gegenseiten selbst neu.
+   */
+  private writtenMeanwhile(msg: RequestMessage, ids: readonly string[]): boolean {
+    const names = (v: unknown): boolean => typeof v === "string" ? ids.some((id) => v.includes(id)) : typeof v === "object" && v !== null && Object.values(v).some(names);
+    const changed = (r: WireRecord, expected: readonly WireRecord[] = []): boolean => {
+      const now = r.data as unknown as Record<string, unknown>, before = expected.find((e) => recordKey(e) === recordKey(r))?.data as unknown as typeof now | undefined;
+      return Object.keys({ ...before, ...now }).some((k) => (names(now[k]) || names(before?.[k])) && JSON.stringify(now[k]) !== JSON.stringify(before?.[k]));
+    };
+    return this.held.some((m) => m !== msg && m.type === "applyLocal" && m.upserts.some((r) => ids.includes(r.data.id) || (!m.discards && changed(r, m.expected))));
+  }
+
+  /** Dazu die Gegenseiten, vom Stand hier aus: Das Fenster kann einen anderen haben. */
+  private discarding(msg: Extract<RequestMessage, { type: "applyLocal" }>, rowID: string): Extract<RequestMessage, { type: "applyLocal" }> {
+    const sides = withoutRow(this.store, rowID), keys = new Set(sides.map(recordKey));
+    const others = (rs: readonly WireRecord[] = []) => rs.filter((r) => !keys.has(recordKey(r)));
+    return { ...msg, upserts: [...others(msg.upserts), ...sides], expected: [...others(msg.expected), ...sides.map((r) => this.store.record(recordKey(r))!)] };
+  }
+
+  /** `false`: Die Datei nimmt gerade nichts an, es wartet mit den Änderungen (`held`). */
+  private noteSent(msg: Extract<RequestMessage, { type: "liveTextSent" }>): boolean {
+    if (this.ws?.store.isReadOnly) return false;
+    this.ws?.persistence.sentLive(msg.texts, msg.confirmed, msg.at);
+    return true;
+  }
+
   /** `false`: nicht gespeichert, weil die Datei kein Schreiben annimmt. Der Store ist dann unverändert. */
   private edit(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     if (this.store.isReadOnly) return false;
+    // Ohne dauerhaften Speicher lehnt `write` Nachgeholtes ab, und das Journal bleibt.
+    if (msg.discards && this.store.blocks.has(msg.discards) && (!msg.lww || this.ws?.persistent)) {
+      if (this.discardable(msg, msg.discards)) return this.write(this.discarding(msg, msg.discards));
+      // Ganz oder gar nicht: Ginge nur das Löschen nicht, verlöre die andere Zeile trotzdem ihren Verweis.
+      if (this.openPages.has(msg.pageID)) for (const key of [...msg.upserts.map(recordKey), ...msg.deletions]) this.notePageChange(msg.pageID, key, true);
+      this.scheduleFlush();
+      return true;
+    }
     const filled = this.flatPages.get(msg.pageID);
     // Eine Zeile, die dieses Fenster anlegt, hat es ganz.
     if (filled) for (const r of msg.upserts) if (r.kind === "block" && r.data.parent.startsWith("d:") && !this.store.blocks.has(r.data.id)) filled.add(r.data.id);
@@ -2110,7 +2178,7 @@ export class StoreHost {
     if (msg.lww) {
       // Nur im Speicher gesichert wäre es mit dem Fenster weg, das Journal aber schon gelöscht.
       if (!this.ws?.persistent) throw new Error("This window isn’t saving to this device. The change stays set aside for the next start.");
-      if (msg.seen) return this.replay({ expected: msg.expected ?? [], upserts: msg.upserts, deletions: msg.deletions, seen: msg.seen }, msg.at);
+      if (msg.seen) return this.replay({ expected: msg.expected ?? [], upserts: msg.upserts, deletions: msg.deletions, seen: msg.seen, ...(msg.versions ? { versions: msg.versions } : {}), ...(msg.discards ? { discards: msg.discards } : {}) }, msg.at);
     }
     this.apart?.bound(msg);
     this.typedIn = msg;
@@ -2121,33 +2189,64 @@ export class StoreHost {
     }
   }
 
+  /** In Fenstern gelöscht: der letzte Stand davor. Ein Fenster, das ihn nicht kennt, holt sonst einen älteren zurück. */
+  private deleted = new Map<RecordKeyString, WireRecord>();
+  private lastKnown(key: RecordKeyString) { return this.store.record(key) ?? this.deleted.get(key); }
+
+  /** Je Fenster und Record die Seite mit dem, was dort abgelehnt wurde (aside.ts). */
+  private readonly asides = new Map<string, string>();
+
   private writeNow(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     msg = this.takenOver(msg);
+    const back = new Set(msg.restored?.map(recordKey));
+    if (msg.restored) msg = { ...msg, expected: [...(msg.expected ?? []), ...msg.restored.filter((r) => this.lastKnown(recordKey(r)))] };
     // Validate the entire edit before committing any of its records.
     const merged = new Map<RecordKeyString, WireRecord>();
     const conflict = msg.expected?.some(before => {
-      const key = recordKey(before), now = this.store.record(key);
+      const key = recordKey(before), now = back.has(key) ? this.lastKnown(key) : this.store.record(key);
       if (WorkspaceStore.sameContent(now, before)) return false;
       // Ein anderes Fenster (oder der Sync) war schneller: beide Änderungen behalten, wo sie sich nicht überschneiden
       const ours = msg.upserts.find(r => recordKey(r) === key);
-      const both = now && ours ? mergeBlockEdit(before, ours, now) ?? this.mergeSameSpot(before, ours, now, msg.live) : undefined;
+      const both = now && ours ? mergeBlockEdit(before, ours, now, singleRelations(this.store, ours.data.id)) ?? this.mergeSameSpot(before, ours, now, msg.live) : undefined;
       if (both) merged.set(key, both);
       return !both;
     });
     if (conflict) {
-      const message = "Changed in another window. This edit wasn’t saved. Copy your changes before reopening.";
-      this.opts.post({ type: "notice", message });
-      throw new Error(message);
+      // Was ein Gast auf oberster Ebene anlegt, nimmt der Server nicht an: Für ihn gibt es keine eigene Seite.
+      const safe = msg.aside !== undefined && this.ws?.persistent && !this.store.userID?.startsWith("g-");
+      const aside = safe ? setAside(this.store, this.asides, msg.aside!, msg.expected?.[0], msg.upserts[0]) : undefined;
+      if (aside) throw new EditSetAside(aside);
+      this.opts.post({ type: "notice", message: REFUSED });
+      throw new Error(REFUSED);
     }
-    if (merged.size) {
-      // Neuer als beide Stände, damit das Zusammengeführte in jedem Fenster gewinnt
+    if (!msg.lww && !msg.derived) {
+      // Neuer als der Stand hier, sonst nähme kein Fenster (und beim Abgleich kein Gerät) das Ergebnis an: Zusammengeführtes
+      // immer, und was vor einer schon gespeicherten Änderung geschrieben wurde, aber erst nach ihr ankommt.
+      const based = new Set(msg.expected?.map(recordKey));
       for (const r of msg.upserts) if (r.data.stamp) this.store.clock.observe(r.data.stamp as never);
-      const upserts = msg.upserts.map(r => {
-        const both = merged.get(recordKey(r));
-        return both ? { ...both, data: { ...both.data, stamp: this.store.clock.now() } } as WireRecord : r;
+      const upserts = msg.upserts.flatMap((r): WireRecord[] => {
+        const key = recordKey(r), both = merged.get(key), now = this.store.record(key)?.data.stamp as Stamp | undefined;
+        // Zurückgeholtes muss nach dem Löschen liegen (weitergegeben zählt es ab dem Server) und nach dem letzten Stand
+        // davor: Den kennt das Fenster vielleicht schon und nähme sonst nichts Späteres mehr an.
+        const gone = !now && back.has(key) ? [this.store.persistence?.tombstone(key), this.deleted.get(key)?.data.stamp as Stamp | undefined] : [now];
+        for (const s of gone) if (s) this.store.clock.observe(s);
+        const late = gone.some((s) => s && r.data.stamp && compareStamps(s, r.data.stamp as Stamp) > 0);
+        if (!both && !late) return [r];
+        // Ohne Ausgangsstand ist nichts verglichen: Dann bleibt der neuere Stand hier, und das Fenster bekommt ihn.
+        if (!both && now && !based.has(key)) {
+          if (this.openPages.has(msg.pageID)) this.notePageChange(msg.pageID, key, true);
+          this.scheduleFlush();
+          return [];
+        }
+        return [{ ...(both ?? r), data: { ...(both ?? r).data, stamp: this.store.clock.now() } } as WireRecord];
       });
-      this.applyLocal(upserts, msg.deletions, msg.derived === true, msg.live);
-      return !this.store.isReadOnly;
+      const last = msg.deletions.flatMap((key) => this.store.record(key) ?? []);
+      this.applyLocal(upserts, msg.deletions, false, msg.live);
+      if (this.store.isReadOnly) return false;
+      for (const r of upserts) this.deleted.delete(recordKey(r));
+      for (const r of last) this.deleted.set(recordKey(r), r);
+      for (const key of this.deleted.keys()) { if (this.deleted.size <= DELETED_KEPT) break; this.deleted.delete(key); }
+      return true;
     }
     this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.derived ? this.withApart(this.onlyText(msg.pageID, msg.upserts)) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true, msg.live);
     if (msg.derived) this.apart?.overwritten(msg.upserts.map((r) => r.data.id));
@@ -2173,10 +2272,10 @@ export class StoreHost {
       const msg = this.held[0]!;
       let answer: Event;
       try {
-        if (!this.edit(msg)) return all;
+        if (!(msg.type === "liveTextSent" ? this.noteSent(msg) : this.edit(msg))) return all;
         answer = { type: "reply", id: msg.id, ok: true, result: true };
       } catch (e) {
-        answer = { type: "reply", id: msg.id, ok: false, error: plainError(e) };
+        answer = { type: "reply", id: msg.id, ok: false, error: plainError(e), ...(e instanceof EditSetAside ? { aside: e.aside } : {}) };
         all = false;
       }
       this.held.shift();
@@ -2373,7 +2472,7 @@ export class StoreHost {
   /** Den Index beginnen, falls es noch keinen gibt. Ab hier sammelt `onChange`, was sich seitdem ändert. */
   private startIndex(): SearchIndex {
     if (!this.index) {
-      this.index = new SearchIndex();
+      this.index = new this.f.SearchIndex();
       this.indexSteps = this.index.loadSteps(this.store, INDEX_BLOCKS);
       this.indexDirty.clear();
     }
@@ -2444,7 +2543,8 @@ export class StoreHost {
     // Gerade kam eine Anfrage (Seite öffnen, Tippen): erst Ruhe abwarten. Der Abgleich hat ebenso Vorrang.
     if (!urgent && performance.now() - this.lastRequest < QUIET_MS) return this.prepareSoon(QUIET_MS);
     if (!urgent && this.syncState === "syncing") return this.prepareSoon(1000);
-    if (!urgent && !this.features) return void this.loadFeatures().then(() => this.prepareSoon(0), () => undefined);
+    // Der Index selbst liegt in features.ts. Lädt es nicht, erfahren Wartende das sofort: Ihre Suche meldet den Fehler.
+    if (!this.features) return void this.loadFeatures().then(() => this.prepareSoon(0), () => this.answerPrepared());
     const end = performance.now() + SLICE_MS;
     let done = true;
     try {
@@ -2469,6 +2569,10 @@ export class StoreHost {
       done = true; // Datei gerade nicht lesbar: die erste Suche versucht es wieder und meldet den Fehler
     }
     if (!done) return this.prepareSoon(0);
+    this.answerPrepared();
+  }
+
+  private answerPrepared(): void {
     for (const ready of this.preparedWaiters.splice(0)) ready();
   }
 
@@ -2544,6 +2648,7 @@ export class StoreHost {
     this.sync = undefined;
     const ws = this.ws;
     if (!ws) return;
+    this.tellWaiting();
     // BSD-220: ohne Echtzeit-Text gehen abgeleitete Text-Änderungen (nur über /collab gemeldet) doch per Push raus.
     if (!liveTextOn(cfg)) {
       try {
@@ -2584,7 +2689,7 @@ export class StoreHost {
       onGoneItems: () => { if (this.sync === sync) this.postStatus(); },
       openPage: () => this.lastOpened,
       firstMissing: this.opts.syncTiming?.firstMissing,
-      onArriving: () => { if (this.sync === sync) this.postStatus(); },
+      onArriving: () => { if (this.sync === sync) this.tellWaiting(); },
       onServerChange: (change) => {
         if (this.sync !== sync) return;
         if (change && !this.assetsOnHold) {
