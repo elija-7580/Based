@@ -57,6 +57,7 @@
     },
     "resources": {
       "../dist-sidecar/based-server.cjs": "based-server.cjs",
+      "../dist-sidecar/based-main.cjs": "based-main.cjs",
       "../dist-sidecar/node_modules/": "node_modules/",
       "../dist-sidecar/node/": "node/",
       "../dist-sidecar/whisper/": "whisper/"
