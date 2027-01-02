@@ -28,7 +28,8 @@ class ScanWhole(val file: File, val width: Int, val height: Int) {
 }
 
 /** Pages as one PDF, written by hand: the PdfDocument of Android keeps every picture without loss, which makes a receipt ten times
- *  as large. Each page is its JPEG as it is. There is no layer of text and nothing about the phone or the place in it. */
+ *  as large. Each page is its JPEG as it is, with what was read on it as text above it that nobody sees. Nothing about the phone or the
+ *  place is in it. */
 object ScanPdf {
     /** More points than this show nothing more of a page of text, as on the iPhone. */
     private const val POINTS = 3_000_000
@@ -51,9 +52,16 @@ object ScanPdf {
         return maxOf(1, (width * by).roundToInt()) to maxOf(1, (height * by).roundToInt())
     }
 
-    /** All of it or an error: half a PDF is none. */
-    fun write(pages: List<ScanPage>, to: OutputStream) {
+    /** All of it or an error: half a PDF is none. `text` has the lines of every page, or is empty for pictures alone. */
+    fun write(pages: List<ScanPage>, to: OutputStream, text: List<List<ScanLine>> = emptyList()) {
         require(pages.isNotEmpty()) { "A PDF needs a page." }
+        require(text.isEmpty() || text.size == pages.size) { "Every page needs its own text." }
+        val layers = pages.mapIndexed { at, page ->
+            val (width, height) = paper(page.width, page.height)
+            ScanText.layer(text.getOrNull(at).orEmpty(), page, width / 100.0, height / 100.0)
+        }
+        /** One font for all pages, behind them. It is only there when there is text. */
+        val font = 3 + 3 * pages.size
         val out = Counted(to)
         /** Where each object begins. The first one has the number 1. */
         val places = ArrayList<Long>()
@@ -75,13 +83,16 @@ object ScanPdf {
         pages.forEachIndexed { at, page ->
             val first = 3 + 3 * at
             val (width, height) = paper(page.width, page.height).let { number(it.first) to number(it.second) }
-            val drawn = "q $width 0 0 $height 0 0 cm /Im0 Do Q"
-            thing("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $width $height] /Resources << /XObject << /Im0 ${first + 2} 0 R >> >> /Contents ${first + 1} 0 R >>")
+            val layer = layers[at]
+            val drawn = "q $width 0 0 $height 0 0 cm /Im0 Do Q" + if (layer.isEmpty()) "" else "\n$layer"
+            val fonts = if (layer.isEmpty()) "" else " /Font << /F0 $font 0 R >>"
+            thing("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $width $height] /Resources << /XObject << /Im0 ${first + 2} 0 R >>$fonts >> /Contents ${first + 1} 0 R >>")
             stream("", drawn.length.toLong()) { out.say(drawn) }
             stream("/Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode ", page.file.length()) {
                 page.file.inputStream().use { it.copyTo(out) }
             }
         }
+        if (layers.any(String::isNotEmpty)) thing("<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>")
         val table = out.count
         out.say("xref\n0 ${places.size + 1}\n0000000000 65535 f \n")
         // Every line of this table has exactly 20 bytes.

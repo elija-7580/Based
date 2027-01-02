@@ -74,6 +74,13 @@ val bundleWeb by tasks.registering(Sync::class) {
 android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("web"))
 tasks.matching { it.name.matches(Regex("(merge|package|generate).*(Assets|Lint.*)|lint.*")) }.configureEach { dependsOn(bundleWeb) }
 
+// ScanTextTest leaves a PDF here for test/scan-text.test.mjs. As an output it also comes back when the test comes out of the cache.
+tasks.withType<Test>().configureEach {
+    val made = layout.buildDirectory.dir("scan/$name")
+    outputs.dir(made).withPropertyName("scan")
+    environment("BASED_SCAN_OUT", made.get().asFile.path)
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
