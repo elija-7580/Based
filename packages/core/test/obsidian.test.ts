@@ -74,6 +74,17 @@ describe("Obsidian-Vault", () => {
     expect(parseWikiTarget("Note#^block")).toEqual({ target: "Note", alias: undefined, heading: "block" });
   });
 
+  it("%% in Inline-Code ist Text, kein Kommentar: nichts danach geht verloren", () => {
+    const s = store();
+    importNotionItems(s, [{ files: files({
+      "V/.obsidian/app.json": "{}",
+      "V/Note.md": ["Use `%%` to hide text.", "", "Shown %%hidden `code` %% and `a %% b` end.", "", "%% open `", "", "still hidden", "", "` %%Back again.", "", "Last line."].join("\n"),
+    }), path: "V" }], {});
+    expect(tree(s, "b:" + pageNamed(s, "Note").id).map((b) => plainText(b.text).trim())).toEqual([
+      "Use %% to hide text.", "Shown  and a %% b end.", "Back again.", "Last line.",
+    ]);
+  });
+
   it("Ordner, Folder Notes, Wikilinks, Einbettungen, Frontmatter, Kommentare", () => {
     const s = store();
     const assets = new MemoryAssetSink();
