@@ -5,7 +5,7 @@ import { AGENT_TYPE, AgentStore, MAIN_AGENT_ID, putRecord, removeRecord, RUN_TYP
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { AuditLog, type AuditEntry } from "../src/audit.js";
-import { noticeRuns } from "../src/notice-runs.js";
+import { noticeRuns, runAskers } from "../src/notice-runs.js";
 import { securityNotices, type SecurityNotice } from "../src/security-notifications.js";
 import { auth, get, startApp } from "./helpers.js";
 
@@ -26,10 +26,10 @@ function put(store: WorkspaceStore, id: string, data: Partial<RunData> = {}): st
 function workspace() {
   let time = 1_000;
   const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence(), now: () => ++time });
-  const revoked = new Set<string>();
-  const runs = () => noticeRuns(store, id => !revoked.has(id));
+  const revoked = new Set<string>(), askers = new Map<string, string[]>();
+  const runs = () => noticeRuns(store, { allowed: id => !revoked.has(id), askers: id => askers.get(id) ?? [] });
   return {
-    store, revoked, runs, agents: new AgentStore(store),
+    store, revoked, askers, runs, agents: new AgentStore(store),
     add: (id: string, data: Partial<RunData> = {}) => put(store, id, data),
     root: (id: string) => runs().rootRun(id),
   };
@@ -99,10 +99,35 @@ describe("proven link between a run and its task", () => {
     const ws = workspace();
     ws.add("lead", { taskID: "task" });
     ws.add("part", { taskID: "task", parentID: "lead" });
+    expect(ws.root("part")).toBe("lead");
     ws.revoked.add("part");
     expect(ws.root("part")).toBeUndefined();
-    ws.revoked.add("lead");
-    expect(ws.root("part")).toBe("lead");
+  });
+
+  it("does not take two blocked runs for the same permissions, but still lets them be read", () => {
+    const ws = workspace();
+    ws.add("lead", { taskID: "task" });
+    ws.add("part", { taskID: "task", parentID: "lead" });
+    ws.revoked.add("part").add("lead");
+    expect(ws.root("part")).toBeUndefined();
+    expect(notices(ws, entry(1, "lead"), entry(2, "part"))).toEqual([]);
+    // Execution and reading are separate questions: each blocked run still shows its own repeated refusals.
+    expect([ws.runs().canReadRun("lead"), ws.runs().canReadRun("part")]).toEqual([true, true]);
+    expect(notices(ws, entry(1, "part"), entry(2, "part"))).toMatchObject([{ count: 2, runID: "part" }]);
+  });
+
+  it.each<[string, string[], string[], string | undefined]>([
+    ["the same account", ["a"], ["a"], "lead"],
+    ["two different accounts", ["a"], ["b"], undefined],
+    ["the owner and an account", [], ["a"], undefined],
+    ["one account and then another one as well", ["a"], ["a", "b"], undefined],
+  ])("compares who asked for two allowed runs: %s", (_, lead, part, root) => {
+    const ws = workspace();
+    ws.add("lead", { taskID: "task" });
+    ws.add("part", { taskID: "task", parentID: "lead" });
+    ws.askers.set("lead", lead).set("part", part);
+    expect(ws.root("part")).toBe(root);
+    expect(notices(ws, entry(1, "lead"), entry(2, "part"))).toHaveLength(root ? 1 : 0);
   });
 
   it("names no start for a loop and ends on a very long chain", () => {
@@ -204,4 +229,35 @@ it("names the run over the route only while it exists, and only for the owner", 
 
   store.transact("Delete", tx => { removeRecord(tx, "lead"); removeRecord(tx, "part"); }, { undoable: false });
   expect((await get(url, auth)).body).toMatchObject({ status: "ok", notices: [] });
+});
+
+it("reads over the route who asked for a run and whether that account is still allowed", async () => {
+  const now = 1_800_000_000_000;
+  const app = await startApp({ scheduleEvery: false, nowMillis: () => now });
+  cleanup.push(() => app.close());
+  const { store, persistence: { db } } = app.sync;
+  put(store, "lead", { taskID: "task" });
+  put(store, "part", { taskID: "task", parentID: "lead" });
+  const audit = new AuditLog(db, () => now);
+  ["lead", "part"].forEach((id, i) => audit.add("agent_request_denied", { target: { kind: "run", id }, detail: { tool: "create_page", request: request(i) } }));
+  for (const id of ["one", "two"]) db.run("INSERT INTO member_accounts(id, login, name, role, salt, hash, params, created, updated) VALUES(?, ?, ?, 'admin', '', '', '{}', ?, ?)",
+    [id, `${id}@example.invalid`, id, now, now]);
+  const ask = (run: string, account: string) => db.run("INSERT INTO server_run_access(id, account) VALUES(?, ?)", [run, account]);
+  const found = async () => (await get(`${app.url}/audit/v1/notices`, auth)).body as { status: string; notices: SecurityNotice[] };
+
+  ask("lead", "two");
+  ask("lead", "one");
+  expect(runAskers(db)("lead")).toEqual(["one", "two"]);
+  expect(runAskers(db)("part")).toEqual([]);
+  expect(await found()).toMatchObject({ status: "ok", notices: [] });
+
+  ask("part", "one");
+  ask("part", "two");
+  expect(await found()).toMatchObject({ status: "ok", notices: [{ rule: "repeated_denial", count: 2, runID: "lead" }] });
+
+  // Both are blocked now. That ends their shared context, not the right of the owner to read them.
+  db.run("UPDATE member_accounts SET role = 'member' WHERE id = 'one'");
+  expect(await found()).toMatchObject({ status: "ok", notices: [] });
+  audit.add("agent_request_denied", { target: { kind: "run", id: "part" }, detail: { tool: "create_page", request: request(2) } });
+  expect(await found()).toMatchObject({ status: "ok", notices: [{ rule: "repeated_denial", count: 2, runID: "part" }] });
 });

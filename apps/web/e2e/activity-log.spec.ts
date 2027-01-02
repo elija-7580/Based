@@ -164,11 +164,11 @@ test("Protokoll: lesen, filtern, ältere laden, exportieren, und was sonst sein 
 
   // Wiederholt abgelehnte Anfragen (#855): Nur ein freigegebener Lauf lässt sich öffnen. Gibt es ihn nicht mehr, sagt die Ansicht das.
   await page.evaluate(() => {
-    const real = window.fetch, last = Date.now() - 60_000;
+    const w = window as unknown as { noticesDown?: boolean }, real = window.fetch, last = Date.now() - 60_000;
     const notice = { rule: "repeated_denial", count: 3, first: last - 300_000, last };
     const notices = [{ ...notice, id: "a", tool: "create_page", runID: "run-e2e" }, { ...notice, id: "b", tool: "delete_page" }];
     window.fetch = async (input, init) => new URL(input instanceof Request ? input.url : String(input), location.href).pathname === "/audit/v1/notices"
-      ? new Response(JSON.stringify({ status: "ok", notices }), { headers: { "Content-Type": "application/json" } })
+      ? new Response(JSON.stringify(w.noticesDown ? { error: "x" } : { status: "ok", notices }), { status: w.noticesDown ? 503 : 200, headers: { "Content-Type": "application/json" } })
       : real(input, init);
   });
   await page.goto("/#prefs-sync");
@@ -177,7 +177,18 @@ test("Protokoll: lesen, filtern, ältere laden, exportieren, und was sonst sein 
   await expect(page.getByTestId("settings-page")).toContainText("delete page · 3 requests declined");
   await expect(page.getByRole("button", { name: "Open run" })).toHaveCount(1);
   await shots(page, "notices", browserName);
-  await page.getByRole("button", { name: "Open run: create page" }).click();
+  // Vor dem Öffnen fragt die App neu. Bestätigt der Server den Hinweis nicht, bleibt die Ansicht stehen und der Link geht.
+  const down = (value: boolean) => page.evaluate((next) => { (window as unknown as { noticesDown?: boolean }).noticesDown = next; }, value);
+  const openRun = page.getByRole("button", { name: "Open run: create page" });
+  await down(true);
+  await openRun.click();
+  await expect(page.getByTestId("activity-notices")).toContainText("Some recent activity could not be checked.");
+  await expect(openRun).toHaveCount(0);
+  await expect(page.getByTestId("activity-notices")).toContainText("create page · 3 requests declined");
+  await shots(page, "notices-unchecked", browserName);
+  await down(false);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await openRun.click();
   await expect(page.getByText("This agent run no longer exists")).toBeVisible();
 });
 

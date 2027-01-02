@@ -170,6 +170,7 @@ it("#855: opens the run of a notice, and offers nothing where the server names n
   expect(ui.text()).toContain("send mail · 3 requests blocked by rules");
   expect(ui.button("Open run: send mail")).toBeUndefined();
   ui.press("Open run: create page");
+  await settle();
   expect(navigate.mock.calls).toEqual([[{ name: "agent", id: "run-1" }]]);
 });
 
@@ -196,10 +197,12 @@ it("#854: keeps known notices through a failed check and removes them when acces
   ui = mount(<ActivityLogSection {...props} />);
   await settle();
   expect(ui.text()).not.toContain("could not be checked");
+  expect(ui.button("Open run: create page")).toBeDefined();
   window.dispatchEvent(new Event("online"));
   await settle();
   expect(ui.text()).toContain("create page · 3 requests declined");
   expect(ui.text()).toContain("Some recent activity could not be checked.");
+  expect(ui.button("Open run: create page")).toBeUndefined();
   window.dispatchEvent(new Event("online"));
   await settle();
   expect(ui.text()).not.toContain("create page");

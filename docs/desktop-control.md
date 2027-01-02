@@ -67,4 +67,4 @@ The test creates a fresh home directory, private D-Bus session and authenticated
 
 ### macOS integration test
 
-The [desktop-control workflow](../.github/workflows/desktop-control.yml) runs `test/desktop-control-mac.test.ts` on a disposable GitHub runner when the native helpers change. It builds a small counter app, answers the real Based prompt and checks denial, inspection, one press per approval and a window replaced after the approval. The test clicks in the signed-in session. Do not enable it on a Mac someone is using.
+The [desktop-control workflow](../.github/workflows/desktop-control.yml) runs `test/desktop-control-mac.test.ts` on a disposable GitHub runner when the native helpers change. It builds a small counter app, answers the real Based prompt and checks denial, inspection, one press per approval and a window replaced after the approval. The test clicks in the signed-in session, so it stops before the first click on any machine that GitHub does not host, including self-hosted runners. It presses buttons only in the prompt process it started and only below the question of that run. Do not enable it on a Mac someone is using.

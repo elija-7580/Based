@@ -7,11 +7,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { expect, it, vi } from "vitest";
-import { localDesktop } from "../src/desktop-control-native.js";
+import { localDesktop, macConfirm } from "../src/desktop-control-native.js";
 
 // Runs the shipped adapter with its real prompt against a disposable counter app. It clicks in the signed-in
-// session, so it belongs on a throwaway runner (.github/workflows/desktop-control.yml), never on someone's Mac.
-const enabled = process.platform === "darwin" && process.env.BASED_DESKTOP_SESSION_TEST === "1";
+// session, so the switch alone is not enough: it also has to be a throwaway machine that GitHub hosts
+// (.github/workflows/desktop-control.yml), never someone's Mac and never a self-hosted runner.
+const requested = process.platform === "darwin" && process.env.BASED_DESKTOP_SESSION_TEST === "1";
+const throwaway = process.env.GITHUB_ACTIONS === "true" && process.env.RUNNER_ENVIRONMENT === "github-hosted";
 
 const counterSource = String.raw`
 import AppKit
@@ -20,6 +22,7 @@ final class Counter: NSObject, NSApplicationDelegate {
   let folder = URL(fileURLWithPath: Bundle.main.object(forInfoDictionaryKey: "BasedTestFolder") as! String)
   var window: NSWindow!
   var reported = false
+  var active = ""
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     open()
@@ -41,6 +44,11 @@ final class Counter: NSObject, NSApplicationDelegate {
   }
 
   @objc func tick() {
+    let now = NSApp.isActive ? "yes" : "no"
+    if now != active {
+      active = now
+      try! now.write(to: folder.appendingPathComponent("active"), atomically: true, encoding: .utf8)
+    }
     if (try? FileManager.default.removeItem(at: folder.appendingPathComponent("replace"))) != nil {
       window.close()
       open()
@@ -64,25 +72,48 @@ NSApplication.shared.setActivationPolicy(.regular)
 NSApplication.shared.run()
 `;
 
-// Presses one button of Based's own prompt, like the person at the computer would.
+// Presses one button like the person at the computer would, but only in the process this test started and only
+// below this run's own question. Anything else on screen stays untouched, and the answer says what was there.
+// The process is not resolved first: System Events would then find it by name, and this script has the same one.
 const answerPrompt = String.raw`
 function run(argv) {
-  var system = Application("System Events");
-  for (var i = 0; i < 100; i++) {
-    var prompts = system.applicationProcesses.whose({ name: "osascript" })();
-    for (var p = 0; p < prompts.length; p++) {
-      var windows = prompts[p].windows();
-      for (var w = 0; w < windows.length; w++) {
-        if (windows[w].name() !== "Based · Desktop access") continue;
-        windows[w].buttons.byName(argv[0]).click();
+  var system = Application("System Events"), end = Date.now() + 15000, seen = "nothing", pressing = false;
+  while (Date.now() < end) {
+    try {
+      var windows = system.applicationProcesses.whose({ unixId: Number(argv[0]) })[0].windows;
+      var count = windows.length;
+      seen = count + " windows";
+      for (var w = 0; w < count; w++) {
+        var texts = windows[w].staticTexts.value();
+        seen = JSON.stringify(texts);
+        if (texts.indexOf(argv[1]) < 0) continue;
+        var button = windows[w].buttons.byName(argv[2]);
+        if (!button.exists()) throw Error("no button in " + seen);
+        pressing = true;
+        button.click();
         return "clicked";
       }
+    } catch (error) {
+      // The prompt may be gone before the click is confirmed.
+      if (pressing) return "clicked";
+      seen = String(error);
     }
     delay(0.1);
   }
-  throw Error("no prompt");
+  return seen;
 }
 `;
+
+// The shipped prompt answers every problem with a plain refusal. This names the problem, and gives up by itself.
+const explainRefusal = macConfirm.replace("catch (_) {}", "catch (error) { return String(error); }").replace("givingUpAfter: 45", "givingUpAfter: 1");
+
+const script = async (source: string, ...args: string[]): Promise<string> =>
+  (await promisify(execFile)("/usr/bin/osascript", ["-l", "JavaScript", "-e", source, ...args], { timeout: 30_000 })).stdout.trim();
+
+/** The prompt is the only osascript this test has running at that point. */
+const promptProcess = (): Promise<string> => vi.waitFor(
+  () => execFileSync("/usr/bin/pgrep", ["-P", String(process.pid), "-x", "osascript"], { encoding: "utf8" }).trim(),
+  { timeout: 5_000, interval: 50 });
 
 function buildCounter(bundle: string, id: string, folder: string): void {
   mkdirSync(join(bundle, "Contents/MacOS"), { recursive: true });
@@ -99,7 +130,10 @@ function buildCounter(bundle: string, id: string, folder: string): void {
   execFileSync("/usr/bin/xcrun", ["swiftc", "-swift-version", "5", join(folder, "main.swift"), "-o", join(bundle, "Contents/MacOS/counter")]);
 }
 
-it.skipIf(!enabled)("a local approval ends with the window it was given for", async () => {
+// Without this, a wrong machine would only skip the test and still look green.
+it.runIf(requested)("clicks only on a machine hosted by GitHub", () => expect(throwaway).toBe(true));
+
+it.runIf(requested && throwaway)("a local approval ends with the window it was given for", async () => {
   const folder = mkdtempSync(join(tmpdir(), "based-desktop-mac-"));
   const name = randomUUID();
   const app = `app.based.test.counter.${name}`;
@@ -111,12 +145,28 @@ it.skipIf(!enabled)("a local approval ends with the window it was given for", as
     return state;
   }, { timeout: 20_000, interval: 100 });
   const desktop = localDesktop()!;
+  const question = `Press Add in the test counter ${name}?`;
+  // The prompt takes the focus. Wait until macOS has given it back, as it does for a person.
+  const focused = () => vi.waitFor(() => {
+    if (file("active") !== "yes") throw new Error("The test counter is not in front");
+  }, { timeout: 10_000, interval: 50 });
   const ask = async (button: "Allow once" | "Deny"): Promise<boolean> => {
-    const [allowed] = await Promise.all([
-      desktop.confirm("Press Add in the test counter?", undefined, app),
-      promisify(execFile)("/usr/bin/osascript", ["-l", "JavaScript", "-e", answerPrompt, button], { timeout: 20_000 }),
-    ]);
-    return allowed;
+    await focused();
+    const end = new AbortController();
+    const allowed = desktop.confirm(question, end.signal, app);
+    allowed.catch(() => undefined);
+    try {
+      const seen = await promptProcess().then(
+        pid => script(answerPrompt, pid, question, button).catch((error: { stderr?: string }) => error.stderr || "no reply from System Events"),
+        () => "no prompt process");
+      if (seen !== "clicked") {
+        end.abort();
+        throw new Error(`No question from this test to answer. Seen: ${seen}. Asked again: ${await script(explainRefusal, JSON.stringify({ app, message: question }))}`);
+      }
+      const answer = await allowed;
+      await focused();
+      return answer;
+    } finally { end.abort(); }
   };
   const inspect = { app, buttons: ["Add"] };
   const press = { ...inspect, press: "Add" };

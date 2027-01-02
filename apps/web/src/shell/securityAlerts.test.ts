@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { watchSecurityAlerts } from "./securityAlerts.js";
 
 const state = vi.hoisted(() => ({ server: { url: "https://example.invalid", token: "fixture" }, enabled: true }));
@@ -12,12 +12,23 @@ class FakeNotification {
   static permission = "granted";
   close = vi.fn();
   onclick?: () => Promise<void>;
-  constructor(readonly title: string) { shown.push(this); }
+  constructor(readonly title: string, readonly options?: NotificationOptions) { shown.push(this); }
 }
 const stop: (() => void)[] = [];
 const open = vi.fn();
 let ids: string[], allowed: boolean, busy: boolean;
+const KEEP = 180000;
 const tick = () => vi.advanceTimersByTimeAsync(40000);
+/** Lets pending answers through without moving the clock. */
+const flush = async () => { for (let i = 0; i < 5; i++) await vi.advanceTimersByTimeAsync(0); };
+/** Jumps like a computer waking up: the time has passed, but no timer ran meanwhile. */
+const wake = async (after: number) => {
+  vi.setSystemTime(Date.now() + after);
+  window.dispatchEvent(new Event("online"));
+  await flush();
+};
+const tags = () => shown.map(x => x.options?.tag);
+const claimed = () => Object.keys(JSON.parse(localStorage.getItem("based.security.delivered.v1") ?? "{}") as object);
 const watch = () => stop.push(watchSecurityAlerts(state.server, open));
 beforeEach(() => {
   vi.useFakeTimers();
@@ -142,7 +153,8 @@ it("starts silently again after a longer failure and closes what it can no longe
   await tick();
   expect(shown[0]!.close).not.toHaveBeenCalled();
   ids.push("8".repeat(64));
-  await tick();
+  for (let i = 0; i < 3; i++) await tick();
+  expect(shown[0]!.close).not.toHaveBeenCalled();
   await tick();
   expect(shown[0]!.close).toHaveBeenCalled();
   busy = false;
@@ -197,4 +209,149 @@ it("delivers the remaining notices when showing one of them fails", async () => 
   await tick();
   await tick();
   expect(shown.map(x => x.title)).toEqual(["failed", "New security notice in Based"]);
+});
+
+const OLD = "d4".repeat(32), GAP = "e5".repeat(32), NEXT = "f6".repeat(32);
+
+describe("after a gap without checks", () => {
+  it.each([
+    ["just under the limit", KEEP - 1, [GAP]],
+    ["exactly at the limit", KEEP, []],
+    ["a night asleep", 8 * 3600000, []],
+    ["the clock set back", -1, []],
+  ])("treats %s by its age, although the first check succeeds", async (_, gap, delivered) => {
+    watch();
+    await flush();
+    ids.push(GAP);
+    await wake(gap);
+    expect(tags()).toEqual(delivered);
+    expect(claimed()).toEqual(delivered);
+    // Either way the answer is the new starting point, and the next notice arrives once.
+    await tick();
+    ids.push(NEXT);
+    await tick();
+    await tick();
+    expect(tags()).toEqual([...delivered, NEXT]);
+  });
+
+  it("closes shown alerts and delivers nothing when access was revoked meanwhile", async () => {
+    watch();
+    await flush();
+    ids.push(OLD);
+    await tick();
+    expect(tags()).toEqual([OLD]);
+    ids.push(GAP);
+    allowed = false;
+    await wake(KEEP);
+    expect(shown[0]!.close).toHaveBeenCalled();
+    allowed = true;
+    await tick();
+    await tick();
+    expect(tags()).toEqual([OLD]);
+  });
+
+  it("closes shown alerts and delivers nothing when the session changed meanwhile", async () => {
+    watch();
+    await flush();
+    ids.push(OLD);
+    await tick();
+    ids.push(GAP);
+    state.server = { ...state.server };
+    await wake(KEEP - 1);
+    expect(shown[0]!.close).toHaveBeenCalled();
+    expect(tags()).toEqual([OLD]);
+    expect(claimed()).toEqual([OLD]);
+  });
+});
+
+type Step = "first answer" | "lock" | "second answer";
+const STEPS: Step[] = ["first answer", "lock", "second answer"];
+
+/** Holds the next delivery at one step. The answer itself is only formed once it is let go. */
+function hold(step: Step): () => Promise<void> {
+  let release = () => {};
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  const late = async (): Promise<Response> => { await gate; return answer("https://example.invalid"); };
+  if (step === "first answer") vi.mocked(fetch).mockImplementationOnce(late);
+  if (step === "second answer") vi.mocked(fetch).mockImplementationOnce(answer).mockImplementationOnce(late);
+  if (step === "lock") vi.stubGlobal("navigator", { onLine: true, locks: {
+    request: async (_key: string, f: () => Promise<void>) => { await gate; await f(); } } });
+  return async () => { release(); await flush(); };
+}
+
+describe("while a delivery is waiting", () => {
+  /** One alert is already on screen and the next notice is stuck at `step`. The last known state is from now. */
+  const stuck = async (step: Step) => {
+    watch();
+    await flush();
+    ids.push(OLD);
+    await tick();
+    expect(tags()).toEqual([OLD]);
+    const release = hold(step);
+    ids.push(GAP);
+    window.dispatchEvent(new Event("online"));
+    await flush();
+    expect(tags()).toEqual([OLD]);
+    return release;
+  };
+
+  it.each(STEPS.flatMap(step => [[step, KEEP - 1, [OLD, GAP]], [step, KEEP, [OLD]]] as [Step, number, string[]][]))(
+    "counts the wait for the %s of %i ms", async (step, wait, delivered) => {
+      const release = await stuck(step);
+      vi.setSystemTime(Date.now() + wait);
+      await release();
+      expect(tags()).toEqual(delivered);
+      expect(claimed()).toEqual(delivered);
+    });
+
+  it.each(STEPS)("starts again after a wait for the %s that took too long", async step => {
+    const release = await stuck(step);
+    vi.setSystemTime(Date.now() + KEEP);
+    await release();
+    await tick();
+    await tick();
+    expect(tags()).toEqual([OLD]);
+    ids.push(NEXT);
+    await tick();
+    await tick();
+    expect(tags()).toEqual([OLD, NEXT]);
+  });
+
+  it.each(STEPS)("delivers nothing when access is revoked during the %s", async step => {
+    const release = await stuck(step);
+    allowed = false;
+    await release();
+    expect(shown[0]!.close).toHaveBeenCalled();
+    expect(tags()).toEqual([OLD]);
+    expect(claimed()).toEqual([OLD]);
+  });
+
+  it.each(STEPS)("delivers nothing when the session changes during the %s", async step => {
+    const release = await stuck(step);
+    state.server = { ...state.server };
+    await release();
+    expect(shown[0]!.close).toHaveBeenCalled();
+    expect(tags()).toEqual([OLD]);
+    expect(claimed()).toEqual([OLD]);
+  });
+});
+
+it("opens nothing when the server fails briefly on click and still delivers the next notice", async () => {
+  vi.spyOn(window, "focus").mockImplementation(() => undefined);
+  watch();
+  await flush();
+  ids.push(OLD, GAP);
+  await tick();
+  expect(tags()).toEqual([OLD, GAP]);
+  busy = true;
+  await shown[0]!.onclick?.();
+  expect(open).not.toHaveBeenCalled();
+  expect(shown[1]!.close).not.toHaveBeenCalled();
+  busy = false;
+  ids.push(NEXT);
+  await tick();
+  expect(tags()).toEqual([OLD, GAP, NEXT]);
+  await shown[1]!.onclick?.();
+  expect(open).toHaveBeenCalledOnce();
 });

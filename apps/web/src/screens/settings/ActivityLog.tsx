@@ -6,46 +6,29 @@
 import { BasedButton, BasedEmpty, BasedMenu, BasedPicker } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { download } from "../../shell/download.js";
-import { ACTIVITY_FILTERS, activityActor, activityText, exportActivity, readActivity, readNotices, type NoticeSummary, type ActivityEntry } from "../../shell/activityLog.js";
+import { ACTIVITY_FILTERS, activityActor, activityText, exportActivity, readActivity, type ActivityEntry } from "../../shell/activityLog.js";
 import { syncConfig } from "../../shell/storage.js";
 import { ActivityRetention } from "./ActivityRetention.js";
 import { Group, Lines, Note, Row } from "./parts.js";
 import type { SettingsSectionProps } from "./registry.js";
+import { useNotices } from "./useNotices.js";
 
 const message = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
-const NOTHING_CHECKED: NoticeSummary = { signIns: 0, refusals: 0, locks: 0, partial: true, urgent: [], details: [] };
 const when = (at: number) => new Date(at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
 
 interface NoticesProps { url: string; token: string; onOpenRun: (id: string) => void }
 
 // Eigene Anfrage, unabhängig von Filter und Liste: Ein Hinweis verschwindet nicht, weil Einträge noch laden (#854).
 function Notices({ url, token, onOpenRun }: NoticesProps) {
-  const [summary, setSummary] = useState<NoticeSummary>();
-  useEffect(() => {
-    let closed = false, running = false;
-    const refresh = async () => {
-      if (running) return;
-      running = true;
-      try {
-        const next = await readNotices({ url, token });
-        if (!closed) setSummary(next);
-      } catch {
-        // Nur ein kurzer Ausfall. Entzogener Zugriff kommt oben als leere Antwort und räumt alles weg.
-        if (!closed) setSummary(old => old ? { ...old, partial: true } : NOTHING_CHECKED);
-      } finally { running = false; }
-    };
-    void refresh();
-    const timer = window.setInterval(refresh, 45000);
-    window.addEventListener("online", refresh);
-    return () => { closed = true; window.clearInterval(timer); window.removeEventListener("online", refresh); };
-  }, [url, token]);
+  const { summary, opening, open } = useNotices(url, token, onOpenRun);
   if (!summary || !(summary.locks || summary.signIns || summary.refusals || summary.details.length || summary.partial)) return null;
   return <div role="status" data-testid="activity-notices">
     {summary.locks > 0 && <Row label="Server access temporarily blocked" hint={`Groups in the last 24 hours: ${summary.locks}. Review sign-ins below.`} />}
     {summary.signIns > 0 && <Row label="Successful sign-in after repeated failures" hint={`Groups in the last 24 hours: ${summary.signIns}. Review sign-ins below.`} />}
     {summary.refusals > 0 && <Row label="Repeated agent requests declined" hint={`Groups in the last 24 hours: ${summary.refusals}. Review agent activity below.`} />}
     {summary.details.map(item => <Row key={item.id} label={`${item.label} · ${item.count} requests ${item.blocked ? "blocked by rules" : "declined"}`} hint={`${when(item.first)} – ${when(item.last)}`}>
-      {item.runID ? <BasedButton label="Open run" ariaLabel={`Open run: ${item.label}`} variant="ghost" onClick={() => onOpenRun(item.runID!)} /> : null}
+      {/* Nach einer gescheiterten oder unvollständigen Prüfung ist der Link nicht mehr belegt. Die nächste gute Antwort bringt ihn zurück. */}
+      {item.runID && !summary.partial ? <BasedButton label="Open run" ariaLabel={`Open run: ${item.label}`} variant="ghost" busy={opening === item.id} disabled={opening !== undefined && opening !== item.id} onClick={() => void open(item)} /> : null}
     </Row>)}
     {summary.partial && <Note>Some recent activity could not be checked.</Note>}
   </div>;
