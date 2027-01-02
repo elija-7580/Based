@@ -104,10 +104,63 @@ for (const [program, call] of [["mv", "*/web.keep\\ */web.old"], ["chmod", "a+rx
     await s.run("server-update-start", confirmed);
     const end = await s.finish();
     assert.ok(existsSync(join(s.dir, "failed")), s.text("server/update.log"));
-    assert.deepEqual([end.commit, end.last.state, end.step, end.last.outcome], [OLD, "failed", "restart", "returned"], s.text("server/update.log"));
+    assert.deepEqual([end.commit, end.last.state, end.step, end.last.outcome, end.interrupted], [OLD, "failed", "restart", "returned", false], s.text("server/update.log"));
     assert.deepEqual([s.text("docker/running"), s.text("server/web/index.html"), s.text("server/web.old/index.html")], [OLD, "old web", "older web"]);
   });
 }
+
+const webFolders = (s) => ["web", "web.old", "web.older", "web.keep"].map((name) => existsSync(join(s.dir, "server", name)) ? s.text(`server/${name}/index.html`) : undefined);
+
+test("Echtes Skript: bricht es direkt nach dem letzten Umbenennen der Web-App ab, kommen Server und Web-App von vorher zurück (#1036)", { skip }, async (t) => {
+  const s = await server(t);
+  mkdirSync(join(s.dir, "server/web.old"));
+  s.put("server/web.old/index.html", "older web");
+  // Einmal: umbenennen, dann ist das Skript weg, wie bei einem Neustart des Rechners.
+  s.script("mv", `PATH=\${PATH#*:}\ncase "$*" in */web.keep\\ */web.old) if [ ! -e "$FAKE/killed" ]; then : > "$FAKE/killed"; mv "$@"; kill -9 $PPID; exit 0; fi ;; esac\nexec mv "$@"`);
+  await s.run("server-update-start", confirmed);
+  const cut = await s.finish();
+  assert.deepEqual([cut.commit, cut.interrupted, s.text("docker/running")], [OLD, true, NEW], s.text("server/update.log"));
+  assert.deepEqual(webFolders(s), ["new web", "old web", "older web", undefined]);
+
+  // Der nächste Versuch legt zuerst alles zurück. Dass sein Bau scheitert, zeigt genau diesen Stand.
+  s.put("fail-build", "");
+  await s.run("server-update-start", confirmed);
+  const back = await s.finish();
+  assert.deepEqual([back.commit, back.step, back.last.outcome, back.interrupted, s.text("docker/running")], [OLD, "build", "unchanged", false, OLD], s.text("server/update.log"));
+  assert.deepEqual(webFolders(s), ["old web", "older web", undefined, undefined]);
+
+  rmSync(join(s.dir, "fail-build"));
+  await s.run("server-update-start", confirmed);
+  const end = await s.finish();
+  assert.deepEqual([end.commit, end.last.outcome, end.interrupted, s.text("docker/running")], [NEW, "updated", false, NEW], s.text("server/update.log"));
+  assert.deepEqual(webFolders(s), ["new web", "old web", undefined, undefined]);
+});
+
+test("Echtes Skript: lässt sich die Web-App nicht zurücklegen, meldet es das, und ein späterer Versuch holt es nach (#1036)", { skip }, async (t) => {
+  const s = await server(t);
+  mkdirSync(join(s.dir, "server/web.old"));
+  s.put("server/web.old/index.html", "older web");
+  // Solange „stuck“ liegt, scheitern der letzte Schritt des Tauschs und jedes Kopieren aus der Sicherung.
+  s.put("stuck", "");
+  for (const [program, call] of [["mv", "*/web.keep\\ */web.old"], ["cp", "*/web.keep/*"]]) {
+    s.script(program, `case "$*" in ${call}) [ ! -e "$FAKE/stuck" ] || { echo "${program}: no" >&2; exit 1; } ;; esac\nPATH=\${PATH#*:}; exec ${program} "$@"`);
+  }
+  // Erst im Update selbst, dann beim Zurücklegen vor dem nächsten: nie „returned“, und die Sicherung bleibt.
+  for (const step of ["restart", "start"]) {
+    await s.run("server-update-start", confirmed);
+    const end = await s.finish();
+    assert.deepEqual([end.commit, end.last.state, end.step, end.last.outcome, end.interrupted], [OLD, "failed", step, "down", true], s.text("server/update.log"));
+    assert.equal(s.text("docker/running"), OLD);
+    assert.deepEqual(webFolders(s), ["new web", undefined, "older web", "old web"]);
+  }
+  assert.match(s.text("server/update.log"), /vorige Web-App ließ sich nicht/);
+
+  rmSync(join(s.dir, "stuck"));
+  await s.run("server-update-start", confirmed);
+  const end = await s.finish();
+  assert.deepEqual([end.commit, end.last.outcome, end.interrupted, s.text("docker/running")], [NEW, "updated", false, NEW], s.text("server/update.log"));
+  assert.deepEqual(webFolders(s), ["new web", "old web", undefined, undefined]);
+});
 
 test("Echtes Skript: zu wenig Platz wird als solcher gemeldet, bevor etwas geschieht", { skip }, async (t) => {
   const s = await server(t, { BASED_UPDATE_MIN_FREE_GB: "99999999" });

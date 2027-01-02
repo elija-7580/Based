@@ -42,6 +42,8 @@ Paket vielleicht noch.
 Danach läuft der Auftrag losgelöst von der Verbindung. Die App darf schließen, der Mac schlafen, das Netz wegfallen: Beim nächsten
 Öffnen fragt sie den Server nach dem wahren Stand. Während des Neustarts steht am Sync „Server updating“ statt „Offline“.
 Bricht der Server selbst mitten im Update ab, zeigt die App „Interrupted“. Ein neuer Versuch stellt zuerst den alten Stand her; Zeile und Rückfrage sagen das.
+Das gilt auch, wenn nach einem Fehler der alte Server wieder läuft, sich seine Web-App aber nicht zurücklegen ließ: Die Sicherung
+bleibt liegen, und der nächste Versuch holt es nach.
 Zurück auf die vorige Version geht es weiter mit `scripts/update.sh rollback-server`.
 
 ## Warum so

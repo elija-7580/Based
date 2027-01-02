@@ -200,7 +200,7 @@ adopt_scripts() {
 # Ein Update brach ab, nachdem die alte Quelle schon beiseitelag (Verbindung weg, Neustart des Rechners): src/ nennt dann
 # einen Stand, der nie fertig geprüft wurde. Quelle und Image von vorher wieder einsetzen. Ende 1: nichts zu tun.
 recover_interrupted() {
-  local old repo
+  local old repo web_back=1
   [ -f "$DIR/.update-running" ] || return 1
   read -r old repo < "$DIR/.update-running" || true
   if [ -n "$old" ] && [ -n "$repo" ] && [ -d "$DIR/src.old-$old" ]; then
@@ -208,12 +208,13 @@ recover_interrupted() {
     if [ -d "$DIR/src" ]; then rm -rf "$DIR/src.failed" && mv "$DIR/src" "$DIR/src.failed" || die "alte Quelle nicht zurückgelegt"; fi
     mv "$DIR/src.old-$old" "$DIR/src" || die "alte Quelle nicht zurückgelegt"
   fi
-  # Der Web-Ordner wurde gerade getauscht: web.keep ist die Web-App von vorher.
-  if [ -f "$DIR/web.keep/index.html" ]; then return_web; fi
+  # Lässt sich die Web-App nicht zurücklegen, startet der alte Server trotzdem. Der Vermerk bleibt dann für den nächsten Versuch.
+  return_web || web_back=0
   # Auch wenn die Quelle schon zurückliegt: das Image gehört erst danach wieder dazu.
   if docker image inspect "$repo:before-update" >/dev/null 2>&1; then docker tag "$repo:before-update" "$repo:latest" || die "altes Image nicht zurückgelegt"; fi
   dc up -d --no-build based backup || die "der alte Stand startet nicht – von Hand prüfen"
   wait_healthy || die "der alte Stand startet nicht – Sicherungen in $BACKUP_ROOT"
+  [ "$web_back" = 1 ] || die "$WEB_PENDING"
   rm -f "$DIR/.update-running"
 }
 
@@ -242,7 +243,8 @@ restore_previous() {
     docker rmi "$repo:undo" >/dev/null 2>&1 || true
     dc up -d --no-build based
   fi
-  rm -f "$DIR/.update-running"
+  # Fehlt noch die vorige Web-App, bleibt der Vermerk: das nächste update oder rollback legt sie dann zurück.
+  web_pending || rm -f "$DIR/.update-running"
   wait_healthy || die "auch der alte Stand startet nicht (docker compose logs based). Hat die neue Version die Datei umgestellt, holt ./restore.sh ${BK:-<Sicherung in $BACKUP_ROOT>} den Stand von vor dem Update zurück; was seither geschrieben wurde, liegt danach unter before-restore-…"
   log "zurück auf $old, Server läuft"
 }
@@ -272,10 +274,33 @@ mirror_web() {
   done < <(find "$to" -mindepth 1 -depth -print0)
 }
 
-# Legt die Web-App von vor dem Tausch aus web.keep zurück, und ihren Rückweg, falls er schon beiseite (web.older) lag.
+# Der Tausch der Web-App, in jedem Schritt abbrechbar. Gültig wird er erst, wenn cmd_update .update-running entfernt:
+#   web.keep   vollständige Kopie der Web-App von vorher
+#   web.older  ihr bisheriger Rückweg (sonst web.old), leer, wenn es keinen gab. Liegt erst direkt vor dem letzten Schritt da,
+#              dem Umbenennen von web.keep in web.old. Nur wenn web.older da ist und web.keep fehlt, ist web.old also die
+#              Web-App von vorher. Sonst gehört web.old zu einem früheren Stand und bleibt liegen.
+WEB_PENDING="die vorige Web-App ließ sich nicht nach $DIR/web zurücklegen – sie bleibt gesichert (web.keep, sonst web.old), das nächste update oder rollback versucht es noch einmal"
+
+# Ist ein Tausch noch zurückzunehmen?
+web_pending() {
+  [ -e "$DIR/web.keep" ] || [ -e "$DIR/web.older" ]
+}
+
+# Nimmt den Tausch zurück: die Web-App von vorher nach web, ihren Rückweg nach web.old. Ende 1: nicht gelungen, die
+# Sicherung liegt noch da. Lässt sich nach jedem Fehler oder Abbruch einfach wiederholen.
 return_web() {
-  mirror_web "$DIR/web.keep" "$DIR/web" && { [ ! -e "$DIR/web.older" ] || mv "$DIR/web.older" "$DIR/web.old"; } && rm -rf "$DIR/web.keep" \
-    || log "Web-App aus $DIR/web.keep von Hand zurücklegen"
+  web_pending || return 0
+  if [ ! -e "$DIR/web.keep" ]; then mv "$DIR/web.old" "$DIR/web.keep" || return 1; fi
+  if [ -f "$DIR/web.keep/index.html" ]; then
+    mirror_web "$DIR/web.keep" "$DIR/web" || return 1
+  else
+    log "Hinweis: vor dem Update lag keine Web-App in $DIR/web, zurückzulegen ist nichts"
+  fi
+  # web.older muss vor web.keep weg sein, sonst hielte der nächste Versuch den alten Rückweg für die Web-App von vorher.
+  if [ -e "$DIR/web.older" ]; then rmdir "$DIR/web.older" 2>/dev/null || mv "$DIR/web.older" "$DIR/web.old" || return 1; fi
+  # In einem Schritt: ein halb gelöschtes web.keep darf nie als Sicherung gelten.
+  rm -rf "$DIR/web.keep.part" && mv "$DIR/web.keep" "$DIR/web.keep.part" || return 1
+  rm -rf "$DIR/web.keep.part" || true
 }
 
 install_web() {
@@ -283,13 +308,13 @@ install_web() {
   # Erst die laufende Web-App vollständig sichern. Den bisherigen Rückweg (web.old) ersetzt sie erst, wenn die neue liegt:
   # scheitert der Tausch, passt web.old weiter zur vorigen Quelle.
   rm -rf "$DIR/web.keep" "$DIR/web.keep.part" "$DIR/web.older" && cp -Rp "$DIR/web" "$DIR/web.keep.part" && mv "$DIR/web.keep.part" "$DIR/web.keep" || return 1
-  # Das Umbenennen von web.keep schließt den Tausch ab. Bis dahin lässt sich nach jedem Fehler alles zurücklegen.
   if ! { mirror_web "$DIR/web.new" "$DIR/web" && chmod a+rx "$DIR/web" \
-      && { [ ! -e "$DIR/web.old" ] || mv "$DIR/web.old" "$DIR/web.older"; } && mv "$DIR/web.keep" "$DIR/web.old"; }; then
-    return_web
+      && { [ ! -e "$DIR/web.old" ] || mv "$DIR/web.old" "$DIR/web.older"; } && mkdir -p "$DIR/web.older" && mv "$DIR/web.keep" "$DIR/web.old"; }; then
+    return_web || log "$WEB_PENDING"
     return 1
   fi
-  rm -rf "$DIR/web.new" "$DIR/web.older"
+  # web.older bleibt, bis das Update gilt.
+  rm -rf "$DIR/web.new"
   log "Web-App ersetzt (vorher: $DIR/web.old)"
 }
 
@@ -348,6 +373,8 @@ build_and_start() {
   if ! dc up -d --no-build based backup || ! verify_running || ! install_web; then
     log "Prüfung fehlgeschlagen – gehe zurück auf $old"
     restore_previous "$repo" "$old" before-update
+    # Der alte Server mit der neuen Web-App ist nicht der alte Stand: OUTCOME bleibt „down“.
+    if web_pending; then die "$WEB_PENDING"; fi
     OUTCOME=returned
     log "Keine Daten zurückgespielt. Falls nötig, liegt die Sicherung in $BK"
     exit 1
@@ -392,7 +419,7 @@ cmd_update() {
   prev_id=$(docker image inspect -f '{{.Id}}' "$repo:prev" 2>/dev/null || true)
   # Erst nach der Prüfung den bisherigen Rückweg ersetzen.
   docker tag "$(docker inspect -f '{{.Image}}' "$(container_id)")" "$repo:before-update"
-  rm -rf "$DIR/src.old-$old" "$DIR/web.keep"
+  rm -rf "$DIR/src.old-$old" "$DIR/web.keep" "$DIR/web.keep.part" "$DIR/web.older"
   echo "$old $repo" > "$DIR/.update-running"
   mv "$DIR/src" "$DIR/src.old-$old"
   if ! mv "$DIR/src.new" "$DIR/src"; then
@@ -411,6 +438,7 @@ cmd_update() {
   docker rmi "$repo:before-update" >/dev/null
   docker rmi "$repo:undo" >/dev/null 2>&1 || true
   if [ -z "$WEB" ]; then rm -rf "$DIR/web.old"; fi
+  rm -rf "$DIR/web.older"
   # Aufräumen: ältere Quellen, fehlgeschlagene Stände, das vorletzte Image und bei Platzmangel den Build-Cache.
   find "$DIR" -maxdepth 1 -name 'src.old-*' ! -name "src.old-$old" -exec rm -rf {} +
   rm -rf "$DIR/src.failed"
