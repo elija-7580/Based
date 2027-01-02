@@ -5,7 +5,7 @@
 // bundle.resources) und laufen mit der Node des Nutzers (≥ 22) – keine gebündelte Node-Laufzeit, kein Signieren.
 // Läuft auf jedem Rechner (auch Linux):  node scripts/build-sidecar.mjs
 // Build-Abhängigkeit: esbuild (MIT).
-import { cpSync, mkdirSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,7 +22,7 @@ const bundle = (entry, name) => build({
   target: "node22",
   format: "cjs",
   // `import.meta.url` (createRequire für node:sqlite) zeigt auf die Datei selbst; main.ts startet nicht doppelt.
-  define: { "import.meta.url": "__based_meta_url", __BASED_BUNDLED__: "true" },
+  define: { "import.meta.url": "__based_meta_url", __BASED_BUNDLED__: "true", __SERVER_UPDATE_JOB__: JSON.stringify(readFileSync(join(desktop, "sidecar/server-update/job.sh"), "utf8")) },
   banner: { js: "const __based_meta_url = require(\"node:url\").pathToFileURL(__filename).href;" },
   minify: true,
   keepNames: true,
