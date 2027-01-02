@@ -6,7 +6,7 @@
 // Tabelle, die Zellen selbst sind nur Fläche (`data-cell="Zeile:Spalte"`).
 import { blockCommands as cmd, pageIDOfLink, plainText, type RichText, type WorkspaceStore } from "@based/core";
 import type { PageEditorProps } from "../ui/props.js";
-import { masked, OBJECT, rebaseRange, shiftOffset, textDelta } from "./controller.js";
+import { rebaseRange, shiftOffset, textDelta } from "./controller.js";
 import { offsetAt, offsetOf, renderRich, selectionIn, setSelectionIn, type AtomRenderer } from "./dom.js";
 
 type Run = cmd.Run;
@@ -28,6 +28,7 @@ export interface CellHost {
   pasteGrid: (at: CellCaret, grid: RichText[][]) => void;
 }
 
+const OBJECT = "\uFFFC";
 export const cellAt = (target: EventTarget | null): { el: HTMLElement; row: number; col: number } | undefined => {
   const el = (target instanceof Element ? target : target instanceof Node ? target.parentElement : null)?.closest<HTMLElement>("[data-cell]");
   const at = el?.dataset.cell?.split(":").map(Number);
@@ -44,6 +45,7 @@ function domText(el: Node): string {
   }
   return out;
 }
+const masked = (runs: readonly Run[]) => runs.map((r) => (r.mention !== undefined || r.eq !== undefined ? OBJECT.repeat(r.t.length) : r.t)).join("");
 const URL_ONLY = /^https?:\/\/\S+$/;
 
 export class CellWriter {
@@ -83,15 +85,10 @@ export class CellWriter {
   // MARK: Schreiben
 
   /** `[from, to)` ersetzen; die Schreibmarke steht danach dahinter (oder an `caret`). */
-  replace(at: CellCaret, insert: string | readonly Run[], opts: { marks?: cmd.Marks | undefined; coalesce?: boolean; preserveSelection?: boolean } = {}): CellCaret {
+  replace(at: CellCaret, insert: string | readonly Run[], opts: { marks?: cmd.Marks | undefined; coalesce?: boolean } = {}): CellCaret {
     const runs = this.runs(at.row, at.col), [, to] = cmd.snapRange(runs, at.from, at.to);
     const next = cmd.replaceRuns(runs, at.from, at.to, insert, opts.marks);
     const pos = cmd.runsLength(next) - (cmd.runsLength(runs) - to);
-    // Eine verspätete Antwort: paint verschiebt die inzwischen neue Auswahl mit dem Text.
-    if (opts.preserveSelection) {
-      cmd.setTableCellRuns(this.host.store, this.host.tableId, at.row, at.col, next);
-      return { ...at, from: pos, to: pos };
-    }
     return this.set(next, { ...at, from: pos, to: pos }, opts.coalesce ?? false);
   }
   set(runs: readonly Run[], caret: CellCaret, coalesce = false): CellCaret {

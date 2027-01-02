@@ -53,10 +53,6 @@ export function rebaseRange(old: string, next: string, from: number, to: number)
   return next.slice(start, end) === old.slice(from, to) ? { from: start, to: end } : undefined;
 }
 
-export const OBJECT = "\uFFFC";
-/** Wortlaut mit Platzhaltern gleicher Länge für Erwähnungen und Formeln: Ihr Text ist nicht getippt und nur ganz ersetzbar. */
-export const masked = (runs: readonly cmd.Run[]): string => runs.map((r) => (r.mention !== undefined || r.eq !== undefined ? OBJECT.repeat(r.t.length) : r.t)).join("");
-
 /** Anfang des Getippten eines offenen Menüs („/ta“, „@an“): vor der Schreibmarke, sonst an der gemerkten Stelle; `undefined`: weg. */
 export function typedAt(text: string, at: number, typed: string, caret: number | undefined): number | undefined {
   if (caret !== undefined && caret >= typed.length && text.slice(caret - typed.length, caret) === typed) return caret - typed.length;

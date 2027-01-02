@@ -28,7 +28,7 @@ import { IconView, onPhosphorLoaded, phosphorMarkup } from "../ui/phosphor.js";
 import { blockSubs } from "./blockSubs.js";
 import { HostRenders } from "./hostRenders.js";
 import { blockDirection } from "./direction.js";
-import { EditorController, inComposition, isEmptyLine, masked, ownsInput, rebaseRange, scrollParent, shiftOffset, textDelta, typedAt, watchHand, type Caret } from "./controller.js";
+import { EditorController, inComposition, isEmptyLine, ownsInput, rebaseRange, scrollParent, shiftOffset, textDelta, typedAt, type Caret } from "./controller.js";
 import { caretOnEdgeLine, caretX, dateRunAt, fillMention, fillObjectMention, followLink, linkIn, menuAnchor, objectMenuIcon, offsetAt, offsetOf, renderRich, selectionIn, typedLink, type MentionInfo } from "./dom.js";
 import { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./slash.js";
 import { BlockIcon } from "./icons.js";
@@ -215,9 +215,9 @@ export function BlockEditor(props: PageEditorProps) {
   slashRef.current = slash;
   const [mention, setMentionState] = useState<MentionState | undefined>();
   const mentionRef = useRef(mention);
-  const mentionRequest = useRef(0);
-  // Beides zusammen: Zwei Antworten können im selben Moment kommen, noch vor dem nächsten Zeichnen.
   const setMention = (s: MentionState | undefined) => { mentionRef.current = s; setMentionState(s); };
+  /** Nummer der jüngsten Suche: Nur ihre Antwort zählt, auch wenn eine ältere mit demselben Wortlaut später kommt. */
+  const mentionRequest = useRef(0);
   const [link, setLinkState] = useState<{ caret: Caret; /** Text des Blocks beim Öffnen. */ whole: string; x: number; y: number; value: string } | undefined>();
 
   useLayoutEffect(() => {
@@ -911,35 +911,17 @@ export function BlockEditor(props: PageEditorProps) {
   /**
    * Enter kam vor den Treffern: Die Wahl gilt dem, was dasteht. Das Menü geht sofort zu, damit alles Weitere (die nächste
    * Zeile, „/File“) dort landet, wo die Hand schreibt, und nicht in der Suche. Die Erwähnung kommt nach, an ihre Stelle.
-   * Findet die Suche nichts, gilt Enter dem Text (`otherwise`), wie ohne Menü, aber nur, wo die Schreibmarke noch wartet
-   * und die Hand seitdem nichts getan hat.
    */
-  const settleMention = async (st: MentionState, otherwise?: "split" | "break" | "toggle") => {
-    const whole = plainText(store.blocks.get(st.id)?.text), end = st.at + st.trigger.length + st.query.length;
-    const waits = () => {
-      const el = ctrl.editable(st.id), c = el && el.ownerDocument.activeElement === el ? selectionIn(el) : undefined;
-      return (propsRef.current.editable ?? true) && !mentionRef.current && !hand.moved() && c?.from === end && c.to === end
-        && plainText(store.blocks.get(st.id)?.text) === whole;
-    };
+  const settleMention = async (st: MentionState) => {
     setMention(undefined);
-    const release = props.keepOpen?.(), hand = watchHand(rootRef.current!.ownerDocument.defaultView!);
+    const release = props.keepOpen?.();
     try {
       const { items: [first], failed } = await mentionsFor(st);
       // Datum und Person gehen ohne Seitensuche
       if (failed && !first) { notify("Couldn’t look up the page. Your text stays as it is."); return; }
       const b = store.blocks.get(st.id);
       if (first && b && b.trashedAt === undefined) insertChosen(st, first);
-      else if (!first && otherwise && waits()) {
-        if (otherwise === "toggle") toggleBlock(st.id);
-        else run(otherwise === "split" ? cmd.splitBlock(store, st.id, end, end) : cmd.replaceText(store, { blockId: st.id, from: end, to: end }, "\n"));
-      }
-    } finally { hand.stop(); release?.(); }
-  };
-  /** ⌘Enter: Aufgabe abhaken, Aufklappblock auf oder zu. */
-  const toggleBlock = (id: string) => {
-    const b = store.blocks.get(id);
-    if (b?.type === "todo") cmd.setChecked(store, id, !b.props?.checked);
-    else if (b && cmd.isToggle(b)) cmd.setBlockProps(store, [id], { isOpen: !b.props?.isOpen }, "Toggle");
+    } finally { release?.(); }
   };
   const chooseMention = (item: MentionItem) => {
     const s = mentionRef.current;
@@ -947,9 +929,8 @@ export function BlockEditor(props: PageEditorProps) {
     if (s) insertChosen(s, item);
   };
   const insertChosen = (s: MentionState, item: MentionItem) => {
-    // Die Antwort kann kommen, wenn die Seite inzwischen gesperrt ist.
-    if (!(propsRef.current.editable ?? true)) return;
-    const text = masked(cmd.runsOf(store.blocks.get(s.id)?.text));
+    if (!(propsRef.current.editable ?? true)) return; // inzwischen gesperrt: Der Wortlaut bleibt
+    const text = plainText(store.blocks.get(s.id)?.text);
     const typed = s.trigger + s.query;
     const from = typedAt(text, s.at, typed, ctrl.caret?.id === s.id ? ctrl.caret.from : undefined);
     if (from === undefined) return;
@@ -958,15 +939,11 @@ export function BlockEditor(props: PageEditorProps) {
     // Wer schon weiterschreibt, behält seine Schreibmarke: im selben Block rückt sie mit, in einem anderen bleibt sie.
     const mine = ctrl.caret, onward = mine !== undefined && (mine.id !== s.id || mine.from !== to || mine.to !== to);
     const placed = placeMention(store, pageID, { blockId: s.id, from, to }, item);
-    const by = textLen(store, s.id) - text.length;
     if (!onward) run(placed);
     else if (mine.id === s.id) {
-      const shift = mine.from >= to ? by : 0;
-      ctrl.setCaret({ id: s.id, from: mine.from + shift, to: mine.to + shift });
+      const by = mine.from >= to ? textLen(store, s.id) - text.length : 0;
+      ctrl.setCaret({ id: s.id, from: mine.from + by, to: mine.to + by });
     }
-    // Nach einem frühen Enter kann hinter dieser Stelle schon das nächste @-Menü offen sein.
-    const next = mentionRef.current;
-    if (by && next && next.id === s.id && next.at >= to) setMention({ ...next, at: next.at + by });
   };
 
   // MARK: Datums-Erwähnung bearbeiten (BSD-407 Teil 6.4: Tag, Ende, Uhrzeit, Erinnerung – wie im alten Editor)
@@ -1008,8 +985,7 @@ export function BlockEditor(props: PageEditorProps) {
   // MARK: Tastatur
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    const mod = e.metaKey || e.ctrlKey;
-    const composing = inComposition(e);
+    const mod = e.metaKey || e.ctrlKey, composing = inComposition(e);
     if (e.target instanceof HTMLElement && e.target.matches(".bx2-mention[role=link]")) {
       if (e.key === "Enter" && !mod && !e.altKey && !e.shiftKey && !composing) {
         e.preventDefault();
@@ -1020,7 +996,7 @@ export function BlockEditor(props: PageEditorProps) {
       }
       return;
     }
-    // Enter, Tab, Escape und Pfeile im Kandidatenfenster gehören der Eingabehilfe, weder dem Menü noch dem Block.
+    // Enter, Tab, Escape und Pfeile gehören erst der Eingabehilfe, dann den Menüs und dem Block.
     if (composing) return;
     const s = slashRef.current;
     if (s) {
@@ -1044,7 +1020,7 @@ export function BlockEditor(props: PageEditorProps) {
     // Die gezeigten Treffer gehören noch zur vorigen Eingabe: auf die neuen warten, statt jemand anderen einzusetzen.
     if (m && (m.query || m.found) && m.found !== m.query && (e.key === "Enter" || e.key === "Tab")) {
       e.preventDefault();
-      void settleMention(m, e.key !== "Enter" || e.altKey ? undefined : mod ? "toggle" : e.shiftKey ? "break" : "split");
+      void settleMention(m);
       return;
     }
     if (m && mentionRows(m)) {
@@ -1137,7 +1113,7 @@ export function BlockEditor(props: PageEditorProps) {
       e.preventDefault();
       // Leere erste Zeile: in den Titel (der leere Block bleibt nicht stehen, wenn noch etwas folgt)
       if (len === 0 && store.blocks.get(id)?.type === "text" && ctrl.order()[0] === id && leaveTop()) {
-        if (editable && ctrl.order().length > 1) cmd.deleteBlocks(store, [id]);
+        if (editable && ctrl.order().length > 1) cmd.removeEmptyLine(store, id);
         ctrl.caret = undefined;
         return;
       }
@@ -1198,7 +1174,9 @@ export function BlockEditor(props: PageEditorProps) {
       }
       if (key === "Enter" && editable) {
         e.preventDefault();
-        toggleBlock(id);
+        const b = store.blocks.get(id)!;
+        if (b.type === "todo") cmd.setChecked(store, id, !b.props?.checked);
+        else if (cmd.isToggle(b)) cmd.setBlockProps(store, [id], { isOpen: !b.props?.isOpen }, "Toggle");
         return;
       }
       if (e.shiftKey && (key === "ArrowUp" || key === "ArrowDown") && editable) {
@@ -1926,7 +1904,7 @@ export function BlockEditor(props: PageEditorProps) {
           })()} />
       ) : null}
       {linking ? <DatabasePicker source={databases} onClose={() => { const l = linking; setLinking(undefined); ctrl.setCaret({ id: l.after, from: textLen(store, l.after), to: textLen(store, l.after) }); }} onPick={(d) => void pickDatabase(linking, d)} /> : null}
-      {mention && mentionRows(mention) ? <MentionMenu state={mention} onChoose={chooseMention} onRetry={() => void searchMention(mentionRef.current ?? mention, true)} onHover={(i) => setMention({ ...(mentionRef.current ?? mention), index: i })} /> : null}
+      {mention && mentionRows(mention) ? <MentionMenu state={mention} onChoose={chooseMention} onRetry={() => void searchMention(mention, true)} onHover={(i) => setMention({ ...mention, index: i })} /> : null}
       {dateEdit ? <DatePopover key={dateEdit.id + ":" + dateEdit.from} state={dateEdit} onChange={(v) => changeDate(dateEdit, v)} onClose={() => setDateEdit(undefined)} /> : null}
       {link ? <LinkPopover x={link.x} y={link.y} value={link.value} onDone={commitLink} /> : null}
       {aiReq && props.ai ? <BlockAIBox key={aiReq.key} ai={props.ai} req={aiReq} onClose={() => setAIReq(undefined)} /> : null}
