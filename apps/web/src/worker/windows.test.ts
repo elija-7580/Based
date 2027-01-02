@@ -103,9 +103,14 @@ async function setup(count: number) {
         dropping.set(m.id + i * APART, m.deletions);
         const blocks = (rs: WireRecord[] = []) => contents(rs.flatMap((r) => (r.kind === "block" ? [r.data] : []))), before = blocks(m.expected);
         clock++;
-        const after = blocks(m.upserts);
+        const after = blocks(m.upserts), back = blocks(m.restored);
         for (const k of before.keys()) if (!after.has(k)) latest.delete(`${i}/${k}`);
-        for (const [k, v] of after) if (before.get(k) !== v) { entered.set(`${i}/${k}=${v}`, clock); latest.set(`${i}/${k}`, { window: i, field: k, value: v }); }
+        for (const [k, v] of after) if (before.get(k) !== v) {
+          entered.set(`${i}/${k}=${v}`, clock);
+          // Mit einer Zeile zurückgeholt ist nicht eingegeben: Es kann ein alter Wert eines anderen Fensters sein.
+          if (back.get(k) === v) latest.delete(`${i}/${k}`);
+          else latest.set(`${i}/${k}`, { window: i, field: k, value: v });
+        }
       }
       w.up.push(structuredClone({ ...m, id: m.id + i * APART }));
     },
