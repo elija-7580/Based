@@ -341,7 +341,11 @@ export type ImportedAssets = ReadonlyMap<string, string>;
 
 export const APART_TAKE_MS = 5000;
 /** Eine Textänderung im Worker, die ein Fenster mit Echtzeit-Text nachholt (apart.ts). */
-export interface ApartEdit { key: number; id: string; before: RichText | undefined; after: RichText | undefined }
+export interface ApartEdit {
+  key: number; id: string; before: RichText | undefined; after: RichText | undefined;
+  /** Sie ging schon als Record hinaus und kann über den Server zurückgekommen sein (`withEdit`). */
+  sent?: true;
+}
 
 export type Request =
   | { type: "init"; device?: string; sync?: SyncConfig; opfs?: string; propertyRecords?: boolean; lazy?: boolean; /** BSD-579: wer hier schreibt, wenn es nicht der Besitzer ist (Gast: `g-…`); ohne Angabe „me“. */ userID?: string; /** Ein Sync-Server ist gespeichert, ließ sich aber nicht lesen (InitParams). */ syncUnread?: boolean }
