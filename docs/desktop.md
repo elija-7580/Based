@@ -179,7 +179,7 @@ das HTTP (`shell/notionTransport.ts`), geschrieben wird im Store-Worker wie beim
 ## Lokaler Server und Kommandozeile (BSD-138)
 
 Beides ist **Opt-in** (Settings → Sync & server → „Local server & command line“). Der App liegen ein
-JavaScript-Bundle (`based-server.cjs`, ~8 MB) und – BSD-414 – eine eigene Node-Laufzeit bei (Resource `node/bin/node`,
+JavaScript-Bundle (`based-server.cjs`, klein, und `based-main.cjs`, ~11 MB) und – BSD-414 – eine eigene Node-Laufzeit bei (Resource `node/bin/node`,
 Node.js v24 LTS, MIT-Lizenz in `node/LICENSE`). Zur Laufzeit lädt die App nichts herunter.
 
 - **Node-Laufzeit mitliefern (BSD-414):** `apps/desktop/scripts/fetch-node.mjs` läuft im Sidecar-Schritt vor jedem
@@ -220,14 +220,20 @@ Node.js v24 LTS, MIT-Lizenz in `node/LICENSE`). Zur Laufzeit lädt die App nicht
   wählbar; Hinweis, wenn der Ordner nicht im PATH ist), der das Bundle mit genau dieser Node startet. Überschreibt
   keine fremde Datei und entfernt nur den eigenen Starter (Kennzeichen-Zeile). `based` nimmt den lokalen Server,
   wenn kein anderer eingestellt ist, oder mit `--local`.
+- **Zwei Dateien:** Jeder MCP-Client hält ein `based mcp` offen, und `based connect` lässt Agenten bei Ereignissen
+  `based hook` starten. Beide laufen aus `based-server.cjs` allein (`apps/cli/src/light.ts`, rund 180 kB); erst alles
+  andere lädt `based-main.cjs` daneben. Gemessen am 02.01.2027 gegen 0.1.786 (Node 24, Median): erste Antwort von
+  `based mcp` 519 → 98 ms, Arbeitsspeicher je Verbindung 142 → 65 MB, ein Hook 338 → 80 ms. Den übersetzten Code des
+  großen Teils merkt sich Node unter `~/.cache/based/node` (rund 1,3 MB, darf jederzeit weg): lokaler Server bereit
+  553 → 351 ms, `based --version` 328 → 175 ms. Installierte Starter und die Einträge der MCP-Clients bleiben gültig.
 - **Rust:** nur das offizielle Shell-Plugin. `capabilities/local-server.json` erlaubt im Hauptfenster genau vier
   feste Aufrufe (mitgelieferte Node prüfen bzw. mit ihr `exec "$BASED_NODE" "$BASED_BUNDLE" desktop`; Node in der
   Login-Shell suchen bzw. `exec node "$BASED_BUNDLE" desktop`), ohne freie Argumente; was zu tun ist, steht in
   `BASED_ACTION`. Das App-Menü „Install Command Line Tool…“ zeigt nur den Weg in die Einstellungen.
 
 Bauen: `pnpm --filter @based/desktop sidecar` (läuft vor `tauri dev`/`tauri build` automatisch, auch unter Linux)
-bündelt `apps/desktop/sidecar/entry.ts` mit esbuild nach `apps/desktop/dist-sidecar/based-server.cjs`. Ausprobieren
-ohne App: `node apps/desktop/dist-sidecar/based-server.cjs cli --help`.
+bündelt `apps/desktop/sidecar/entry.ts` und `main.ts` mit esbuild nach `apps/desktop/dist-sidecar/based-server.cjs`
+und `based-main.cjs`. Ausprobieren ohne App: `node apps/desktop/dist-sidecar/based-server.cjs cli --help`.
 
 ## Abhängigkeiten prüfen (BSD-549)
 
