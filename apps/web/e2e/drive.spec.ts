@@ -636,11 +636,15 @@ test("Drive retries an initial read failure with the keyboard", async ({ page })
 });
 
 test("viele Dateien: Rollen und Tasten erreichen jede Zeile, ohne dass alle im DOM stehen", async ({ page }) => {
-  await open(page);
+  // Erst die Dateien anlegen, dann die fertige Liste öffnen. Die 400 Zwischenstände müssen nicht gezeichnet werden.
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.evaluate(async () => {
     const c = (globalThis as unknown as { __based: { client: { drive(a: unknown): Promise<unknown>; settled(): Promise<void> } } }).__based.client;
     await Promise.all(Array.from({ length: 400 }, (_, i) => c.drive({ op: "addFile", asset: { id: (i + 1).toString(16).padStart(64, "0"), name: `Scan ${String(i).padStart(3, "0")}.zip`, size: 1000 + i, mime: "application/zip" } })));
     await c.settled();
+    location.hash = "drive";
   });
   await expect(page.getByTestId("drive-count")).toContainText("400");
   await expect(row(page, "Scan 000.zip")).toBeVisible();

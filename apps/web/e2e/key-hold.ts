@@ -31,7 +31,7 @@ export async function release(page: Page, mod: string) {
 /** Sichtbare Kappen an Knöpfen (nicht in Menüs, nicht im Design-Kit, das sie dauerhaft zeigt). */
 export const buttonCaps = (page: Page) => page.evaluate(() =>
   [...document.querySelectorAll<HTMLElement>(".based-button-keys:not([data-menu])")]
-    .filter((cap) => cap.getClientRects().length && !cap.closest("[data-keys-demo]"))
+    .filter((cap) => cap.getClientRects().length && !cap.closest("[data-keys-demo]") && getComputedStyle(cap).visibility === "visible")
     .map((cap) => {
       const text = cap.textContent ?? "", all = cap.parentElement?.closest("button, .based-keyed")?.textContent ?? "";
       return `${(all.endsWith(text) ? all.slice(0, all.length - text.length) : all).trim()} [${text}]`;
@@ -76,6 +76,8 @@ export const capProblems = (page: Page) => page.evaluate(() => {
   for (const cap of caps) {
     const c = cap.getBoundingClientRect();
     const own = cap.closest("button, .based-keyed");
+    // Die ausgeblendete Liste hinter einer geöffneten Mail behält ihre Rechtecke für den Rückweg.
+    if (own?.closest("[aria-hidden=true]") && getComputedStyle(own).visibility === "hidden" && getComputedStyle(cap).visibility === "hidden") continue;
     const name = `${own?.textContent ?? ""}`.trim();
     // Ein Knopf, der selbst aus dem Bild gerollt ist, nimmt seine Kappe mit – das ist kein Fehler der Kappe.
     const b = own!.getBoundingClientRect();

@@ -24,15 +24,20 @@ export const SKIP: { re: RegExp; why: string }[] = [
 
 const CLICKABLE = 'button, [role=button], [role=tab], [role=menuitem], [role=switch], [role=radio], [role=checkbox], a[href], summary';
 
-export interface Target { name: string; nth: number }
+export interface Target {
+  name: string;
+  nth: number;
+  row?: { id: string; group: string | undefined; table: number; top: number };
+}
 
-/** Sichtbare, bedienbare Elemente im Bereich, als Name + laufende Nummer (übersteht neues Zeichnen). */
+/** Sichtbare, bedienbare Elemente nach Name und Nummer, in virtualisierten Tabellen mit der Kennung der Zeile. */
 export async function targets(page: Page, scope: string): Promise<Target[]> {
   return page.evaluate(([scope, sel]) => {
     const root = document.querySelector(scope);
     if (!root) return [];
     const seen = new Map<string, number>();
-    const out: { name: string; nth: number }[] = [];
+    const tables = [...root.querySelectorAll(".dbui-scroll")];
+    const out: Target[] = [];
     for (const el of root.querySelectorAll<HTMLElement>(sel)) {
       const r = el.getBoundingClientRect();
       if (r.width < 1 || r.height < 1 || r.bottom < 0 || r.top > innerHeight) continue;
@@ -44,7 +49,14 @@ export async function targets(page: Page, scope: string): Promise<Target[]> {
       const name = (el.getAttribute("aria-label") || el.textContent || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 60);
       const n = seen.get(name) ?? 0;
       seen.set(name, n + 1);
-      out.push({ name, nth: n });
+      const target: Target = { name, nth: n };
+      // Die laufende Nummer ist bei gleichnamigen Knöpfen einer virtualisierten Tabelle nicht stabil.
+      const row = el.closest<HTMLElement>(".dbui-vrow[data-row-id]"), table = row?.closest(".dbui-scroll");
+      if (row?.dataset.rowId && table) {
+        const index = tables.indexOf(table);
+        if (index >= 0) target.row = { id: row.dataset.rowId, group: row.dataset.groupId, table: index, top: table.scrollTop };
+      }
+      out.push(target);
     }
     return out;
   }, [scope, CLICKABLE] as const);
@@ -55,9 +67,17 @@ export async function targets(page: Page, scope: string): Promise<Target[]> {
  * weiter; „es tut sich nichts“ gilt erst nach der vollen Viertelsekunde.
  */
 export async function probe(page: Page, scope: string, t: Target, still = 60): Promise<"ok" | "dead" | "missing"> {
+  // „New“ kann bis ans Tabellenende rollen. Vor dem nächsten Klick wieder den ursprünglichen Ausschnitt laden.
+  if (t.row) await page.evaluate(async ([scope, row]) => {
+    const table = document.querySelector(scope)?.querySelectorAll(".dbui-scroll")[row.table];
+    if (!table || table.scrollTop === row.top) return;
+    table.scrollTop = row.top;
+    await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+  }, [scope, t.row] as const);
   const mark = () => page.evaluate(([scope, sel, t]) => {
     document.querySelector("[data-crawl-target]")?.removeAttribute("data-crawl-target");
-    const root = document.querySelector(scope);
+    const area = document.querySelector(scope);
+    const root = t.row ? area?.querySelectorAll(".dbui-scroll")[t.row.table] : area;
     if (!root) return false;
     let n = 0;
     for (const el of root.querySelectorAll<HTMLElement>(sel)) {
@@ -69,13 +89,15 @@ export async function probe(page: Page, scope: string, t: Target, still = 60): P
       if (["aria-selected", "aria-pressed", "aria-checked"].some((a) => el.getAttribute(a) === "true") || (el.closest("[aria-current]")?.getAttribute("aria-current") ?? "false") !== "false" || getComputedStyle(el).visibility === "hidden") continue;
       const name = (el.getAttribute("aria-label") || el.textContent || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 60);
       if (name !== t.name) continue;
-      if (n++ === t.nth) {
-        el.setAttribute("data-crawl-target", "");
-        // Halb unter einer klebenden Fußzeile (letzte Zeile einer Tabelle): erst hervorholen, wie es eine Hand tut.
-        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        if (hit && !el.contains(hit) && !hit.contains(el)) el.scrollIntoView({ block: "center" });
-        return true;
-      }
+      const row = el.closest<HTMLElement>(".dbui-vrow[data-row-id]");
+      if (t.row) {
+        if (row?.dataset.rowId !== t.row.id || row?.dataset.groupId !== t.row.group) continue;
+      } else if (n++ !== t.nth) continue;
+      el.setAttribute("data-crawl-target", "");
+      // Über einer vorberechneten Zeile kann der Tabellenkopf oder sogar die Seite selbst liegen.
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (hit && (row ? !row.contains(hit) : !el.contains(hit) && !hit.contains(el))) el.scrollIntoView({ block: "center" });
+      return true;
     }
     return false;
   }, [scope, CLICKABLE, t] as const);
@@ -91,6 +113,7 @@ export async function probe(page: Page, scope: string, t: Target, still = 60): P
     if (!box) continue;
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
     await page.mouse.move(x, y, { steps: 4 });
+    if (t.row && await target.count() === 0) continue;
     await target.hover({ timeout: 500 }).catch(() => undefined);
     await page.mouse.move(x + 1, y);
     if (await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest("[data-crawl-target]"), [x + 1, y] as const)) break;
@@ -161,7 +184,10 @@ export async function probe(page: Page, scope: string, t: Target, still = 60): P
   try {
     // Unter Last kann ein beim Überfahren eingeblendeter Knopf noch animieren („stable“): dann einmal direkt klicken.
     await target.click({ timeout: 1000, noWaitAfter: true })
-      .catch(() => target.click({ timeout: 1000, noWaitAfter: true, force: true }))
+      .catch((error: Error) => {
+        if (t.row) throw error; // Nie ersatzweise den Tabellenkopf oder einen anderen Datensatz anklicken.
+        return target.click({ timeout: 1000, noWaitAfter: true, force: true });
+      })
       .catch((e: Error) => { if (process.env.CRAWL_DEBUG) console.log("click failed:", String(e).split("\n").slice(0, 12).join(" | ")); });
     const clicked = Date.now();
     await observation.evaluate((o, times) => o.settled(times), [still, 250] as const);

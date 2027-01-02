@@ -5,10 +5,11 @@ import { placeNode } from "./nodePlacement.js";
 
 // Watch the controls themselves, not their scroll containers. A toolbar's gaps and a sticky
 // footer are occupied, too. The canvas and the empty hours of the calendar are usable space.
+const footHints = ".area-keys > .based-hints";
 const obstacles = [
   "button", "input", "select", "textarea", "a[href]", "[contenteditable=true]", "[role=button]", "[role=checkbox]",
   ".wb-tools", ".wb-options", ".wb-history", ".wb-corner", ".wb-hint", ".dbui-tfoot", ".dbui-thead",
-  ".area-keys > .based-hints", ".keys-hud", ".app-notice", ".based-toast", ".project-page-dock",
+  footHints, ".drive-rows", ".keys-hud", ".app-notice", ".based-toast", ".project-page-dock",
   ".settings-page > *", ".cal-event", ".nf-menu:not([data-agent-menu])", ".shell-cards > *", ".based-row", ".lib-row", ".mail-row", "[role=row]",
 ].join(",");
 
@@ -25,9 +26,10 @@ export function followFreeSpace(el: HTMLElement, pane: HTMLElement, reduced: Med
     const actions = el.querySelector<HTMLElement>(".agent-actions");
     const width = size + (actions ? actions.offsetWidth + parseFloat(getComputedStyle(el).columnGap) : 0);
     const blocks: DOMRect[] = [];
+    // The shortcut strip is already laid out while hidden. Holding the modifier must not move any button.
     for (const target of visible) {
       const r = target.getBoundingClientRect();
-      if (r.width && r.height && r.bottom > 0 && r.top < innerHeight && getComputedStyle(target).visibility === "visible") blocks.push(r);
+      if (r.width && r.height && r.bottom > 0 && r.top < innerHeight && (target.matches(footHints) || getComputedStyle(target).visibility === "visible")) blocks.push(r);
     }
     const sidebar = document.querySelector(".sidebar")?.getBoundingClientRect();
     const spot = placeNode(rect, blocks, size, width, el.hasAttribute("data-state"), sidebar);
@@ -67,8 +69,16 @@ export function followFreeSpace(el: HTMLElement, pane: HTMLElement, reduced: Med
     schedule();
   });
   const track = (target: Element, added: boolean) => {
-    if (added) items.observe(target);
-    else { items.unobserve(target); visible.delete(target); }
+    if (added) {
+      // Drive fills a single rectangle. Scrolling swaps its virtual rows without changing that rectangle.
+      if (target.parentElement?.closest(".drive-rows")) return;
+      if (target.matches(".drive-rows")) sizes.observe(target);
+      items.observe(target);
+    } else {
+      sizes.unobserve(target);
+      items.unobserve(target);
+      visible.delete(target);
+    }
   };
   const scan = (node: Node, added: boolean) => {
     if (!(node instanceof Element) || node === el) return;
@@ -78,6 +88,7 @@ export function followFreeSpace(el: HTMLElement, pane: HTMLElement, reduced: Med
   const changes = new MutationObserver(records => {
     for (const record of records) {
       if (el.contains(record.target)) { schedule(); continue; }
+      if (record.target instanceof Element && record.target.closest(".drive-rows")) continue;
       for (const node of record.removedNodes) scan(node, false);
       for (const node of record.addedNodes) scan(node, true);
       if (record.removedNodes.length || record.addedNodes.length) schedule();
