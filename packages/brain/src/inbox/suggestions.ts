@@ -18,7 +18,7 @@ import { Permissions } from "../agents/permissions.js";
 import { approvalText } from "../agents/approvalText.js";
 import { runActorName } from "../agents/squads.js";
 import { waitsForUser } from "../agents/taskState.js";
-import type { TaskSource } from "./notifications.js";
+import { taskQuestionKey, type TaskSource } from "./notifications.js";
 
 export const SUGGESTION_TYPE = "suggestion";
 
@@ -131,7 +131,7 @@ export function ruleSuggestions(input: RuleInput, nowMs: number): SuggestionDraf
   for (const t of input.tasks) {
     if (!waitsForUser(t.data)) continue;
     const question = t.data.state === "question";
-    out.push(sug(["task", t.id, t.data.state, String(t.data.updatedAt)], {
+    out.push(sug(["task", t.id, t.data.state, ...taskQuestionKey(t.data)], {
       kind: "entity", source: "rules", action: "reply", importance: 95,
       title: short(question ? `Answer the main agent: ${t.title}` : `Review the plan: ${t.title}`, SUGGESTION_TITLE_MAX),
       summary: question ? t.data.question?.text : t.data.proposal?.join(" · "),

@@ -14,7 +14,7 @@ import { isRunFinished, toMs } from "../agents/basics.js";
 import type { AgentData, ProjectData, Rec, RunApproval, RunData, ScheduleData } from "../agents/records.js";
 import type { AgentSnapshot, TaskView } from "../agents/store.js";
 import { resultLine } from "../agents/resultLine.js";
-import { isFinished, waitsForUser, requestTitle, type TaskData } from "../agents/task.js";
+import { isFinished, waitsForUser, requestTitle, resultAcceptance, type ResultAcceptance, type TaskData } from "../agents/task.js";
 import { scheduleInWords } from "../inbox/suggestions.js";
 import { FRAME_SPAN_MS, type Frame } from "./arc.js";
 import type { DueItem } from "./due.js";
@@ -60,7 +60,7 @@ export interface TaskCardView {
   head: string;
   /** Plan als Aktions-Kacheln (ohne ask/answer). `graph`: Schritte eines plan_graph nach Wellen. */
   plan: { id: string; label: string; applied: boolean; needsOK: boolean; blocked: boolean; graph?: { wave: number; steps: GraphStepView[] }[] }[];
-  question?: { text: string; options: string[]; clarification?: { questionAt: number; multiple: boolean; allowProject: boolean } };
+  question?: { text: string; options: string[]; acceptance?: ResultAcceptance; clarification?: { questionAt: number; multiple: boolean; allowProject: boolean } };
   /** Gründe des Vorschlags (Budget, Regel …). */
   reasons: string[];
   /** Vorschlag lässt sich bestätigen (nicht alles blockiert). */
@@ -139,6 +139,8 @@ export function taskCard(task: TaskView, runs: readonly Rec<RunData>[], projectN
   if (d.state === "question" && d.question) {
     const ask = actions.find(a => a.id === d.question?.actionID);
     view.question = { text: d.question.text, options: d.question.options };
+    const acceptance = resultAcceptance(d);
+    if (acceptance) view.question.acceptance = acceptance;
     if (ask?.type === "ask" && !d.githubIssue && !d.delegatedRunIDs?.length) {
       view.question.clarification = { questionAt: d.updatedAt, multiple: ask.multiple === true, allowProject: !d.projectID };
     }

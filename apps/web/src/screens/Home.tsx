@@ -51,6 +51,7 @@ import { useHomeInput } from "../chat/chatInput.js";
 import { useProjectDelivery } from "../chat/projectDelivery.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { ModelState, useStillNoModel } from "../components/ModelState.js";
+import { answerTurn } from "../components/answering.js";
 import { useHomeMail } from "../home/HomeMailReview.js";
 import { mailBriefLabel } from "../home/mailBrief.js";
 import { HomeBriefExport } from "../home/HomeBriefExport.js";
@@ -72,7 +73,7 @@ import { chooseHome, classicHome, continuingPages } from "../home/dailyHome.js";
 import "../home/dailyHome.css";
 import { agendaList, foldOverdue, MORE_LATE, workList } from "../home/overview.js";
 import { HomeAgenda } from "../home/HomeAgenda.js";
-import { settleApproval } from "../home/settleApproval.js";
+import { settleApproval, type ApprovalAnswer } from "../home/settleApproval.js";
 import { canAlwaysAllow } from "../home/projectPolicy.js";
 import { NeedsYou as NeedsYouRows } from "../home/NeedsYou.js";
 import { HomeList } from "../home/HomeList.js";
@@ -367,11 +368,11 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     return () => clearTimeout(t);
   }, [composer.until]);
 
-  const act = useCallback((f: () => Promise<unknown> | unknown) => {
+  const act = useCallback((f: () => Promise<unknown> | unknown, current: () => boolean = () => true) => {
     setError(undefined);
-    Promise.resolve()
+    return Promise.resolve()
       .then(f)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+      .catch((e: unknown) => { if (current()) setError(e instanceof Error ? e.message : String(e)); });
   }, []);
 
   // F26: der Entwurf bleibt im Feld, bis die Karte geschrieben ist; scheitert es, sagt das Feld warum
@@ -427,15 +428,16 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const run = snap?.runs.find((r) => r.id === n.runID);
     return run?.data.approval?.callID === n.callID && canAlwaysAllow(run, n.tool, snap?.main.permissions.rules);
   };
+  /** Der Fehler geht auch an die Freigabe zurück: Sonst stünde dort „Allowed“, obwohl nichts erlaubt ist. */
+  const settle = async (n: Extract<NeedsYou, { kind: "approval" }>, how: ApprovalAnswer) => {
+    setError(undefined);
+    try {
+      if (how === "always" && !canRemember(n)) throw new Error("This request has changed. Read it again before you answer.");
+      await settleApproval(client, rt.agents, n, how);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); throw e; }
+  };
   const approve = (n: Extract<NeedsYou, { kind: "approval" }>, how: "allow" | "always" | "no") =>
-    act(async () => {
-      if (isRequest(n.runID)) {
-        onNavigate({ name: "notifications", request: n.runID });
-        return;
-      }
-      if (how === "always" && !canRemember(n)) return;
-      await settleApproval(client, rt.agents, n, how === "no" ? "deny" : how);
-    });
+    isRequest(n.runID) ? onNavigate({ name: "notifications", request: n.runID }) : settle(n, how === "no" ? "deny" : how);
 
   const stopRun = (runID: string) =>
     act(() => rt.stopRun(runID));
@@ -457,7 +459,11 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const waiting = snap && detailItems.find((it) => it.needs && it.runID && snap.runs.some((r) => r.id === it.runID && r.data.taskID === taskID));
     return {
       projects: snap?.projects,
-      onAnswer: (o, context) => context ? rt.runner.answer(taskID, o, context) : act(() => rt.runner.answer(taskID, o)),
+      onAnswer: (o, context) => {
+        const answer = () => rt.runner.answer(taskID, o, context);
+        // Eine abgewiesene Abnahme bringt ein neues Ergebnis mit: Die Karte entsteht neu, ihre eigene Meldung wäre weg.
+        return context && !("resultKey" in context) ? answer() : act(answer, answerTurn(taskID));
+      },
       onConfirm: () => act(() => rt.runner.confirm(taskID)),
       onFile: () => act(() => rt.runner.dismiss(taskID)), onUndo: () => act(() => rt.runner.undo(taskID)),
       onReview: waiting ? () => setSelectedKey(waiting.key) : undefined,
@@ -988,10 +994,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const needs = needsItems.length;
   // Antwort direkt in der Zeile; ein Fehler steht am Eingabefeld und lässt die Zeile stehen.
   const answerApproval = async (it: HomeItem, allow: boolean) => {
-    if (it.needs?.kind !== "approval") return;
-    setError(undefined);
-    try { await settleApproval(client, rt.agents, it.needs, allow ? "allow" : "deny"); }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)); throw e; }
+    if (it.needs?.kind === "approval") await settle(it.needs, allow ? "allow" : "deny");
   };
   const summary = homeListSummary(today);
   // Only the list knows about mail and unfiled ideas. Do not repeat a narrower count in the agent update.

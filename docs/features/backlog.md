@@ -4,7 +4,7 @@
 
 [Funktionskatalog](README.md) · [Prüfprotokoll](pflege.md) · [Heute offen auf GitHub](https://github.com/elija-7580/Based/issues?q=is%3Aissue%20is%3Aopen)
 
-[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **212 offen, 28 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
+[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **214 offen, 28 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
 
 ## Reihenfolge
 
@@ -259,7 +259,8 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#790](https://github.com/elija-7580/Based/issues/790) P1 · Im Teamchat einen Agenten gezielt ansprechen und im selben Thread weiterarbeiten | [team.spec.ts](../../apps/web/e2e/team.spec.ts) | Teilstand | Die Auswahl prüft die Agenten-ID auch bei gleichen Namen und prüft vor der Veröffentlichung erneut den Zugriff. Eigenständige Aufträge durch Mitglieder fehlen. |
 | [#836](https://github.com/elija-7580/Based/issues/836) P1 · Main Agent zeigt Fortschritt und Rückfragen direkt an derselben Auftragskarte | [ProjectActivity.test.tsx](../../apps/web/src/chat/ProjectActivity.test.tsx) | Teilstand | Auftragskarten zeigen den Verlauf und sperren Entscheidungen bei ungeklärten externen Aktionen. Gleichzeitige Aufträge auf Mac und iPhone prüfen. |
 | [#882](https://github.com/elija-7580/Based/issues/882) Experiment · Selbstorganisierende Projektagenten nach SMAT mit Orchestrator-Teams vergleichen | [squads.test.ts](../../packages/brain/test/squads.test.ts) | Zielablauf unbelegt | Projektteams unter denselben Aufgaben und Abnahmekriterien vergleichen. |
-| [#917](https://github.com/elija-7580/Based/issues/917) P1 · „Mark complete“ darf keine geänderten Ergebnisse hinter einer identischen Vorschau abnehmen | [agents-delegation.test.ts](../../packages/brain/test/agents-delegation.test.ts) | Konkreter Befund | In beiden Datenformaten reproduziert. Geänderte Ausgaben hinter Zeichen 160 oder im vierten Ergebnis können trotz alter Abnahme zum Abschluss führen. Auch nach Rückfall auf manuelle Prüfung testen. |
+| [#917](https://github.com/elija-7580/Based/issues/917) P1 · „Mark complete“ darf keine geänderten Ergebnisse hinter einer identischen Vorschau abnehmen | [agents-delegation.test.ts](../../packages/brain/test/agents-delegation.test.ts) | Teilstand | In beiden Datenformaten vor und nach Aktualisierung der Frage geprüft, auch mit Empfehlung und nach Rückfall auf manuelle Prüfung. Integration und Browserprüfung stehen aus. |
+| [#1068](https://github.com/elija-7580/Based/issues/1068) Aufträge: Annahme auf einem nicht abgeglichenen Gerät schließt ein neueres Ergebnis ungelesen ab | [agents-delegation.test.ts](../../packages/brain/test/agents-delegation.test.ts) | Teilstand | Zwei Stores in beiden Datenformaten geprüft, auch bei geteilter Zustellung, gleichzeitiger Korrektur und GitHub-Abschluss. Integration und Praxistest auf zwei Geräten offen. |
 
 ## Pläne und Routinen
 

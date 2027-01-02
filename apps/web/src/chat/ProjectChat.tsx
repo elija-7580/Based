@@ -155,7 +155,7 @@ export function ProjectChat({ client, history, projectID, mode = "page", navigat
           {writable && !entries.length && <BasedEmpty icon={<Icon name="chat" />} title="What should Based work on?" />}
           <BasedShowMore items={entries} limit={8} noun="requests">
             {(shown) => shown.map((entry) => <RequestEntry key={entry.key} entry={entry} client={client} runner={rt.runner} projectName={projectName} writable={writable}
-              disabled={disabled} busy={pending === entry.request?.id && !!pending} act={(id, action) => void act(id, action)} onNavigate={(r) => history.navigate(r)} />)}
+              disabled={disabled} busy={pending === entry.request?.id && !!pending} act={act} onNavigate={(r) => history.navigate(r)} />)}
           </BasedShowMore>
         </div>
         </>}

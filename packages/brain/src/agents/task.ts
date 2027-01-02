@@ -11,7 +11,7 @@
 // Format im Store (ADR 0002: unbekannte Felder bleiben erhalten):
 //   { type: "agentTask", parent: "w", text: <Eingabe, gekürzt>, props: { task: TaskData } }
 import { z } from "zod";
-import { jsonValue } from "@based/core";
+import { jsonValue, schema, type Stamp } from "@based/core";
 import type { ValidPlan } from "./plan.js";
 import { TASK_STATES, type TaskState } from "./taskState.js";
 
@@ -60,7 +60,7 @@ export interface TaskData {
   decisions?: Record<string, Decision>;
   /** Neue Record-IDs je Aktion, vor dem Ausführen vergeben (Idempotenz: existiert die ID, lief die Aktion schon). */
   targets?: Record<string, string>;
-  question?: { actionID?: string; text: string; options: string[] };
+  question?: { actionID?: string; text: string; options: string[]; resultKey?: string };
   /** Antworten auf Rückfragen (für den nächsten Planversuch). */
   answers?: string[];
   /** Warum ein Vorschlag (über Budget, Regel, Modus). */
@@ -75,6 +75,8 @@ export interface TaskData {
   applied?: string[];
   /** Konkrete Teilaufträge dieses Durchgangs, einschließlich aller Schritte gestarteter Pläne. */
   delegatedRunIDs?: string[];
+  /** Nur die ausdrücklich bestätigte Fassung. Frühere Abschlüsse ohne Kennung bleiben gültig. */
+  acceptedResult?: { resultKey: string; runStamps?: Stamp[] };
   /** Ein Prüfversuch je Delegation. Kein Modellaufruf ohne diesen Marker. */
   goalReview?: GoalReview;
   /** Nur beim Anlegen oder einem ausdrücklichen Neuversuch gesetzt. Dieser Auftrag gehört dem Server. */
@@ -125,6 +127,7 @@ export const taskData = z.looseObject({
   log: z.array(z.looseObject({ at: z.number(), text: z.string() })).default([]),
   plan: jsonValue.optional(),
   delegatedRunIDs: z.array(z.string()).optional(),
+  acceptedResult: z.looseObject({ resultKey: z.string(), runStamps: z.array(schema.stamp).optional() }).optional(),
 });
 
 /** Gespeicherten Auftrag lesen; Unbrauchbares → `undefined` (unbekannter Zustand einer neueren Version bleibt im Store). */
@@ -177,7 +180,7 @@ export type TaskEvent = (
   /** Fallback ausgeführt: als Notiz abgelegt. */
   | { type: "filed"; noteID: string; reason: string }
   /** Antwort auf die Rückfrage → neu planen. */
-  | { type: "answer"; option: string; questionAt?: number; projectID?: string }
+  | { type: "answer"; option: string; questionAt?: number; projectID?: string; resultKey?: string }
   /** Vorschlag bestätigt → ausführen. */
   | { type: "confirm" }
   /** Vorschlag/Rückfrage abgelehnt → als Notiz ablegen (nichts geht verloren). */
@@ -279,7 +282,8 @@ export function transition(task: TaskData, event: TaskEvent, at: number): TaskDa
       log(t, at, "Filed as a note: " + event.reason);
       break;
     case "answer":
-      if (event.questionAt !== undefined && task.updatedAt !== event.questionAt) throw new Error("This question changed. Review it again.");
+      if ((event.questionAt !== undefined && task.updatedAt !== event.questionAt)
+        || (event.resultKey !== undefined && !t.delegatedRunIDs?.length)) throw new Error("This question changed. Review it again.");
       if (event.projectID !== undefined) {
         if (!event.projectID || event.questionAt === undefined || t.projectID || t.githubIssue || t.delegatedRunIDs?.length
           || !t.plan?.actions.some(a => a.type === "ask" && a.id === t.question?.actionID)) throw new TransitionError(task.state, event.type);
@@ -288,7 +292,11 @@ export function transition(task: TaskData, event: TaskEvent, at: number): TaskDa
       // Eine Ergebnisprüfung darf niemals den ursprünglichen Plan erneut ausführen.
       if (t.delegatedRunIDs?.length) {
         if (event.option !== ACCEPT_RESULT || !t.question?.options.includes(ACCEPT_RESULT)) throw new TransitionError(task.state, event.type);
+        if (!event.resultKey || event.resultKey !== t.question.resultKey || event.questionAt === undefined) {
+          throw new Error("The result changed. Review the updated request.");
+        }
         t.state = "done";
+        t.acceptedResult = { resultKey: event.resultKey };
         delete t.question;
         log(t, at, "Result accepted");
         break;
@@ -361,6 +369,7 @@ export function transition(task: TaskData, event: TaskEvent, at: number): TaskDa
       break;
     case "undo":
       t.state = "undone";
+      delete t.acceptedResult;
       t.result = event.result;
       delete t.undo;
       log(t, at, event.result);
@@ -388,6 +397,14 @@ export function transition(task: TaskData, event: TaskEvent, at: number): TaskDa
 }
 
 export const ACCEPT_RESULT = "Mark complete";
+
+export interface ResultAcceptance { questionAt: number; resultKey: string }
+
+/** Beim Anzeigen festhalten. Beim Antworten könnte schon eine neue Frage vorliegen. */
+export function resultAcceptance(task: TaskData): ResultAcceptance | undefined {
+  const resultKey = task.question?.resultKey;
+  return task.delegatedRunIDs?.length && resultKey ? { questionAt: task.updatedAt, resultKey } : undefined;
+}
 
 /** Kurzer Titel aus der Eingabe (für den Record-Text). */
 export function taskTitle(input: string): string {

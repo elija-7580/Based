@@ -17,7 +17,9 @@ import { failureKind, LIMIT_PAUSES, TEMPORARY_PAUSES } from "./recovery.js";
 import { Permissions, mainArgument, ruleArguments } from "./permissions.js";
 import { assess, type RuleDecider, type SafetyContext } from "./safety.js";
 import type { PlanningContext, TaskView, RunPatch } from "./store.js";
-import { MAX_PLAN_ATTEMPTS, needsWork, type TaskEvent } from "./task.js";
+import { ACCEPT_RESULT, MAX_PLAN_ATTEMPTS, needsWork, type ResultAcceptance, type TaskEvent } from "./task.js";
+
+export type TaskAnswerContext = { questionAt: number; projectID?: string } | ResultAcceptance;
 
 /** Was der Runner vom Speicher braucht (Store-Worker über den Client; in Tests `localBackend(AgentStore)`). */
 export interface TaskBackend {
@@ -211,10 +213,16 @@ export class TaskRunner {
   // MARK: Knöpfe der Karte
 
   /** Antwort auf eine Rückfrage. */
-  async answer(id: string, option: string, clarification?: { questionAt: number; projectID?: string }): Promise<void> {
+  async answer(id: string, option: string, context?: TaskAnswerContext): Promise<void> {
     const t = await this.o.backend.task(id);
     const q = t.data.question;
     if (t.data.state !== "question" || !q) return;
+    if (context && "resultKey" in context) {
+      if (option !== ACCEPT_RESULT) throw new Error("This question changed. Review it again.");
+      await this.o.backend.apply(id, { type: "answer", option, questionAt: context.questionAt, resultKey: context.resultKey });
+      return;
+    }
+    const clarification = context;
     const askAction = t.data.plan?.actions.find((a) => a.id === q.actionID);
     if (clarification) {
       if (askAction?.type !== "ask" || t.data.updatedAt !== clarification.questionAt || t.data.delegatedRunIDs?.length || t.data.githubIssue) {

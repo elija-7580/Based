@@ -4,6 +4,7 @@
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ANSWER_LIMIT_MS } from "../components/answering.js";
 import type { NativeParts } from "../mobile/nativeScreens.js";
 import type { StoreClient } from "../worker/client.js";
 
@@ -173,6 +174,47 @@ it("solange eine Seite entsteht, sind die Knöpfe sichtbar gesperrt, nach einem 
   fail(new Error("Offline"));
   await vi.waitFor(() => expect(sent!.buttons.some((b) => b.disabled)).toBe(false));
   expect(sent!.error).toBe("Offline");
+});
+
+it("ein zweiter Tipp nimmt kein Ergebnis ab, das erst während der laufenden Antwort kam", async () => {
+  const asked = (resultKey: string) => ({ id: "t9", data: { input: "Website", state: "question", source: "composer", delegatedRunIDs: ["lauf"], updatedAt: 1, question: { text: `${resultKey} draft`, options: ["Mark complete", "File as note"], resultKey } } });
+  let fail = (_: Error) => {};
+  runner.answer.mockImplementationOnce(() => new Promise<void>((_, no) => { fail = no; }));
+  put(asked("first"));
+  show("t9");
+  await vi.waitFor(() => expect(sent?.buttons.map((b) => b.id)).toContain("option:Mark complete"));
+  const first = sent!.key;
+  void say("press", "option:Mark complete", first);
+  await settle();
+  put(asked("second"));
+  flushSync(() => tell());
+  await vi.waitFor(() => expect(sent!.key).not.toBe(first));
+  expect(sent!.buttons.every((b) => b.disabled)).toBe(true);
+  await say("press", "option:Mark complete", sent!.key);
+  expect(runner.answer).toHaveBeenCalledOnce();
+  fail(new Error("The result changed. Review the updated request."));
+  await vi.waitFor(() => expect(sent!.buttons.some((b) => b.disabled)).toBe(false), 3_000);
+  // Jetzt ist das neue Ergebnis zu lesen, und ein Tipp darauf gilt.
+  await say("press", "option:Mark complete", sent!.key);
+  expect(runner.answer).toHaveBeenLastCalledWith("t9", "Mark complete", expect.objectContaining({ resultKey: "second" }));
+});
+
+it("bleibt eine Antwort ganz aus, lässt sich dieselbe Frage wieder beantworten, und ihr später Fehler steht nirgends mehr", async () => {
+  let fail = (_: Error) => {};
+  runner.answer.mockImplementationOnce(() => new Promise<void>((_, no) => { fail = no; }));
+  put({ id: "t10", data: { input: "Website", state: "question", source: "composer", delegatedRunIDs: ["lauf"], updatedAt: 1, question: { text: "First draft", options: ["Mark complete", "File as note"], resultKey: "first" } } });
+  show("t10");
+  await vi.waitFor(() => expect(sent?.buttons.map((b) => b.id)).toContain("option:Mark complete"));
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  void say("press", "option:Mark complete", sent!.key);
+  vi.advanceTimersByTime(ANSWER_LIMIT_MS);
+  vi.useRealTimers();
+  await vi.waitFor(() => expect(sent!.buttons.some((b) => b.disabled)).toBe(false));
+  await say("press", "option:Mark complete", sent!.key);
+  expect(runner.answer).toHaveBeenCalledTimes(2);
+  fail(new Error("The result changed. Review the updated request."));
+  await settle();
+  expect(sent!.error).toBeUndefined();
 });
 
 it("ein Fehler der vorigen Frage steht nicht unter der nächsten", async () => {

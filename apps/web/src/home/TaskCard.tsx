@@ -111,7 +111,7 @@ export function TaskPhase({ card, projectName, ...h }: { card: TaskCardView; pro
               icon={<Icon name="forward" size={16} />} />
           ))}</span>}
         </BasedShowMore> : null}
-        <QuestionChoices key={JSON.stringify([card.id, card.question])} question={card.question} projects={h.projects} onAnswer={h.onAnswer} />
+        <QuestionChoices key={JSON.stringify([card.id, card.question])} taskID={card.id} question={card.question} projects={h.projects} onAnswer={h.onAnswer} />
         <span className="task-actions">
           {card.runID && !card.reviewSteps?.length ? <BasedButton label="Review work" onClick={() => h.onOpenRun(card.runID!)} /> : null}
           <Button variant="ghost" label="File as note" onClick={h.onFile} />

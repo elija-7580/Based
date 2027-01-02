@@ -16,7 +16,7 @@ type StepProps = {
   client: StoreClient;
   writable: boolean;
   disabled: boolean;
-  act: (id: string, action: () => Promise<unknown>) => void;
+  act: (id: string, action: () => Promise<unknown>) => unknown;
 };
 
 function Clarification({ client, run, disabled, act, writable }: StepProps) {

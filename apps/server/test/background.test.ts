@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addCompanyPolicySource, AgentStore, localBackend, ModelEngine, TaskRunner, type AIProvider, type ChatMessage } from "@based/brain";
+import { addCompanyPolicySource, AgentStore, localBackend, ModelEngine, resultAcceptance, TaskRunner, type AIProvider, type ChatMessage } from "@based/brain";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { openNodeDatabase } from "@based/sync/node";
 import { ServerAgents } from "../src/agent-engine.js";
@@ -169,7 +169,7 @@ describe("Server-owned project planning", () => {
     await last.scheduler.cycle();
     expect(last.a.task(id).data).toMatchObject({ state: "question", goalReview: { state: "complete" } });
     expect(last.a.task(id).data.question?.text).toContain("Confirm the image.");
-    await last.web.answer(id, "Mark complete");
+    await last.web.answer(id, "Mark complete", resultAcceptance(last.a.task(id).data));
     await last.scheduler.cycle();
     expect(last.a.task(id).data.state).toBe("done");
     expect(s.seen).toHaveLength(2);

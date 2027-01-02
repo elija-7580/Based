@@ -5,6 +5,7 @@
 import type { AgentSnapshot } from "@based/brain";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ANSWER_LIMIT_MS } from "../components/answering.js";
 import type { HomePreview } from "../home/HomePreview.js";
 import { chooseHome } from "../home/dailyHome.js";
 import { doneItems } from "../home/doneItems.js";
@@ -12,9 +13,12 @@ import { later, mount, settle } from "../shell/testDom.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { Home } from "./Home.js";
 
-const seen = vi.hoisted(() => ({ preview: undefined as unknown, submit: undefined as unknown, assign: vi.fn() }));
-vi.mock("../tasks/runtime.js", () => { const ui = { ready: true, approvals: [], active: [] }; return { tasksRuntime: () => ({ canConverse: () => true, getState: () => ui, subscribe: () => () => undefined, agents: {} }) }; });
-vi.mock("../home/HomePreview.js", async (load) => ({ ...(await load<object>()), HomePreview: (p: unknown) => { seen.preview = p; return null; } }));
+const seen = vi.hoisted(() => ({ preview: undefined as unknown, submit: undefined as unknown, assign: vi.fn(), answer: vi.fn(), realPreview: false, approvals: [] as object[] }));
+vi.mock("../tasks/runtime.js", () => { const ui = { ready: true, get approvals() { return seen.approvals; }, active: [] }; return { tasksRuntime: () => ({ canConverse: () => true, getState: () => ui, subscribe: () => () => undefined, agents: { pendingApprovals: [] }, runner: { answer: seen.answer } }) }; });
+vi.mock("../home/HomePreview.js", async (load) => {
+  const real = await load<typeof import("../home/HomePreview.js")>();
+  return { ...real, HomePreview: (p: Parameters<typeof real.HomePreview>[0]) => { seen.preview = p; return seen.realPreview ? <real.HomePreview {...p} /> : null; } };
+});
 vi.mock("../components/Composer.js", () => ({ Composer: (p: { onSubmit: unknown; placeholder: string }) => { seen.submit = p.onSubmit; return <textarea id="home-ask" placeholder={p.placeholder} />; } }));
 vi.mock("../home/PlannerControls.js", () => ({ PlannerControls: () => null }));
 vi.mock("../components/ModelState.js", async (load) => ({ ...(await load<object>()), ModelState: () => null }));
@@ -62,7 +66,7 @@ beforeEach(() => {
     },
     taskAssignees: () => ({ assignable: true, assignees: [] }), undoable: () => ({ ok: true, step: "s" }) };
 });
-afterEach(() => { view.unmount(); for (const k of [...doneItems.get()]) doneItems.remove(k as string); vi.unstubAllGlobals(); });
+afterEach(() => { seen.realPreview = false; seen.approvals = []; seen.answer.mockReset(); view.unmount(); for (const k of [...doneItems.get()]) doneItems.remove(k as string); vi.unstubAllGlobals(); });
 
 it("E14-003: eine Zuweisung, die spät ankommt, zieht die Auswahl nicht vom Auftrag weg, dem man gerade schreibt", async () => {
   const run = (id: string, status: string, more: object) => ({ id, data: { kind: "subagent", status, title: id, agentID: "A", createdAt: Date.now() - 60_000, updatedAt: Date.now() - 30_000, startedAt: Date.now() - 60_000, finishedAt: status === "done" ? Date.now() - 30_000 : undefined, ...more } });
@@ -227,4 +231,77 @@ it("offers an empty workspace one clear start instead of empty sections", async 
   expect(view.host.querySelector("[data-testid=home-start]")?.textContent).toContain("Create your first page");
   for (const id of ["home-undated", "home-active-projects", "home-continue", "home-empty", "home-clear"])
     expect(!!view.host.querySelector(`[data-testid=${id}]`), id).toBe(false);
+});
+
+it.each(["classic", "daily"] as const)("sagt auf Home (%s), warum „Mark complete“ nicht galt, obwohl die Karte mit dem neuen Ergebnis neu entsteht", async (kind) => {
+  const delegated = (resultKey: string, result: string) => ({ ...snap, tasks: [{ id: "abnahme", data: { input: "Website", state: "question",
+    runID: "main", delegatedRunIDs: ["main"], createdAt: Date.now() - 300_000, updatedAt: Date.now() - 60_000,
+    question: { text: `${result}\nDoes this meet the goal “Website”?`, options: ["Mark complete", "File as note"], resultKey } } }] }) as unknown as AgentSnapshot;
+  const c = client(), reject = later<void>();
+  seen.realPreview = true;
+  seen.answer.mockReturnValue(reject.promise);
+  try {
+    chooseHome(kind);
+    await show(delegated("first", "First draft"), c);
+    // Die Tagesansicht nennt erst nur die Frage, die Knöpfe stehen dahinter.
+    if (!view.button("Mark complete")) view.press("First draft\nDoes this meet the goal “Website”?");
+    await settle();
+    view.press("Mark complete");
+    view.press("Mark complete");
+    await settle();
+    expect(seen.answer).toHaveBeenCalledExactlyOnceWith("abnahme", "Mark complete", expect.objectContaining({ resultKey: "first" }));
+    view.render(<Home client={c} state={state(delegated("second", "Second draft"))} showDetails={false} onOpenPage={() => undefined} onNavigate={() => undefined} onNewPage={() => undefined} />);
+    // Der zweite Klick eines Doppelklicks träfe sonst die neue Karte und nähme ein Ergebnis ab, das niemand gelesen hat.
+    expect(view.button("Mark complete")?.disabled).toBe(true);
+    view.press("Mark complete");
+    await settle();
+    expect(seen.answer).toHaveBeenCalledOnce();
+    reject.reject(new Error("The result changed. Review the updated request."));
+    await settle();
+    expect(view.text()).toContain("Second draft");
+    expect(view.text().split("The result changed. Review the updated request.")).toHaveLength(2);
+    await vi.waitFor(() => expect(view.button("Mark complete")?.disabled).toBe(false), 3_000);
+  } finally { flushSync(() => chooseHome("classic")); }
+});
+
+it.each(["classic", "daily"] as const)("bleibt eine Antwort auf Home (%s) ganz aus, geht „Mark complete“ wieder, und ihr später Fehler stört nicht mehr", async (kind) => {
+  const snapshot = { ...snap, tasks: [{ id: "verloren-" + kind, data: { input: "Website", state: "question", runID: "main", delegatedRunIDs: ["main"],
+    createdAt: Date.now() - 300_000, updatedAt: Date.now() - 60_000, question: { text: "First draft", options: ["Mark complete", "File as note"], resultKey: "first" } } }] } as unknown as AgentSnapshot;
+  const lost = later<void>();
+  seen.realPreview = true;
+  seen.answer.mockReturnValueOnce(lost.promise).mockResolvedValueOnce(undefined);
+  try {
+    chooseHome(kind);
+    await show(snapshot);
+    if (!view.button("Mark complete")) view.press("First draft");
+    await settle();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    view.press("Mark complete");
+    vi.advanceTimersByTime(ANSWER_LIMIT_MS);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(view.button("Mark complete")?.disabled).toBe(false));
+    view.press("Mark complete");
+    await settle();
+    expect(seen.answer).toHaveBeenCalledTimes(2);
+    lost.reject(new Error("The result changed. Review the updated request."));
+    await settle();
+    expect(view.text()).not.toContain("The result changed.");
+  } finally { vi.useRealTimers(); flushSync(() => chooseHome("classic")); }
+});
+
+it("zeigt nach einer gescheiterten Freigabe kein „Allowed“ und lässt noch einmal antworten", async () => {
+  const ask = { ...snap, runs: [{ id: "lauf", data: { kind: "subagent", status: "needsYou", title: "Research", agentID: "A", createdAt: Date.now() - 60_000, updatedAt: Date.now() - 30_000, startedAt: Date.now() - 60_000 } }] } as unknown as AgentSnapshot;
+  seen.realPreview = true;
+  seen.approvals = [{ runID: "lauf", callID: "c1", name: "create_page", input: { title: "Plan" } }];
+  await show(ask);
+  flushSync(() => (document.querySelector<HTMLElement>("[data-testid=home-row]"))!.click());
+  // Dieselbe Frage steht auch in der Zeile; gemeint ist die geöffnete Ansicht daneben.
+  const opened = () => document.querySelector<HTMLElement>("[data-testid=home-approval]")!;
+  const allow = () => [...opened().querySelectorAll("button")].find((b) => b.textContent?.trim() === "Allow");
+  await vi.waitFor(() => expect(allow()?.disabled).toBe(false));
+  flushSync(() => allow()!.click());
+  await settle();
+  expect(view.text()).toContain("This request was already answered. Nothing was changed.");
+  expect(opened().textContent).not.toContain("Allowed");
+  expect(allow()?.disabled).toBe(false);
 });

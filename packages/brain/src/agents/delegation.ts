@@ -3,7 +3,9 @@
 //
 // Rückgabe an den Hauptagenten: Nur die Teilaufträge der aktuellen Ausführung zählen.
 // Ein späterer Termin oder eine Nachfrage kann dieselbe taskID haben, gehört aber nicht dazu.
+import { derivedID } from "@based/core";
 import { retryBlock } from "./activity.js";
+import { runAttempt } from "./recovery.js";
 import type { Rec, RunData } from "./records.js";
 import { NOTE_OPTION } from "./runner.js";
 import { ACCEPT_RESULT, type TaskData, type TaskEvent } from "./task.js";
@@ -24,6 +26,7 @@ export function sameReturn(task: TaskData, event: ReturnEvent): boolean {
     if (review.state === "complete" && (prior.state !== "complete" || review.text !== prior.text)) return false;
   }
   return event.result === task.result && event.question?.text === task.question?.text
+    && event.question?.resultKey === task.question?.resultKey
     && JSON.stringify(event.question?.options) === JSON.stringify(task.question?.options);
 }
 
@@ -68,5 +71,14 @@ export function delegationReturn(
   });
   if (outputs.length > 3) summary.push(`+${outputs.length - 3} more results in Agents`);
   const result = summary.join("\n");
-  return question(result, `${result}\nDoes this meet the goal “${goal}”?`, [ACCEPT_RESULT]);
+  // Auch Zwischenergebnisse, weitere Zweige und der ungekürzte Wortlaut gehören zur Abnahme.
+  // Beim Wiederholen kann die Laufkennung gleich bleiben. Nur der Schlüssel kommt in den Auftrag.
+  const main = task.runID ? readRun(task.runID)?.data : undefined;
+  const resultKey = derivedID("delegation-results", JSON.stringify([
+    taskID, task.runID, main && runAttempt(main), task.serverRequest, task.projectID, task.input, task.answers,
+    steps.map(({ id, name, data }) => [id, runAttempt(data), name, data.dependsOn, data.result]),
+  ]));
+  return { type: "returned", result, question: {
+    text: `${result}\nDoes this meet the goal “${goal}”?`, options: [ACCEPT_RESULT, NOTE_OPTION], resultKey,
+  } };
 }

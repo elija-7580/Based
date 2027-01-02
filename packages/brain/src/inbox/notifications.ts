@@ -189,13 +189,17 @@ export interface TaskSource {
   data: TaskData;
 }
 
-/** Der Hauptagent wartet auf den Menschen: Rückfrage oder Vorschlag. Je Frage eine Benachrichtigung (Stand `updatedAt`). */
+/** Dieselbe Abschlussfrage kann auf zwei Geräten zu verschiedenen Zeiten entstehen. */
+export const taskQuestionKey = (task: TaskData) => task.question?.resultKey
+  ? [task.question.resultKey, task.question.text] : [String(task.updatedAt)];
+
+/** Der Hauptagent wartet auf den Menschen: Rückfrage oder Vorschlag. Je Frage eine Benachrichtigung. */
 export function taskNotifications(tasks: readonly TaskSource[]): NotificationDraft[] {
   const out: NotificationDraft[] = [];
   for (const t of tasks) {
     if (!waitsForUser(t.data)) continue;
     const question = t.data.state === "question";
-    out.push(draft(["taskQuestion", t.id, t.data.state, String(t.data.updatedAt)], {
+    out.push(draft(["taskQuestion", t.id, t.data.state, ...taskQuestionKey(t.data)], {
       kind: "taskQuestion", at: t.data.updatedAt, key: `task:${t.id}`,
       title: question ? "Main agent needs your answer" : "Main agent proposes a plan",
       subject: clip(t.title, 120), body: clip(question ? t.data.question?.text : t.data.proposal?.join(" · ")),

@@ -286,13 +286,17 @@ Tickets · [#580](https://github.com/elija-7580/Based/issues/580) · [#635](http
 
 ## Agenten und Teams
 
+Entwicklungsbranch · „Mark complete“ auf der Auftragskarte bestätigt den angezeigten Versuch mit allen Ergebnissen. Ändert sich eine Ausgabe, bleibt derselbe Auftrag zur erneuten Prüfung offen, auch bei gleicher Vorschau. Die Prüfung in Web, Mac und der mobilen Auftragsansicht braucht keinen weiteren Modellaufruf und gibt kein Werkzeug frei. [Abgleich](../../packages/brain/src/agents/delegation.ts) · [Tests beider Datenformate](../../packages/brain/test/agents-delegation.test.ts) · [Antwort der Karte](../../apps/web/src/components/QuestionChoices.test.tsx)
+
+Entwicklungsbranch · Nimmt ein Gerät eine ältere Fassung ab, öffnen App und Server nach dem Abgleich dieselbe Frage mit dem neuen Ergebnis. Bei delegierten GitHub-Aufträgen muss das Ergebnis vor dem Schließen bestätigt sein. Abschlüsse älterer Clients ohne Ergebnisbindung bleiben bestehen. [Store](../../packages/brain/src/agents/store.ts) · [Zwei-Geräte-Tests](../../packages/brain/test/agents-delegation.test.ts)
+
 Entwicklungsbranch · Der Server bricht laufende Agentenaufträge bei geänderten Agenten- oder Projektrechten, entfernten Verbindungen und pausierten Projekten ab. Verspätete Antworten werden verworfen. [Code](../../apps/server/src/run-access.ts) · [Prüfung](../../apps/server/test/run-access.test.ts)
 
 Agenten und Skills konfigurieren, Spezialisten in Squads zusammenarbeiten lassen, Rückfragen beantworten und Fortschritt verfolgen.
 
 Einstieg und Belege · [agents](../../packages/brain/src/agents) · [test](../../packages/brain/test) · [team.spec.ts](../../apps/web/e2e/team.spec.ts) · [squad-map.spec.ts](../../apps/web/e2e/squad-map.spec.ts) · [chain-agents.spec.ts](../../apps/web/e2e/chain-agents.spec.ts) · [chat-requests.spec.ts](../../apps/web/e2e/chat-requests.spec.ts) · [team-skills.spec.ts](../../apps/web/e2e/team-skills.spec.ts)
 
-Tickets · [#641](https://github.com/elija-7580/Based/issues/641) · [#662](https://github.com/elija-7580/Based/issues/662) · [#693](https://github.com/elija-7580/Based/issues/693) · [#698](https://github.com/elija-7580/Based/issues/698) · [#706](https://github.com/elija-7580/Based/issues/706) · [#790](https://github.com/elija-7580/Based/issues/790) · [#836](https://github.com/elija-7580/Based/issues/836) · [#882](https://github.com/elija-7580/Based/issues/882) · [#917](https://github.com/elija-7580/Based/issues/917)
+Tickets · [#641](https://github.com/elija-7580/Based/issues/641) · [#662](https://github.com/elija-7580/Based/issues/662) · [#693](https://github.com/elija-7580/Based/issues/693) · [#698](https://github.com/elija-7580/Based/issues/698) · [#706](https://github.com/elija-7580/Based/issues/706) · [#790](https://github.com/elija-7580/Based/issues/790) · [#836](https://github.com/elija-7580/Based/issues/836) · [#882](https://github.com/elija-7580/Based/issues/882) · [#917](https://github.com/elija-7580/Based/issues/917) · [#1068](https://github.com/elija-7580/Based/issues/1068)
 
 ## Pläne und Routinen
 
