@@ -86,6 +86,27 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+// Die Kennung des Geräts kommt beim ersten Besuch erst, wenn der Speicher antwortet. Sie traf hier manchmal zwischen die
+// beiden Klicks, und das Diktat verschwand ohne ein Wort. Der Test hält sie so lange zurück.
+test("Dictate on a first visit survives the device ID arriving between the two clicks", async ({ page }) => {
+  await page.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    let arrive: (() => void) | undefined;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === "based.device") arrive = () => write.call(this, key, value);
+      else write.call(this, key, value);
+    };
+    (globalThis as unknown as { __arrive: () => boolean }).__arrive = () => { arrive?.(); return !!arrive; };
+  });
+  await open(page, "#chat", { microphone: "allowed", speech: "denied" });
+  await page.getByTestId("dictate").first().click({ timeout: 30_000 });
+  const status = page.getByTestId("dictation-status");
+  await expect(status).toContainText("Apple may process what you say");
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __arrive: () => boolean }).__arrive())).toBe(true);
+  await status.getByRole("button", { name: "Start dictation" }).click();
+  await expect(status).toContainText("doesn't let Based use speech recognition");
+});
+
 test("Mac permissions are not offered in the browser", async ({ page }) => {
   await page.goto("/#prefs-overview");
   await expect(page.getByTestId("settings-section-mac-access")).toHaveCount(0);

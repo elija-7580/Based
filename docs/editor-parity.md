@@ -24,7 +24,7 @@ neuen Editor auf dem Mac abgenommen hat.
 | Inhaltsverzeichnis | should | ja | |
 | Breadcrumb-Block | could | nein | |
 | Spalten 2–5 | should | ja | Slash „2–5 columns“, Ziehen, Breite ziehen |
-| Einfache Tabelle | should | ja | Seit 28.12.2026 wie in Notion bedienbar: Griffe zum Ziehen und für das Menü, Mehrfachauswahl, Breiten, „+“ an den Rändern, Farben, Kopfzeile und Kopfspalte, Formatierung, Links, Erwähnungen und Formeln in Zellen, Einfügen aus Excel und Google Sheets. Aussehen und Tasten: `docs/design/elements.md`, „Einfache Tabelle“ |
+| Einfache Tabelle | should | ja | Seit 28.12.2026 wie in Notion bedienbar: Griffe zum Ziehen und für das Menü, Mehrfachauswahl, Breiten, „+“ an den Rändern, Farben, Kopfzeile und Kopfspalte, Formatierung, Links, Erwähnungen und Formeln in Zellen, Einfügen aus Excel und Google Sheets; seit 1.1.2027 „Turn into database“ im Blockmenü. Aussehen und Tasten: `docs/design/elements.md`, „Einfache Tabelle“ |
 | Synced Block | could | ja | Original und Kopie zeigen und bearbeiten; „Copy and sync“ im Blockmenü und Einfügen von `based-sync:` (14.11.) |
 | Button-Block | could | ja | Teil 6.5: Klick führt die Schritte aus (Insert blocks, Add page to, Open page, Open added page, Open link, Show confirmation; `runButton` im Kern), „Edit“ mit Schritten und Vorlage, Slash „Button“ |
 | Unterseite im Inhalt | must | ja | |

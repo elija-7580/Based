@@ -16,7 +16,7 @@ import { IDS, smallWorld, type World } from "./fixtures/hybrid-world.js";
 type Files = Record<string, Uint8Array>;
 type Obj = { [k: string]: JSONValue };
 const F = OFFLINE_FINDING, D = DESCRIPTION_FINDING;
-const OPTIONS = { exportOnly: false, exportSkewHours: -1e6 };
+const OPTIONS = { exportOnly: false, exportSkewHours: -1e6, templates: false };
 
 function target() {
   const store = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "t" });
@@ -338,7 +338,7 @@ describe("Einzelabfragen der Spalten", () => {
     expect(prop(s, P, "Budget")).toMatchObject({ numberFormat: "euro", description: "Planned" });
     expect(prop(s, P, "Timeline").dateFormat).toBe("DD/MM/YYYY");
     expect(prop(s, P, "Start").type).toBe("button");
-    expect(JSON.stringify(report.state).match(/Button actions ignored/g)).toHaveLength(1);
+    expect(JSON.stringify(report.state.warnings).match(/Button actions ignored/g)).toHaveLength(1);
   });
 
   it("kaputte Zeilen werden mit Nummer abgelehnt", () => {

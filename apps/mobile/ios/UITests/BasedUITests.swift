@@ -657,6 +657,68 @@ final class BasedUITests: XCTestCase {
         XCTAssertLessThanOrEqual(menu.frame.maxX, app.frame.maxX, "With large text the page is wider than the screen in landscape")
     }
 
+    /// What lies over the workspace on a wide iPad can be closed, also with large text and the keyboard up: the row at the
+    /// side and the chat begin below the clock, and a choice opens once.
+    func testPadOverlays() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Only on an iPad")
+        try launch(pad: true, arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"])
+        func button(_ name: String) -> XCUIElement { app.webViews.buttons[name].firstMatch }
+        /// Every button of these names stands below the clock and takes a finger.
+        func free(_ names: [String], _ where: String) {
+            for name in names {
+                let found = button(name)
+                guard found.waitForExistence(timeout: 8) else { XCTFail("\(`where`): \(name) is missing"); continue }
+                XCTAssertGreaterThanOrEqual(found.frame.minY, 24, "\(`where`): \(name) lies behind the clock")
+                XCTAssertTrue(found.isHittable, "\(`where`): \(name) takes no finger")
+            }
+        }
+        XCTAssertTrue(app.webViews.staticTexts["Hammer"].firstMatch.waitForExistence(timeout: 15), "The table does not open")
+
+        tap { app.webViews.staticTexts["Hammer"].firstMatch.tap() }
+        pause(2)
+        photo("96-pad-row")
+        free(["Close", "Open as full page"], "The row at the side")
+        press(button("Close"), "Close")
+        photo("96-pad-row-closed")
+
+        press(button("Sort"), "Sort")
+        let first = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Name")).allElementsBoundByIndex.last { abs($0.frame.midY - button("Name").frame.midY) > 20 && $0.isHittable }
+        press(try XCTUnwrap(first, "No field to sort by"), "the field to sort by")
+        photo("96-pad-sort")
+        for (name, choice) in [("Sort property", "Tags"), ("Direction", "Descending")] {
+            press(app.webViews.descendants(matching: .any)[name].firstMatch, name)
+            photo("96-pad-sort-\(choice)")
+            // The column of the table has the same name, so only what lies outside the workspace counts.
+            let all = app.buttons.matching(NSPredicate(format: "label == %@", choice)).count, web = app.webViews.buttons.matching(NSPredicate(format: "label == %@", choice)).count
+            XCTAssertEqual(all - web, 1, "\(name) does not open once")
+            app.buttons.matching(NSPredicate(format: "label == %@", choice)).allElementsBoundByIndex.last { $0.isHittable }?.tap()
+            pause(1)
+        }
+        photo("96-pad-sorted")
+        app.terminate()
+
+        try launch(pad: true, arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"])
+        press(button("Inbox"), "Inbox")
+        photo("96-pad-inbox")
+        press(button("Ask your main agent"), "the main agent")
+        pause(2)
+        photo("96-pad-chat")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "The chat opens without the keyboard")
+        free(["Close chat", "Open full size"], "The chat")
+        press(button("Close chat"), "Close chat")
+        XCTAssertTrue(button("Ask your main agent").waitForExistence(timeout: 5), "The chat stays open")
+
+        press(button("Search"), "Search")
+        app.typeText("Säge")
+        let found = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Säge'")).firstMatch
+        XCTAssertTrue(found.waitForExistence(timeout: 8), "The search does not find the row")
+        pause(2)
+        photo("96-pad-search")
+        // A page that only has a similar word ("Pages") may follow, but never stands above the exact hit.
+        let similar = app.webViews.staticTexts["Everything in Based"].firstMatch
+        if similar.exists { XCTAssertLessThan(found.frame.minY, similar.frame.minY, "“Pages” stands above “Säge”") }
+    }
+
     func testWalk() throws {
         try launch()
         XCTAssertTrue(list.waitForExistence(timeout: 10), "Home is not drawn by SwiftUI")

@@ -4,7 +4,7 @@
 
 [Funktionskatalog](README.md) · [Prüfprotokoll](pflege.md) · [Heute offen auf GitHub](https://github.com/elija-7580/Based/issues?q=is%3Aissue%20is%3Aopen)
 
-[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **188 offen, 16 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
+[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **191 offen, 16 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
 
 ## Reihenfolge
 
@@ -47,7 +47,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 
 | Issue | Prüfpfad | Stand | Nächster Schritt oder Ergebnis |
 |---|---|---|---|
-| [#563](https://github.com/elija-7580/Based/issues/563) Web-Clipper: Webseiten mit einem Klick in Based speichern | [editor-bookmark.spec.ts](../../apps/web/e2e/editor-bookmark.spec.ts) | Zielablauf unbelegt | Auswahl, Titel und Quelladresse aus einem echten Browser weiterreichen. |
+| [#563](https://github.com/elija-7580/Based/issues/563) Web-Clipper: Webseiten mit einem Klick in Based speichern | [clipper.spec.ts](../../apps/web/e2e/clipper.spec.ts) | Teilstand | Erweiterung für Chrome vorhanden: Auswahl, Artikel oder ganze Seite in Eingang, Seite oder Datenbank, am 01.01. in Chromium gegen einen lokalen Server bestanden. Offen sind die echte Tastenkombination und die Zugriffsfrage des Browsers, ein Lauf in Safari (nur die Umwandlung ist geprüft) und die Veröffentlichung in den Stores. |
 | [#591](https://github.com/elija-7580/Based/issues/591) Bitten um Zugänge aus Hintergrundläufen im Eingang zeigen | [requests-list.test.ts](../../packages/brain/test/requests-list.test.ts) | Teilnachweis | Eine Hintergrundanfrage aus den Einstellungen in den Eingang übernehmen und auflösen. |
 | [#597](https://github.com/elija-7580/Based/issues/597) Agents: Anfragen direkt in der Zeile entscheiden | [home-assign-approve.spec.ts](../../apps/web/e2e/home-assign-approve.spec.ts) | Teilnachweis | Anfrage in Agents direkt entscheiden und Verschwinden in der Inbox bestätigen. |
 | [#658](https://github.com/elija-7580/Based/issues/658) Smart Inbox: Fotos, Scans und Notizen automatisch einordnen | [capture-filing.test.ts](../../apps/server/test/capture-filing.test.ts) | Teilnachweis | Foto, Scan und Text mit falscher Zuordnung einreichen und manuell berichtigen. |
@@ -61,7 +61,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 |---|---|---|---|
 | [#642](https://github.com/elija-7580/Based/issues/642) „Verlinkt von“ an jedem Objekt zeigen | [Backlinks.tsx](../../apps/web/src/components/Backlinks.tsx) | Teilnachweis | Rückverweise auch für Aufgaben, Personen, Mails und Dateien prüfen. |
 | [#657](https://github.com/elija-7580/Based/issues/657) Formelblock mit LaTeX | [history-katex.spec.ts](../../apps/web/e2e/history-katex.spec.ts) | Geschlossen | Block- und Inline-Gleichungen sind im Editor verfügbar. Die Offline-Prüfung mit KaTeX einschließlich Bearbeitung bestand am 31.12. in Chromium und WebKit. (apps/web/e2e/history-katex.spec.ts:73) |
-| [#677](https://github.com/elija-7580/Based/issues/677) Einfache Tabelle in eine Datenbank umwandeln | [simple-table.spec.ts](../../apps/web/e2e/simple-table.spec.ts) | Zielablauf unbelegt | Tabelle mit leeren Zellen umwandeln und Inhalt vor und nach Undo vergleichen. |
+| [#677](https://github.com/elija-7580/Based/issues/677) Einfache Tabelle in eine Datenbank umwandeln | [simple-table.spec.ts](../../apps/web/e2e/simple-table.spec.ts) | Umgesetzt | „Turn into database“ im Blockmenü. Kopfzeile, Formatierung, Links, Erwähnungen, leere Zellen, doppelte Namen und Undo am 1.1.2027 im Kern sowie in Chromium und WebKit geprüft. Mac und iPhone am Gerät offen. |
 
 ## Zusammenarbeit
 
@@ -106,7 +106,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | Issue | Prüfpfad | Stand | Nächster Schritt oder Ergebnis |
 |---|---|---|---|
 | [#652](https://github.com/elija-7580/Based/issues/652) Graph übersichtlicher und beständig anordnen | [graph-layout.spec.ts](../../apps/web/e2e/graph-layout.spec.ts) | Teilnachweis | Große Graphen nach Neustart auf Anordnung und Lesbarkeit prüfen. |
-| [#654](https://github.com/elija-7580/Based/issues/654) Whiteboard: die letzten beiden Ausbaustufen | [board.spec.ts](../../apps/web/e2e/board.spec.ts) | Teilnachweis | Die in BSD-268 und BSD-269 beschriebenen Stufen gegenüber dem aktuellen Board abgrenzen. |
+| [#654](https://github.com/elija-7580/Based/issues/654) Whiteboard: die letzten beiden Ausbaustufen | [board.spec.ts](../../apps/web/e2e/board.spec.ts) | Teilnachweis | Abgleich der Stufen steht in PR #943 (Import einzelner Dateien) und #941 (Tastatur, „Open as board“). Lasso-Menü und Handschrifterkennung folgen getrennt; Stift und Sheet auf echtem iPhone und iPad prüfen. |
 
 ## Dateien und Drive
 
@@ -121,6 +121,9 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 
 | Issue | Prüfpfad | Stand | Nächster Schritt oder Ergebnis |
 |---|---|---|---|
+| [#899](https://github.com/elija-7580/Based/issues/899) Notion-Datenbankvorlagen übernehmen | [notion-templates.test.ts](../../packages/core/test/notion-templates.test.ts) | Praxisnachweis offen | Mit einem echten Notion-Workspace prüfen: Vorlagen, Standard, Bericht und erneuter Import. |
+| [#900](https://github.com/elija-7580/Based/issues/900) Offene Notion-Kommentare übernehmen | [notion-comments.test.ts](../../packages/brain/test/notion-comments.test.ts) | Praxisnachweis offen | Mit einem echten Notion-Workspace prüfen: Leserecht, Antworten, Textstellen und erneuter Import. |
+| [#898](https://github.com/elija-7580/Based/issues/898) Notion-Import: Vorschau und verlinkter Bericht | [notion-preview.spec.ts](../../apps/web/e2e/notion-preview.spec.ts) | Praxisnachweis offen | Mit einem echten Notion-Workspace und in der Desktop-App prüfen: Zahlen, Abbrechen, Ziele im Bericht. |
 | [#622](https://github.com/elija-7580/Based/issues/622) Notion-Workspace vollständig übernehmen | [notion-hybrid.spec.ts](../../apps/web/e2e/notion-hybrid.spec.ts) | Praxisnachweis offen | Vollständigen Beispielimport mit Ansichten, Dateien und Relationen vergleichen. |
 | [#648](https://github.com/elija-7580/Based/issues/648) Seiten nach GitHub oder WordPress veröffentlichen | [sharing.md](../../docs/sharing.md) | Zielablauf unbelegt | Vorschau und bestätigte Veröffentlichung je Ziel getrennt planen. |
 
@@ -332,8 +335,8 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | Issue | Prüfpfad | Stand | Nächster Schritt oder Ergebnis |
 |---|---|---|---|
 | [#578](https://github.com/elija-7580/Based/issues/578) Neue Geräte beim ersten Abgleich schneller starten | [first-pull.test.ts](../../apps/server/test/first-pull.test.ts) | Entscheidung | Schnellstart erst nach Vergleich mit dem vollständigen Erstabgleich bewerten. #569 ist Vorarbeit. |
-| [#602](https://github.com/elija-7580/Based/issues/602) Gleichzeitiges Schreiben ohne Netz: ein Dokument je Seite und Gerät | [collab-text.test.ts](../../apps/server/test/collab-text.test.ts) | Teilstand | Der frühere Vorgänger #519 ist integriert. Die Diagnose für doppelte Zeichen wird unter #781 geführt. (#519, #781) Hier den Offline-Fall mit Enter mitten im Wort und die letzten Eingaben bei Serverabbruch prüfen. Die Doppelzählung in zwei Fenstern nur in #781 untersuchen. |
-| [#604](https://github.com/elija-7580/Based/issues/604) Abgleich: seltene Randfälle | [long-away.test.ts](../../apps/server/test/long-away.test.ts) | Teilnachweis | Löschung und Wiederverbindung je Randfall reproduzieren. Doppelzeichen unter #781 führen. |
+| [#602](https://github.com/elija-7580/Based/issues/602) Gleichzeitiges Schreiben ohne Netz: ein Dokument je Seite und Gerät | [collab-text.test.ts](../../apps/server/test/collab-text.test.ts) | Teilstand | Der frühere Vorgänger #519 ist integriert. Die Diagnose für doppelte Zeichen wird unter #781 geführt. (#519, #781) Enter mitten im Wort und die letzten Eingaben bei Serverabbruch sind mit [same-time-edits.test.ts](../../apps/server/test/same-time-edits.test.ts) und [live-text-ack.test.ts](../../apps/server/test/live-text-ack.test.ts) belegt. Die Doppelzählung in zwei Fenstern nur in #781 untersuchen. |
+| [#604](https://github.com/elija-7580/Based/issues/604) Abgleich: seltene Randfälle | [long-away.test.ts](../../apps/server/test/long-away.test.ts) | Teilnachweis | Gelöschtes Wort nach Neustart und gleichzeitige Optionen sind belegt ([live-text-ack.test.ts](../../apps/server/test/live-text-ack.test.ts), [same-time-edits.test.ts](../../apps/server/test/same-time-edits.test.ts)). Offen bleiben volle Platte am Gerät, unvollständiges erstes Laden, leere Aufgabe mit nicht geladener Erwähnung und die Last vieler Geräte. Doppelzeichen unter #781 führen. |
 | [#670](https://github.com/elija-7580/Based/issues/670) Abgleich Ende zu Ende verschlüsselt und Hosting in der EU | [sync-protocol.md](../../docs/sync-protocol.md) | Entscheidung offen | Anforderungen an EU-Betrieb und serverseitige Agenten vor Produktentscheidung dokumentieren. |
 | [#672](https://github.com/elija-7580/Based/issues/672) Based unter schlechten Bedingungen: Korrekturen auf main bringen | [collab-full-disk.test.ts](../../apps/server/test/collab-full-disk.test.ts) | Teilstand | Die Änderungen sind auf main und in Update 19 enthalten. Der frühere Merge-Auftrag ist erledigt. (#519, #617) Für die betreffende Auslieferung die Reihenfolge Server vor Apps anhand der Versionsstände belegen. Die Mac-Abnahme gehört zu #617. |
 | [#781](https://github.com/elija-7580/Based/issues/781) Seitensynchronisation kann einzelne Zeichen bei zwei Fenstern und Netzunterbrechungen verdoppeln | [live-text-soak.test.ts](../../apps/web/src/worker/live-text-soak.test.ts) | Teilstand | Der Regressionstest erhält auch absichtlich wiederholte Ausrufezeichen. Zwei alte Stände verlieren beim Schreiben die Zeichenidentität. 26 aktuelle Editorfälle und 18 Unterbrechungsläufe in zwei Datenformaten bestanden. Die ursprünglichen CI-Abläufe lassen sich ohne deren Traces nicht exakt zuordnen. |
@@ -358,7 +361,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#612](https://github.com/elija-7580/Based/issues/612) iPhone: drei Entscheidungen zur Bedienung | [phone-native-table.spec.ts](../../apps/web/e2e/phone-native-table.spec.ts) | Entscheidung | Drei Bedienentscheidungen inklusive Tabellenbearbeitung festhalten. |
 | [#618](https://github.com/elija-7580/Based/issues/618) iPhone-App in den App Store bringen | [mobile.md](../../docs/mobile.md) | Entscheidung | Freigabe und App-Store-Voraussetzungen separat von TestFlight nachweisen. |
 | [#620](https://github.com/elija-7580/Based/issues/620) Push-Mitteilungen auf iPhone und Android | [mobile.md](../../docs/mobile.md) | Praxisnachweis offen | Zustellung einer Rückfrage auf beiden Plattformen bei geschlossener App belegen. |
-| [#680](https://github.com/elija-7580/Based/issues/680) iPad: Chat und Seitenfenster verdecken das Schließen, weitere Fehler | [ipad-touch.spec.ts](../../apps/web/e2e/ipad-touch.spec.ts) | Praxisnachweis offen | Auf dem iPad Chat und Seitenfenster schließen und Suche sowie Menüs nachprüfen. |
+| [#680](https://github.com/elija-7580/Based/issues/680) iPad: Chat und Seitenfenster verdecken das Schließen, weitere Fehler | [ipad-touch.spec.ts](../../apps/web/e2e/ipad-touch.spec.ts) | Praxisnachweis offen | Alle vier Punkte im iPad-Simulator behoben (testPadOverlays). Am echten iPad mit Tastatur nachprüfen. |
 | [#681](https://github.com/elija-7580/Based/issues/681) iPhone SE mit größter Schrift: abgeschnittene und verdeckte Texte | [BasedUITests.swift](../../apps/mobile/ios/UITests/BasedUITests.swift) | Praxisnachweis offen | Monatsname, untere Knöpfe, Stiftmenü und erster Start behoben und am iPhone SE im Simulator geprüft (testLargest, testAFirstStartLargest, testCalendarLongMonth, testPaste). VoiceOver und Tippflächen am echten Gerät nachprüfen. |
 
 ## Android
