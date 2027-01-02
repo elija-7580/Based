@@ -16,6 +16,7 @@ import { historyOf } from "./history.js";
 import { meetingTranscript, meetingBlocks, FIRST_KEY, dbops, isTrashed, keyBetween, plainText, setRelation, trashPages, type Block, type PropertyValue, type WorkspaceStore } from "@based/core";
 import { objectLinks } from "../domain/links.js";
 import { absorbIncoming, absorbLinks, absorbMentions, absorbPrivateNote, absorbRow } from "./absorb.js";
+import { absorbEvidence, type Source } from "./decisions.js";
 import { allPeople,
   COMPANIES_DB_ID, P, PEOPLE_BLOCK_ID, PEOPLE_DB_ID, RHYTHMS, bump, companyItem, dateMs, dateValue, hasSpace, isRow, listPipelines, liveRows,
   personItem, pipelineBlocks, prop, putDatabase, pv, related, selected, textOf, toMs, view, type CompanyItem, type PersonItem,
@@ -76,9 +77,19 @@ function kindLabel(store: WorkspaceStore, kind: string | undefined, reversed: bo
   return name ?? t?.name ?? "Knows";
 }
 
-/** Beziehungen einer Person, aus ihrer Sicht. */
+/** Kennung einer Beziehung ohne ihre Zeile: dieselbe Art zwischen denselben, bei beidseitigen Arten in beliebiger Reihenfolge. */
+function edgeKey(e: Block): string {
+  const { from = "", to = "", kind } = ends(e);
+  const ordered = RELATION_TYPES.find((t) => t.id === kind)?.reverse ? [from, to] : [from, to].sort();
+  return JSON.stringify([kind, ...ordered]);
+}
+
+/**
+ * Beziehungen einer Person, aus ihrer Sicht. Haben zwei Geräte dieselbe Beziehung angelegt, erscheint sie einmal; zwei
+ * verschiedene Notizen bleiben beide sichtbar.
+ */
 export function relationsOf(store: WorkspaceStore, personID: string): RelationItem[] {
-  const out: RelationItem[] = [];
+  const out: RelationItem[] = [], twins = new Map<string, RelationItem[]>();
   for (const e of edges(store)) {
     const { from, to, kind } = ends(e);
     if (from !== personID && to !== personID) continue;
@@ -89,6 +100,11 @@ export function relationsOf(store: WorkspaceStore, personID: string): RelationIt
     if (p.companyName) item.companyName = p.companyName;
     const note = plainText(e.text ?? "").trim();
     if (note) item.note = note;
+    const key = edgeKey(e), known = twins.get(key) ?? [];
+    if (known.some((x) => !note || x.note === note)) continue;
+    const bare = known.find((x) => !x.note);
+    if (bare) out.splice(out.indexOf(bare), 1);
+    twins.set(key, [...known.filter((x) => x !== bare), item]);
     out.push(item);
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
@@ -135,7 +151,9 @@ export function link(store: WorkspaceStore, o: { fromID: string; toID: string; t
 export function unlink(store: WorkspaceStore, edgeID: string): boolean {
   const e = store.blocks.get(edgeID);
   if (!isRow(e) || e.parent !== "d:" + LINKS_DB_ID) return false;
-  trashPages(store, [edgeID]);
+  // Ein Zwilling vom anderen Gerät stünde sonst gleich wieder da. Einer mit eigener Notiz bleibt.
+  const key = edgeKey(e), note = plainText(e.text ?? "").trim();
+  trashPages(store, edges(store).filter((x) => x.id === edgeID || (edgeKey(x) === key && ["", note].includes(plainText(x.text ?? "").trim()))).map((x) => x.id));
   return true;
 }
 
@@ -261,6 +279,8 @@ export function callEncounters(store: WorkspaceStore, id: string): Encounter[] {
 
 export interface ContactSuggestion {
   sources?: Encounter[];
+  /** Was es schon gibt und gemeint sein könnte: gleicher Name (`name`) oder gleichnamige Firma mit anderer Domain (`company`). */
+  unsure?: { reason: "name" | "company" | (string & {}); id: string; name: string }[];
   email: string;
   name: string;
   /** Firma, zu der die Adresse gehört (bekannt oder aus der Domain benannt). */
@@ -292,7 +312,7 @@ export function currentEncounters(seen: readonly Encounter[]): Encounter[] {
  * die Oberfläche zeigt die Liste, der Mensch übernimmt mit einem Klick. Nicht vorgeschlagen werden automatische
  * Absender, Räume und Kalender-Adressen und die eigene Adresse (wer in den meisten Anlässen steht, ist man selbst).
  */
-export function suggestContacts(store: WorkspaceStore, seen: readonly Encounter[], limit = SUGGESTIONS_MAX): ContactSuggestion[] {
+export function suggestContacts(store: WorkspaceStore, seen: readonly Encounter[], limit = SUGGESTIONS_MAX, /** Aus dieser Quelle schon entschieden. */ decided?: (email: string, source: Source | undefined) => boolean): ContactSuggestion[] {
   const known = new Set<string>();
   const companies = new Map<string, string>();
   // Etappe 4b: auch wer in deiner eigenen Personen-Datenbank steht, ist bekannt
@@ -313,6 +333,7 @@ export function suggestContacts(store: WorkspaceStore, seen: readonly Encounter[
     if (unique.has(key)) continue;
     unique.add(key);
     if ((!s.source || s.source.kind === "calendar")) attendance.set(email, (attendance.get(email) ?? 0) + 1);
+    if (decided?.(email, s.source)) continue;
     const cur = byEmail.get(email);
     if (cur) {
       cur.count += 1;
@@ -420,19 +441,19 @@ export function timeline(store: WorkspaceStore, id: string, limit = 50): Timelin
 
 const digits = (s: string | undefined) => (s ?? "").replace(/\D/g, "");
 
-/** Andere Records, die vermutlich dasselbe meinen: gleicher Name oder (Personen) gleiche Telefonnummer. */
+/** Andere Records, die vermutlich dasselbe meinen: gleicher Name, gleiche Domain (Firmen), gleiche Adresse oder Telefonnummer (Personen). */
 export function duplicatesOf(store: WorkspaceStore, id: string): (PersonItem | CompanyItem)[] {
   const b = store.blocks.get(id);
   if (isCompany(b)) {
     const me = companyItem(b), name = me.name.trim().toLowerCase();
-    if (!name) return [];
-    return liveRows(store, COMPANIES_DB_ID).filter((o) => o.id !== id).map(companyItem).filter((c) => c.name.trim().toLowerCase() === name);
+    return liveRows(store, COMPANIES_DB_ID).filter((o) => o.id !== id).map(companyItem)
+      .filter((c) => (name !== "" && c.name.trim().toLowerCase() === name) || c.domains.some((d) => me.domains.includes(d)));
   }
   if (!isPerson(b)) return [];
-  const me = personItem(store, b), name = me.name.trim().toLowerCase(), phone = digits(me.phone);
-  if (!name && phone.length < 6) return [];
+  const me = personItem(store, b), name = me.name.trim().toLowerCase(), phone = digits(me.phone), email = normalizeEmail(me.email ?? "");
+  if (!name && phone.length < 6 && !email) return [];
   return liveRows(store, PEOPLE_DB_ID).filter((o) => o.id !== id).map((o) => personItem(store, o))
-    .filter((p) => (name !== "" && p.name.trim().toLowerCase() === name) || (phone.length >= 6 && digits(p.phone) === phone));
+    .filter((p) => (name !== "" && p.name.trim().toLowerCase() === name) || (phone.length >= 6 && digits(p.phone) === phone) || (email !== undefined && normalizeEmail(p.email ?? "") === email));
 }
 
 /** Spalten mit eigener Regel beim Zusammenführen: Archivzustand bleibt, Datum rückt vor, Domains und Personen kommen zusammen. */
@@ -503,6 +524,7 @@ export function merge(store: WorkspaceStore, keepID: string, dropID: string): bo
       }
     }
     absorbPrivateNote(store, keepID, dropID);
+    absorbEvidence(store, keepID, dropID);
     absorbLinks(store, keepID, dropID);
     absorbIncoming(store, keepID, dropID);
     absorbMentions(store, keepID, dropID);

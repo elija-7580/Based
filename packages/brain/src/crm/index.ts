@@ -6,12 +6,15 @@
 // sales.ts: Deals, Prognose, nächste Schritte.
 import { exportDeals, transferDeals, type TransferDeal } from "./dealTransfer.js";
 export * from "./dealTransfer.js";
-import { reviewActions } from "./review.js";
-export type { ReviewAction } from "./review.js";
+import type { ReviewAction, UnclearMatch } from "./review.js";
+export type { ReviewAction, UnclearMatch } from "./review.js";
+import { acceptContact, applySuggestion, dismissSuggestion, openContacts, openSuggestions, type AcceptContact } from "./suggestions.js";
+export { acceptContact, applySuggestion, dismissSuggestion, openSuggestions, type ApplyResult, type Suggestions } from "./suggestions.js";
+export { evidenceFor, type Evidence } from "./decisions.js";
 import { canEmbedDatabase } from "../database-target.js";
 import { createLinkedView, trashedRoot, type WorkspaceStore } from "@based/core";
-import { createContact, updateRecord, COMPANIES_DB_ID, PEOPLE_DB_ID, P, liveRows, overview, related, selected, baseRequest, ensureSpace, listPipelines, type BaseQuery } from "./customers.js";
-import { callEncounters, reviewCalls, duplicatesOf, link, merge, network, reconnects, relationsOf, suggestContacts, timeline, touch, unlink, type Encounter } from "./relations.js";
+import { COMPANIES_DB_ID, PEOPLE_DB_ID, P, liveRows, overview, related, selected, baseRequest, ensureSpace, listPipelines, type BaseQuery } from "./customers.js";
+import { callEncounters, reviewCalls, duplicatesOf, link, merge, network, reconnects, relationsOf, timeline, touch, unlink, type ContactSuggestion, type Encounter } from "./relations.js";
 import { addEntries, archiveRecords, mergeRecords, removeRecords } from "./bulk.js";
 import { linkedItems } from "./linked.js";
 import { salesSummary, saveDeal, type DealFilter, type SalesScope, type DealPatch } from "./sales.js";
@@ -54,9 +57,15 @@ export type CustomersQuery =
   | { op: "linked"; id: string }
   /** Wer aus diesen Terminen (oder Mails) noch nicht in Customers steht (Antwort: ContactSuggestion[]). Legt nichts an. */
   | { op: "reviewCalls" }
+  /** Dazu Kollegen, Änderungen an Deals und unklare Zuordnungen (Antwort: Suggestions). */
   | { op: "reviewSuggestions"; seen: Encounter[]; callID?: string }
   | { op: "suggest"; seen: Encounter[]; callID?: string }
-  | { op: "acceptSuggestion"; name: string; email: string; linkCompany: boolean; rhythm: string }
+  /** Person aus einem Vorschlag anlegen; mit `sources` bleibt der Beleg, und die Quellen sind erledigt. */
+  | ({ op: "acceptSuggestion" } & AcceptContact)
+  /** Kollegen verbinden oder einen Wert am Deal setzen, solange der angezeigte noch gilt (Antwort: ApplyResult). */
+  | { op: "applySuggestion"; item: ReviewAction }
+  /** Kommt aus denselben Quellen nicht wieder. */
+  | { op: "dismissSuggestion"; item: ContactSuggestion | ReviewAction | UnclearMatch }
   /** Deal ändern: Stage, Ergebnis, Betrag, Abschluss, nächster Schritt (Antwort: SaveDealResult). */
   | { op: "handoffDeal"; rowID: string; name: string; kickoffDay?: string }
   | { op: "saveDeal"; rowID: string; patch: DealPatch }
@@ -141,14 +150,12 @@ export function customersRequest(store: WorkspaceStore, q: CustomersQuery): unkn
     case "reviewSuggestions": {
       const seen = q.seen.filter(e => e.source?.kind !== "call");
       if (q.callID) seen.push(...callEncounters(store, q.callID));
-      return { list: suggestContacts(store, seen), actions: reviewActions(store, seen) };
+      return openSuggestions(store, seen);
     }
-    case "suggest": return suggestContacts(store, q.callID ? [...q.seen, ...callEncounters(store, q.callID)] : q.seen);
-    case "acceptSuggestion": return store.atomic("Add suggested person", () => {
-      const made = createContact(store, q);
-      if (!made.existed && q.rhythm) updateRecord(store, made.id, { rhythm: q.rhythm });
-      return made;
-    });
+    case "suggest": return openContacts(store, q.callID ? [...q.seen, ...callEncounters(store, q.callID)] : q.seen);
+    case "acceptSuggestion": return acceptContact(store, q);
+    case "applySuggestion": return applySuggestion(store, q.item);
+    case "dismissSuggestion": return dismissSuggestion(store, q.item);
     case "handoffDeal": return import("./handoff.js").then(({ handoffDeal }) => handoffDeal(store, q.rowID, q.name, q.kickoffDay));
     case "saveDeal": return saveDeal(store, { rowID: q.rowID }, q.patch);
     case "sales": return { ...salesSummary(store, Date.now(), q.filter, q.scope), reconnects: reconnects(store, Date.now()) } satisfies SalesOverview;
