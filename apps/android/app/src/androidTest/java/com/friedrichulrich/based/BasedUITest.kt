@@ -1165,6 +1165,12 @@ class BasedUITest {
             repeat(12) { find(words, 1)?.let { found -> if (runCatching { found.visibleCenter.y in (device.displayHeight * 0.15).toInt()..(device.displayHeight * 0.78).toInt() }.getOrDefault(false)) return found }; drag(at(0.5, 0.55), at(0.5, 0.35), 40) }
             return find(words, 1)
         }
+        // The title of the card begins with the same words. Only the button itself says nothing more.
+        fun reachForever(): UiObject2? {
+            fun button() = seen(By.text("Delete forever"))?.takeIf { found -> runCatching { found.visibleCenter.y in (device.displayHeight * 0.15).toInt()..(device.displayHeight * 0.78).toInt() }.getOrDefault(false) }
+            repeat(12) { until(1) { button() }?.let { return it }; drag(at(0.5, 0.55), at(0.5, 0.35), 40) }
+            return seen(By.text("Delete forever"))
+        }
         val all = reach("Show all 8 to decide")
         check(seen(By.text("Allow all 8")) == null, "Pages out of sight could be allowed")
         photo("74b-requests-pages")
@@ -1176,14 +1182,13 @@ class BasedUITest {
         check(find("Move 7 pages to the Trash", 20) != null, "No line for what was allowed")
         photo("74d-requests-allowed")
         // What cannot be taken back is called so, as on the iPhone.
-        check(reach("Delete forever") != null && until(4) { fresh(); device.findObject(By.text("Delete forever").clickable(true)) ?: device.findObject(By.clickable(true).hasDescendant(By.text("Delete forever"))) } != null, "The button does not say that it is forever")
+        check(reachForever() != null && until(4) { fresh(); device.findObject(By.text("Delete forever").clickable(true)) ?: device.findObject(By.clickable(true).hasDescendant(By.text("Delete forever"))) } != null, "The button does not say that it is forever")
         photo("74f-requests-forever")
         // With large letters the two stand one above the other, the harmless one first, as on the iPhone.
         try {
             device.executeShellCommand("settings put system font_scale 1.6")
             pause(3.0)
-            reach("Delete forever")
-            val forever = seen(By.text("Delete forever"))?.visibleBounds
+            val forever = reachForever()?.visibleBounds
             val deny = device.findObjects(By.text("Deny")).map { it.visibleBounds }.filter { forever != null && it.left < forever.right && it.right > forever.left }.minByOrNull { kotlin.math.abs(it.centerY() - forever!!.centerY()) }
             photo("74g-requests-forever-large-text")
             check(forever != null && deny != null && deny.bottom <= forever.top, "Deny does not stand above Delete forever: $deny, $forever")
