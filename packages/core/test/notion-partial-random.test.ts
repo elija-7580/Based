@@ -2,14 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // GitHub #622: zufällige Teilexporte über denselben Bestand. Jeder lässt etwas anderes weg: die vollständige CSV, alle CSV,
-// gefilterte Zeilen, eine Spalte, „Home“, alles bis auf eine Zeilenseite. Zeilen wechseln in Notion die Datenbank, Based hat
-// eigene Werte und Relationen. Feste Regel: was der Export nicht beweisbar als gelöscht zeigt, verschwindet nicht und
+// die CSV einer einzelnen Datenbank, gefilterte Zeilen, eine Spalte, „Home“, alles bis auf eine Zeilenseite. Zeilen wechseln in
+// Notion die Datenbank und den Titel, auch beides zugleich, Based hat eigene Werte und Relationen. Feste Regel: was der Export nicht beweisbar als gelöscht zeigt, verschwindet nicht und
 // verliert keinen Wert. Die Erwartung kommt aus dem erfundenen Arbeitsbereich und den Records, nicht aus dem Importcode.
 // Mehr Fälle: `SEEDS=300 npx vitest run notion-partial-random`; ein einzelner: `FIRST=17 SEEDS=1`.
 import { describe, expect, it } from "vitest";
 import { makeBlock, MemoryPersistence, plainText, WorkspaceStore, type Block, type PropertyValue } from "../src/index.js";
 import { Dice } from "./fixtures/dice.js";
-import { bodyOf, FORMATS, isAlive, liveRows, rowHex, textInside, withoutHome, type Shape, type World, type WorldRow, type WorldTable } from "./fixtures/notion-world.js";
+import { bodyOf, FORMATS, hexOf, isAlive, liveRows, rowHex, textInside, withoutHome, type Shape, type World, type WorldRow, type WorldTable } from "./fixtures/notion-world.js";
 import type { Tree } from "./fixtures/notion-zip.js";
 
 const SEEDS = Number(process.env.SEEDS ?? 40), FIRST = Number(process.env.FIRST ?? 1), STEPS = 6;
@@ -20,39 +20,45 @@ const INFOS = ["1,5", "15", "1 5", "3/4", "34", "1/2", "a b", "ab", "a, b", "@Ad
 /** Je nach Spaltentyp steht „1,5“ als Zahl oder als zwei Optionen in Based. */
 const spelled = (t: string) => t.replaceAll(", ", ",").replace(/^1\.5$/, "1,5").replace(/^\$5$/, "5 $");
 
-interface Part { tables: WorldTable[]; csv: NonNullable<Shape["csv"]>; tree: Tree; text: string; /** Mehrere Zeilen können gleich aussehen, weil die einzige Spalte fehlt. */ onlyTitles: boolean }
+interface Part { /** Ihre CSV liegt bei. */ tables: WorldTable[]; /** Ihre CSV fehlt. */ absent: WorldTable[]; shown: (r: WorldRow) => boolean; csv: NonNullable<Shape["csv"]>; tree: Tree; text: string; /** Mehrere Zeilen können gleich aussehen, weil die einzige Spalte fehlt. */ onlyTitles: boolean }
 
 class Case {
   private count = 1;
   private readonly dice: Dice;
   private readonly infos: string[];
+  /** Anteil der Zeilen mit eigener Seite: fehlt fast nur eine, hängt der Beweis an ihr allein. */
+  private readonly pages: number;
   private readonly s = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "t" });
   private world: World;
   /** Zeile → Datenbanken, in denen sie je stand, und wie sie je hieß. */
   private readonly homes = new Map<number, Set<number>>();
   private readonly rows = new Map<number, WorldRow>();
-  /** Zeilen, die eine vollständige Liste ihrer Datenbank nicht mehr nannte. */
+  /** Alle Titel, die eine Zeile in Notion je trug. */
+  private readonly titles = new Map<number, Set<string>>();
+  /** Zeilen, die eine vollständige Liste einer ihrer Datenbanken nicht mehr nannte und der Export auch sonst nirgends. */
   private readonly gone = new Set<number>();
   private readonly known = new Map<string, Set<number>>();
   private readonly own = { values: new Map<string, string>(), titles: new Map<string, string>(), blocks: new Set<string>(), targets: new Map<string, string>(), deleted: new Set<number>() };
 
   constructor(seed: number, private readonly key: boolean, private readonly format: (typeof FORMATS)[number]) {
     this.dice = new Dice(seed);
+    this.pages = this.dice.of([0.5, 0.95]);
     this.infos = [...INFOS].sort(() => this.dice.next() - 0.5);
     this.world = { home: "Hello home", tables: Array.from({ length: 1 + this.dice.below(3) }, (_, i) => this.table(10 + i)) };
     this.remember();
   }
-  private row(): WorldRow { const k = this.count++; return { k, title: this.dice.of(TITLES), info: this.infos.pop() ?? `info ${k}`, page: this.dice.chance(0.5) }; }
+  private row(): WorldRow { const k = this.count++; return { k, title: this.dice.of(TITLES), info: this.infos.pop() ?? `info ${k}`, page: this.dice.chance(this.pages) }; }
   private table(n: number): WorldTable { return { n, title: this.dice.of(["Tasks", "Tasks", "Ideas", "Archive"]), column: "Info", inline: this.dice.chance(0.5), rows: Array.from({ length: 1 + this.dice.below(5) }, () => this.row()) }; }
-  private remember() { for (const t of this.world.tables) for (const r of t.rows) { this.homes.set(r.k, (this.homes.get(r.k) ?? new Set()).add(t.n)); this.rows.set(r.k, r); } }
+  private remember() { for (const t of this.world.tables) for (const r of t.rows) { this.homes.set(r.k, (this.homes.get(r.k) ?? new Set()).add(t.n)); this.rows.set(r.k, r); this.titles.set(r.k, (this.titles.get(r.k) ?? new Set()).add(r.title || "Untitled")); } }
 
   changeInNotion(): void {
     const { dice } = this, tables = this.world.tables.map((t) => ({ ...t, rows: [...t.rows] }));
     for (let i = dice.below(4); i > 0; i--) {
-      const t = dice.of(tables), at = dice.below(t.rows.length || 1), had = t.rows[at], what = dice.below(6);
+      const t = dice.of(tables), at = dice.below(t.rows.length || 1), had = t.rows[at], what = dice.below(8);
       if (had === undefined || what === 0) t.rows.push(this.row());
       else if (what === 1) t.rows.splice(at, 1);
-      else if (what < 5) { t.rows.splice(at, 1); dice.of(tables).rows.push(had); } // zieht um
+      else if (what < 5) { t.rows.splice(at, 1); dice.of(tables).rows.push(dice.chance(0.3) ? { ...had, title: dice.of(TITLES) } : had); } // zieht um
+      else if (what < 7) t.rows[at] = { ...had, title: dice.of(TITLES) };
       else t.rows[at] = { ...had, page: true };
     }
     this.world = { ...this.world, tables };
@@ -61,17 +67,18 @@ class Case {
 
   /** Ein Export, dem etwas fehlt. */
   part(): Part {
-    const { dice, world } = this, csv = dice.of(["both", "both", "all", "view", "view", "none"] as const), mod = 2 + dice.below(2);
-    const shape: Shape = { csv, hiddenPages: dice.chance(0.5), hideColumn: csv !== "none" && dice.chance(0.3), noKey: !this.key, shown: dice.chance(0.3) ? () => true : (r) => r.k % mod === 0 };
-    const tree = this.format[1](world, shape), what = dice.below(6), text = JSON.stringify({ ...shape, mod, what }), onlyTitles = !this.key && shape.hideColumn === true;
+    const { dice, world } = this, csv = dice.of(["both", "both", "all", "view", "view", "none"] as const), mod = 2 + dice.below(2), hidden = dice.below(this.count);
+    const shape: Shape = { csv, hiddenPages: dice.chance(0.5), hideColumn: csv !== "none" && dice.chance(0.3), noKey: !this.key, shown: dice.of([() => true, (r: WorldRow) => r.k !== hidden, (r: WorldRow) => r.k % mod === 0]) };
+    const full = this.format[1](world, shape), shown = shape.shown as (r: WorldRow) => boolean, absent = csv !== "none" && dice.chance(0.3) ? [dice.of(world.tables)] : [];
+    const tree = Object.fromEntries(Object.entries(full).filter(([f]) => !absent.some((t) => f.endsWith(".csv") && f.includes(hexOf(t.n))))), here = world.tables.filter((t) => !absent.includes(t)), what = dice.below(6), text = JSON.stringify({ ...shape, mod, hidden, shown: String(shape.shown), what, absent: absent.map((t) => t.n) }), onlyTitles = !this.key && shape.hideColumn === true;
     const pages = world.tables.flatMap((t) => t.rows).filter((r) => Object.keys(tree).some((f) => f.includes(rowHex(r))));
     if (what === 0 && pages.length > 0) {
       const one = rowHex(dice.of(pages));
-      return { tables: [], csv: "none", tree: Object.fromEntries(Object.entries(tree).filter(([f]) => f.includes(one)).map(([f, v]) => [f.split("/").pop()!, v])), text, onlyTitles };
+      return { tables: [], absent: [], shown, csv: "none", tree: Object.fromEntries(Object.entries(tree).filter(([f]) => f.includes(one)).map(([f, v]) => [f.split("/").pop()!, v])), text, onlyTitles };
     }
     const alone = withoutHome(tree);
-    if (what === 1 && Object.keys(alone).length > 0) return { tables: world.tables.filter((t) => !t.inline), csv, tree: alone, text, onlyTitles };
-    return { tables: world.tables, csv, tree, text, onlyTitles };
+    if (what === 1 && Object.keys(alone).length > 0) return { tables: here.filter((t) => !t.inline), absent: absent.filter((t) => !t.inline), shown, csv, tree: alone, text, onlyTitles };
+    return { tables: here, absent, shown, csv, tree, text, onlyTitles };
   }
 
   changeInBased(step: number): void {
@@ -116,17 +123,20 @@ class Case {
     return who;
   }
   /** Eine Dublette, von der nur der Titel bekannt ist, darf weg, wenn jede Zeile dieses Titels dasteht, auch unter eigenem Namen. */
-  private allHeld(title: string, held: ReadonlySet<number>): boolean { const same = [...this.rows.values()].filter((r) => (r.title || "Untitled") === title); return !this.key && same.length > 0 && same.every((r) => held.has(r.k) || this.gone.has(r.k) || this.own.deleted.has(r.k)); }
-  private titledGone(title: string): boolean { return !this.key && [...this.gone].some((k) => (this.rows.get(k)!.title || "Untitled") === title); }
+  private allHeld(title: string, held: ReadonlySet<number>): boolean { const same = [...this.rows.values()].filter((r) => this.titles.get(r.k)!.has(title)); return !this.key && same.length > 0 && same.every((r) => held.has(r.k) || this.gone.has(r.k) || this.own.deleted.has(r.k)); }
+  private titledGone(title: string): boolean { return !this.key && [...this.gone].some((k) => this.titles.get(k)!.has(title)); }
   private facts() { return new Map(liveRows(this.s).map((b) => [b.id, { title: plainText(b.text) || "Untitled", info: this.info(b), body: /body\d+x/.exec(textInside(this.s, b.id))?.[0], who: this.who(b) }])); }
 
-  importPart({ tables, csv, tree }: Part): string[] {
+  importPart({ tables, absent, shown, csv, tree }: Part): string[] {
     const { s, own, format } = this, out: string[] = [], before = this.facts();
-    // Steht eine Datenbank vollständig im Export, ist weg, was sie nicht mehr nennt.
-    if (csv === "both" || csv === "all") for (const t of tables) for (const [k, homes] of this.homes) if (homes.has(t.n) && !t.rows.some((r) => r.k === k)) this.gone.add(k);
+    // Weg ist eine Zeile erst, wenn eine ihrer Datenbanken vollständig im Export steht und er sie nirgends mehr nennt: in keiner
+    // CSV, auf keiner Seite, und in HTML auch in keiner sichtbaren Tabelle.
+    const files = Object.keys(tree), isWhole = csv === "both" || csv === "all";
+    const named = (k: number) => tables.some((t) => t.rows.some((r) => r.k === k)) || files.some((f) => f.includes(rowHex(this.rows.get(k)!))) || ((format[0] as string) === "HTML" && absent.some((t) => t.rows.some((r) => r.k === k && shown(r))));
+    if (isWhole) for (const t of tables) for (const [k, homes] of this.homes) if (homes.has(t.n) && !named(k)) this.gone.add(k);
     // Gleichnamige Datenbanken teilen sich im Markdown-Export den Ordner, und dort steht nicht, zu welcher eine Seite gehört, die
     // keine CSV nennt. Der Import sagt das im Bericht; hier zählt dann jede von ihnen.
-    if (format[0] === "Markdown" && csv !== "both" && csv !== "all") for (const t of tables) for (const same of tables) if (t.title === same.title) for (const r of t.rows) this.homes.get(r.k)!.add(same.n);
+    if (format[0] === "Markdown" && (!isWhole || absent.length > 0)) for (const t of [...tables, ...absent]) for (const same of [...tables, ...absent]) if (t.title === same.title) for (const r of t.rows) this.homes.get(r.k)!.add(same.n);
     format[2](tree, s);
     const after = this.facts(), everywhere = [...s.blocks.values()].filter((b) => isAlive(s, b.id)).map((b) => plainText(b.text)).join("\n"), held = new Set([...after.values()].flatMap((x) => [...x.who]));
     // Ohne Kennzeichen und mit ausgeblendeter Spalte sagt nur der Titel, welche Zeile es sein kann.
@@ -135,13 +145,15 @@ class Case {
     const renamed = [...own.titles.keys()].some((id) => after.get(id)?.who.size === 0);
     for (const [id, was] of before) {
       const now = after.get(id);
+      // Auch wenn die Zeile anderswo noch einmal steht: der Text ihrer Seite geht nur mit einer gelöschten.
+      if (!now && was.body !== undefined && !everywhere.includes(was.body) && [...was.who].some((k) => !this.gone.has(k))) out.push(`Text weg: ${was.body}`);
       if (!now) { if ([...was.who].some((k) => !this.gone.has(k) && !held.has(k)) || (was.who.size === 0 && !own.blocks.has(id) && !this.titledGone(was.title) && ![...after.values()].some((x) => x.title === was.title) && !this.allHeld(was.title, held))) out.push(`verschwunden: ${[...was.who]} ${was.title} ${was.info}`); continue; }
       if (was.info !== "" && now.info === "") out.push(`Wert geleert: ${[...was.who]} ${was.info}`);
       if (was.body !== undefined && now.body !== was.body) out.push(`Text weg: ${was.body}`);
     }
     for (const [id, now] of after) if (now.who.size > 1) out.push(`vermischt: ${[...now.who]} in ${id}, Wert ${now.info}, Text ${now.body}`);
     // Was der Export nennt, kommt an: jede Zeile einer vollständigen Liste und der Text jeder Seite.
-    for (const t of csv === "both" || csv === "all" ? tables : []) for (const r of t.rows) { this.gone.delete(r.k); if (!held.has(r.k) && !own.deleted.has(r.k) && !unnamed.has(r.title || "Untitled") && !renamed) out.push(`fehlt: ${r.k} ${r.info}`); }
+    for (const t of isWhole ? tables : []) for (const r of t.rows) { this.gone.delete(r.k); if (!held.has(r.k) && !own.deleted.has(r.k) && !unnamed.has(r.title || "Untitled") && !renamed) out.push(`fehlt: ${r.k} ${r.info}`); }
     for (const r of this.rows.values()) if (Object.keys(tree).some((f) => f.includes(rowHex(r))) && !own.deleted.has(r.k) && !everywhere.includes(bodyOf(r))) out.push(`Seite fehlt: ${r.k}`);
     const homes = new Map<string, number[][]>();
     for (const b of liveRows(s)) for (const k of this.who(b)) homes.set(b.parent, [...(homes.get(b.parent) ?? []), [...this.homes.get(k)!]]);

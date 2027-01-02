@@ -636,7 +636,9 @@ export function reimportDatabases(store: WorkspaceStore, tx: Tx, builder: Import
         };
         for (const [pid, was] of m.retyped) for (const { id: rid } of rows.get(id) ?? []) if (done.has(rid) && !keptValues.get(rid)?.has(pid)) convert(rid, pid, was);
         // Zeilen, die bleiben, wie sie in Based stehen: ihr Wert muss zum neuen Typ der Spalte passen, sonst wäre er unsichtbar.
-        for (const [pid, was] of m.followed) for (const rid of [...store.children("d:" + id)]) if (!done.has(rid) || keptValues.get(rid)?.has(pid)) convert(rid, pid, was);
+        // Dazu gehört eine, die der Import anderswo führt und die hier Ort und Werte behält (`staysInDatabase`).
+        const theirs = new Set((rows.get(id) ?? []).map((b) => b.id));
+        for (const [pid, was] of m.followed) for (const rid of [...store.children("d:" + id)]) if (!done.has(rid) || !theirs.has(rid) || keptValues.get(rid)?.has(pid)) convert(rid, pid, was);
         if (!same(db, m.data)) tx.put({ kind: "database", data: db });
       }
     },

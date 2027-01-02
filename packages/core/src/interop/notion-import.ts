@@ -556,10 +556,29 @@ class MarkdownNotionImporter {
       const folder = this.childFolder(p);
       if (folder !== undefined) this.folderOwners.set(folder, [...(this.folderOwners.get(folder) ?? []), p]);
     }
+    const absent = this.absentTableFolders();
     for (const [folder, owners] of this.folderOwners) {
       const tables = owners.filter((p) => extname(p).toLowerCase() === "csv");
       if (tables.length > 1) this.assignRowPages(folder, tables);
+      // Liegen hier auch Seiten eines anderen, sagt ein gleicher Titel nicht, dass eine zur Tabelle gehört: kein Beweis.
+      const isShared = (csv: string) => absent.has(folder) || owners.some((o) => !tables.includes(o) && this.notionID(o) !== this.notionID(csv));
+      for (const csv of tables) if (isShared(csv)) this.openTables.add(csv);
     }
+  }
+
+  /** Ordner der Zeilenseiten von Tabellen, auf die eine Seite verweist, deren CSV dem Export aber fehlt. */
+  private absentTableFolders(): Set<string> {
+    const out = new Set<string>();
+    for (const p of this.ids.keys()) {
+      if (extname(p).toLowerCase() !== "md") continue;
+      for (const [, link] of (this.files.readStrictText(p) ?? "").matchAll(/\]\((.+?\.csv)\)/gi)) {
+        const decoded = link!.includes("://") ? undefined : removingPercentEncoding(link!);
+        if (decoded === undefined) continue;
+        const csv = this.local(joinPath(dirname(p), decoded)), stem = folderStem(csv);
+        if (isNotionName(stem) && !this.files.isFile(csv) && this.allCSV(csv) === undefined) out.add(joinPath(dirname(csv), cleanTitle(stem)));
+      }
+    }
+    return out;
   }
 
   /** Mehrere Tabellen, ein Ordner: jede Zeilenseite gehört zu der einen, die in Frage kommt, oder zu keiner (`row-owner.ts`). */
