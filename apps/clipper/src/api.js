@@ -34,6 +34,11 @@ export function serverURL(input) {
   return url.origin + url.pathname.replace(/\/+$/, "").replace(/\/mcp$/, "");
 }
 
+/** Adresse ohne Protokoll, für Meldungen. */
+export const hostOf = (server) => server.replace(/^https?:\/\//, "");
+/** Für welchen Server ein wartender Clip war; die Angabe kann fehlen. */
+export const meantFor = (server) => (server ? `This clip was meant for ${hostOf(server)}` : "It isn’t known which server this clip was meant for");
+
 /** Das MCP-Token aus dem Feld; auch aus der ganzen Einrichtung, die Based kopiert. */
 export function mcpToken(input) {
   const text = String(input ?? "").trim();
@@ -42,6 +47,16 @@ export function mcpToken(input) {
   if (token) return token;
   if (/\bbdo_/.test(text)) throw new ClipError("This token has owner access. Create an MCP token for the clipper, it starts with bdm_.");
   throw new ClipError("The token from Based starts with bdm_.");
+}
+
+/**
+ * Das Token für `server`: das eingegebene, sonst das gespeicherte. Ein gespeichertes gehört fest zu Schema, Host und Port,
+ * für die es eingegeben wurde; an eine andere Adresse geht es nie.
+ */
+export function tokenFor(input, server, saved) {
+  if (String(input ?? "").trim() || !saved.server || !saved.token) return mcpToken(input);
+  if (new URL(saved.server).origin !== new URL(server).origin) throw new ClipError("This is a different address. Enter a token from that server.");
+  return saved.token;
 }
 
 /** Ziele, für die alle Befehle erlaubt sind. */

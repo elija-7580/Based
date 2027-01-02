@@ -100,11 +100,11 @@ export function useChecked(checked: boolean): boolean {
 /** Nur für Tests: alle offenen Freigaben vergessen. */
 export function resetApprovalKeys() { if (open.length) watch(false); open = []; answeredAt = -Infinity; refresh(); }
 
-/** Ob eine Taste dem Eingabefeld, Menü oder Dialog gehört, in dem sie gedrückt wurde. */
+/** Ob eine Taste dem Eingabefeld, Menü, Dialog oder der Tabelle (`grid`, verschachtelt `treegrid`) gehört, worin sie gedrückt wurde. */
 export function ownsKeys(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
   if (!el || typeof el.closest !== "function") return false;
-  return el.isContentEditable || !!el.closest("input, textarea, select, [contenteditable=''], [contenteditable='true'], [role='menu'], [role='dialog'], [role='alertdialog'], [role='grid']");
+  return el.isContentEditable || !!el.closest("input, textarea, select, [contenteditable=''], [contenteditable='true'], [role='menu'], [role='dialog'], [role='alertdialog'], [role$='grid']");
 }
 
 /** Liegt ein modaler Dialog über der Freigabe? Dann trifft Y oder D etwas, das man gerade nicht sieht. */

@@ -16,7 +16,7 @@ import { boardTaskAt, boardTextHeight } from "./markdown.js";
 import { PASTE_TEXT_MAX } from "./controller.js";
 import { drawBoardObjects, drawBoardOverlay, drawLiveInk, drawMinimap, fillToken, highlightToken, penToken, readBoardTheme, type BoardTheme } from "./render.js";
 import { BoardSession } from "./session.js";
-import { boardCameras as cameras, COLOR_NAMES, EDIT_TYPE, highlightPalette, isEmbed, LINE_SHAPES, loadPresets, PRESETS_MAX, readBoardFiles, ROW_LABEL, samePreset, saveBoardFile, storePresets, WIDTH_NAMES, type InkPreset } from "./surface.js";
+import { boardCameras as cameras, COLOR_NAMES, EDIT_TYPE, fitLayers, highlightPalette, isEmbed, LINE_SHAPES, loadPresets, PRESETS_MAX, readBoardFiles, ROW_LABEL, samePreset, saveBoardFile, storePresets, WIDTH_NAMES, type InkPreset } from "./surface.js";
 import "./board.css";
 
 export interface BoardViewProps {
@@ -420,13 +420,7 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
       const w = Math.round(r.width), h = Math.round(r.height);
       dpr = Math.min(3, window.devicePixelRatio || 1);
       if (w * h * dpr * dpr > MAX_CANVAS_PIXELS) dpr = Math.max(1, Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, w * h)));
-      if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
-        cv.width = Math.round(w * dpr);
-        cv.height = Math.round(h * dpr);
-        layer.width = cv.width;
-        layer.height = cv.height;
-        layerKey = "";
-      }
+      if (fitLayers([cv, layer], Math.round(w * dpr), Math.round(h * dpr))) layerKey = "";
       if (mm) {
         mmSize = { w: mm.clientWidth, h: mm.clientHeight };
         mm.width = Math.round(mmSize.w * dpr);
@@ -670,7 +664,7 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
         { separator: true as const },
       ] : []),
       ...(edit && ctl.canLock ? [{ label: ctl.selectionLocked ? "Unlock" : "Lock in place", icon: "lock", run: () => void ctl.setLocked(!ctl.selectionLocked) }, { separator: true as const }] : []),
-      ...(ctl.slides().length ? [{ label: "Present", icon: "expand", run: () => ctl.present(0) }, { separator: true as const }] : []),
+      ...(ctl.slides().length ? [{ label: "Present", icon: "expand", hint: modKey("↵"), run: () => ctl.present(0) }, { separator: true as const }] : []),
       { label: "Select all", icon: "selectAll", hint: modKey("A"), run: () => ctl.selectAll() },
       { label: "Zoom to fit", hint: modKey("0"), run: () => ctl.fit() },
       { separator: true as const },

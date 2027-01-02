@@ -483,6 +483,9 @@ export class SqlitePersistence implements Persistence {
     return () => { if (this.beforeUpserts === callback) delete this.beforeUpserts; };
   }
 
+  /** Schreibt in jeder Transaktion von `write` höchstens einen Meta-Wert mit: beides oder nichts (`arriving.ts`). */
+  alongside?: { step(upserts: readonly WireRecord[], deletions: readonly RecordKeyString[]): readonly [key: string, value: string] | undefined; saved(): void };
+
   write(upserts: WireRecord[], deletions: RecordKeyString[], tombstones: Map<RecordKeyString, Stamp>, local: boolean, derived = false): void {
     const flag = derived ? LOCAL_DERIVED : local ? 1 : 0;
     this.guard("write", () => {
@@ -505,6 +508,8 @@ export class SqlitePersistence implements Persistence {
         const waits = derived ? this.stillToSend(upserts) : new Set<WireRecord>();
         if (!derived) this.keepBases(upserts, deletions, flag === 1);
         if (staged) this.writeBases(staged);
+        const step = this.alongside?.step(upserts, deletions);
+        if (step) setMeta(this.db, step[0], step[1]);
         this.beforeUpserts?.(upserts);
         for (const r of upserts) {
           this.db.run(UPSERT_SQL, [r.kind, r.data.id, utf8(canonicalStringify(r.data))]);
@@ -529,6 +534,7 @@ export class SqlitePersistence implements Persistence {
         }
         this.db.exec("COMMIT");
         if (staged) this.trackBases(staged);
+        if (step) this.alongside?.saved();
       } catch (e) {
         try {
           this.db.exec("ROLLBACK");
@@ -1002,6 +1008,11 @@ export class SqlitePersistence implements Persistence {
   meta(key: string): string | undefined {
     if (this.later.has(key)) return this.later.get(key);
     return asText(first(this.db, "SELECT value FROM meta WHERE key = ?", [key])?.value);
+  }
+
+  /** Alle Schlüssel, die so beginnen. */
+  metaKeys(prefix: string): string[] {
+    return this.guard("read meta", () => this.db.all("SELECT key FROM meta WHERE key >= ? AND key < ?", [prefix, prefix + "\uffff"]).flatMap((r) => asText(r.key) ?? []));
   }
 
   /** Schreibt nur, was sich ändert: jeder Schreibzugriff ist eine eigene Transaktion, die auf die Platte wartet. */

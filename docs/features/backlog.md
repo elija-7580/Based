@@ -77,6 +77,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#644](https://github.com/elija-7580/Based/issues/644) Datenbanken aus Feeds und anderen Quellen füllen | [database-create.spec.ts](../../apps/web/e2e/database-create.spec.ts) | Zielablauf unbelegt | Denselben Feed zweimal einlesen und doppelte Zeilen ausschließen. |
 | [#645](https://github.com/elija-7580/Based/issues/645) Persönliche Ansichten in geteilten Datenbanken | [database-views.spec.ts](../../apps/web/e2e/database-views.spec.ts) | Teilnachweis | Zwei Nutzer mit unabhängigen Filtern in derselben Datenbank prüfen. |
 | [#666](https://github.com/elija-7580/Based/issues/666) Karten als Stapel durchgehen | [database-views.spec.ts](../../apps/web/e2e/database-views.spec.ts) | Zielablauf unbelegt | Karten einer Datenbank nacheinander durchgehen und an derselben Stelle fortsetzen. |
+| [#959](https://github.com/elija-7580/Based/issues/959) Unterzeilen: Undo und frühere Löschung des Spaltenpaars bei zwei Geräten | [sub-items-sync.test.ts](../../packages/sync/test/sub-items-sync.test.ts) | Teilstand | Gleichzeitiges Einschalten ergibt ein Paar. Undo auf einem Gerät und eine nur einem Gerät bekannte Löschung sind nachgestellt und offen. |
 
 ## Formulare und Vorlagen
 
