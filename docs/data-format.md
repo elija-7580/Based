@@ -545,6 +545,13 @@ der lokalen Datei: `{ seq, at }`, der Stand des Change-Logs und die Uhrzeit (ms)
 nach einem Neustart, welche leere Seite nur noch keinen Text hat. Der Wert gehört dem Gerät und geht nicht in den Sync;
 ältere Versionen lesen ihn nicht. Kein Record und keine Tabelle ändert sich, keine Migration.
 
+Seit dem 01.01.2027 steht er auch ohne vorgezogene Gliederung da, sobald ein Abgleich in mehreren Teilen kommt. Neu ist
+daneben `sync.v2.arrived.<Nummer>`: `{ of, wait?, done? }`. `of` ist der Wert von `sync.v2.arriving`, `wait` nennt Seiten und
+Zeilen, die in diesem Abgleich neu und ohne Text ankamen, `done` solche, deren Text da ist oder die gelöscht wurden. Jede
+Änderung an der Liste ist ein eigener Wert, geschrieben in derselben Transaktion wie die Records. Nur diese Seiten warten auf
+Text. Am Ende des Abgleichs entfallen alle Werte, auch solche, die eine ältere Version liegen ließ. Ältere Versionen lesen
+sie nicht. Was eine ältere Version angewendet hat, steht nicht darin: Diese Seiten sehen leer aus, bis ihr Text kommt.
+
 ### Benannte Abo-Konten · 26.12.2026
 
 Die optionale Kennung `account` in der Coding-Sitzung bezeichnet ein lokales Konto. Ohne Kennung gelten die bisherigen Ordner. Namen und Verbindungszustand stehen nur in der privaten Datei `~/.based-agent-accounts/accounts.json` (v1), die erst bei Änderungen entsteht. Die Anmeldung bleibt im jeweiligen Programm. Weder Workspace-Datei noch Exportformat ändern sich.
