@@ -281,8 +281,12 @@ erfundenen Daten: `packages/core/test/notion-html-layout.test.ts`. Neuere Export
 Der Weg ohne Token (`--describe`) liest denselben Aufbau: eine ganzseitige Datenbank bekommt den Ordner neben ihr, auch wenn ihre
 Ansicht keine Zeile zeigt, und geht jeder Ansicht auf einer Seite darüber vor.
 
-Ein Workspace, in den ein solcher Export schon mit einer früheren Fassung kam, übernimmt beim nächsten Import Seiten und Zeilen
-an ihren Kennungen. Nur die Datenbank selbst entsteht neu: sie lag vorher ohne Titel in einer Seite.
+Zeilenseiten mehrerer Quellen liegen in einem gemeinsamen Ordner. Zu welcher Quelle eine Seite gehört, entscheiden ihre Spalten, dann
+ihr Titel und ihre Werte in der CSV. Zeigt ein späterer Export zuerst eine andere Quelle, behält jede Quelle ihre Datenbank.
+
+Ein Workspace, in den ein solcher Export schon mit einer früheren Fassung kam, behält Seiten, Zeilen und Datenbanken unter ihren
+Kennungen, auch den alten Aufbau „Seite mit Tabelle darin“ (siehe „Erneuter Export-Import“). Die Beschreibung, die früher als
+Absatz in der Seite stand, steht danach an der Datenbank.
 
 ## „Markdown & CSV“ (gewöhnlicher ZIP-Import)
 
@@ -304,7 +308,7 @@ Für einen Umzug ist der HTML-Export mit dem Hybrid-Import der richtige Weg; was
 ## Erneuter Export-Import (ZIP, Markdown und HTML)
 
 Code: `interop/reimport-adopt.ts` und `interop/reimport-rows.ts`, danach der gewöhnliche Abgleich in `interop/reimport-merge.ts`.
-Tests: `packages/core/test/notion-reimport-markdown.test.ts`.
+Tests: `packages/core/test/notion-reimport-markdown.test.ts` und `notion-reimport-html.test.ts`.
 
 - **Was in Based steht, behält Kennung und Platz.** Frühere Fassungen lasen eine ganzseitige Datenbank als Seite und Datenbank
   getrennt. Kommt derselbe Export noch einmal, bleibt dieser Aufbau: Die Datenbank wird an ihren Zeilen oder an Name, Platz und
@@ -317,6 +321,12 @@ Tests: `packages/core/test/notion-reimport-markdown.test.ts`.
   `keptLocalChanges`; Unverändertes kommt in den Papierkorb.
 - Wechselt eine Spalte beim neuen Lesen ihren Typ, werden auch die Werte der Zeilen umgewandelt, die bleiben. Passt einer nicht
   in den neuen Typ, behält die Spalte ihren alten.
+- **Kopien gehen im Original auf.** Las eine frühere Fassung eine verknüpfte Ansicht als eigene Datenbank, zeigt die Tabelle danach das
+  Original. Eigene Zeilen, Spalten, Werte, Vorlagen und Ansichten ziehen dorthin um; unveränderte doppelte Zeilen kommen in den
+  Papierkorb. Der Bericht nennt die Anzahl und eigene Namen der Kopien, die dabei entfallen.
+- **Grenze, mehrere Quellen:** Frühere Fassungen legten die CSV-Dateien im HTML-Export als lose Datenbanken mit zufälliger Kennung an.
+  Sie bleiben stehen, die Quellen kommen daneben neu dazu. Wer dort nichts geändert hat, kann die alten löschen.
+- **Grenze, Hybrid-Import:** Der alte Aufbau wird dort noch nicht erkannt (GitHub #988).
 - Nicht zu unterscheiden sind Zeilen mit gleichem Titel und gleichen Werten. Wird eine Zeile ohne Seite in Based umbenannt und in
   Notion geändert, steht sie danach zweimal da.
 

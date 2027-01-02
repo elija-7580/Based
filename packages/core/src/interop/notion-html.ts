@@ -1401,6 +1401,12 @@ export class NotionHTMLImporter {
     return this.files.list(ctx.dir).filter((f) => this.files.isFile(f) && isHTMLFile(f) && this.ownFolder(f) === folder).length === 1;
   }
 
+  /** Seite ohne Eigenschaften, deren Zeile in der CSV auch nur einen Titel hat. */
+  private isEmptyRow(doc: HTMLNode, csv: CSVTwin): boolean {
+    const title = trimSpaces(doc.first((n) => n.has("page-title"))?.textContent ?? "");
+    return csv.rows.some((x) => trimSpaces(x[0] ?? "") === title && x.slice(1).every((v) => trimSpaces(v) === ""));
+  }
+
   /** Zeilenseiten im Ordner einer Datenbank, die ihre Tabelle nicht zeigt (Filter der exportierten Ansicht). */
   private unlistedRows(blockID: string, folder: string, listed: Set<string>, columns: string[], ctx: Ctx, csv?: CSVTwin, all = false): { file: string; doc: HTMLNode }[] {
     if (folder === ctx.dir) return [];
@@ -1414,7 +1420,7 @@ export class NotionHTMLImporter {
       if (source !== undefined && source !== blockID) continue;
       const doc = this.load(file);
       const props = doc?.first((n) => n.tag === "table" && n.has("properties"));
-      if (!doc || (!props && source === undefined)) continue;
+      if (!doc || (!props && source === undefined && !(csv && this.isEmptyRow(doc, csv)))) continue;
       if (props && !all && source === undefined && this.idInName(basename(folder)) === undefined) {
         const names = new Set(props.all((n) => n.tag === "th").map((th) => th.textContent));
         // Leere Spalten lässt Notion auf der Seite weg: dann müssen alle genannten in der CSV der Datenbank stehen.

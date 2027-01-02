@@ -119,6 +119,23 @@ describe("HTML: Zeilen nur aus der CSV", () => {
   });
 });
 
+describe("HTML: Zeilenseite ohne Eigenschaften, die die Tabelle nicht zeigt", () => {
+  const bare = (csv: string): Tree => ({ ...tree, [csvFile]: csv, [`Plants/Reed ${hex(6)}.html`]: page(6, "Reed", "<p>Tall</p>") });
+
+  it("alle Spalten leer: eine Zeile mit Inhalt, keine zweite aus der CSV", () => {
+    const { s, r } = load(bare("Name,Bed\nFern,North\nMoss,South\nIvy,North\nReed,\n")), d = byTitle(s, "Plants");
+    expect(titles(s, "d:" + d.id).sort()).toEqual(["Fern", "Ivy", "Moss", "Reed"]);
+    expect([row(s, d.id, "Reed").id, titles(s, "b:" + uuid(6))]).toEqual([uuid(6), ["Tall"]]);
+    expect(r.warnings.filter((w) => w.includes("only in the CSV file"))[0]).toMatch(/: 1 row /);
+  });
+
+  it("nur die Titelspalte: jede Zeile einmal", () => {
+    const { s } = load({ [`Plants ${hex(2)}.html`]: page(2, "Plants", `<div class="collection-content-wrapper"><table class="collection-content"><thead><tr><th>Name</th></tr></thead><tbody><tr id="${uuid(3)}"><td class="cell-title"><a href="Plants/Fern%20${hex(3)}.html">Fern</a></td></tr></tbody></table></div>`),
+      [csvFile]: "Name\nFern\nMoss\n", [fernFile]: page(3, "Fern", ""), [mossFile]: page(4, "Moss", "<p>Wet</p>") });
+    expect(titles(s, "d:" + byTitle(s, "Plants").id).sort()).toEqual(["Fern", "Moss"]);
+  });
+});
+
 describe("HTML: zwei Quellen mit Zeilenseiten in einem Ordner", () => {
   const sources = (shown: "Zones" | "Beds"): Tree => ({
     [`Plants ${hex(2)}.html`]: shown === "Zones" ? full("Plants", ["Name", "Bed"], [[3, "Fern", chip("North")]]) : full("Plants", ["Name", "Size"], [[30, "North", "4"]]),

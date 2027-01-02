@@ -4,7 +4,7 @@
 
 [Funktionskatalog](README.md) · [Prüfprotokoll](pflege.md) · [Heute offen auf GitHub](https://github.com/elija-7580/Based/issues?q=is%3Aissue%20is%3Aopen)
 
-[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **189 offen, 16 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
+[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **190 offen, 16 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
 
 ## Reihenfolge
 
@@ -123,6 +123,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 |---|---|---|---|
 | [#899](https://github.com/elija-7580/Based/issues/899) Notion-Datenbankvorlagen übernehmen | [notion-templates.test.ts](../../packages/core/test/notion-templates.test.ts) | Praxisnachweis offen | Mit einem echten Notion-Workspace prüfen: Vorlagen, Standard, Bericht und erneuter Import. |
 | [#622](https://github.com/elija-7580/Based/issues/622) Notion-Workspace vollständig übernehmen | [notion-hybrid.spec.ts](../../apps/web/e2e/notion-hybrid.spec.ts) | Praxisnachweis offen | Vollständigen Beispielimport mit Ansichten, Dateien und Relationen vergleichen. |
+| [#988](https://github.com/elija-7580/Based/issues/988) Hybrid- oder API-Lauf nach einem ZIP-Import mit altem Aufbau | [notion-hybrid-moved.test.ts](../../packages/core/test/notion-hybrid-moved.test.ts) | Teilstand | Tabellen in einer Seite ziehen samt Zeilen um. Ganzseitige Datenbanken im alten Aufbau erreichbar halten. |
 | [#648](https://github.com/elija-7580/Based/issues/648) Seiten nach GitHub oder WordPress veröffentlichen | [sharing.md](../../docs/sharing.md) | Zielablauf unbelegt | Vorschau und bestätigte Veröffentlichung je Ziel getrennt planen. |
 
 ## Aufgaben und GitHub
