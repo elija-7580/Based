@@ -59,6 +59,8 @@ export class StoredEdits {
    * anderen Stempel. Nur in derselben Millisekunde nicht, denn alle Tabs haben dieselbe Gerätekennung: Hat dieser Worker
    * `now` selbst gespeichert, aber nicht von dieser Eingabe, kam es von einem anderen Fenster.
    * Nach einem Wechsel des Store-Tabs fehlt dieses Wissen; dann zählt derselbe Inhalt aus derselben Millisekunde einmal.
+   * Kam der Inhalt des anderen Fensters zuerst an und ging diese Eingabe von demselben Stand aus, zählt er auch ohne
+   * Wechsel einmal, wenn beide in derselben Millisekunde entstanden: Dann sind die Fassungen gleich.
    */
   isThere(edit: string | undefined, ours: WireRecord, now: WireRecord): boolean {
     const key = ours.data.stamp && versionKey(ours);

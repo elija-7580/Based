@@ -727,6 +727,7 @@ export class StoreHost {
       if (partial && !store.isReadOnly) this.ws.persistence.setMeta(ASSET_URL_MIGRATED, "1");
     }
     store.observe((c) => { this.onChange(c); this.checkFilesSoon(); });
+    store.observe((c) => { if (this.refused.size > 0) this.noLongerRefused(c.keys.flatMap((key) => (key.startsWith("block:") ? store.record(key) ?? [] : []))); });
     const apart = (this.apart = new ApartText(store, {
       seqOf: (id) => this.ws?.persistence.change(`block:${id}` as RecordKeyString)?.seq ?? 0,
       pushed: () => this.ws?.persistence.metaInt(PUSHED_KEY) ?? 0,
@@ -2227,6 +2228,14 @@ export class StoreHost {
     for (const key of this.refused.keys()) { if (this.refused.size <= REFUSED_KEPT) break; this.refused.delete(key); }
   }
 
+  /**
+   * Das Fenster schickt eine abgelehnte Fassung unverändert noch einmal, sobald sie wieder passt. Steht sie dann doch hier,
+   * auch zusammengeführt oder über den Sync, ist sie ein gemeinsamer Stand: Weitergeschriebenes geht wieder von ihr aus.
+   */
+  private noLongerRefused(records: readonly WireRecord[]): void {
+    if (this.refused.size > 0) for (const r of records) this.refused.delete(versionKey(r));
+  }
+
   /** Lehnt der Worker ab, legt er beiseite, was das Fenster danach aufgeben darf. */
   private asideOf(msg: Extract<RequestMessage, { type: "applyLocal" }>) {
     // Was ein Gast auf oberster Ebene anlegt, nimmt der Server nicht an: Für ihn gibt es keine eigene Seite.
@@ -2307,6 +2316,7 @@ export class StoreHost {
       });
       if (!saved) return false;
       this.stored.wrote(upserts);
+      this.noLongerRefused(sent);
       for (const r of upserts) this.deleted.delete(recordKey(r));
       for (const r of last) this.deleted.set(recordKey(r), r);
       for (const key of this.deleted.keys()) { if (this.deleted.size <= DELETED_KEPT) break; this.deleted.delete(key); }

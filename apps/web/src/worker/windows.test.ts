@@ -828,6 +828,47 @@ describe("Zwei Fenster schreiben im selben Text", () => {
     expect(texts(t)).toEqual(Array(3).fill("one two right four five"));
   });
 
+  /** Gast: Das zweite Fenster ersetzt, was das erste gerade ändert und gleich zurücknimmt. Seine Fassung ist abgelehnt. */
+  const refusedGuest = async () => {
+    const t = await onPage(2), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore];
+    f0.setText("TEXT", "Start");
+    await t.settle();
+    t.worker.userID = "g-1";
+    f0.setText("TEXT", "Stxrt");
+    f0.setText("TEXT", "Start");
+    await new Promise((done) => setTimeout(done, 3)); // dieselbe Gerätekennung: Erst der Zeitpunkt ordnet die Fassungen
+    f1.setText("TEXT", "Steins");
+    await t.up(0);
+    await t.up(1);
+    expect(t.refused.size).toBe(1);
+    await t.up(0);
+    return t;
+  };
+
+  it("abgelehnt, dann doch angenommen: Weitergeschriebenes wird auch gespeichert", async () => {
+    const t = await refusedGuest();
+    await t.settle();
+    expect(texts(t)).toEqual(Array(3).fill("Steins"));
+    for (const text of ["Steins zwei", "Steins zwei drei"]) {
+      t.stores[1]!.setText("TEXT", text);
+      await t.settle();
+      expect(texts(t)).toEqual(Array(3).fill(text));
+    }
+  });
+
+  it.each(["über den Abgleich", "aus dem Journal nach dem Neuladen"])("abgelehnt, und dieselbe Fassung kommt %s doch an: Danach ist sie der gemeinsame Stand", async (way) => {
+    const t = await refusedGuest(), mine = structuredClone(t.stores[1]!.record("block:TEXT")!);
+    if (way === "über den Abgleich") {
+      t.worker.transact("Merge", (tx) => tx.put(mine), { keepStamps: true });
+      await t.settle();
+    } else await t.reload(1);
+    t.stores[0]!.setText("TEXT", "eins Steins");
+    await t.up(0);
+    t.stores[1]!.setText("TEXT", "Steins zwei");
+    await t.settle();
+    expect(texts(t)).toEqual(Array(3).fill("eins Steins zwei"));
+  });
+
   /** Alle Absätze der Seite in ihrer Reihenfolge. */
   const paragraphs = (s: WorkspaceStore) => s.children(s.blocks.get("TEXT")!.parent).map((id) => s.blocks.get(id)!).filter((b) => b.type === "text").map((b) => plainText(b.text));
   const two = async (first: string, second?: string) => {
@@ -1082,3 +1123,32 @@ it.each(WRITING.flatMap(([name, mode]) => [[name, "Zeichen", mode], [name, "Wör
   if (process.env.BASED_WRITING_RUNS) process.stderr.write(`WRITING ${name}/${kind} ${JSON.stringify(sum)}\n${process.env.BASED_WRITING_SHOW ? bad.slice(0, 3).join("\n") + "\n" : ""}`);
   else expect([sum.silent, sum.broken, sum.twice > (mode.split ? TWICE_WHEN_SPLIT : 0)], bad.join("\n")).toEqual([0, 0, false]);
 }, 600_000);
+
+it("als Gast: Ein Fenster ändert ein Wort und nimmt es gleich zurück, das andere ersetzt es und schreibt weiter. Am Ende steht überall, was das andere schrieb", async () => {
+  const bad: string[] = [];
+  for (let seed = 1 + WRITING_FROM; seed <= WRITING_FROM + Math.max(40, WRITING_RUNS); seed++) {
+    const t = await onPage(2), next = random(seed), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore];
+    const some = async () => { for (let n = Math.floor(next() * 4); n > 0; n--) await (next() < 0.6 ? t.up : t.down)(next() < 0.5 ? 0 : 1); };
+    const later = () => new Promise((done) => setTimeout(done, 2)); // dieselbe Gerätekennung: Erst der Zeitpunkt ordnet die Fassungen
+    f0.setText("TEXT", "Start");
+    await t.settle();
+    t.worker.userID = "g-1";
+    f0.setText("TEXT", "Stxrt");
+    f0.setText("TEXT", "Start");
+    await later();
+    let text = "Steins";
+    f1.setText("TEXT", text);
+    for (const word of ["zwei", "drei", "vier"]) {
+      await some();
+      if (next() < 0.5) await t.settle();
+      await later();
+      f1.setText("TEXT", (text += ` ${word}`));
+    }
+    await t.settle();
+    const shown = [t.worker, f0, f1].map((s) => plainText(s.blocks.get("TEXT")?.text));
+    if (shown.some((x) => x !== text)) bad.push(`${seed}: ${shown.join(" | ")}`);
+    hosts.splice(0).forEach((h) => h.stop());
+  }
+  if (process.env.BASED_WRITING_RUNS) process.stderr.write(`REVERT ${bad.length}\n`);
+  expect(bad).toEqual([]);
+}, 120_000);

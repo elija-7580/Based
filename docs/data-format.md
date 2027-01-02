@@ -575,8 +575,9 @@ Der lokale `meta`-Wert `tabs.stored` nennt die Kennungen der letzten 200 Eingabe
 gespeichert hat, durch Leerzeichen getrennt. Er entsteht in derselben Transaktion wie die Eingabe. Schließt der Store-Tab,
 bevor seine Antwort ankommt, schickt der andere Tab die Eingabe dem nächsten noch einmal; an der Kennung erkennt dieser,
 dass sie schon da ist. Die Kennung (`applyLocal.edit`) geht nur zwischen Tabs hin und her. Der Wert geht nicht in den Sync,
-ältere Versionen lesen ihn nicht. Fehlt er, wird die Eingabe wie bisher zusammengeführt. Kein Record und keine Tabelle
-ändert sich, keine Migration.
+ältere Versionen lesen ihn nicht. Fehlt er, wird die Eingabe wie bisher zusammengeführt. Das gilt auch, wenn beim
+Wechsel mehr als 200 Eingaben ohne Antwort sind: Der Text der ältesten kann dann doppelt stehen. Kein Record und keine
+Tabelle ändert sich, keine Migration.
 
 ### Benannte Abo-Konten · 26.12.2026
 
