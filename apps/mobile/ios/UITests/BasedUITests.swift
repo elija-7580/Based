@@ -357,9 +357,16 @@ final class BasedUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(month.frame.width, whole * 0.79, "The month is cut off")
     }
 
+    /// Puts words on the clipboard and waits until the app knows of them (`ClipboardWitness`). Before that it pastes nothing.
+    private func copy(_ words: String, line: UInt = #line) {
+        let known = XCTDarwinNotificationExpectation(notificationName: "com.friedrich-ulrich.based.next.clipboard")
+        UIPasteboard.general.string = words
+        XCTAssertEqual(XCTWaiter().wait(for: [known], timeout: 10), .completed, "The app does not hear of the clipboard", line: line)
+    }
+
     /// Holds the finger on a text and chooses "Paste" there, as a person does.
     private func paste(_ words: String, into element: XCUIElement, line: UInt = #line) {
-        UIPasteboard.general.string = words
+        copy(words, line: line)
         let item = app.menuItems["Paste"].firstMatch, other = app.buttons["Paste"].firstMatch
         for _ in 0..<3 {
             element.press(forDuration: 1.2)
@@ -400,7 +407,7 @@ final class BasedUITests: XCTestCase {
         func words() -> String { title.value as? String ?? "" }
         func key(_ key: String, _ flags: XCUIElement.KeyModifierFlags, times: Int = 1) { for _ in 0..<times { title.typeKey(key, modifierFlags: flags) }; pause(0.5) }
         func move(_ steps: Int, _ flags: XCUIElement.KeyModifierFlags = []) { for _ in 0..<steps { title.typeKey(.leftArrow, modifierFlags: flags) } }
-        func put(_ text: String, _ flags: XCUIElement.KeyModifierFlags = .command) { UIPasteboard.general.string = text; key("v", flags) }
+        func put(_ text: String, _ flags: XCUIElement.KeyModifierFlags = .command) { copy(text); key("v", flags) }
         /// Further back than there are steps, and forward again.
         func backAndForth(_ now: String, line: UInt = #line) {
             XCTAssertEqual(words(), now, line: line)

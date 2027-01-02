@@ -392,6 +392,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#681](https://github.com/elija-7580/Based/issues/681) iPhone SE mit größter Schrift: abgeschnittene und verdeckte Texte | [BasedUITests.swift](../../apps/mobile/ios/UITests/BasedUITests.swift) | Praxisnachweis offen | Monatsname, untere Knöpfe, Stiftmenü und erster Start behoben und am iPhone SE im Simulator geprüft (testLargest, testAFirstStartLargest, testCalendarLongMonth, testPaste). VoiceOver und Tippflächen am echten Gerät nachprüfen. |
 | [#983](https://github.com/elija-7580/Based/issues/983) iPhone SE: testWalk scheitert an drei Stellen (Uhr, Freigabe, Wischen vom Rand) | [BasedUITests.swift](../../apps/mobile/ios/UITests/BasedUITests.swift) | Konkreter Befund | Drei Stellen auf dem iPhone SE nachstellen und klären, ob App oder Test schuld ist. |
 | [#995](https://github.com/elija-7580/Based/issues/995) iPhone: Undo nach japanischer Eingabe im Titel kann die App beenden | [BasedUITests.swift](../../apps/mobile/ios/UITests/BasedUITests.swift) | Konkreter Befund | Ablauf mit echter Umwandlung auf main nachstellen, möglichst am Gerät. Danach den Seitentext prüfen. |
+| [#1057](https://github.com/elija-7580/Based/issues/1057) iPhone: testPasteInTitle und testTable scheitern gelegentlich (Einfügen, Fokus, Menü) | [BasedUITests.swift](../../apps/mobile/ios/UITests/BasedUITests.swift) | Konkreter Befund | Einfügen im Test behoben. Beim nächsten Fokusverlust den Auslöser aus NOTES lesen, das stehende Menü am iPhone prüfen. |
 
 ## Android
 

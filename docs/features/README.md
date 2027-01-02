@@ -400,7 +400,7 @@ Workspace verbinden, mobil blättern und schreiben, Tabellen und Chats bedienen,
 
 Einstieg und Belege · [ios](../../apps/mobile/ios) · [UITests](../../apps/mobile/ios/UITests) · [Tests](../../apps/mobile/ios/Tests) · [ipad-touch.spec.ts](../../apps/web/e2e/ipad-touch.spec.ts) · [phone-native-drafts.spec.ts](../../apps/web/e2e/phone-native-drafts.spec.ts) · [phone-native-table.spec.ts](../../apps/web/e2e/phone-native-table.spec.ts) · [phone-joining.spec.ts](../../apps/web/e2e/phone-joining.spec.ts)
 
-Tickets · [#609](https://github.com/elija-7580/Based/issues/609) · [#610](https://github.com/elija-7580/Based/issues/610) · [#611](https://github.com/elija-7580/Based/issues/611) · [#612](https://github.com/elija-7580/Based/issues/612) · [#618](https://github.com/elija-7580/Based/issues/618) · [#620](https://github.com/elija-7580/Based/issues/620) · [#680](https://github.com/elija-7580/Based/issues/680) · [#681](https://github.com/elija-7580/Based/issues/681) · [#983](https://github.com/elija-7580/Based/issues/983) · [#995](https://github.com/elija-7580/Based/issues/995)
+Tickets · [#609](https://github.com/elija-7580/Based/issues/609) · [#610](https://github.com/elija-7580/Based/issues/610) · [#611](https://github.com/elija-7580/Based/issues/611) · [#612](https://github.com/elija-7580/Based/issues/612) · [#618](https://github.com/elija-7580/Based/issues/618) · [#620](https://github.com/elija-7580/Based/issues/620) · [#680](https://github.com/elija-7580/Based/issues/680) · [#681](https://github.com/elija-7580/Based/issues/681) · [#983](https://github.com/elija-7580/Based/issues/983) · [#995](https://github.com/elija-7580/Based/issues/995) · [#1057](https://github.com/elija-7580/Based/issues/1057)
 
 ## Android
 
