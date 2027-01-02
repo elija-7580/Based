@@ -4,7 +4,7 @@
 
 [Funktionskatalog](README.md) · [Prüfprotokoll](pflege.md) · [Heute offen auf GitHub](https://github.com/elija-7580/Based/issues?q=is%3Aissue%20is%3Aopen)
 
-[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **189 offen, 16 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
+[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **192 offen, 16 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
 
 ## Reihenfolge
 
@@ -77,6 +77,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#644](https://github.com/elija-7580/Based/issues/644) Datenbanken aus Feeds und anderen Quellen füllen | [database-create.spec.ts](../../apps/web/e2e/database-create.spec.ts) | Zielablauf unbelegt | Denselben Feed zweimal einlesen und doppelte Zeilen ausschließen. |
 | [#645](https://github.com/elija-7580/Based/issues/645) Persönliche Ansichten in geteilten Datenbanken | [database-views.spec.ts](../../apps/web/e2e/database-views.spec.ts) | Teilnachweis | Zwei Nutzer mit unabhängigen Filtern in derselben Datenbank prüfen. |
 | [#666](https://github.com/elija-7580/Based/issues/666) Karten als Stapel durchgehen | [database-views.spec.ts](../../apps/web/e2e/database-views.spec.ts) | Zielablauf unbelegt | Karten einer Datenbank nacheinander durchgehen und an derselben Stelle fortsetzen. |
+| [#959](https://github.com/elija-7580/Based/issues/959) Unterzeilen: Undo und frühere Löschung des Spaltenpaars bei zwei Geräten | [sub-items-sync.test.ts](../../packages/sync/test/sub-items-sync.test.ts) | Teilstand | Gleichzeitiges Einschalten ergibt ein Paar. Undo auf einem Gerät und eine nur einem Gerät bekannte Löschung sind nachgestellt und offen. |
 
 ## Formulare und Vorlagen
 
@@ -106,7 +107,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | Issue | Prüfpfad | Stand | Nächster Schritt oder Ergebnis |
 |---|---|---|---|
 | [#652](https://github.com/elija-7580/Based/issues/652) Graph übersichtlicher und beständig anordnen | [graph-layout.spec.ts](../../apps/web/e2e/graph-layout.spec.ts) | Teilnachweis | Große Graphen nach Neustart auf Anordnung und Lesbarkeit prüfen. |
-| [#654](https://github.com/elija-7580/Based/issues/654) Whiteboard: die letzten beiden Ausbaustufen | [board.spec.ts](../../apps/web/e2e/board.spec.ts) | Teilnachweis | Die in BSD-268 und BSD-269 beschriebenen Stufen gegenüber dem aktuellen Board abgrenzen. |
+| [#654](https://github.com/elija-7580/Based/issues/654) Whiteboard: die letzten beiden Ausbaustufen | [board.spec.ts](../../apps/web/e2e/board.spec.ts) | Teilnachweis | Abgleich der Stufen steht in PR #943 (Import einzelner Dateien) und #941 (Tastatur, „Open as board“). Lasso-Menü und Handschrifterkennung folgen getrennt; Stift und Sheet auf echtem iPhone und iPad prüfen. |
 
 ## Dateien und Drive
 
@@ -122,6 +123,8 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | Issue | Prüfpfad | Stand | Nächster Schritt oder Ergebnis |
 |---|---|---|---|
 | [#899](https://github.com/elija-7580/Based/issues/899) Notion-Datenbankvorlagen übernehmen | [notion-templates.test.ts](../../packages/core/test/notion-templates.test.ts) | Praxisnachweis offen | Mit einem echten Notion-Workspace prüfen: Vorlagen, Standard, Bericht und erneuter Import. |
+| [#900](https://github.com/elija-7580/Based/issues/900) Offene Notion-Kommentare übernehmen | [notion-comments.test.ts](../../packages/brain/test/notion-comments.test.ts) | Praxisnachweis offen | Mit einem echten Notion-Workspace prüfen: Leserecht, Antworten, Textstellen und erneuter Import. |
+| [#898](https://github.com/elija-7580/Based/issues/898) Notion-Import: Vorschau und verlinkter Bericht | [notion-preview.spec.ts](../../apps/web/e2e/notion-preview.spec.ts) | Praxisnachweis offen | Mit einem echten Notion-Workspace und in der Desktop-App prüfen: Zahlen, Abbrechen, Ziele im Bericht. |
 | [#622](https://github.com/elija-7580/Based/issues/622) Notion-Workspace vollständig übernehmen | [notion-hybrid.spec.ts](../../apps/web/e2e/notion-hybrid.spec.ts) | Praxisnachweis offen | Vollständigen Beispielimport mit Ansichten, Dateien und Relationen vergleichen. |
 | [#648](https://github.com/elija-7580/Based/issues/648) Seiten nach GitHub oder WordPress veröffentlichen | [sharing.md](../../docs/sharing.md) | Zielablauf unbelegt | Vorschau und bestätigte Veröffentlichung je Ziel getrennt planen. |
 
@@ -359,7 +362,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#612](https://github.com/elija-7580/Based/issues/612) iPhone: drei Entscheidungen zur Bedienung | [phone-native-table.spec.ts](../../apps/web/e2e/phone-native-table.spec.ts) | Entscheidung | Drei Bedienentscheidungen inklusive Tabellenbearbeitung festhalten. |
 | [#618](https://github.com/elija-7580/Based/issues/618) iPhone-App in den App Store bringen | [mobile.md](../../docs/mobile.md) | Entscheidung | Freigabe und App-Store-Voraussetzungen separat von TestFlight nachweisen. |
 | [#620](https://github.com/elija-7580/Based/issues/620) Push-Mitteilungen auf iPhone und Android | [mobile.md](../../docs/mobile.md) | Praxisnachweis offen | Zustellung einer Rückfrage auf beiden Plattformen bei geschlossener App belegen. |
-| [#680](https://github.com/elija-7580/Based/issues/680) iPad: Chat und Seitenfenster verdecken das Schließen, weitere Fehler | [ipad-touch.spec.ts](../../apps/web/e2e/ipad-touch.spec.ts) | Praxisnachweis offen | Auf dem iPad Chat und Seitenfenster schließen und Suche sowie Menüs nachprüfen. |
+| [#680](https://github.com/elija-7580/Based/issues/680) iPad: Chat und Seitenfenster verdecken das Schließen, weitere Fehler | [ipad-touch.spec.ts](../../apps/web/e2e/ipad-touch.spec.ts) | Praxisnachweis offen | Alle vier Punkte im iPad-Simulator behoben (testPadOverlays). Am echten iPad mit Tastatur nachprüfen. |
 | [#681](https://github.com/elija-7580/Based/issues/681) iPhone SE mit größter Schrift: abgeschnittene und verdeckte Texte | [BasedUITests.swift](../../apps/mobile/ios/UITests/BasedUITests.swift) | Praxisnachweis offen | Auf dem kleinen iPhone die größte Schriftstufe und erreichbare Aktionen prüfen. |
 
 ## Android

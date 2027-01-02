@@ -33,7 +33,7 @@ export { QueryEngine, TITLE_PROPERTY_ID, filterOps, cellText, databaseOfRow, dur
 export type { QueryEngineOptions, QueryResult, RowGroup } from "./query/engine.js";
 export { conversionLoss, formatDateValue, plainString, propertyConversion } from "./store/conversion.js";
 export type { ConversionPlan } from "./store/conversion.js";
-export { EXTENDED_SCORES, SearchCorpus, SearchIndex, attachSearchIndex, blockExtraText, contentText, fold, nearWord, typoBudget, typoDistance, rowExtraText, handleSearchMessage, observeSearchDeltas, prepareSearchIndex, rowText, searchDeltaFrom, searchSnapshot, searchTitle, snippet, titleInitials } from "./search/search.js";
+export { APPROX_RECENCY, EXTENDED_SCORES, SearchCorpus, SearchIndex, attachSearchIndex, blockExtraText, contentText, fold, nearWord, typoBudget, typoDistance, rowExtraText, handleSearchMessage, observeSearchDeltas, prepareSearchIndex, rowText, searchDeltaFrom, searchSnapshot, searchTitle, snippet, titleInitials } from "./search/search.js";
 export type { SearchDelta, SearchFilters, SearchHit, SearchIndexPreparation, SearchOptions, SearchRequest, SearchResponse, SearchSort, SearchSource } from "./search/search.js";
 export { importedCalloutIcon, convertCalloutIcon } from "./interop/notion-callout.js";
 export { HTMLNode, decodeEntities, parseHTML, pageIDFromLink, sanitizeURL, urlScheme } from "./interop/html.js";
@@ -136,6 +136,7 @@ export {
   completionOf, isCompleted, setCompleted, sortByHand, type Completion,
   nextRepeatDay, repeatProperty, setTaskRepeat, taskRepeat, TASK_REPEAT, TASK_REPEATS, type TaskRepeat,
 } from "./store/database-ops.js";
+export { PARENT_ITEM, setSubItems, SUB_ITEMS, subItemsOf, type SubItemsPair } from "./store/sub-items.js";
 export type { AddRowOptions, CreatedDatabase, CreatedTaskTracker, InsertPosition as RowInsertPosition } from "./store/database-ops.js";
 export { lacksRowContents, loadRowContents, setRowContentsLoader, showsRowContents, withRowContents } from "./store/row-contents.js";
 export { addStarterTemplate, STARTER_TEMPLATES, type StarterTemplate, type StarterTemplateID } from "./store/starter-templates.js";
@@ -210,6 +211,9 @@ export { pageHoldsOnly } from "./store/meeting-title.js";
 export { NotionWorkspaceImport, NotionClient, NotionAPIError, fetchTransport, notionTarget, parseNotionTargets, NotionCrawler, mapNotionSnapshot,
   convertNotionFormula, readableNotionFormula, emptySnapshot, notionFileKey, defaultNotionImportOptions } from "./interop/notion-api/index.js";
 export type { NotionTransport, NotionResponse, NotionImportOptions as NotionAPIImportOptions, NotionSnapshot, NotionRoot, NotionAPIErrorKind } from "./interop/notion-api/index.js";
+export * from "./interop/notion-comments.js";
+export type { ConfirmNotionPreview, NotionPreview } from "./interop/notion-preview.js";
+export { resolveImportPlaces, type ImportPlace, type ImportPlaces, type ImportReportLine, type ResolvedPlace } from "./interop/import-places.js";
 // BSD-230: Datei-Verweise auf den synchronisierten Speicher umschreiben.
 export { ASSET_URL_SCHEME, assetIDsInStore, migrateAssetURLBlocks, remapAssetRefs, remapStoreAssets } from "./interop/asset-ids.js";
 export * from "./interop/notion-hybrid/index.js";
@@ -256,7 +260,7 @@ export {
   type Camera, type Point as BoardPoint, type Rect as BoardRect, type Size as BoardSize,
 } from "./whiteboard/viewport.js";
 export {
-  BoardIndex, connectorPoints, duplicateObjects, facingSide, FRAME_EDGE, FRAME_TITLE_HEIGHT, frontZs, HANDLES, handlePoint, hitHandle, hitsObject, hitTest, indexByID, isConnector, isShape,
+  BoardIndex, connectorPoints, duplicateObjects, facingSide, focusOrder, FRAME_EDGE, FRAME_TITLE_HEIGHT, frontZs, HANDLES, handlePoint, hitHandle, hitsObject, hitTest, indexByID, isConnector, isShape,
   MIN_OBJECT_SIZE, nudgeDelta, objectBounds, objectsInRect, readingOrder, resizeRect, scaleInto, selectionBounds, type Handle,
 } from "./whiteboard/geometry.js";
 export {

@@ -14,6 +14,8 @@ import { useModalFocus } from "../shell/modalFocus.js";
 import { printHTML } from "../shell/print.js";
 import { plainError } from "../worker/diskFull.js";
 import type { StoreClient } from "../worker/client.js";
+import { CommentsStatusNote } from "./NotionComments.js";
+import { ImportReportLines } from "./ImportReportLines.js";
 import { CopyReport, NotionImport } from "./NotionImport.js";
 import { ImportCancelledError, prepareInWorker, readFiles, type PreparingImport } from "../worker/importClient.js";
 import { useBackStep } from "../shell/backSteps.js";
@@ -120,7 +122,7 @@ function ImportDialogContent({ client, onClose, onOpenPage, onDone, onImported, 
   return (
     <Dialog title={phase.k === "notion" ? "Import from Notion" : "Import"} onClose={onClose} busy={busy}>
       <input ref={files} type="file" multiple className="sr-only" tabIndex={-1} aria-label="Choose files to import"
-        accept=".zip,.html,.htm,.md,.markdown,.csv,.txt,.json,.jsonl,.enex,.opml,.docx,.jex,.tar,.bear2bk,.textpack" onChange={(e) => void start(e.target.files)} />
+        accept=".zip,.html,.htm,.md,.markdown,.csv,.txt,.json,.jsonl,.enex,.opml,.docx,.jex,.tar,.bear2bk,.textpack,.excalidraw,.canvas" onChange={(e) => void start(e.target.files)} />
       <input ref={folder} type="file" className="sr-only" tabIndex={-1} aria-label="Choose a folder to import"
         {...{ webkitdirectory: "" }} onChange={(e) => void start(e.target.files)} />
       {phase.k === "pick" || phase.k === "error" ? (
@@ -150,7 +152,7 @@ function ImportDialogContent({ client, onClose, onOpenPage, onDone, onImported, 
         </>
       ) : null}
       {phase.k === "notion" ? (
-        <NotionImport client={client} onBack={() => setPhase({ k: "pick" })} onBusy={setNotionBusy} onClose={onClose}
+        <NotionImport client={client} onBack={() => setPhase({ k: "pick" })} onBusy={setNotionBusy} onClose={onClose} onOpenPage={onOpenPage}
           onDone={(summary, report) => setPhase({ k: "done", summary, report })} />
       ) : null}
       {busy && phase.k !== "notion" ? (
@@ -164,7 +166,7 @@ function ImportDialogContent({ client, onClose, onOpenPage, onDone, onImported, 
           </div>
         </>
       ) : null}
-      {phase.k === "done" ? <ImportReport summary={phase.summary} report={phase.report} onClose={onClose} onDone={onDone} onMore={() => setPhase({ k: "pick" })} onOpenPage={onOpenPage} /> : null}
+      {phase.k === "done" ? <ImportReport client={client} comments={phase.report ? <CommentsStatusNote client={client} /> : null} summary={phase.summary} report={phase.report} onClose={onClose} onDone={onDone} onMore={() => setPhase({ k: "pick" })} onOpenPage={onOpenPage} /> : null}
     </Dialog>
   );
 }
@@ -173,6 +175,7 @@ function ImportDialogContent({ client, onClose, onOpenPage, onDone, onImported, 
 export const IMPORT_SOURCES: readonly { app: string; how: string }[] = [
   { app: "Notion", how: "Settings → Export all workspace content → HTML or Markdown & CSV. Choose the .zip, all of its parts, or the unpacked folder." },
   { app: "Obsidian", how: "Choose the vault folder or a .zip of it. Canvases and Excalidraw drawings become boards." },
+  { app: "Excalidraw, JSON Canvas", how: "Choose .excalidraw or .canvas files. Each file becomes a board." },
   { app: "Logseq", how: "Choose the graph folder or a .zip of it." },
   { app: "Bear", how: "File → Export Notes as Markdown or TextBundle, or a backup (.bear2bk)." },
   { app: "Evernote", how: "Export a notebook as .enex. Each notebook becomes a database." },
@@ -187,21 +190,13 @@ export const IMPORT_SOURCES: readonly { app: string; how: string }[] = [
   { app: "Based", how: "A Based archive from Settings → Import & export → Export workspace." },
 ];
 
-function ImportReport({ summary, report, onClose, onDone, onMore, onOpenPage }: { summary: ImportSummary; report?: string | undefined; onClose: () => void; onDone?: (() => void) | undefined; onMore: () => void; onOpenPage?: ((id: string) => void) | undefined }) {
-  const shown = summary.warnings.slice(0, 50);
+function ImportReport({ client, comments, summary, report, onClose, onDone, onMore, onOpenPage }: { client: StoreClient; comments?: ReactNode; summary: ImportSummary; report?: string | undefined; onClose: () => void; onDone?: (() => void) | undefined; onMore: () => void; onOpenPage?: ((id: string) => void) | undefined }) {
   const first = summary.rootIDs[0];
   return (
     <>
       <p role="status" data-testid="import-summary">{summaryLine(summary)}</p>
-      {shown.length ? (
-        <div className="dialog-report">
-          <div className="t-meta">Skipped and notes</div>
-          <ul className="t-desc">
-            {shown.map((w, i) => <li key={i}>{w}</li>)}
-            {summary.warnings.length > shown.length ? <li>and {summary.warnings.length - shown.length} more</li> : null}
-          </ul>
-        </div>
-      ) : null}
+      <ImportReportLines client={client} title="Skipped and notes" lines={summary.warnings.map((text) => ({ text, places: summary.places?.[text] ?? [] }))} onOpen={onOpenPage ? (id) => { onClose(); onOpenPage(id); } : undefined} />
+      {comments}
       <div className="dialog-actions">
         {report ? <CopyReport report={report} /> : null}
         <BasedButton label="Import more…" variant="ghost" onClick={onMore} />

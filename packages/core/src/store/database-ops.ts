@@ -69,7 +69,7 @@ export function visiblePropertyIDs(view: DatabaseView, db: Database): string[] {
   const configured = view.properties ?? [];
   const ids = configured.filter((p) => p.visible).map((p) => p.id).filter((id) => propertyOf(db, id) !== undefined);
   const known = new Set(configured.map((p) => p.id));
-  for (const p of db.properties) if (!known.has(p.id) && (view.type === "table" || p.type === "title") && !ids.includes(p.id)) ids.push(p.id);
+  for (const p of db.properties) if (!known.has(p.id) && ((view.type === "table" && !p.hideByDefault) || p.type === "title") && !ids.includes(p.id)) ids.push(p.id);
   const title = titleProperty(db).id;
   if (!ids.includes(title)) ids.unshift(title);
   return ids;
@@ -639,8 +639,14 @@ export function linkMirrors(store: WorkspaceStore, rowID: string, tx: Tx) {
   for (const p of db.properties) {
     const mirror = p.type === "relation" ? mirrorOf(store, db.id, p.id)?.id : undefined;
     if (!mirror) continue;
+    const single = mirrorOf(store, db.id, p.id)?.relation?.limitOne === true;
     for (const t of relationIDs(row.values?.[p.id])) {
       if (tx.block(t)?.parent !== "d:" + p.relation!.databaseID) continue;
+      // „Limit to 1 page“ auf der Gegenseite: Eine Kopie nimmt dem Original sein Ziel nicht weg, sie lässt es los.
+      if (single && relationIDs(tx.block(t)!.values?.[mirror]).some((x) => x !== rowID)) {
+        tx.update(rowID, (b) => setRowValue(b, p.id, pv("relation", relationIDs(b.values?.[p.id]).filter((x) => x !== t))));
+        continue;
+      }
       tx.update(t, (b) => {
         const ids = relationIDs(b.values?.[mirror]);
         if (!ids.includes(rowID)) setRowValue(b, mirror, pv("relation", [...ids, rowID]));
@@ -959,13 +965,29 @@ export function duplicateRow(store: WorkspaceStore, rowID: string): string | und
 export function duplicateRows(store: WorkspaceStore, rowIDs: readonly string[]): string[] {
   const rows = rowIDs.map((id) => store.blocks.get(id)).filter((r): r is Block => !!r && r.parent.startsWith("d:"));
   if (!rows.length) return [];
-  return store.transact(rows.length === 1 ? "Duplicate" : `Duplicate ${rows.length} pages`, (tx) => rows.map((row) => {
-    const databaseID = row.parent.slice(2);
-    const id = copySubtree(store, tx, row, row.parent, sortKeyIn(store, row.parent, { after: row.id }));
-    assignUniqueID(store, tx, databaseID, id);
-    linkMirrors(store, id, tx);
-    return id;
-  }));
+  return store.transact(rows.length === 1 ? "Duplicate" : `Duplicate ${rows.length} pages`, (tx) => {
+    const copies = new Map(rows.map((row) => {
+      const id = copySubtree(store, tx, row, row.parent, sortKeyIn(store, row.parent, { after: row.id }));
+      assignUniqueID(store, tx, row.parent.slice(2), id);
+      return [row.id, id] as const;
+    }));
+    for (const id of copies.values()) linkCopies(store, id, copies, tx);
+    for (const id of copies.values()) linkMirrors(store, id, tx);
+    return [...copies.values()];
+  });
+}
+
+/**
+ * Zusammen kopierte Zeilen, die in beide Richtungen verbunden sind (Ober- und Unterzeile, Unteraufgaben): Die Kopie zeigt
+ * auf die mitkopierte Zeile statt auf deren Original. Relationen in eine Richtung („Blocked by“) behalten ihr Ziel.
+ */
+function linkCopies(store: WorkspaceStore, rowID: string, copies: ReadonlyMap<string, string>, tx: Tx) {
+  const db = databaseOfRow(store, rowID);
+  for (const p of db?.properties ?? []) {
+    if (p.type !== "relation" || p.relation?.databaseID !== db!.id || !mirrorOf(store, db!.id, p.id)) continue;
+    const ids = relationIDs(tx.block(rowID)?.values?.[p.id]);
+    if (ids.some((id) => copies.has(id))) tx.update(rowID, (b) => setRowValue(b, p.id, pv("relation", ids.map((id) => copies.get(id) ?? id))));
+  }
 }
 
 /** Zeile umsortieren (Board-Karte, Tabellenzeile ohne Sortierung). */
@@ -1213,6 +1235,7 @@ export function forgetProperty(view: DatabaseView, propertyID: string) {
   if (view.datePropertyID === propertyID) delete view.datePropertyID;
   if (view.endDatePropertyID === propertyID) delete view.endDatePropertyID;
   if (view.mapPropertyID === propertyID) delete view.mapPropertyID;
+  if (view.subItemsPropertyID === propertyID) delete view.subItemsPropertyID;
   if (view.calculations) delete view.calculations[propertyID];
   if (view.filter) view.filter = filterRemovingProperty(view.filter, propertyID);
   if (view.chart?.xPropertyID === propertyID) delete view.chart.xPropertyID;
@@ -1270,10 +1293,12 @@ function detachMirror(store: WorkspaceStore, tx: Tx, databaseID: string, propert
   const rel = store.databases.get(databaseID)?.properties.find((p) => p.id === propertyID)?.relation;
   const mirror = rel?.syncedPropertyID;
   if (!rel || !mirror) return;
-  updProp(tx, store, databaseID, propertyID, (p) => { if (p.relation) delete p.relation.syncedPropertyID; });
+  // Ohne Gegenseite ist die Spalte eine gewöhnliche Relation: Tabellen zeigen sie wieder von selbst.
+  const release = (p: PropertySchema) => { if (p.relation) delete p.relation.syncedPropertyID; delete p.hideByDefault; };
+  updProp(tx, store, databaseID, propertyID, release);
   const target = store.databases.get(rel.databaseID);
   if (target?.properties.find((p) => p.id === mirror)?.relation?.syncedPropertyID !== propertyID) return;
-  updProp(tx, store, target.id, mirror, (p) => { if (p.relation) delete p.relation.syncedPropertyID; });
+  updProp(tx, store, target.id, mirror, release);
 }
 
 function disableRollups(store: WorkspaceStore, tx: Tx, databaseID: string, relationPropertyID: string) {
@@ -1326,6 +1351,7 @@ export function duplicateProperty(store: WorkspaceStore, databaseID: string, pro
   copy.id = newID();
   copy.name = uniquePropertyName(p.name, db);
   if (copy.relation) delete copy.relation.syncedPropertyID;
+  delete copy.hideByDefault;
   return store.transact("Duplicate property", (tx) => {
     updDB(tx, store, databaseID, (d) => {
       const i = d.properties.findIndex((x) => x.id === propertyID);
@@ -1347,6 +1373,7 @@ export function changePropertyType(store: WorkspaceStore, databaseID: string, pr
   store.transact("Change property type", (tx) => {
     if (wasRelation) dropRelationLinks(store, tx, databaseID, propertyID);
     const schema = plan.schema;
+    delete schema.hideByDefault;
     if (wasRelation && type !== "relation") delete schema.relation;
     if (type === "rollup" && schema.rollup === undefined) delete schema.rollup;
     updDB(tx, store, databaseID, (d) => {
