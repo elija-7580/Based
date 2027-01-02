@@ -861,6 +861,10 @@ export function BlockEditor(props: PageEditorProps) {
   };
   const mentionsFor = (st: MentionState) => findMentions(store, pageID, st.query, { pages: props.pages, objects: props.objects, wiki: st.trigger === "[[", mayCreate: editable });
   const searchMention = async (st: MentionState, retried = false) => {
+    if (retried) {
+      mentionRef.current = { ...st, index: st.items.length };
+      setMention(mentionRef.current);
+    }
     const request = ++mentionRequest.current;
     const { items, failed } = await mentionsFor(st);
     const cur = mentionRef.current;

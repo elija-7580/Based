@@ -62,9 +62,10 @@ export function mentionStep(s: MentionRows, key: "ArrowDown" | "ArrowUp"): numbe
   if (s.index < 0) return key === "ArrowDown" ? 0 : rows - 1;
   return (s.index + (key === "ArrowDown" ? 1 : rows - 1)) % rows;
 }
-/** Beim ersten Fehlschlag ohne Treffer gilt Enter dem Text. Nach „Retry“ bleibt die Wahl bei der Aktion. */
+/** Ohne Treffer gilt Enter zunächst dem Text. Scheitert „Retry“, bleibt die inzwischen gewählte Zeile aktiv. */
 export function mentionAnswer(s: MentionRows, { items, failed }: MentionResult, retried: boolean): MentionRows {
-  const index = failed && retried ? items.length : failed && !items.length ? -1 : 0;
+  let index = failed && !items.length ? -1 : 0;
+  if (failed && retried) index = s.index === s.items.length ? items.length : Math.min(Math.max(0, s.index), items.length);
   return { items, index, ...(failed ? countSearchFail(s, { now: Date.now(), retried }) : { fails: 0 }) };
 }
 

@@ -191,7 +191,7 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
   useEffect(() => () => ctrl.register(field, null), [ctrl, field]);
 
   const seek = (s: NonNullable<typeof mention>, retried = false) => {
-    setMention(s);
+    setMention(retried ? { ...s, index: s.items.length } : s);
     const seq = (search.current?.seq ?? 0) + 1;
     const result = findMentions(store, props.pageID, s.query, { pages: props.pages, objects: props.objects, wiki: s.trigger === "[[", mayCreate: editable });
     search.current = { seq, result };
@@ -213,7 +213,13 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
     const to = from + typed.length + (s.trigger === "[[" && text.startsWith("]]", from + typed.length) ? 2 : 0);
     const el = cellEl(s.cell.row, s.cell.col), caret = el && w.caret(el);
     const onward = !!caret && (caret.from !== s.cell.from || caret.to !== s.cell.to);
-    w.replace({ ...s.cell, from, to }, [{ t: found.label, m: {}, mention: found.mention }, ...(/^\s/.test(text.slice(to)) ? [] : [{ t: " ", m: {} }])], { preserveSelection: onward });
+    const end = w.replace({ ...s.cell, from, to }, [{ t: found.label, m: {}, mention: found.mention }, ...(/^\s/.test(text.slice(to)) ? [] : [{ t: " ", m: {} }])], { preserveSelection: onward });
+    // Nach einem frühen Enter kann hinter dieser Stelle schon das nächste @-Menü offen sein.
+    const next = mentionRef.current, by = end.from - to;
+    if (by && next && next.cell.row === s.cell.row && next.cell.col === s.cell.col && next.at >= to) {
+      const cell = next.cell;
+      setMention({ ...next, at: next.at + by, cell: { ...cell, from: cell.from + by, to: cell.to + by } });
+    }
   };
   // Wie im Fließtext gilt ein frühes Enter der letzten Eingabe. Inzwischen darf man weiterschreiben.
   const settleMention = async (s: NonNullable<typeof mention>) => {
@@ -336,6 +342,9 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
   /** Tasten im Text einer Zelle; `true`: erledigt. */
   const cellKey = (e: React.KeyboardEvent, el: HTMLElement, row: number, col: number): boolean => {
     const mod = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), last = rows.length - 1;
+    // Der erste Tastendruck kann vor dem selectionchange der neuen Zelle eintreffen.
+    const at = mentionRef.current?.cell;
+    if (at && (at.row !== row || at.col !== col)) setMention(undefined);
     const s = mentionRef.current;
     if (s && (s.query || s.found) && s.found !== s.query && (e.key === "Enter" || e.key === "Tab")) {
       void settleMention(s);
