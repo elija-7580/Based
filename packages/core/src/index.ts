@@ -140,6 +140,7 @@ export {
   nextRepeatDay, repeatProperty, setTaskRepeat, taskRepeat, TASK_REPEAT, TASK_REPEATS, type TaskRepeat,
 } from "./store/database-ops.js";
 export { PARENT_ITEM, setSubItems, SUB_ITEMS, subItemsOf, type SubItemsPair } from "./store/sub-items.js";
+export { uniteSubItems } from "./store/sub-items-unite.js";
 export type { AddRowOptions, CreatedDatabase, CreatedTaskTracker, InsertPosition as RowInsertPosition } from "./store/database-ops.js";
 export { discardedRow, discardRow, emptyInside, pointedAt, withoutRow } from "./store/discard.js";
 export { lacksRowContents, loadRowContents, setRowContentsLoader, showsRowContents, withRowContents } from "./store/row-contents.js";

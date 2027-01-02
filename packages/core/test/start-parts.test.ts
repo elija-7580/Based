@@ -64,14 +64,14 @@ describe("Teile des Startskripts", () => {
   });
 
   // Der Store-Worker öffnet die Datei, zeigt die Gliederung und nimmt Änderungen an; rechnen lassen erst Agenten und Suche.
-  it.each(["query/rows.ts", "store/database-ops.ts", "store/links.ts", "store/live.ts", "store/outline.ts", "store/pages.ts", "store/row-match-ops.ts"])(
+  it.each(["query/rows.ts", "store/database-ops.ts", "store/links.ts", "store/live.ts", "store/outline.ts", "store/pages.ts", "store/row-match-ops.ts", "store/sub-items-unite.ts"])(
     "%s bindet für den Start des Store-Workers weder Abfragen mit Formeln noch den HTML-Leser ein", (file) => {
       const all = [...reached(join(src, file))];
       expect(all.filter((f) => /^query\/(engine|formula)|^interop\/html/.test(f))).toEqual([]);
     });
 
   // database-ops.ts reicht Ansichten und Aufgaben-Tracker nur weiter. Der Start trägt sie erst, wenn er etwas daraus benutzt.
-  it.each(["query/rows.ts", "store/database-ops.ts", "store/links.ts", "store/live.ts", "store/outline.ts", "store/pages.ts", "store/row-match-ops.ts"])(
+  it.each(["query/rows.ts", "store/database-ops.ts", "store/links.ts", "store/live.ts", "store/outline.ts", "store/pages.ts", "store/row-match-ops.ts", "store/sub-items-unite.ts"])(
     "%s benutzt für den Start des Store-Workers weder Ansichten noch Aufgaben-Tracker", (file) => {
       expect([...used(join(src, file))].filter((f) => /^store\/database-(views|tasks)/.test(f))).toEqual([]);
     });

@@ -5,22 +5,14 @@
 // Aufgaben-Tracker). Die Werte stehen in gewöhnlichen Spalten; die Ansicht merkt sich nur, welche Spalte sie
 // verschachtelt zeigt (`subItemsPropertyID`, optional). Ohne das Feld bleibt sie flach, auch in älteren Apps.
 import type { Database, DatabaseView, PropertySchema } from "../model/records.js";
-import { derivedID } from "../interop/importids.js";
-import { propertyRecordID } from "../model/property-records.js";
 import { TASK_SUBTASKS, uniquePropertyName } from "./database-ops.js";
+import { allRows } from "./database-tx.js";
+import { hasColumn, hasTombstone, pairGenerations, pairIDs, pairOf, type PairIDs, type SubItemsPair } from "./sub-items-pairs.js";
 import type { WorkspaceStore } from "./store.js";
 
 export const PARENT_ITEM = "Parent item";
 export const SUB_ITEMS = "Sub-items";
-
-/** Die beiden Seiten: `parent` zeigt auf die Oberzeile, `children` auf ihre Unterzeilen. */
-export interface SubItemsPair { parent: PropertySchema; children: PropertySchema }
-
-function pairOf(db: Database, childrenID: string | undefined): SubItemsPair | undefined {
-  const self = (id: string | undefined) => db.properties.find((p) => p.id === id && p.type === "relation" && p.relation?.databaseID === db.id);
-  const children = self(childrenID), parent = self(children?.relation?.syncedPropertyID);
-  return children && parent && parent.id !== children.id && parent.relation?.syncedPropertyID === children.id ? { parent, children } : undefined;
-}
+export type { SubItemsPair } from "./sub-items-pairs.js";
 
 /** Spaltenpaar, nach dem eine Ansicht verschachtelt; `undefined`: flach. */
 export const subItemsOf = (db: Database, view: DatabaseView): SubItemsPair | undefined => pairOf(db, view.subItemsPropertyID);
@@ -39,14 +31,19 @@ function existingPair(store: WorkspaceStore, db: Database): SubItemsPair | undef
 }
 
 /**
- * Feste Kennungen je Datenbank: Schalten zwei Geräte gleichzeitig ein, entsteht dasselbe Paar. Trägt eine Spalte die
- * Kennung noch oder ist sie gelöscht (Löschmarke), gilt die nächste, damit das alte Löschen das neue Paar nicht mitnimmt.
+ * Kennungen für ein neues Paar. Stehen in den Zeilen noch Verknüpfungen eines früheren, gelten dessen Kennungen: Ein anderes
+ * Gerät hat nur sein Einschalten zurückgenommen, und die Werte sind wieder da (#959). Wer das Paar löscht, leert sie. Trägt
+ * eine Spalte die Kennung noch oder ist sie gelöscht (Löschmarke), gilt sonst die nächste, damit das alte Löschen das neue
+ * Paar nicht mitnimmt.
  */
-function freshPairIDs(store: WorkspaceStore, db: Database): { parentID: string; childrenID: string } {
-  const used = (id: string) => db.properties.some((p) => p.id === id) || store.persistence?.tombstone(`property:${propertyRecordID(db.id, id)}`) !== undefined;
+function freshPairIDs(store: WorkspaceStore, db: Database): PairIDs {
+  const values = new Set(allRows(store, db.id).flatMap((b) => Object.keys(b.values ?? {})));
+  const sides = (ids: PairIDs) => [ids.parentID, ids.childrenID];
+  const left = pairGenerations(db.id).findLast((ids) => sides(ids).some((id) => values.has(id)) && !sides(ids).some((id) => hasColumn(db, id)));
+  if (left) return left;
   for (let n = 0; ; n++) {
-    const [parentID, childrenID] = ["parent", "children"].map((side) => derivedID("sub-items-v1", db.id, side, String(n))) as [string, string];
-    if (!used(parentID) && !used(childrenID)) return { parentID, childrenID };
+    const ids = pairIDs(db.id, n);
+    if (!sides(ids).some((id) => hasColumn(db, id) || hasTombstone(store, db, id))) return ids;
   }
 }
 

@@ -23,6 +23,7 @@ import {
   sharedBase,
   singleRelations,
   StoreReadOnlyError,
+  uniteSubItems,
   type RecordKeyString,
   type RecordKind,
   type Stamp,
@@ -649,6 +650,8 @@ export class SyncClient {
   private refused = new Map<RecordKeyString, { seq: number | undefined; boot: string | undefined; at: number; tries: number }>();
   /** Der ganze Workspace wurde in dieser Sitzung schon auf ineinander geschobene Seiten geprüft. */
   private cyclesChecked = false;
+  /** Datenbank → so oft legte diese Sitzung ihre Unterzeilen-Paare zusammen; `undefined`: noch nicht nachgesehen. */
+  private subItemsTries: Map<string, number> | undefined;
   /** Wann diese Sitzung die gemerkten Pull-Bereiche (`PULL_SKIPPED_KEY`) zuletzt noch einmal gelesen hat. */
   private skippedTriedAt: number | undefined;
   /** Ein Serverwechsel wartet auf die Zustimmung des Nutzers; bis dahin sendet und holt diese Sitzung nichts. */
@@ -1604,6 +1607,7 @@ export class SyncClient {
     }
     this.tidyRelations();
     this.tidyTree(candidates);
+    if (result.received > 0 || !this.subItemsTries) this.tidySubItems();
     this.opts.onGoneItems?.();
     // Ein Server ohne `info` hat die Runde trotzdem bedient: spätestens jetzt gehört die Datei zu ihm.
     if (this.persistence.meta(SERVER_KEY) !== this.baseURL) this.persistence.setMeta(SERVER_KEY, this.baseURL);
@@ -1974,6 +1978,15 @@ export class SyncClient {
     const now = this.deviceClock(), kept = [...rows].filter(([, [at]]) => Math.abs(now - at) < RELATIONS_WAITING_MS);
     const changed = new Set(agreeRelations(this.store, kept.map(([id]) => id), new Set(kept.flatMap(([id, [, tries]]) => (tries < RELATIONS_TRIES ? [] : [id])))));
     if (changed.size > 0 || kept.length < rows.size) this.saveLinked(kept.map(([id, [at, tries]]) => [id, [at, tries + (changed.has(id) ? 1 : 0)]] as const));
+  }
+
+  /** Nach dem Pull, einmal je Sitzung und wenn etwas ankam: zwei gleichnamige Unterzeilen-Paare in eines (#959). Fehlt noch etwas, gehört es vielleicht dazu. */
+  private tidySubItems() {
+    if (this.persistence.meta(FULL_PULL_OWED_KEY) === "1" || this.skippedRanges().length > 0) return;
+    const tries = (this.subItemsTries ??= new Map<string, number>());
+    // Nimmt ein Server die Änderung nicht an, stünde es sonst nach jeder Runde wieder da
+    const settled = new Set([...tries].flatMap(([id, n]) => (n < RELATIONS_TRIES ? [] : [id])));
+    for (const id of uniteSubItems(this.store, new Set(this.linkedRows().keys()), settled)) tries.set(id, (tries.get(id) ?? 0) + 1);
   }
 
   /**

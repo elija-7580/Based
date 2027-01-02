@@ -76,6 +76,10 @@ applies in both directions:
     that row may name only one and already names another; then the link is dropped. The other row may arrive with a later
     push, so the client keeps comparing for a day (`sync.v2.relationsWaiting`), and stops after ten corrections of one row
     in half a day. If the line breaks between the two halves of an unlinking, the link can come back.
+  - Two devices can turn on sub-items with different column IDs if only one of them knows that an earlier pair was deleted.
+    After a complete pull the client turns two pairs with the same names into one (`uniteSubItems`, 2 Jan 2027): links, views
+    and rollups move to the pair with the highest number, the other columns are deleted. Every device picks the same pair.
+    It waits while a full pull is owed or a range was skipped, and stops after ten tries per database and session.
   - An event (`props.calendarEvent`) merges field by field. Start, end, all-day and time zone are one value, the repeat
     rule another; if the merged start no longer fits the merged rule, both come from the later side. Changed and skipped
     days (`exceptions`) merge by date, and the same day changed on both sides again field by field. The merged event gets a
