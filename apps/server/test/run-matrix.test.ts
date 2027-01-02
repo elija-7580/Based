@@ -265,7 +265,7 @@ it.each(Object.keys(PATHS))("decides by who starts a run and whose text it reads
     const claim = (await post(w.app.url + "/agents/v1/runs/claim", { run, attempt: "0.0", owner: "app", limits: true })).body as { granted: boolean; personal?: boolean; reads?: boolean };
     const before = decide();
     // The owner's app gets no run an admin asked for; that one runs on the admin's own device.
-    expect(claim).toEqual(rights.askers(run).length ? { granted: false } : { granted: true, reads: true, ...(before === "limited" ? { personal: false } : {}) });
+    expect(claim).toEqual(rights.askers(run).length ? { granted: false } : { granted: true, reads: true, ...(before === "limited" ? { personal: false, computes: rights.computes(run) } : {}) });
     if (!claim.granted) return before;
     // What the app reads around the request, and the results of earlier steps, which belong to it.
     const around = await surroundingsOf(w.server, run, Date.now()), steps = dependencyContext(w.server.run(run)!.data, runsByID(w.server.runs()));
