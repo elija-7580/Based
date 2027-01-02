@@ -3,7 +3,7 @@
 //
 // Testgerüst: mehrere Fenster an einem Worker, jede Nachricht einzeln zugestellt. Ein Fenster lässt sich neu laden (Journal
 // wie in main.tsx), der Worker neu starten. Genutzt von windows.test.ts und recovered.test.ts.
-import { addRow, createTaskTracker, plainText, recordKey, type Block, type PropertyValue, type RichText, type WireRecord, type WorkspaceStore } from "@based/core";
+import { addRow, createTaskTracker, plainText, recordKey, setRelationLimitOne, type Block, type PropertyValue, type RichText, type WireRecord, type WorkspaceStore } from "@based/core";
 import { openWorkspace, SyncClient } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { expect, vi } from "vitest";
@@ -57,7 +57,7 @@ const shownOn = (lines: string[], value: string) => {
   return lines.some((l) => (cell === undefined ? l === value : l.endsWith(`: ${typeof cell === "number" ? cell : plainText(cell)}`)));
 };
 
-export async function setup(count: number) {
+export async function setup(count: number, options: { single?: boolean; propertyRecords?: boolean } = {}) {
   const windows = Array.from({ length: count }, () => ({ up: [] as RequestMessage[], down: [] as Event[], hear: new Set<(e: { data: Event }) => void>(), /** ohne Antwort, wie in leader.ts */ unacked: new Map<number, RequestMessage>() }));
   const sent = new Map<number, string[]>(), keeps = new Set<number>();
   /** Wann ein Inhalt zuletzt im Worker stand, und wann ein Fenster ihn zuletzt selbst eingegeben oder zurückgeholt hat. */
@@ -92,7 +92,7 @@ export async function setup(count: number) {
   const spread = new WeakSet<Event>();
   const db = openNodeDatabase(":memory:"), storage = new MemoryStorage();
   const openHost = () => {
-    const opened = openWorkspace(db, { node: "AAAAAAAA" });
+    const opened = openWorkspace(db, { node: "AAAAAAAA", ...(options.propertyRecords === undefined ? {} : { propertyRecords: options.propertyRecords }) });
     const started = new StoreHost({
       post: (e) => {
         const c = structuredClone(e);
@@ -214,6 +214,7 @@ export async function setup(count: number) {
   await wait(clients[0]!.init({}));
   const worker = store(), lose = (i: number) => { windows[i]!.up = []; windows[i]!.down = []; windows[i]!.hear.clear(); windows[i]!.unacked.clear(); };
   const { databaseID, properties } = createTaskTracker(worker, { parent: "w", title: "Tasks", undoable: false });
+  if (options.single) setRelationLimitOne(worker, databaseID, properties.subtasks, true);
   // Namen für Spalten, damit eine Kopie sie nennen kann
   worker.transact("Columns", (tx) => { const d = worker.databases.get(databaseID)!; tx.put({ kind: "database", data: { ...d, properties: [...d.properties, { id: "S", name: "Amount", type: "number" }, { id: "C", name: "Count", type: "number" }, { id: "N", name: "Notes", type: "text" }, ...["W0", "W1", "W2"].map((id) => ({ id, name: id, type: "number" }))] } } as WireRecord); }, { undoable: false });
   const parents = ["Parent", "Other"].map((title) => addRow(worker, databaseID, { title })!);

@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 // „Redact sensitive details“ für Läufe, die ganz auf dem Server laufen (run-redaction.ts). Die CLI ist eine Attrappe.
+import { said } from "@based/brain";
 import { chmodSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -55,7 +56,7 @@ async function plan() {
   agents.saveMain((d) => { d.permissions = { mode: "free", rules: "" }; });
   const agentID = agents.createAgent({ name: "Writer", model: "claude/auto" }).id;
   const run = async (text: string) => {
-    const r = agents.assign({ agentID }, text);
+    const r = agents.assign({ agentID }, said(text));
     await app.scheduler.cycle();
     await waitFor(() => agents.run(r.id)?.data.endedAt !== undefined);
     expect(agents.run(r.id)!.data.status).toBe("done");

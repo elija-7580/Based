@@ -73,6 +73,17 @@ it("ist ab Werk aus; der Schalter gibt ihn Abo-Läufen und dem Chat, nie einer v
   expect((await post(at, { enabled: "yes" })).status).toBe(400);
 });
 
+it("ein Admin sieht, dass es den Browser gibt, aber nicht, wo die Agenten des Besitzers gerade sind", async () => {
+  const { app, at } = await setup();
+  await post(at, { enabled: true });
+  const password = "correct horse battery";
+  await post(`${app.url}/account/v1/setup`, { login: "owner@example.org", password });
+  const { code } = (await post(`${app.url}/members/v1/invites`, { login: "admin@example.org", role: "admin" })).body!;
+  const admin = { Authorization: `Bearer ${String((await post(`${app.url}/members/v1/join`, { code, password }, {})).body!.token)}` };
+  expect((await get(at, admin)).body).toEqual({ available: true, enabled: true, canChange: false, sessions: [] });
+  expect((await get(at)).body).toMatchObject({ sessions: [{ agent: MAIN_AGENT_ID }] });
+});
+
 it("ohne Browser auf dem Server lässt er sich nicht einschalten", async () => {
   const { at, client, run } = await setup(false);
   expect((await post(at, { enabled: true })).status).toBe(409);

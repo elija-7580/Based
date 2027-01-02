@@ -7,6 +7,7 @@
 //
 // Größen: 1.000, 10.000 und 50.000 Records unter der Workspace-Wurzel (Läufe, Benachrichtigungen, Kommentare,
 // Aufträge, Vorschläge, Seiten) plus Aufgaben-Zeilen im Tracker. Fester Zufall (Seed), keine echten Daten.
+import { fixed } from "../src/index.js";
 import { addRow, agentPerson, createTaskTracker, makeBlock, MemoryPersistence, keysBetween, pv, setValue, WorkspaceStore, type Block, type JSONValue } from "@based/core";
 import { describe, expect, it } from "vitest";
 import { AgentStore, domain, fromMs, InboxStore, listRecords, MAIN_AGENT_ID, RUN_TYPE, TaskRowAgents } from "../src/index.js";
@@ -96,7 +97,7 @@ describe.runIf(BENCH)("Messungen", () => {
       put("AgentStore.snapshot()", n, measure(() => s.agents.snapshot()));
       // Zuweisung über das Personen-Feld (TaskRowAgents.assignRow → assignTask) für eine bestehende Zeile
       const row = s.rows[0]!;
-      put("assignTask (duplicate check)", n, measure(() => assignTask(s.store, s.agents, { type: "assignTask", rowID: row, assignee: agentPerson(MAIN_AGENT_ID), source: { kind: "field" }, brief: () => "x" })));
+      put("assignTask (duplicate check)", n, measure(() => assignTask(s.store, s.agents, { type: "assignTask", rowID: row, assignee: agentPerson(MAIN_AGENT_ID), source: { kind: "field" }, brief: () => fixed`x` })));
       const link = new TaskRowAgents(s.store, s.agents);
       setValue(s.store, row, s.tracker.properties.assignee, pv("person", s.profiles.slice(0, 3).map((p) => agentPerson(p.id))));
       put("TaskRowAgents.assignRow (3 assignees)", n, measure(() => link.assignRow(row)));

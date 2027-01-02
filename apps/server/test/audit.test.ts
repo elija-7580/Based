@@ -210,7 +210,8 @@ describe("activity log", () => {
     expect(app.share.state.links.filter((l) => l.revokedAt === undefined)).toEqual([]);
   });
 
-  it.each([false, true])("a connected service is asked only while the approving admin still has the account (removed: %s)", async (removed) => {
+  // The service is signed in as the owner; only its owner decides about actions with it (docs/architecture/workspace-scope.md).
+  it.each(["owner", "admin", "removed admin"])("a connected service is asked only when its owner allows it (%s)", async (who) => {
     const { app, call, join } = await server();
     const mara = await join("mara@example.org", "admin");
     const name = "mcp__demo__send", store = app.sync.store;
@@ -228,15 +229,16 @@ describe("activity log", () => {
       new EffectLedger(app.sync.persistence.db).record(id, undefined, name, { input: { to: "x" }, connection: null });
     } });
     const ws = openWorkspace(openNodeDatabase(":memory:"), { node: "DEVC" });
-    const client = new SyncClient(ws.store, ws.persistence, { baseURL: app.url, token: mara.token });
+    const client = new SyncClient(ws.store, ws.persistence, { baseURL: app.url, token: who === "owner" ? TOKEN : mara.token });
     await client.syncOnce();
     answerToolRequest(ws.store, run, true);
     await client.syncOnce();
-    await vi.waitFor(() => expect(host).toHaveBeenCalled());
-    if (removed) expect((await call("DELETE", `/members/v1/accounts/${mara.id}`, TOKEN)).status).toBe(200);
+    if (who === "owner") await vi.waitFor(() => expect(host).toHaveBeenCalled());
+    if (who === "removed admin") expect((await call("DELETE", `/members/v1/accounts/${mara.id}`, TOKEN)).status).toBe(200);
     connected();
-    await vi.waitFor(() => expect(new AgentStore(store).run(run)?.data.status).toBe(removed ? "cancelled" : "done"));
-    expect(sent).toHaveBeenCalledTimes(removed ? 0 : 1);
+    await vi.waitFor(() => expect(new AgentStore(store).run(run)?.data.status).toMatch(who === "owner" ? /^done$/ : who === "admin" ? /^failed$/ : /^(cancelled|failed)$/));
+    expect(sent).toHaveBeenCalledTimes(who === "owner" ? 1 : 0);
+    if (who === "admin") expect(new AgentStore(store).run(run)?.data.result).toContain("Only the account that owns this connection");
   });
 
   it("takes neither free text from a member's fake run nor the address of a published page", async () => {
