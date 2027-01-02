@@ -1,0 +1,12 @@
+Timestamp               Ty Process[PID:TID]
+2027-01-02 14:42:50.148 F  Based[15210:ba2c] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.553489 seconds
+2027-01-02 14:42:50.917 F  Based[15210:ba2c] [com.apple.WebKit:Process] WebContent process (0x1100e40c0) took 1.704636 seconds to launch
+2027-01-02 14:42:51.015 F  Based[15210:ba2c] [com.apple.WebKit:Process] GPU process (0x11012c1e0) took 1.751462 seconds to launch
+2027-01-02 14:44:35.668 F  Based[18732:df7c] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 1.091749 seconds
+2027-01-02 14:44:36.367 F  Based[18732:df7c] [com.apple.WebKit:Process] GPU process (0x11612c1e0) took 2.658830 seconds to launch
+2027-01-02 14:44:36.377 F  Based[18732:df7c] [com.apple.WebKit:Process] WebContent process (0x1160e00c0) took 2.861935 seconds to launch
+2027-01-02 14:44:47.148 F  Based[18732:df7c] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2027-01-02 14:44:53.987 F  Based[18732:df7c] [com.apple.renderbox:error] building pipeline primitive_color-feb2a4ca8feba4 took 0.940905 seconds
+2027-01-02 14:44:54.013 F  Based[18732:e129] [com.friedrich-ulrich.based.next:still] The app stood still for 6.8 s
+2027-01-02 14:44:54.154 F  Based[18732:df7c] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2027-01-02 14:45:43.024 F  Based[18732:df7c] (libsystem_trace.dylib) QUARANTINED DUE TO HIGH LOGGING VOLUME

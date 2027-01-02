@@ -1,0 +1,113 @@
+    t =      nans Interface orientation changed to Portrait
+    t =     0.00s Start Test at 2027-01-02 14:44:18.229
+    t =     0.95s Set Up
+    t =     0.96s Open com.friedrich-ulrich.based.next
+    t =     0.96s     Launch com.friedrich-ulrich.based.next
+    t =    12.11s         Setting up automation session
+    t =    14.93s         Wait for com.friedrich-ulrich.based.next to idle
+    t =    19.56s Waiting 120.0s for "Examples ready" Image to exist
+    t =    20.58s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    20.59s         Checking existence of `"Examples ready" Image`
+    t =    21.68s         Capturing element debug description
+    t =    22.67s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    22.67s         Checking existence of `"Examples ready" Image`
+    t =    26.75s         Capturing element debug description
+    t =    27.62s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    27.62s         Checking existence of `"Examples ready" Image`
+    t =    28.54s         Capturing element debug description
+    t =    28.64s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    28.64s         Checking existence of `"Examples ready" Image`
+    t =    36.70s Waiting 8.0s for "tab-home" Button to exist
+    t =    37.75s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
+    t =    37.75s         Checking existence of `"tab-home" Button`
+    t =    39.43s Waiting 8.0s for "native-create" Button to exist
+    t =    40.47s     Checking `Expect predicate `existsNoRetry == 1` for object "native-create" Button`
+    t =    40.48s         Checking existence of `"native-create" Button`
+    t =    40.59s Tap "native-create" Button
+    t =    40.59s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    40.60s     Find the "native-create" Button
+    t =    40.69s     Check for interrupting elements affecting "native-create" Button
+    t =    40.93s     Synthesize event
+    t =    46.80s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    48.12s Waiting 8.0s for "New page" Button to exist
+    t =    49.16s     Checking `Expect predicate `existsNoRetry == 1` for object "New page" Button`
+    t =    49.16s         Checking existence of `"New page" Button`
+    t =    49.71s         Capturing element debug description
+    t =    50.13s     Checking `Expect predicate `existsNoRetry == 1` for object "New page" Button`
+    t =    50.13s         Checking existence of `"New page" Button`
+    t =    51.00s         Capturing element debug description
+    t =    51.21s     Checking `Expect predicate `existsNoRetry == 1` for object "New page" Button`
+    t =    51.21s         Checking existence of `"New page" Button`
+    t =    52.25s         Capturing element debug description
+    t =    53.15s     Checking `Expect predicate `existsNoRetry == 1` for object "New page" Button`
+    t =    53.16s         Checking existence of `"New page" Button`
+    t =    53.61s         Capturing element debug description
+    t =    54.14s     Checking `Expect predicate `existsNoRetry == 1` for object "New page" Button`
+    t =    54.14s         Checking existence of `"New page" Button`
+    t =    54.99s         Capturing element debug description
+    t =    55.20s     Checking `Expect predicate `existsNoRetry == 1` for object "New page" Button`
+    t =    55.20s         Checking existence of `"New page" Button`
+    t =    55.67s         Capturing element debug description
+    t =    56.13s     Checking `Expect predicate `existsNoRetry == 1` for object "New page" Button`
+    t =    56.13s         Checking existence of `"New page" Button`
+    t =    56.44s         Capturing element debug description
+    t =    56.44s     Checking existence of `"New page" Button`
+    t =    57.07s Collecting debug information to assist test failure triage
+    t =    57.07s     Requesting snapshot of accessibility hierarchy for app with pid 18732
+    t =    58.01s Requesting snapshot of accessibility hierarchy for app with pid 18732
+    t =    58.77s Requesting snapshot of accessibility hierarchy for app with pid 18732
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:383: error: -[BasedUITests.BasedUITests testPaste] : failed - Missing: New page
+    t =    60.21s Waiting 15.0s for "page-title" TextView to exist
+    t =    61.26s     Checking `Expect predicate `existsNoRetry == 1` for object "page-title" TextView`
+    t =    61.26s         Checking existence of `"page-title" TextView`
+    t =    61.59s         Capturing element debug description
+    t =    62.22s     Checking `Expect predicate `existsNoRetry == 1` for object "page-title" TextView`
+    t =    62.22s         Checking existence of `"page-title" TextView`
+    t =    62.63s         Capturing element debug description
+    t =    63.22s     Checking `Expect predicate `existsNoRetry == 1` for object "page-title" TextView`
+    t =    63.22s         Checking existence of `"page-title" TextView`
+    t =    64.26s         Capturing element debug description
+    t =    65.28s     Checking `Expect predicate `existsNoRetry == 1` for object "page-title" TextView`
+    t =    65.28s         Checking existence of `"page-title" TextView`
+    t =    66.27s         Capturing element debug description
+    t =    67.22s     Checking `Expect predicate `existsNoRetry == 1` for object "page-title" TextView`
+    t =    67.22s         Checking existence of `"page-title" TextView`
+    t =    68.37s         Capturing element debug description
+    t =    69.30s     Checking `Expect predicate `existsNoRetry == 1` for object "page-title" TextView`
+    t =    69.31s         Checking existence of `"page-title" TextView`
+    t =    71.01s         Capturing element debug description
+    t =    71.21s     Checking `Expect predicate `existsNoRetry == 1` for object "page-title" TextView`
+    t =    71.22s         Checking existence of `"page-title" TextView`
+    t =    72.42s         Capturing element debug description
+    t =    73.26s     Checking `Expect predicate `existsNoRetry == 1` for object "page-title" TextView`
+    t =    73.26s         Checking existence of `"page-title" TextView`
+    t =    74.43s         Capturing element debug description
+    t =    75.22s     Checking `Expect predicate `existsNoRetry == 1` for object "page-title" TextView`
+    t =    75.23s         Checking existence of `"page-title" TextView`
+    t =    75.54s         Capturing element debug description
+    t =    75.54s     Checking existence of `"page-title" TextView`
+    t =    77.25s Collecting debug information to assist test failure triage
+    t =    77.25s     Requesting snapshot of accessibility hierarchy for app with pid 18732
+    t =    78.05s Requesting snapshot of accessibility hierarchy for app with pid 18732
+    t =    78.99s Requesting snapshot of accessibility hierarchy for app with pid 18732
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:385: error: -[BasedUITests.BasedUITests testPaste] : XCTAssertTrue failed - The page is not drawn by iOS
+    t =    79.21s Waiting 2.0s for "Continue" Button to exist
+    t =    80.24s     Checking `Expect predicate `existsNoRetry == 1` for object "Continue" Button`
+    t =    80.24s         Checking existence of `"Continue" Button`
+    t =    81.53s         Capturing element debug description
+    t =    81.53s     Checking existence of `"Continue" Button`
+    t =    82.63s Collecting debug information to assist test failure triage
+    t =    82.63s     Requesting snapshot of accessibility hierarchy for app with pid 18732
+    t =    83.15s Press "page-title" TextView for 1.2 seconds
+    t =    83.15s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    83.16s     Find the "page-title" TextView
+    t =    84.78s         Find the "page-title" TextView (retry 1)
+    t =    86.36s         Find the "page-title" TextView (retry 2)
+    t =    88.25s         Collecting debug information to assist test failure triage
+    t =    88.25s             Requesting snapshot of accessibility hierarchy for app with pid 18732
+    t =    88.43s         Requesting snapshot of accessibility hierarchy for app with pid 18732
+    t =    88.76s         Requesting snapshot of accessibility hierarchy for app with pid 18732
+    t =    89.42s         Requesting snapshot of accessibility hierarchy for app with pid 18732
+    t =    90.46s         Requesting snapshot of accessibility hierarchy for app with pid 18732
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:372: error: -[BasedUITests.BasedUITests testPaste] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendant
+    t =    90.71s Tear Down

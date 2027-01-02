@@ -1,0 +1,1 @@
+2027-01-02 14:44:54.013 F  Based[18732:e129] [com.friedrich-ulrich.based.next:still] The app stood still for 6.8 s
