@@ -5,10 +5,11 @@
 // eigene Server sie. Nur der Besitzer, nur https, nie ins eigene Netz (`fetchRemote`: Weiterleitungen einzeln
 // geprüft, Größe und Zeit begrenzt). Der Server merkt sich keinen Inhalt und schreibt die Adresse nicht
 // ins Protokoll – sie ist bei Google und iCloud das Geheimnis. Für alle Geräte abgelegte Links (shared-accounts.ts)
-// holt die App über ihre Kennung ab, die Adresse bleibt am Server.
+// holt die App über ihre Kennung ab, die Adresse bleibt am Server. Das gilt wie `/connections/v1` nur für die
+// Besitzeranmeldung; der Abruf mit Adresse steht jedem offen, der den Arbeitsbereich verwaltet.
 import type { LookupFunction } from "node:net";
 import { fetchRemote, UploadError } from "./board-files.js";
-import { error, type Router } from "./router.js";
+import { error, type Caller, type Router } from "./router.js";
 
 /** Größter Kalender (8 MiB: mehrere Jahre mit vielen Terminen). */
 export const CALENDAR_MAX_BYTES = 8 << 20;
@@ -28,11 +29,18 @@ export async function fetchCalendar(link: string, opts: CalendarFetchOptions = {
   return text;
 }
 
-export function registerCalendarRoutes(router: Router, opts: CalendarFetchOptions & { shared?: { calendarURL(id: string): string | undefined } } = {}) {
-  router.add("POST", "/local/calendar/fetch", async ({ body }) => {
+export interface CalendarRouteOptions extends CalendarFetchOptions {
+  shared?: { calendarURL(id: string): string | undefined };
+  /** Gehören die am Server gespeicherten Verbindungen zu dieser Anmeldung? Ohne Angabe: nein. */
+  ownsConnections?: (caller: Caller<unknown> | undefined) => boolean;
+}
+
+export function registerCalendarRoutes(router: Router, opts: CalendarRouteOptions = {}) {
+  router.add("POST", "/local/calendar/fetch", async ({ caller, body }) => {
     let url: unknown, id: unknown;
     try { ({ url, id } = JSON.parse(body.toString("utf8")) as { url?: unknown; id?: unknown }); } catch { return error("JSON body {url}", 400); }
     if (typeof id === "string") {
+      if (!opts.ownsConnections?.(caller)) return error("This connection belongs to another account", 403);
       url = opts.shared?.calendarURL(id);
       if (url === undefined) return error("this calendar is no longer on the server", 404);
     }

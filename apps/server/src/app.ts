@@ -792,7 +792,7 @@ export function createApp(opts: AppOptions): App {
   const images: ImageIndex = new ImageIndex({ store: sync.store, pages, assets, log, referenced: () => share.assets.referenced(), onText: (id) => brain.reindexPage(id), ...(opts.images ?? {}) });
   const brain: BrainIndex = new BrainIndex({ store: sync.store, pages, log, imageText: images.imageText, ...(opts.brain ?? {}) });
   registerBrainRoutes(router, brain);
-  registerCalendarRoutes(router, { ...opts.calendar, shared });
+  registerCalendarRoutes(router, { ...opts.calendar, shared, ownsConnections: (caller) => caller?.kind === "owner" && !members.byDevice(caller.device) });
   booking.api = registerBookingRoutes(router, {
     db, store: sync.store, shareURL: opts.shareURL, now: opts.nowMillis, audit, fromVisitor: fromNobody,
     providers: opts.caldav === false ? undefined : {

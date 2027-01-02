@@ -30,6 +30,10 @@ const join = async (login: string, role: string): Promise<Headers> => {
   const { code } = (await post(app.url + "/members/v1/invites", { login, role })).body!;
   return { Authorization: "Bearer " + String((await post(app.url + "/members/v1/join", { code, password: PASSWORD }, {})).body!.token) };
 };
+/** Routen, deren Zugriff vom Inhalt abhängt: je Form ein eigener Eintrag. */
+const FORMS: Record<string, Record<string, unknown>> = {
+  "POST /local/calendar/fetch": { "{url}": { url: "" }, "{id}": { id: "none" } },
+};
 /** Status je Route; Platzhalter im Pfad zeigen auf nichts, damit auch ein offener Weg nichts verändert. */
 async function statuses(headers: Headers, skip: readonly string[] = []): Promise<Map<string, number>> {
   const out = new Map<string, number>();
@@ -37,9 +41,11 @@ async function statuses(headers: Headers, skip: readonly string[] = []): Promise
     const name = `${method} ${route}`;
     if (access !== "owner" || skip.includes(name)) continue;
     const read = method === "GET" || method === "HEAD";
-    const r = await fetch(app.url + route.replace(/:\w+/g, "none"), { method, headers: { ...headers, "Content-Type": "application/json" }, ...(read ? {} : { body: "{}" }), signal: AbortSignal.timeout(20_000) });
-    await r.body?.cancel();
-    out.set(name, r.status);
+    for (const [form, body] of Object.entries(FORMS[name] ?? { "": {} })) {
+      const r = await fetch(app.url + route.replace(/:\w+/g, "none"), { method, headers: { ...headers, "Content-Type": "application/json" }, ...(read ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000) });
+      await r.body?.cancel();
+      out.set(form ? `${name} ${form}` : name, r.status);
+    }
   }
   return out;
 }
@@ -249,7 +255,7 @@ it("lets an admin manage the workspace but not the owner's own connections", asy
       "POST /github/v1/labels",
       "POST /github/v1/sync",
       "POST /local/brain/model",
-      "POST /local/calendar/fetch",
+      "POST /local/calendar/fetch {url}",
       "POST /mcp",
       "POST /members/v1/accounts/:id/remove",
       "POST /members/v1/accounts/:id/reset",
