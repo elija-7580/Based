@@ -14,7 +14,8 @@
 // Swift-Eigenheiten im Format: `Date` = Sekunden seit 2001-01-01 (Zahl); Enum-Fälle mit Wert als
 // `{"fall":{"_0":wert}}`, ohne Wert als `{"fall":{}}`.
 import { z } from "zod";
-import { jsonValue, type JSONValue } from "../json.js";
+import type { JSONValue } from "../json.js";
+import { jsonValue } from "../json-schema.js";
 import { ENUMS } from "./enums.js";
 
 // MARK: Helfer

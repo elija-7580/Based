@@ -2,13 +2,7 @@
 // Kanonisch = so, wie Swift mit `outputFormatting = [.sortedKeys, .withoutEscapingSlashes]` schreibt:
 // Schlüssel sortiert, keine Leerzeichen, `/` unmaskiert. Damit lassen sich Records byte-genau mit der
 // Swift-Version vergleichen (Golden Fixtures unter fixtures/).
-import { z } from "zod";
-
 export type JSONValue = null | boolean | number | string | JSONValue[] | { [key: string]: JSONValue };
-
-export const jsonValue: z.ZodType<JSONValue> = z.lazy(() =>
-  z.union([z.null(), z.boolean(), z.number(), z.string(), z.array(jsonValue), z.record(z.string(), jsonValue)]),
-);
 
 /** Schlüsselvergleich wie Swifts `.sortedKeys` für die Schlüssel, die im Datenmodell vorkommen (ASCII). */
 function compareKeys(a: string, b: string): number {

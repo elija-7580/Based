@@ -2,6 +2,7 @@
 export const CORE_VERSION = "0.0.0";
 
 export * from "./json.js";
+export { jsonValue } from "./json-schema.js";
 export * as schema from "./model/schema.js";
 export { ENUMS } from "./model/enums.js";
 export { KNOWN_KEYS } from "./model/schema.js";
@@ -29,7 +30,8 @@ export { Formula, FormulaError, FUNCTION_NAMES, referencedProperties } from "./q
 export type { FormulaEnvironment, FormulaExpr } from "./query/formula.js";
 export * as values from "./query/value.js";
 export type { DateValue, FormulaRun, Value } from "./query/value.js";
-export { QueryEngine, TITLE_PROPERTY_ID, filterOps, cellText, databaseOfRow, durationText, isTrashed, liveRelationTargets, rowsOf, titleOf, titleProperty } from "./query/engine.js";
+export { QueryEngine, TITLE_PROPERTY_ID, filterOps, cellText, databaseOfRow, durationText, liveRelationTargets, rowsOf, titleOf, titleProperty } from "./query/engine.js";
+export { isTrashed } from "./store/trashed.js";
 export type { QueryEngineOptions, QueryResult, RowGroup } from "./query/engine.js";
 export { conversionLoss, formatDateValue, plainString, propertyConversion } from "./store/conversion.js";
 export type { ConversionPlan } from "./store/conversion.js";
