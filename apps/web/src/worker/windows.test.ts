@@ -108,7 +108,7 @@ it.each([["Felder und Relationen", false], ["dazu Rückgängig und Wiederholen",
     const lost = t.stores.some((_s, i) => all.some((x) => rows.some((r, at) => cells(x, r, `W${i}`)[0] !== own[i]![at])));
     const apart = t.stores.some((s) => rows.some((r) => JSON.stringify(sorted(s.blocks.get(r)?.values)) !== JSON.stringify(sorted(t.worker.blocks.get(r)?.values))));
     if (t.refused.length) refusedRuns++;
-    // Nur gezählt: Ein Fenster kennt manchmal erst eine Seite einer Relation und schreibt dann auch nur diese.
+    // Nur gezählt: Ein Fenster kennt manchmal erst eine Seite einer Relation und schreibt dann auch nur diese (#984).
     const links = (r: string) => Object.values(t.worker.blocks.get(r)?.values ?? {}).flatMap(idsIn);
     if (rows.some((r) => links(r).some((to) => !links(to).includes(r)))) oneSided++;
     // Abgelehnt wird mit Hinweis; still darf nichts fehlen.
