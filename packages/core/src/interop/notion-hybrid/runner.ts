@@ -15,7 +15,9 @@ import { commitHybridContent, commitHybridStructure, hybridPending, hybridStruct
 import { addLinkedViews, fetchApiPageContent, readZipPageContent, type HybridPageContent } from "./content.js";
 import { LinkedDatabases } from "./linked.js";
 import { HybridImportError, type NotionExportIndex } from "./export-index.js";
-import { crawlHybridStructure, type HybridDeviation, type HybridDeviationKind } from "./structure.js";
+import type { ImportPlace, ImportPlaces, ImportReportLine } from "../import-places.js";
+import { previewRoots, scopeFacts, SOURCE_CHANGED, watchSource, type ConfirmNotionPreview, type NotionPreview, type PreviewScope } from "../notion-preview.js";
+import { crawlHybridStructure, type HybridStructure, type HybridDeviation, type HybridDeviationKind } from "./structure.js";
 
 export type HybridMode = "full" | "resume" | "delta";
 export type HybridPhase = "structure" | "content" | "done";
@@ -37,6 +39,8 @@ export interface HybridImportState {
   requests: number;
   deviations: HybridDeviation[];
   warnings: string[];
+  /** Ziele zu Zeilen aus `warnings` (#898). */
+  places?: ImportPlaces;
   finishedAt: string | undefined;
 }
 
@@ -95,6 +99,8 @@ export interface HybridImportOptions {
   /** Siehe `HybridStructureOptions.templates`. */
   templates?: boolean | undefined;
   zipName?: string | undefined;
+  /** Voller Lauf: vor dem ersten Schreiben fragen (#898). `false` beendet ihn, ohne etwas zu ändern. */
+  confirm?: ConfirmNotionPreview | undefined;
   /** Uhr für Zeitmarken (Tests). */
   clock?: (() => Date) | undefined;
   isCancelled?: (() => boolean) | undefined;
@@ -115,6 +121,8 @@ export interface HybridImportReport {
 
 const WATERMARK_OVERLAP_MS = 120_000;
 const MAX_DEVIATIONS = 5000;
+/** Je Berichtszeile. */
+const MAX_PLACES = 50;
 const TOO_MANY = `More than ${MAX_DEVIATIONS} differences between the export, Notion and Based — only the first ${MAX_DEVIATIONS} are listed.`;
 
 export class HybridNotionImport {
@@ -165,7 +173,10 @@ export class HybridNotionImport {
         throw new HybridImportError("needsZip", "The fast import needs the Notion HTML export (ZIP). Without it, use the API-only import.");
       }
     }
-    await this.target.saveState(this.state);
+    // Bis etwas geschrieben ist, bleibt auch der frühere Stand, wie er war: bei einem Abgleich immer, sonst bis zur Bestätigung.
+    this.asks = this.options.confirm !== undefined && this.state.phase === "structure" && this.state.mode === "full";
+    this.keepsPrevious = this.asks || (this.state.phase === "structure" && this.state.mode === "delta");
+    if (!this.keepsPrevious) await this.target.saveState(this.state);
     let cancelled = false;
     try {
       if (this.state.phase === "structure") await this.structure();
@@ -174,15 +185,21 @@ export class HybridNotionImport {
       if (left.length === 0) { this.state.phase = "done"; this.state.finishedAt = this.now().toISOString(); }
     } catch (e) {
       if (e instanceof ImportCancelled || (e instanceof NotionAPIError && e.kind === "cancelled")) cancelled = true;
-      else { this.state.requests = this.client.requestCount + this.baseRequests; await this.target.saveState(this.state).catch(() => undefined); throw e; }
+      else { this.state.requests = this.client.requestCount + this.baseRequests; if (!this.keepsPrevious) await this.target.saveState(this.state).catch(() => undefined); throw e; }
     }
     this.state.requests = this.client.requestCount + this.baseRequests;
-    await this.target.saveState(this.state);
+    if (!this.keepsPrevious) await this.target.saveState(this.state);
     const left = await this.target.pending();
     return { state: this.state, remaining: left.length, waitingForZip: this.index === undefined ? left.filter((p) => p.source === "zip").length : 0, cancelled };
   }
 
+  /** Stand des laufenden Laufs, auch wenn er (noch) nicht abgelegt ist; `undefined`, bevor er feststeht. */
+  get current(): HybridImportState | undefined { return this.state; }
+
   private baseRequests = 0;
+  /** Die Vorschau ist noch nicht bestätigt. */
+  private asks = false;
+  private keepsPrevious = false;
 
   /** Abweichungen in den Stand; der Stand bleibt klein (der Bericht nennt die Gesamtzahl je Art trotzdem nicht falsch: ab der Grenze steht es dabei). */
   private note(list: readonly HybridDeviation[]) {
@@ -193,25 +210,49 @@ export class HybridNotionImport {
     }
   }
 
+  /** Ziele merken, solange der Stand klein bleibt; die Zeilen selbst stehen immer da. */
+  private point(places: ImportPlaces | undefined) {
+    if (!places) return;
+    const all = { ...this.state.places };
+    for (const [text, to] of Object.entries(places)) all[text] = [...(all[text] ?? []), ...to].slice(0, MAX_PLACES);
+    this.state.places = all;
+  }
+
   private async structure() {
     const s = this.state;
     const delta = s.mode === "delta";
     // Etwas Überlappung: was während des Laufs geändert wird, sieht der nächste Abgleich sicher.
     s.nextWatermark = new Date(this.now().getTime() - WATERMARK_OVERLAP_MS).toISOString();
     this.onProgress?.({ phase: "structure", fraction: 0, message: delta ? "Checking Notion for changes…" : "Reading the workspace structure from Notion…", done: 0, total: 0 });
-    const structure = await crawlHybridStructure(this.client, this.index, {
-      downloadFiles: this.options.downloadFiles, exportedAt: s.exportedAt, exportSkewHours: this.options.exportSkewHours, exportOnly: this.options.exportOnly, templates: this.options.templates, assets: this.assets, spill: this.options.spill,
+    const source = this.asks ? await watchSource(this.client, () => this.now().getTime()) : undefined;
+    const read = () => crawlHybridStructure(this.client, this.index, {
+      downloadFiles: this.options.downloadFiles, exportedAt: s.exportedAt, exportSkewHours: this.options.exportSkewHours, exportOnly: this.options.exportOnly, templates: this.options.templates, spill: this.options.spill,
       ...(delta && s.watermark !== undefined ? { editedSince: s.watermark } : {}),
       onProgress: (done, total, message) => this.onProgress?.({ phase: "structure", fraction: Math.min(0.95, done / Math.max(total, 1)), message, done: 0, total: 0 }),
     });
+    let structure: HybridStructure | undefined = await read();
     this.checkCancel();
+    if (source && !(await this.options.confirm!(previewOfStructure(structure, { subpages: false, capped: this.client.capped.size > 0, files: this.options.downloadFiles !== false })))) throw new ImportCancelled();
+    this.checkCancel();
+    if (source && (await source.changed())) {
+      s.nextWatermark = new Date(this.now().getTime() - WATERMARK_OVERLAP_MS).toISOString();
+      structure = undefined; // samt ihren Dateien: sonst liegen beide Fassungen zugleich im Speicher
+      structure = await read();
+      s.warnings.push(SOURCE_CHANGED);
+      this.checkCancel();
+    }
+    this.asks = false;
+    // Erst jetzt an den Store: Eine Datei ist dort sofort gespeichert und zum Hochladen vorgemerkt.
+    if (this.assets) { structure.builder.resolveAssets(this.assets); structure.zipOnly?.resolveAssets(this.assets); }
     this.onProgress?.({ phase: "structure", fraction: 0.97, message: "Adding pages and databases…", done: 0, total: 0 });
     const r = await this.target.commitStructure(hybridStructureToWire(structure));
+    this.keepsPrevious = false;
     s.totals.pages = structure.stats.pages; s.totals.rows = structure.stats.rows; s.totals.databases = structure.stats.databases;
     s.totals.content = r.pending;
     s.done.conflicts += r.deviations.filter(d => d.kind === "conflict").length;
     this.note(r.deviations);
     s.warnings.push(...r.report.warnings);
+    this.point(r.report.places);
     if (this.index) {
       // Was das ZIP-Verzeichnis nicht hergab, gehört in den Bericht.
       for (const x of this.index.skipped.slice(0, 50)) s.warnings.push(`Skipped ${x}`);
@@ -262,6 +303,7 @@ export class HybridNotionImport {
       if (batch[0]!.source === "zip") s.done.fromZip += ok; else s.done.viaApi += ok;
       this.note(r.deviations);
       for (const w of r.warnings) if (!s.warnings.includes(w)) s.warnings.push(w);
+      for (const c of batch) this.point(c.builder.places);
       done += batch.length - r.retryViaApi.length;
       s.requests = this.client.requestCount + this.baseRequests;
       await this.target.saveState(s);
@@ -297,6 +339,7 @@ export class HybridNotionImport {
     for (const r of await Promise.allSettled([lane(zipLane), lane(apiLane)])) if (r.status === "rejected") throw r.reason;
     if (api.length > 0) { this.checkCancel(); await apiLaneDrain(api, take, apply, this.client, this.assets, this.options, linked, () => this.checkCancel()); }
     for (const n of linked.notes) if (!s.warnings.includes(n)) s.warnings.push(n);
+    this.point(linked.places);
     report("");
   }
 }
@@ -344,11 +387,27 @@ const LABEL: Record<HybridDeviationKind, (n: number) => string> = {
   linkedViews: (n) => `${n} linked database${n === 1 ? "" : "s"} whose views Notion didn't (fully) return — kept the views already in Based, or added a plain table`,
 };
 
+/** Was sich auf ein Objekt bezieht, vor den allgemeinen Hinweisen. */
+const concreteFirst = (texts: readonly string[], concrete: (text: string) => boolean) => [...texts.filter(concrete), ...texts.filter((t) => !concrete(t))];
+
+function previewOfStructure({ stats, builder, deviations, rootTitles }: HybridStructure, scope: PreviewScope): NotionPreview {
+  return { source: "export", ...previewRoots(rootTitles), pages: stats.pages, rows: stats.rows, databases: stats.databases, ...scopeFacts(scope), limits: [...hybridDeviationWarnings(deviations), ...concreteFirst(builder.report().warnings, (text) => builder.places.has(text))] };
+}
+
 /** Abweichungen als Warnzeilen: je Art eine Zeile mit Anzahl und den ersten Titeln. */
 export function hybridDeviationWarnings(deviations: readonly HybridDeviation[], sample = 8): string[] {
+  return deviationLines(deviations, sample).map((l) => l.text);
+}
+
+/** Der ganze Bericht in Zeilen, jede mit ihren Zielen in Based. */
+export function hybridReportLines(state: HybridImportState): ImportReportLine[] {
+  return [...deviationLines(state.deviations, 8), ...concreteFirst(state.warnings, (text) => state.places?.[text] !== undefined).map((text) => ({ text, places: state.places?.[text] ?? [] }))];
+}
+
+function deviationLines(deviations: readonly HybridDeviation[], sample: number): ImportReportLine[] {
   const by = new Map<HybridDeviationKind, HybridDeviation[]>();
   for (const d of deviations) by.set(d.kind, [...(by.get(d.kind) ?? []), d]);
-  const out: string[] = [];
+  const out: ImportReportLine[] = [];
   for (const [kind, list] of by) {
     const name = (d: HybridDeviation) => {
       if (d.detail !== undefined && kind === "titleDiffers") return `“${d.title}” (export: “${d.detail}”)`;
@@ -357,7 +416,8 @@ export function hybridDeviationWarnings(deviations: readonly HybridDeviation[], 
     };
     const names = [...new Set(list.map(name))];
     const shown = names.slice(0, sample).join(", ");
-    out.push(`${LABEL[kind](list.length)}: ${shown}${names.length > sample ? `, and ${names.length - sample} more` : ""}.`);
+    const places = list.slice(0, MAX_PLACES).map((d): ImportPlace => ({ kind: "page", id: d.id, title: d.title }));
+    out.push({ text: `${LABEL[kind](list.length)}: ${shown}${names.length > sample ? `, and ${names.length - sample} more` : ""}.`, places });
   }
   return out;
 }

@@ -19,6 +19,10 @@ describe("Quick Find: Markierung", () => {
     expect(marked("Jahr 2026", "2027")).toEqual([]);
     expect(marked("meeting notes", "meet meeting")).toEqual(["meeting"]);
   });
+  it("ein genauer Treffer markiert nichts, was dem Wort nur ähnlich sieht (#680)", () => {
+    expect(highlightRanges("Export a page or the whole workspace", "Säge", true)).toEqual([]);
+    expect(highlightRanges("Säge", "Säge", true)).toEqual([[0, 4]]);
+  });
   it("ändert die Faltung die Länge (ß), wird nichts an falscher Stelle markiert", () => {
     expect(marked("Jonas Weiß kommt", "weiss")).toEqual([]);
   });

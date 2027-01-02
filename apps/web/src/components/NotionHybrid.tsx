@@ -1,9 +1,11 @@
 // BSD-317: Oberfläche des Hybrid-Notion-Imports (Inhalt aus dem Export, Struktur aus der API). Nur Anzeige – der
 // Ablauf liegt in packages/core (notion-hybrid), der Verwalter in worker/notionHybridClient.ts. Der Import läuft
 // weiter, wenn der Dialog zu ist; die Seitenleiste zeigt dann den Stand.
-import type { hybridDeviationWarnings } from "@based/core";
+import type { hybridReportLines } from "@based/core";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { Icon } from "../icons.js";
+import type { StoreClient } from "../worker/client.js";
+import { ImportReportLines } from "./ImportReportLines.js";
 import { hybridImport, type HybridStatus } from "../worker/notionHybridClient.js";
 
 export const useHybridImport = (): HybridStatus => useSyncExternalStore(hybridImport.subscribe, hybridImport.getStatus, hybridImport.getStatus);
@@ -54,12 +56,10 @@ export function HybridRunning({ status, onClose }: { status: HybridStatus; onClo
 
 /** Abschluss: was kam woher, und jede Abweichung zwischen Export, Notion und Based. */
 /** BSD-399: „Copy report“ kommt als Prop aus NotionImport (sonst importierten sich beide Dateien gegenseitig),
- *  `deviationWarnings` ebenso: Die Pille gehört zum Start, und an der Funktion aus @based/core hängt der ganze Import. */
-export function HybridReport({ status, onClose, deviationWarnings, copyReport }: { status: HybridStatus; onClose: () => void; deviationWarnings: typeof hybridDeviationWarnings; copyReport: (report: string) => ReactNode }) {
+ *  `reportLines` ebenso: Die Pille gehört zum Start, und an der Funktion aus @based/core hängt der ganze Import. */
+export function HybridReport({ client, status, onClose, onOpenPage, comments, reportLines, copyReport }: { client: StoreClient; comments?: ReactNode; status: HybridStatus; onClose: () => void; onOpenPage?: ((id: string) => void) | undefined; reportLines: typeof hybridReportLines; copyReport: (report: string) => ReactNode }) {
   const s = status.state;
   if (!s) return null;
-  const warnings = [...deviationWarnings(s.deviations), ...s.warnings];
-  const shown = warnings.slice(0, 50);
   const parts = [pages(s.totals.pages), `${n(s.totals.rows)} ${s.totals.rows === 1 ? "row" : "rows"}`, `${n(s.totals.databases)} ${s.totals.databases === 1 ? "database" : "databases"}`];
   return (
     <div className="hybrid-run" data-testid="hybrid-report">
@@ -68,15 +68,9 @@ export function HybridReport({ status, onClose, deviationWarnings, copyReport }:
         {" "}{n(s.done.fromZip)} loaded from the export, {n(s.done.viaApi)} through Notion’s API.
         {status.remaining > 0 ? ` ${pages(status.remaining)} still waiting for content.` : ""}
       </p>
-      {shown.length ? (
-        <div className="dialog-report">
-          <div className="t-meta">Differences and notes</div>
-          <ul className="t-desc">
-            {shown.map((w, i) => <li key={i}>{w}</li>)}
-            {warnings.length > shown.length ? <li>and {warnings.length - shown.length} more</li> : null}
-          </ul>
-        </div>
-      ) : null}
+      <ImportReportLines client={client} title="Differences and notes" lines={reportLines(s)} onOpen={onOpenPage ? (id) => { hybridImport.dismiss(); onClose(); onOpenPage(id); } : undefined} />
+      {status.unsaved ? <p className="t-desc">There’s no room on this device to keep this report. Copy it before you close Based. The next import reads everything again.</p> : null}
+      {comments}
       <div className="dialog-actions">
         {status.diagnostic ? copyReport(status.diagnostic) : null}
         <button type="button" className="btn primary" onClick={() => { hybridImport.dismiss(); onClose(); }}>Done</button>
@@ -92,7 +86,7 @@ export function HybridImportPill({ onOpen }: { onOpen: () => void }) {
   const p = status.progress;
   const content = status.structureReady && p?.phase === "content" && p.total > 0;
   const label = status.k === "running" || status.k === "stopping"
-    ? content ? `Importing · ${n(p.done)} / ${n(p.total)}` : "Importing from Notion…"
+    ? status.preview ? "Import ready to review" : content ? `Importing · ${n(p.done)} / ${n(p.total)}` : "Importing from Notion…"
     : status.k === "paused" ? `Import paused · ${pages(status.remaining)} left`
     : status.k === "error" ? "Import stopped" : "Import finished";
   const fraction = content ? p.done / p.total : status.k === "done" ? 1 : 0;

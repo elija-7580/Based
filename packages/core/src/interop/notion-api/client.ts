@@ -203,6 +203,11 @@ export class NotionClient {
     return r.results;
   }
 
+  /** Offene Kommentare einer Seite oder eines Blocks, älteste zuerst. Braucht das Recht „Read comments“ (sonst 403). */
+  async comments(blockID: string): Promise<JSONValue[]> {
+    return (await this.collect("comments", (c) => this.get("comments", { block_id: blockID, page_size: "100", ...(c ? { start_cursor: c } : {}) }))).results;
+  }
+
   /** Vorlagen einer Datenquelle, die die Verbindung sehen darf. Die Liste heißt hier `templates`, nicht `results`. */
   async templates(dataSource: string): Promise<JSONValue[]> {
     const path = `data_sources/${dataSource}/templates`;
