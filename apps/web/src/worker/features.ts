@@ -42,6 +42,8 @@ export { datedPages, datedSources, doneValue, dueItems, heldTodos, openTasks } f
 export { checkTodo, createTask, domain, localModels, todoToTask } from "@based/brain";
 export { changeWorkspaceEvent, changeWorkspaceEvents } from "@based/brain/calendar";
 export { appsRequest, changeApp } from "@based/brain/apps";
+export { arrived, dropAside, followAside, setAside } from "./aside.js";
+export { keepLost, stillValid } from "./unsaved.js";
 export { AgentHost } from "./agents.js";
 export { BrainHost } from "./brain.js";
 export { callsRequest } from "./calls.js";

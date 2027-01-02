@@ -22,10 +22,15 @@ export interface UnsavedEdit {
   versions?: string[];
   /** Nimmt diese unberührte neue Zeile zurück (`applyLocal.discards`). */
   discards?: string;
+  /** Das Fenster der letzten Fassung (`applyLocal.follows`): Ihm gehört die Seite, falls der Worker schon etwas davon beiseitegelegt hat. */
+  window?: number;
 }
 
-/** Eine abgelehnte Eingabe liegt ganz auf der Seite `title`. `record`: der gespeicherte Stand, den das Fenster jetzt zeigen darf. */
-export interface Aside { title: string; record: WireRecord }
+/**
+ * Eine abgelehnte Eingabe liegt ganz auf der Seite `title`. `record`: der gespeicherte Stand, den das Fenster jetzt zeigen
+ * darf. `page`: ihre Kennung; fehlt sie bei leerem `title`, war nichts mehr beiseitezulegen. Ältere nennen nur den Titel.
+ */
+export interface Aside { title: string; record: WireRecord; page?: string }
 export const REFUSED = "Changed in another window. This edit wasn’t saved. Copy your changes before reopening.";
 /** Der Worker hat eine Eingabe abgelehnt und beiseitegelegt (aside.ts). Den Hinweis zeigt das Fenster. */
 export class EditSetAside extends Error { constructor(readonly aside: Aside) { super(REFUSED); } }
@@ -34,6 +39,8 @@ export const recordKeyOf = (r: WireRecord): RecordKeyString => `${r.kind}:${r.da
 export const stampOf = (r: WireRecord | undefined) => r?.data.stamp as Stamp | undefined;
 export const stampKey = (s: Stamp | undefined) => (s ? `${s.millis}:${s.counter}:${s.node}` : "");
 
+/** JSON mit fester Reihenfolge der Schlüssel, ohne leere Felder. */
+export const canonical = (v: unknown): string => JSON.stringify(sorted(v));
 const sorted = (v: unknown): unknown => Array.isArray(v) ? v.map(sorted)
   : typeof v === "object" && v !== null ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, sorted(x)])) : v;
 
@@ -42,14 +49,14 @@ export function versionKey(r: WireRecord): string {
   const key = `${recordKeyOf(r)}|${stampKey(stampOf(r))}`;
   if (r.kind !== "block") return key;
   const { isOpen: _, ...props } = (r.data.props ?? {}) as Record<string, unknown>;
-  const text = JSON.stringify(sorted({ ...r.data, stamp: undefined, updatedAt: undefined, updatedBy: undefined, props: Object.values(props).some((v) => v !== undefined) ? props : undefined }));
+  const text = canonical({ ...r.data, stamp: undefined, updatedAt: undefined, updatedBy: undefined, props: Object.values(props).some((v) => v !== undefined) ? props : undefined });
   // Zwei 32-Bit-Hälften genügen: Verglichen wird nur bei gleichem Record und gleichem Stempel.
   let a = 0x811c9dc5, b = 0x9e3779b9;
   for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x85ebca6b) ^ (b >>> 13); }
   return `${key}|${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
 }
 
-type Sent = Pick<Apply, "expected" | "upserts" | "deletions" | "discards">;
+type Sent = Pick<Apply, "expected" | "upserts" | "deletions" | "discards" | "follows">;
 
 /**
  * Unbestätigte Änderungen in der Reihenfolge des Sendens, zu ihrem Endstand zusammengefasst. Eine zurückgenommene Zeile
@@ -104,7 +111,7 @@ export function unpackEdits(upserts: readonly WireRecord[], edits: readonly (Omi
 }
 
 function grouped(requests: readonly Sent[]): UnsavedEdit[] {
-  interface Group { base: Map<RecordKeyString, WireRecord | undefined>; now: Map<RecordKeyString, WireRecord | undefined>; seen: Set<string>; versions: Set<string>; /** mit Stempel geschrieben */ stamped: Set<RecordKeyString> }
+  interface Group { base: Map<RecordKeyString, WireRecord | undefined>; now: Map<RecordKeyString, WireRecord | undefined>; seen: Set<string>; versions: Set<string>; /** mit Stempel geschrieben */ stamped: Set<RecordKeyString>; window?: number | undefined }
   let groups: Group[] = [];
   for (const req of requests) {
     const expected = new Map((req.expected ?? []).map((r) => [recordKeyOf(r), r] as const));
@@ -119,6 +126,7 @@ function grouped(requests: readonly Sent[]): UnsavedEdit[] {
       for (const v of g.versions) group.versions.add(v);
       for (const k of g.stamped) group.stamped.add(k);
     }
+    group.window = req.follows ?? group.window;
     for (const [k, r] of next) {
       if (!group.base.has(k)) group.base.set(k, expected.get(k));
       group.now.set(k, r);
@@ -133,5 +141,6 @@ function grouped(requests: readonly Sent[]): UnsavedEdit[] {
     deletions: [...g.now].flatMap(([k, r]) => (!r && (g.base.get(k) || g.stamped.has(k)) ? [k] : [])),
     seen: [...g.seen],
     versions: [...g.versions],
+    ...(g.window === undefined ? {} : { window: g.window }),
   })).filter((e) => e.upserts.length + e.deletions.length > 0);
 }

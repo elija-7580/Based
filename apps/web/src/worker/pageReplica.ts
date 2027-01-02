@@ -3,12 +3,23 @@
 
 // Seiten-Repliken des StoreClient (client.ts). Eigene Datei: sie bringt den WorkspaceStore samt Schema mit, den der
 // Start nicht braucht; der Client lädt sie mit der ersten Seite.
-import { compareStamps, discardedRow, recordKey, setRowContentsLoader, WorkspaceStore, ZERO_STAMP, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
+import { compareStamps, discardedRow, recordKey, sameJSON, setRowContentsLoader, WorkspaceStore, ZERO_STAMP, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
 import type { StoreClient } from "./client.js";
 import { APART_TAKE_MS, type ApartEdit, type PageRecords, type Request } from "./protocol.js";
 import { recentPages } from "../shell/storage.js";
 import { withEdit } from "./apart.js";
-import { EditSetAside, REFUSED, stampOf, type Aside } from "./unsavedEdits.js";
+import { afterComposing } from "./composing.js";
+import { EditSetAside, REFUSED, stampOf, versionKey, type Aside } from "./unsavedEdits.js";
+
+/** Steht in `here` noch ein Feld so, wie es die Eingabe geschrieben hat? */
+function stillShows(before: WireRecord | undefined, refused: WireRecord, here: WireRecord): boolean {
+  const parts = (r: WireRecord | undefined) => { const { values, props, stamp: _, updatedAt: _at, updatedBy: _by, ...rest } = (r?.data ?? {}) as Record<string, unknown>; return [rest, values ?? {}, props ?? {}] as Record<string, unknown>[]; };
+  const [was, mine, now] = [parts(before), parts(refused), parts(here)];
+  return mine.some((fields, i) => Object.keys(fields).some((k) => !sameJSON(fields[k], was[i]![k]) && sameJSON(fields[k], now[i]![k])));
+}
+
+/** `before` → `refused`: die Eingabe. `answer`: wie der Worker die letzte beantwortet hat. */
+interface SetAside { aside: Aside; before: WireRecord | undefined; refused: WireRecord; answer: "aside" | "saved" | "refused" }
 
 /** Speicher der Replik: lädt die Records der Seite, schreibt nichts (der Worker speichert). */
 class ReplicaPersistence implements Persistence {
@@ -45,6 +56,8 @@ export class PageReplica {
    * mehrere Records und allem, dessen Ergebnis noch nicht zurückkam. Bis er den Record schickt, wird nichts beiseitegelegt.
    */
   private unsure = new Set<RecordKeyString>();
+  /** Abgelehnt und beiseitegelegt; was das Fenster damit macht, steht erst fest, wenn nichts mehr unterwegs ist (`settle`). */
+  private asides = new Map<RecordKeyString, SetAside>();
   private unobserve: () => void;
   /**
    * Der Text der Seite ist noch unterwegs. Der Worker sagt es mit der Nachricht, die die Seite bringt: Niemand muss auf
@@ -73,8 +86,8 @@ export class PageReplica {
       const deletions: RecordKeyString[] = [];
       // BSD-30: nur was wirklich geschrieben wurde (nicht die bloß benachrichtigte Datenbank einer Property)
       const sent = c.notified?.length ? c.keys.filter((k) => !c.notified!.includes(k)) : c.keys;
-      const [only] = sent, plain = sent.length === 1 && c.origin === "local" && !this.applying && only!.startsWith("block:")
-        && this.store.record(only!) !== undefined && this.baseline.has(only!) && !this.inflight.has(only!) && !this.unsure.has(only!);
+      const [only] = sent, single = sent.length === 1 && c.origin === "local" && !this.applying && only!.startsWith("block:")
+        && this.store.record(only!) !== undefined && this.baseline.has(only!), plain = single && !this.inflight.has(only!) && !this.unsure.has(only!);
       for (const key of sent) {
         const r = this.store.record(key);
         // BSD-604: ohne structuredClone – Records im Store werden nie an Ort und Stelle geändert, und postMessage
@@ -114,7 +127,9 @@ export class PageReplica {
           for (const id of soon) this.soon.add(id);
         }
       }
-      if (plain && !req.discards && !req.live && !req.soon) req.aside = this.window;
+      const alone = !req.discards && !req.live && !req.soon;
+      if (single && alone) req.follows = this.window;
+      if (plain && alone) req.aside = this.window;
       else for (const key of sent) this.unsure.add(key);
       Object.assign(req, this.nowBound());
       this.client.request(req).then(
@@ -122,6 +137,7 @@ export class PageReplica {
           this.lastError = undefined;
           for (const key of sent) { this.confirmed.set(key, mine.get(key)); this.unsure.add(key); }
           done();
+          this.answered(sent, "saved");
           // Keep storage off the typing path. Agent handoffs and derived repairs are not personal edits.
           const now = Date.now();
           if (sent.length && !req.derived && !req.apart && now - this.lastMarked >= 60_000) {
@@ -131,6 +147,7 @@ export class PageReplica {
         },
         (e: Error) => {
           this.lastError = e.message;
+          const held = e instanceof EditSetAside ? { aside: e.aside, before: this.confirmed.get(sent[0]!), refused: upserts[0]! } : undefined;
           // Nicht angenommen: die nächste Änderung geht wieder vom letzten gemeinsamen Stand aus. Sonst beriefe sie sich
           // auf eine Fassung, die es nur hier gibt, und bliebe für immer ungespeichert. Das gilt auch für neue Blöcke
           // (für sie gibt es keinen gemeinsamen Stand) und für mehrere abgelehnte Änderungen hintereinander (C18-3).
@@ -141,17 +158,50 @@ export class PageReplica {
             else this.baseline.delete(key);
           }
           done();
-          if (e instanceof EditSetAside) this.giveUp(e.aside, upserts[0]!);
+          this.answered(sent, held ? "aside" : "refused", held);
         },
       );
     });
   }
 
-  /** Der Worker hat `refused` beiseitegelegt. Steht hier noch genau das, zeigt das Fenster den gespeicherten Stand. Sonst bleibt alles. */
-  private giveUp({ title, record }: Aside, refused: WireRecord) {
-    const key = recordKey(record), same = !this.inflight.has(key) && WorkspaceStore.sameContent(this.store.record(key), refused);
-    if (same) this.receive([record], [], [key]);
-    this.client.showNotice(same ? `Changed in another window. Your version is on the page “${title}”.` : REFUSED);
+  private answered(keys: readonly RecordKeyString[], answer: SetAside["answer"], now?: Omit<SetAside, "answer">) {
+    for (const key of keys) {
+      const held = now ?? this.asides.get(key);
+      if (!held) continue;
+      this.asides.set(key, { ...held, answer });
+      this.settle(key);
+    }
+    this.forgetRefused();
+  }
+
+  /**
+   * Der Worker hat eine Eingabe beiseitegelegt. Erst wenn nichts mehr unterwegs ist und keine Eingabemethode schreibt, steht
+   * fest, was davon dieses Fenster noch zeigt: Die Seite nennt ein Hinweis, oder sie geht wieder.
+   */
+  private settle(key: RecordKeyString) {
+    const held = this.asides.get(key);
+    if (!held || this.inflight.has(key) || afterComposing(() => { this.settle(key); this.forgetRefused(); })) return;
+    this.asides.delete(key);
+    const { aside: { title, page, record }, before, refused, answer } = held, here = this.store.record(key);
+    const name = () => this.client.showNotice(`Changed in another window. Your version is on the page “${title}”.`, page);
+    if (answer === "aside" && (!here || WorkspaceStore.sameContent(here, refused))) {
+      if (here) this.receive([record], [], [key]);
+      if (title) name();
+      return;
+    }
+    // Später Gespeichertes bringt gleich den Stand des Workers hierher: Was von der Eingabe noch da ist, steht dann nur auf der Seite.
+    if (page && (!here || (answer === "saved" && stillShows(before, refused, here)))) { name(); return; }
+    // Ein älterer Worker legt nur das erste Zeichen beiseite und sagt es nicht dazu.
+    if (answer === "aside" || (title && !page)) this.client.showNotice(REFUSED);
+    if (page) void this.client.request({ type: "dropAside", window: this.window, key, version: versionKey(refused) }).catch(() => undefined);
+  }
+
+  /** Ablehnungen, auf denen nichts Unbeantwortetes mehr aufbaut, braucht das Journal nicht. */
+  private forgetRefused() {
+    for (const [id, req] of this.client.refused) {
+      if (req.type !== "applyLocal" || req.pageID !== this.pageID) continue;
+      if (![...req.upserts.map(recordKey), ...req.deletions].some((key) => this.inflight.has(key) || this.asides.has(key))) this.client.refused.delete(id);
+    }
   }
 
   private isLive(id: string, soon = false): boolean {
@@ -207,7 +257,9 @@ export class PageReplica {
     // Vor den Records: Wer bei ihnen neu zeichnet, sieht beides zusammen.
     this.waiting = waiting && (was || !this.store.blocks.has(this.pageID));
     const take = upserts.filter((r) => {
-      const key = recordKey(r);
+      const key = recordKey(r), held = this.asides.get(key);
+      // Das Fenster zeigt noch seine eigene Fassung: Übernommen wird dieser Stand mit der Entscheidung darüber.
+      if (held && !this.inflight.has(key)) { this.asides.set(key, { ...held, aside: { ...held.aside, record: r } }); return false; }
       if (!this.inflight.has(key)) return true;
       // eigenes Echo: nur den Stempel übernehmen, wenn der Inhalt schon stimmt; sonst kommt unsere neuere Fassung noch
       return WorkspaceStore.sameContent(this.store.record(key), r);

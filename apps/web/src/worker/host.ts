@@ -66,6 +66,7 @@ import {
   type StoreChange,
   type WireRecord,
   mergeBlockEdit,
+  agreeRelations,
   singleRelations,
   mergeConcurrentBlock,
   WorkspaceStore,
@@ -106,9 +107,8 @@ import { nextMessage } from "./nextMessage.js";
 import type { SearchIndexes } from "./searchIndexes.js";
 import { UnlinkedQueue } from "./unlinkedQueue.js";
 import { type ImportedAssets, BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, type MeetingListItem, type StoreInfo } from "./protocol.js";
-import { keepCopy, stillValid } from "./unsaved.js";
-import { EditSetAside, REFUSED, type UnsavedEdit } from "./unsavedEdits.js";
-import { setAside } from "./aside.js";
+import { EditSetAside, REFUSED, type Aside, type UnsavedEdit } from "./unsavedEdits.js";
+import type { Asides } from "./aside.js";
 import { ApartText, type SavedEdit, sameText, withEdit } from "./apart.js";
 import { diskFull, plainError } from "./diskFull.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, RelationCandidates, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords, TemplateSource } from "./protocol.js";
@@ -456,6 +456,7 @@ export class StoreHost {
           if (this.held.length || !this.edit(msg)) this.held.push(msg);
           else reply(true);
           break;
+        case "dropAside": if (!this.store.isReadOnly) this.f.dropAside(this.store, this.asides, msg.window, msg.key, msg.version); reply(true); break;
         case "setSync":
           if (msg.decline && this.sync?.serverChange?.to !== msg.decline) { reply(false); break; }
           if (msg.sync && this.ws?.store.isReadOnly) throw new Error("Cannot change sync settings while storage is read-only.");
@@ -2176,7 +2177,7 @@ export class StoreHost {
     if (msg.lww) {
       // Nur im Speicher gesichert wäre es mit dem Fenster weg, das Journal aber schon gelöscht.
       if (!this.ws?.persistent) throw new Error("This window isn’t saving to this device. The change stays set aside for the next start.");
-      if (msg.seen) return this.replay({ expected: msg.expected ?? [], upserts: msg.upserts, deletions: msg.deletions, seen: msg.seen, ...(msg.versions ? { versions: msg.versions } : {}), ...(msg.discards ? { discards: msg.discards } : {}) }, msg.at);
+      if (msg.seen) return this.replay({ expected: msg.expected ?? [], upserts: msg.upserts, deletions: msg.deletions, seen: msg.seen, ...(msg.versions ? { versions: msg.versions } : {}), ...(msg.discards ? { discards: msg.discards } : {}), ...(msg.follows === undefined ? {} : { window: msg.follows }) }, msg.at);
     }
     this.apart?.bound(msg);
     this.typedIn = msg;
@@ -2191,11 +2192,28 @@ export class StoreHost {
   private deleted = new Map<RecordKeyString, WireRecord>();
   private lastKnown(key: RecordKeyString) { return this.store.record(key) ?? this.deleted.get(key); }
 
-  /** Je Fenster und Record die Seite mit dem, was dort abgelehnt wurde (aside.ts). */
-  private readonly asides = new Map<string, string>();
+  /** Je Fenster und Record, was dort zuletzt abgelehnt wurde (aside.ts). */
+  private readonly asides: Asides = new Map();
+  /** Nachgeholtes, zu dem schon ein Hinweis kam: Starten zwei Fenster zugleich, holen beide dasselbe Journal nach. */
+  private readonly told = new Set<string>();
+
+  /** Eine Eingabe nach einer abgelehnten, von der das Fenster noch nichts wusste: beides zusammen (`followAside`). */
+  private follow(msg: Extract<RequestMessage, { type: "applyLocal" }>): "full" | Aside | undefined {
+    if (msg.follows === undefined || msg.upserts.length !== 1 || msg.deletions.length > 0) return undefined;
+    const ours = msg.upserts[0]!, step = this.features?.followAside(this.store, this.asides, msg.follows, msg.expected?.[0], ours);
+    if (!step) return undefined;
+    if (ours.data.stamp) this.store.clock.observe(ours.data.stamp as never);
+    if (step.saved && !this.store.isReadOnly) this.applyLocal([{ ...step.saved, data: { ...step.saved.data, stamp: this.store.clock.now() } } as WireRecord], []);
+    if (this.store.isReadOnly) return "full";
+    step.done();
+    return { title: "", ...step.page, record: this.store.record(recordKey(ours))! };
+  }
 
   private writeNow(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     msg = this.takenOver(msg);
+    const followed = this.follow(msg);
+    if (followed === "full") return false;
+    if (followed) throw new EditSetAside(followed);
     const back = new Set(msg.restored?.map(recordKey));
     if (msg.restored) msg = { ...msg, expected: [...(msg.expected ?? []), ...msg.restored.filter((r) => this.lastKnown(recordKey(r)))] };
     // Validate the entire edit before committing any of its records.
@@ -2212,7 +2230,7 @@ export class StoreHost {
     if (conflict) {
       // Was ein Gast auf oberster Ebene anlegt, nimmt der Server nicht an: Für ihn gibt es keine eigene Seite.
       const safe = msg.aside !== undefined && this.ws?.persistent && !this.store.userID?.startsWith("g-");
-      const aside = safe ? setAside(this.store, this.asides, msg.aside!, msg.expected?.[0], msg.upserts[0]) : undefined;
+      const aside = safe ? this.features?.setAside(this.store, this.asides, msg.aside!, msg.expected?.[0], msg.upserts[0]) : undefined;
       if (aside) throw new EditSetAside(aside);
       this.opts.post({ type: "notice", message: REFUSED });
       throw new Error(REFUSED);
@@ -2241,6 +2259,7 @@ export class StoreHost {
       const last = msg.deletions.flatMap((key) => this.store.record(key) ?? []);
       this.applyLocal(upserts, msg.deletions, false, msg.live);
       if (this.store.isReadOnly) return false;
+      if (msg.follows !== undefined) this.features?.arrived(this.store, msg.follows, msg.upserts[0]!);
       for (const r of upserts) this.deleted.delete(recordKey(r));
       for (const r of last) this.deleted.set(recordKey(r), r);
       for (const key of this.deleted.keys()) { if (this.deleted.size <= DELETED_KEPT) break; this.deleted.delete(key); }
@@ -2253,14 +2272,19 @@ export class StoreHost {
 
   /** Beim Schließen noch unterwegs gewesen (unsaved.ts): Was sich inzwischen widerspricht, liegt danach auf einer eigenen Seite. */
   private replay(edit: UnsavedEdit, millis?: number): boolean {
-    const store = this.store, at = millis === undefined ? undefined : { millis, counter: 0, node: this.store.clock.node }, { upserts, deletions, lost } = stillValid(store, edit);
-    if (lost.length > 0) {
-      const copy = keepCopy(store, edit, lost);
-      if (store.isReadOnly) return false;
-      if (copy) this.opts.post({ type: "notice", message: `Text you typed before closing changed somewhere else in the meantime. Your version is on the page “${copy.title}”.` });
-    }
+    const store = this.store, at = millis === undefined ? undefined : { millis, counter: 0, node: this.store.clock.node }, { upserts, deletions, lost, links } = this.f.stillValid(store, edit);
+    const name = `${edit.seen.at(-1)}|${edit.upserts.map(recordKey)[0]}`, known = this.told.has(name), copy = known ? undefined : this.f.keepLost(store, edit, lost);
+    if (store.isReadOnly) return false;
+    // Das Journal darf nur gehen, wenn alles auf der Seite steht.
+    if (lost.length > 0 && !copy && !known) throw new Error(REFUSED);
     if (upserts.length + deletions.length > 0) this.applyLocal(upserts, deletions, false, [], at);
-    return !store.isReadOnly;
+    if (links.length > 0) agreeRelations(store, links);
+    if (store.isReadOnly) return false;
+    if (copy) {
+      this.told.add(name);
+      this.opts.post({ type: "notice", message: `Something you changed before closing was also changed somewhere else. Your version is on the page “${copy.title}”.`, lasting: true, page: copy.page });
+    }
+    return true;
   }
 
   /** `false`: Mindestens eine Änderung passte nicht mehr. */
