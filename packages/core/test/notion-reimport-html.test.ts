@@ -193,10 +193,16 @@ describe("HTML: zwei Quellen mit Zeilenseiten in einem Ordner", () => {
   const withoutMoss = (): Tree => Object.fromEntries(Object.entries(whole("Zones")).filter(([k]) => k !== mossFile).map(([k, v]) => [k, v.replace("Moss,South\n", "")]));
   const inTrash = (s: WorkspaceStore) => [...s.blocks.values()].filter((b) => b.trashedAt !== undefined).map((b) => plainText(b.text));
 
-  it.each([["gemerkt: die Zeile, die ihre Liste nicht mehr nennt, geht", true, ["Moss"]], ["nur an Spalten und Zeilen erkannt: auch beim dritten Import bleibt sie", false, []]] as const)("welche Quelle die Seite zeigt, %s", (_name, marked, gone) => {
-    const { s } = load(whole("Zones")), plants = byTitle(s, "Plants").id;
+  const westPage: Tree = { [`Plants/West ${hex(32)}.html`]: sizeRow(32, "West", "8", "Dry") };
+
+  it.each([
+    ["gemerkt, jede Zeile mit Seite: die Zeile, die kein Export mehr nennt, geht", true, westPage, ["Moss"]],
+    ["gemerkt, „West“ ohne Seite könnte die umbenannte Zeile sein: sie bleibt", true, {}, []],
+    ["nur an Spalten und Zeilen erkannt: auch beim dritten Import bleibt sie", false, westPage, []],
+  ] as [string, boolean, Tree, string[]][])("welche Quelle die Seite zeigt, %s", (_name, marked, more, gone) => {
+    const { s } = load({ ...whole("Zones"), ...more }), plants = byTitle(s, "Plants").id;
     if (!marked) s.transact("t", (tx) => { const { importSource: _s, ...d } = s.databases.get(plants)! as Database & Record<string, unknown>; tx.put({ kind: "database", data: d as Database }); });
-    for (let n = 0; n < 3; n++) { load(withoutMoss(), s); expect(inTrash(s)).toEqual(gone); }
+    for (let n = 0; n < 3; n++) { load({ ...withoutMoss(), ...more }, s); expect(inTrash(s)).toEqual(gone); }
   });
 
   it("nennt ein späterer Export nur noch die andere Quelle, bleiben die Zeilen der gezeigten", () => {
