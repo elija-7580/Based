@@ -2,7 +2,6 @@
    SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 
 /* System colours keep this sheet legible with both forced colours and a dark shell. */
-.paper-help { margin: 0; }
 .paper-brief {
   color-scheme: light;
   background: Canvas;

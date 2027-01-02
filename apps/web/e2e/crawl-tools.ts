@@ -38,7 +38,7 @@ export async function targets(page: Page, scope: string): Promise<Target[]> {
       if (r.width < 1 || r.height < 1 || r.bottom < 0 || r.top > innerHeight) continue;
       if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true" || el.closest("[inert], [aria-hidden=true]")) continue;
       if (el.closest("[data-testid=block-editor]")) continue; // Editor-Inhalt prüfen die Editor-Tests
-      if (el instanceof HTMLAnchorElement && /^https?:/.test(el.getAttribute("href") ?? "")) continue; // nach außen
+      if (el instanceof HTMLAnchorElement && /^(https?|mailto):/.test(el.getAttribute("href") ?? "")) continue; // nach außen
       // Schon gewählt (Tab, Umschalter, aktuelle Seite): ein Klick darf nichts tun.
       if (["aria-selected", "aria-pressed", "aria-checked"].some((a) => el.getAttribute(a) === "true") || (el.closest("[aria-current]")?.getAttribute("aria-current") ?? "false") !== "false" || getComputedStyle(el).visibility === "hidden") continue;
       const name = (el.getAttribute("aria-label") || el.textContent || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 60);
@@ -65,7 +65,7 @@ export async function probe(page: Page, scope: string, t: Target, still = 60): P
       if (r.width < 1 || r.height < 1 || r.bottom < 0 || r.top > innerHeight) continue;
       if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true" || el.closest("[inert], [aria-hidden=true]")) continue;
       if (el.closest("[data-testid=block-editor]")) continue;
-      if (el instanceof HTMLAnchorElement && /^https?:/.test(el.getAttribute("href") ?? "")) continue;
+      if (el instanceof HTMLAnchorElement && /^(https?|mailto):/.test(el.getAttribute("href") ?? "")) continue;
       if (["aria-selected", "aria-pressed", "aria-checked"].some((a) => el.getAttribute(a) === "true") || (el.closest("[aria-current]")?.getAttribute("aria-current") ?? "false") !== "false" || getComputedStyle(el).visibility === "hidden") continue;
       const name = (el.getAttribute("aria-label") || el.textContent || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 60);
       if (name !== t.name) continue;
@@ -193,6 +193,26 @@ export async function quiet(page: Page, ms = 400, max = 5000) {
     function finish() { obs.disconnect(); clearTimeout(timer); clearTimeout(stop); done(); }
     obs.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
   }), [ms, max] as const);
+}
+
+/**
+ * Warten, bis keine Animation und kein Übergang mehr läuft und dieser Stand auch gezeichnet ist: zwei Bilder ohne laufende
+ * Animation, höchstens `max`. Der Zustand allein reicht nicht. Kommt unter Last kein neues Bild, meldet WebKit eine
+ * Animation nach der Uhr schon als beendet, während `getComputedStyle` noch die Deckkraft vom letzten Bild liefert; axe maß
+ * dann halb eingeblendete Schrift (Quick Find, Kontrast 3,4 statt über 4,5).
+ */
+export async function still(page: Page, max = 5000) {
+  const running = await page.evaluate(async (max) => {
+    const until = performance.now() + max;
+    for (let calm = 0; calm < 2;) {
+      await new Promise<void>((done) => requestAnimationFrame(() => done()));
+      const now = document.getAnimations().filter((a) => a.playState === "running");
+      calm = now.length > 0 ? 0 : calm + 1;
+      if (now.length > 0 && performance.now() > until) return now.map((a) => (a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty ?? a.id);
+    }
+    return [];
+  }, max);
+  expect(running, "laufende Animationen").toEqual([]);
 }
 
 /** Nach einer neuen Fenstergröße: zwei Bilder (Größe ist angekommen, Beobachter haben gemeldet), dann `ms` Ruhe, höchstens `max`. */

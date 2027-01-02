@@ -191,8 +191,9 @@ test("Import: ein falscher Notion-Link holt nicht den ganzen Workspace", async (
   await page.getByRole("button", { name: /Connect Notion directly/ }).click();
   const dialog = page.getByRole("dialog", { name: "Import from Notion" });
   await dialog.getByLabel("Integration token").fill("ntn_test_token");
-  const links = dialog.getByPlaceholder(/Paste Notion links/), start = dialog.getByRole("button", { name: "Import everything shared" });
+  const links = dialog.getByLabel("Notion links"), start = dialog.getByRole("button", { name: "Import everything shared" });
   await expect(start).toBeEnabled();
+  await dialog.getByText("Options", { exact: true }).click();
   await links.fill("my page about cats");
   await expect(dialog.getByRole("alert")).toContainText("No valid Notion link.");
   await expect(start).toBeDisabled();

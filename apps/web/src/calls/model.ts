@@ -90,17 +90,6 @@ export function statusBadge(status: string): string | undefined {
   }
 }
 
-export function statusLabel(status: string): string {
-  switch (status) {
-    case "ready": return "Not recorded yet";
-    case "recording": return "In progress";
-    case "paused": return "Paused";
-    case "processing": return "Processing";
-    case "failed": return "Failed";
-    default: return "Ended";
-  }
-}
-
 export const speakersLabel = (n: number) => (n === 0 ? "" : n === 1 ? "1 speaker" : `${n} speakers`);
 export const countLabel = (n: number, f: CallFilter) => {
   const one = f === "voice" ? "voice note" : "meeting";

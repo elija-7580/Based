@@ -14,7 +14,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     await goHash(page, "#team-analytics");
     const stats = page.getByTestId("team-analytics");
     await expect(stats).toBeVisible();
-    await expect(stats.locator("dt")).toHaveCount(6);
+    // Runs, Done, Failed, Run time; Tokens und Cost stehen nur mit einem Wert da
+    await expect(stats.locator("dt")).toHaveText(["Runs", "Done", "Failed", "Run time"]);
     await expect(stats.locator("dd").first()).toContainText("16");
     for (const width of [1280, 900, 1728]) {
       await page.setViewportSize({ width, height: 820 });
@@ -26,10 +27,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expect(stats.getByTestId("team-failures").getByRole("img")).toHaveCount(0);
     const bar = stats.getByTestId("team-by-agent").locator(".team-rank-bar").first();
     expect((await bar.boundingBox())!.width).toBeGreaterThan(0);
-    for (const name of ["Cost", "Tokens"]) {
-      await stats.getByTestId("team-metric").getByRole("radio", { name }).click();
-      await expect(bar).toHaveCSS("width", "0px");
-    }
+    // Ohne einen einzigen Wert steht eine Größe nicht zur Wahl.
+    for (const name of ["Cost", "Tokens"]) await expect(stats.getByTestId("team-metric").getByRole("radio", { name })).toHaveCount(0);
     await page.setViewportSize({ width: 900, height: 600 });
     await goHash(page, "#team-routines");
     const presets = page.getByTestId("team-routine-presets");

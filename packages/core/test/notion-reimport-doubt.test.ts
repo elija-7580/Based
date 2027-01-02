@@ -121,7 +121,7 @@ describe("Mehrere Tabellen teilen sich einen Ordner", () => {
 
   it("auch die Werte sind gleich: der Bericht nennt die Seite", () => {
     const { r } = load({ ...table(2, "Ivy,South\n"), ...table(3, "Ivy,South\n"), ...pageOf(7, "South") });
-    expect(r.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/1 row page could belong to more than one of its data sources/)]));
+    expect(r.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/1 row page could belong to more than one of the tables that share its folder; it was kept as a page of its own/)]));
   });
 });
 

@@ -45,7 +45,7 @@ function run(store: WorkspaceStore, s: Src) {
   for (const v of s.views) b.addView({ databaseID: s.db, blockID: C, createdAt: T, updatedAt: T, stamp, ...structuredClone(v) } as DatabaseView);
   for (const r of s.rows) b.append("page", "d:" + s.db, { id: r.id, text: r.title, values: structuredClone(r.values), createdAt: T });
   b.markComplete("d:" + s.db);
-  b.markProven(s.db);
+  b.markProven({ database: s.db, rows: s.rows.length, byID: true });
   return commitImport(store, b);
 }
 

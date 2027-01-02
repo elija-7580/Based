@@ -634,7 +634,7 @@ class Mapper {
     if (rows === undefined) return;
     this.builder.markComplete("d:" + ds);
     // Die Abfrage nennt jede Zeile. Ließ sich eine nicht lesen, sähe sie aus wie gelöscht.
-    if (rows.every((id) => this.snap.pages.has(id))) this.builder.provenLists.add(ds);
+    if (rows.every((id) => this.snap.pages.has(id))) this.builder.provenLists.set(ds, { database: ds, rows: new Set(rows).size, byID: true });
   }
 
   /** Vorlagen einer Quelle: Zeilen mit `isTemplate`. Welche es in Notion gibt, merkt sich die Datenbank für den nächsten Lauf. */

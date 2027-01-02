@@ -14,6 +14,7 @@ import { googlePermissions, googleServices } from "../connections/googleWorkspac
 import { connectionSources } from "../connections/sources.js";
 import { serverLabel } from "../connections/model.js";
 import { googleClientProblem } from "../connections/oauth.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { copyText } from "../shell/copyText.js";
 import { gmailRequest, type GoogleMailServer } from "./gmail.js";
 import { googleRedirect, googleServerSignIn } from "./googleSignIn.js";
@@ -136,13 +137,13 @@ export function useGoogleMailForm({ accountID, email, target, calendar: wantCale
     words: {
       setup: "Google sign-in is not set up on this server. Ask your administrator to enable it, then reopen this form.",
       manual: manual ? "Close manual setup" : configured ? "Advanced setup" : "Set up Google manually",
-      calendar: wantCalendar ? "Google Calendar uses the Google sign-in of Gmail on your Based server. One sign-in connects the mailbox and its calendars; a calendar without Gmail is not possible yet." : undefined,
+      calendar: wantCalendar ? "One sign-in connects the mailbox and its calendars. A calendar without Gmail is not possible yet." : undefined,
       access: server && `Google requires full mail access${email ? " for " + email : ""} to sync and send mail. ${serverLabel(server.url)} stores your sign-in encrypted.`,
-      gmailOnly: "This server supports Gmail sign-in only. Connect Contacts separately.",
-      contacts: linked ? "Clear to stop contact sync when you sign in again." : "One sign-in. Enable two-way sync later in Connections.",
-      withCalendar: hadCalendar ? "Clear to disconnect Google Calendar when you sign in again." : "Your Google calendars in Calendar and on Home, to read and change. Same sign-in.",
-      withTools: hadTools ? "Signing in again replaces previous tool links for this mailbox." : drive ? "Use the same sign-in through this server." : "Use the same sign-in through this server. Drive connects separately.",
-      tools: `Choose tools for ${sharedAccounts().canShare() ? "all your devices" : "this device"}. New tools start in chat only.`,
+      gmailOnly: "Google Contacts connect separately on this server.",
+      contacts: linked ? "Clear to stop contact sync when you sign in again." : "Turn on two-way sync later in Connections.",
+      withCalendar: hadCalendar ? "Clear to disconnect Google Calendar when you sign in again." : "Based can read and change your Google calendars.",
+      withTools: hadTools ? "Signing in again replaces previous tool links for this mailbox." : "For AI chats, with the same sign-in." + (drive ? "" : " Drive connects separately."),
+      tools: `For ${sharedAccounts().canShare() ? "all your devices" : "this device"}, in chat only at first.`,
     },
     /** Die Werkzeuge, die dieser Server mit derselben Anmeldung bedient. */
     services: serverServices.filter(s => drive || s.id !== "google-drive").map(s => ({ id: s.id, label: s.name.replace(" (Google Workspace)", ""), detail: googlePermissions(s.scopes!) })),
@@ -151,6 +152,7 @@ export function useGoogleMailForm({ accountID, email, target, calendar: wantCale
 
 export function GoogleMailForm({ onBack, ...props }: Props) {
   const f = useGoogleMailForm(props);
+  const phone = useIsPhone(); // dort öffnet sich die Tastatur nicht von selbst
   const { server, contacts, calendar, workspace, manual, clientID, secret, busy, failure, problem, redirect, signIn, words } = f;
   const [copied, setCopied] = useState(false);
   return <div className="mail-form" data-testid="mail-google-form">
@@ -182,7 +184,7 @@ export function GoogleMailForm({ onBack, ...props }: Props) {
             <p className="t-desc" style={{ overflowWrap: "anywhere", userSelect: "text" }}>{redirect}</p>
             <BasedButton variant="secondary" label={copied ? "Copied" : "Copy redirect URI"} onClick={() => void copyText(redirect).then(setCopied)} />
           </div>
-          <BasedField label="Web client ID" value={clientID} onChange={f.setClientID} autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />
+          <BasedField label="Web client ID" value={clientID} onChange={f.setClientID} autoFocus={!phone} autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />
           <BasedField label="Client secret" type="password" value={secret} onChange={f.setSecret} required disabled={busy} autoComplete="off" onEnter={() => void signIn()} />
         </> : null}
       </> : !failure ? <p className="t-desc" role="status">Checking your Based server…</p> : null}

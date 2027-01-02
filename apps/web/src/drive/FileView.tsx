@@ -224,8 +224,8 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
           {renaming ? <BasedInlineName label="File name" value={file.name} select={splitExtension(file.name)[0].length} testID="drive-name"
             onClose={() => setRenaming(false)} onSave={(name) => client.drive({ op: "rename", id: file.id, name })} />
             : <h1 className="t-heading" title={file.name} data-route-focus="" tabIndex={-1}>{file.name}</h1>}
-          <p className="t-meta" data-testid="drive-file-meta">
-            {[trashed ? "In Trash" : ["My Drive", ...path.map((f) => f.name)].join(" / "), KIND_LABEL[kind], typeof file.asset.size === "number" ? formatBytes(file.asset.size) : "", `Added ${longDate(fromSwift(file.createdAt))}`].filter(Boolean).join(" · ")}
+          <p className="t-meta" data-testid="drive-file-meta" title={`${KIND_LABEL[kind]}, added ${longDate(fromSwift(file.createdAt))}`}>
+            {[trashed ? "In Trash" : ["My Drive", ...path.map((f) => f.name)].join(" / "), typeof file.asset.size === "number" ? formatBytes(file.asset.size) : ""].filter(Boolean).join(" · ")}
           </p>
         </div>
         {draft ? <>

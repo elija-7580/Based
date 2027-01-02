@@ -33,18 +33,26 @@ it("omits inactive, unassigned, unknown and completed-only work, even with a lat
 });
 
 it("shows three actionable projects in priority order, strips formatting and uses IDs even for identical names", () => {
-  const go = vi.fn();
+  const go = vi.fn(), ask = vi.fn();
   const view = mount(<ActiveProjects snap={snap} list={list(item("a", "Compile"), item("b", "Build"),
-    item("b", "**Review**", "question"), item("c", "Test"), item("d", "Package"))} onNavigate={go} work={work} />);
+    item("b", "**Review**", "question"), item("c", "**Test**"), item("d", "Package"))} onNavigate={go} onAsk={ask} work={work} />);
   try {
-    const rows = view.host.querySelectorAll<HTMLButtonElement>("li button");
+    const rows = view.host.querySelectorAll<HTMLButtonElement>("li .backlink");
     expect(rows.length).toBe(3);
-    expect(rows[0]!.textContent).toContain("Needs you · Review");
+    // The decision itself stands above, under "Needs you"; here only its state.
+    expect(rows[0]!.textContent).toContain("Needs you");
+    expect(rows[0]!.textContent).not.toContain("Review");
+    expect(rows[2]!.textContent).toContain("Test");
+    expect(rows[2]!.textContent).not.toContain("**");
     expect(rows[0]!.textContent).not.toContain("done");
     expect(rows[1]!.textContent).toContain("1 of 2 done");
     expect(rows[1]!.querySelector("[data-part]")?.getAttribute("data-part")).toBe("0.50");
     rows[0]!.click();
     expect(go).toHaveBeenLastCalledWith({ name: "project", id: "b" });
+    // Opening and choosing for the message field are separate (#705).
+    view.host.querySelector<HTMLButtonElement>("li .backlink-action button")!.click();
+    expect(ask).toHaveBeenCalledExactlyOnceWith("b");
+    expect(go).toHaveBeenCalledOnce();
     view.press("View all projects");
     expect(go).toHaveBeenLastCalledWith({ name: "team", tab: "projects" });
   } finally { view.unmount(); }
@@ -55,6 +63,7 @@ it("shows an open tracker task without an agent, then removes the section when i
   const view = mount(<ActiveProjects snap={snap} list={list()} work={work} onNavigate={go} />);
   try {
     expect(view.text()).toContain("Next · Check release");
+    expect(view.text()).not.toContain("View all");
     view.render(<ActiveProjects snap={snap} list={list()} work={{ a: { open: [], doneIDs: ["closed", "t"] } }} onNavigate={go} />);
     expect(view.host.innerHTML).toBe("");
   } finally { view.unmount(); }
@@ -78,7 +87,7 @@ it("shows milestone progress without a task and separates a neglected goal from 
     priorities={[{ ...recent, progress: "Completed · Proofs" }, { ...recent, projectID: "a", lastMs: +new Date(2026, 10, 4), neglected: true }]} />);
   try {
     expect(view.text()).toContain("Update · Completed · Proofs");
-    expect(view.text()).toContain("Last active");
+    expect(view.text()).toContain("Last active Nov 4, 2026");
     expect(view.text()).not.toContain("Check release");
     [...view.host.querySelectorAll("button")].find(b => b.textContent?.includes("Proofs"))!.click();
     expect(go).toHaveBeenCalledExactlyOnceWith({ name: "project", id: "b" });

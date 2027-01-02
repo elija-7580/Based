@@ -20,10 +20,10 @@ export async function changeApp(client: StoreClient, change: AppChange, text?: s
   catch (e) { client.showNotice(reason(e)); return false; }
 }
 
-export const PRESETS: readonly { id: AppPreset; label: string; description: string; icon: IconName }[] = [
-  { id: "sales", label: "Sales", description: "Companies, people and deals, with their mail, meetings and tasks", icon: "buildings" },
+export const PRESETS: readonly { id: AppPreset; label: string; description?: string; icon: IconName }[] = [
+  { id: "sales", label: "Sales", description: "Companies, people and deals", icon: "buildings" },
   { id: "team", label: "Team", description: "People, time off and check-ins", icon: "teamspace" },
-  { id: "blank", label: "Blank app", description: "Start empty and add what you need", icon: "apps" },
+  { id: "blank", label: "Blank app", icon: "apps" },
 ];
 
 /** Eben angelegte leere Apps öffnen gleich zum Bauen. */

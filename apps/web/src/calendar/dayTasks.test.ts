@@ -16,7 +16,7 @@ describe("fällige Aufgaben im Kalender", () => {
     const map = tasksByDay([item("c", at(24)), item("b", at(22, 9), { allDay: false }), item("a", at(18)), item("old", at(3))], today);
     expect([...map.keys()].sort()).toEqual([today, at(24)]);
     expect(map.get(today)!.map((t) => [t.rowID, t.overdue])).toEqual([["old", true], ["a", true], ["b", false]]);
-    expect(taskHint(map.get(today)![0]!)).toBe("Tasks · due 3 Dec");
+    expect(taskHint(map.get(today)![0]!)).toBe("Tasks · due Dec 3");
     expect(taskHint(map.get(at(24))![0]!)).toBe("Tasks");
   });
   it("zählt eine Zeile einmal und lässt Kästchen aus Seiten und Aufgaben ohne Datum weg", () => {

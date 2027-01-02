@@ -19,7 +19,7 @@ import { NAV, navAvailable, matchCommands, type NavCommand } from "../shell/side
 import { DATE_OPTIONS, SORT_OPTIONS, TYPE_OPTIONS, type SearchType, toSearchFilters, type QuickFindFilters } from "../shell/quickFindFilters.js";
 import type { RecentEntry } from "../shell/storage.js";
 import type { StoreClient } from "../worker/client.js";
-import type { QuickFindHit } from "../worker/protocol.js";
+import type { QuickFindHit, SearchResult } from "../worker/protocol.js";
 import { linkOf, OBJECT_NOUN, objectAttr, objectFromLink, objectMenu, routeOfObject, type ObjectAction, type ObjectContext, type ObjectRef } from "../shell/objects.js";
 import { keyHints } from "../shell/keyHints.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
@@ -79,6 +79,7 @@ export function enterWaits(cur: number, commandCount: number, hitsCurrent: boole
 type Item = QuickFindHit | { command: NavCommand | QuickCommand } | { object: ObjectMentionRef; libraryType?: QuickFindHit["libraryType"] };
 /** So lange bleibt beim Tippen die vorige Liste ganz stehen; danach nur, was noch zur Eingabe passt. */
 const HOLD_MS = 200;
+const TEXT_LATE = "Searching page text…";
 
 type Entry = ObjectAction | { separator: true };
 
@@ -123,7 +124,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const lastAttempt = useRef(attempt);
   const [missing, setMissing] = useState<string[]>([]);
   const [query, setQuery] = useState("");
-  const [result, setResult] = useState<{ key: string; hits: QuickFindHit[]; resolving?: boolean; contacts?: Map<string, ObjectMentionRef> }>();
+  const [result, setResult] = useState<{ key: string; hits: QuickFindHit[]; contentPending?: true; resolving?: boolean; contacts?: Map<string, ObjectMentionRef> }>();
   const [took, setTook] = useState<number | undefined>();
   const [selected, setSelected] = useState<string>();
   const actionList = useRef<HTMLUListElement>(null);
@@ -165,6 +166,14 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const searchKey = query.trim() ? JSON.stringify([query, filters, currentPage?.id, attempt]) : "";
   const hits = result?.key === searchKey ? result.hits : undefined;
   const current = !searchKey || !!hits;
+  const contentPending = result?.key === searchKey && !!result.contentPending && !failed;
+  // Dauert der Seitentext länger, steht es unter den frühen Treffern: Dort kommt er dazu, und keine Zeile verrutscht.
+  const [slowKey, setSlowKey] = useState<string>();
+  useEffect(() => {
+    if (!contentPending) return;
+    const timer = setTimeout(() => setSlowKey(searchKey), HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [contentPending, searchKey]);
   // Gelernte Treffer (shell/searchHabits.ts): nicht im Gast-Tab, nicht beim Wählen einer Seite. Gelesen einmal je Öffnen.
   const learning = !!onCommand && !!objects;
   const [picks] = useState(() => (learning ? readPicks() : []));
@@ -191,8 +200,9 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
       setTook(undefined);
       return;
     }
-    let alive = true;
+    let alive = true, finishing = false, published = 0;
     const t0 = performance.now();
+    const keepHits = () => setResult(before => before?.key === searchKey ? before : { key: searchKey, hits: [] });
     let counted = false;
     const fail = () => { setFailed(true); if (!counted) setFails((before) => countSearchFail(before, { now: Date.now(), retried })); counted = true; };
     // A busy store may still return useful hits after the warning. Keep that
@@ -200,44 +210,59 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     const timeout = setTimeout(() => {
       pendingEnter.current = undefined;
       fail();
-      setResult({ key: searchKey, hits: [] });
+      keepHits();
       setTook(undefined);
       diagnosticsLog.add("warning", "quick find: worker response overdue");
     }, 10_000);
     const page = (id: string) => id.startsWith("page:") ? id.slice(5) : undefined;
     const boost = new Map([...habits.points].flatMap(([id, n]) => { const p = page(id); return p ? [[p, n] as const] : []; }));
     const first = habits.top?.exact && !filtered(filters) ? page(habits.top.id) : undefined;
-    void client.search(query, undefined, { filters: toSearchFilters(filters, currentPage?.id), sort: filters.sort,
-      ...(boost.size ? { habits: { boost, ...(first ? { first } : {}) } } : {}) }).then(async (r) => {
-      clearTimeout(timeout);
-      if (!alive) return;
-      if (!r) throw new Error("Missing search response");
-      setFailed(false);
-      setFails({});
+    const options = { filters: toSearchFilters(filters, currentPage?.id), sort: filters.sort,
+      ...(boost.size ? { habits: { boost, ...(first ? { first } : {}) } } : {}) };
+    const publish = async (r: SearchResult) => {
+      const version = ++published;
+      const next = { key: searchKey, hits: r.hits, contentPending: r.contentPending };
       const ids = new Set(r.hits.filter(h => h.kind === "row").map(h => h.pageID));
       const resolve = desktop && type === "all" && ids.size > 0;
-      if (resolve) setResult({ key: searchKey, hits: r.hits, resolving: true });
+      if (resolve) setResult({ ...next, resolving: true });
       const contacts = resolve ? await contactRows(ids, since).catch(() => {
-        if (alive) setMissing(sources => [...sources, "contact"]);
+        if (alive && version === published) setMissing(sources => [...sources, "contact"]);
         return undefined;
       }) : undefined;
-      if (!alive) return;
-      setResult({ key: searchKey, hits: r.hits, contacts });
+      if (!alive || version !== published) return;
+      setResult({ ...next, contacts });
       setTook(performance.now() - t0);
-    }).catch((e: unknown) => {
-      // BSD-643: Die Suche ist gescheitert (Worker-Fehler). Ohne das bliebe ein wartendes Enter für immer stehen:
-      // leere Liste zu dieser Eingabe zeigen (das wartende Enter verfällt dann ohne Treffer), Grund ins Diagnose-Log.
+    };
+    void (async () => {
+      let r = await client.search(query, undefined, { ...options, early: true });
+      if (!alive) return;
+      if (r?.contentPending) {
+        void publish(r);
+        finishing = true;
+        r = await client.search(query, undefined, options);
+        finishing = false;
+      }
+      if (!alive) return;
+      if (!r) throw new Error("Missing search response");
+      clearTimeout(timeout);
+      setFailed(false);
+      setFails({});
+      await publish(r);
+    })().catch((e: unknown) => {
+      // BSD-643: Ein wartendes Enter verfällt; schon sichtbare Treffer bleiben.
       if (!alive) return;
       clearTimeout(timeout);
       pendingEnter.current = undefined;
       fail();
+      finishing = false;
       diagnosticsLog.add("warning", `quick find: search failed (${e instanceof Error ? e.message : String(e)})`);
-      setResult({ key: searchKey, hits: [] });
+      keepHits();
       setTook(undefined);
     });
     return () => {
       alive = false;
       clearTimeout(timeout);
+      if (finishing) client.cancelSearch();
     };
   }, [client, query, filters, currentPage?.id, attempt, setFailed, desktop, since, habits, pageSearch, type]);
 
@@ -284,7 +309,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const incomplete = failed || unavailable.length > 0;
   const stuck = failed && (fails.fails ?? 0) > 1;
   const problem = failed || unavailable.length !== 1 ? "all search results" : `${objectNoun(unavailable[0]!)} results`;
-  const waiting = chat.loading || (!!directory && !!q && searchDirectory && (found?.q !== q || found.partial) && !sourceError);
+  const waiting = contentPending || chat.loading || (!!directory && !!q && searchDirectory && (found?.q !== q || found.partial) && !sourceError);
   const others: ObjectMentionRef[] = [
     ...chat.hits.map(h => ({
       title: h.title || "New chat", noun: "Chat", group: "Chats",
@@ -357,7 +382,13 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const heldObjects = found?.q === q ? undefined : new Set(directoryHits);
   const stale = (it?: Item) => !!it && (heldPages?.has(it) || ("object" in it && heldObjects?.has(it.object)));
   const actionable = (it?: Item) => !!it && !("command" in it) && !stale(it) && !resolving(it);
-  const cur = selected ? Math.max(0, items.findIndex(it => identity(it) === selected)) : 0;
+  const earlySelection = useRef<{ key: string; id: string } | undefined>(undefined);
+  const preferred = selected ?? (!contentPending && earlySelection.current?.key === searchKey ? earlySelection.current.id : undefined);
+  const cur = preferred ? Math.max(0, items.findIndex(it => identity(it) === preferred)) : 0;
+  useLayoutEffect(() => {
+    const item = items[cur];
+    if (contentPending && hits?.length && item && !stale(item)) earlySelection.current = { key: searchKey, id: identity(item) };
+  });
   const select = (i: number) => {
     if (pendingEnter.current?.i !== i) pendingEnter.current = undefined;
     if (items[i] && !stale(items[i])) setSelected(identity(items[i]));
@@ -368,6 +399,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   }, [cur, items.length, actions?.at, searchKey]);
   const change = (next: Partial<QuickFindFilters>) => {
     pendingEnter.current = undefined;
+    earlySelection.current = undefined;
     setActionQuery("");
     setActions(undefined);
     setSelected(undefined);
@@ -385,6 +417,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   };
   const changeQuery = (value: string) => {
     pendingEnter.current = undefined;
+    earlySelection.current = undefined;
     setQuery(value);
     setSelected(undefined);
     setActionQuery("");
@@ -448,13 +481,13 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   useEffect(() => {
     const p = pendingEnter.current;
     const i = p?.id === undefined ? p?.i ?? 0 : items.findIndex(it => identity(it) === p.id);
-    if (p === undefined || !current || resolving(items[i]) || (waiting && (!items.length || stale(items[i])))) return;
+    if (p === undefined || !current || (contentPending && !hits?.length) || resolving(items[i]) || (waiting && (!items.length || stale(items[i])))) return;
     pendingEnter.current = undefined;
     const it = items[i];
     if (!opensLate(it)) return;
     // In einen Tab oder daneben geht nur, was eine Route hat; sonst wie Enter.
     open(i, p.how && it && refOfItem(it) ? p.how : undefined);
-  }, [hits, result?.resolving, searchKey, waiting, items.length, found]);
+  }, [hits, result?.resolving, searchKey, waiting, items.length, found, contentPending]);
 
   const hint = (i: number, active = cur) => {
     if (!desktop || !showKeys) return null;
@@ -504,8 +537,9 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const moreIcon = useMemo(() => <BasedIconButton label="Show actions" icon={<Icon name="more" size={18} />} onClick={() => actOnCurrent.current()} />, []);
   const back = () => { setActionQuery(""); setActions(undefined); input.current?.focus(); };
   const head = actions ? `Actions · ${actions.title || "Untitled"}`
-    : waiting && !items.length ? "Searching…" : hits ? (!items.length ? "" : !ahead.length && hits.length && hits.every(h => h.approx) ? "Closest matches" : "Best matches")
-    : q ? (items.length ? "Best matches" : "Searching…") : pages.length ? "Recent" : jumps.length || further.length ? "Go to" : "";
+    : waiting && !items.length ? "Searching…" : hits ? (!items.length ? "" : !ahead.length && hits.length && hits.every(h => h.approx) ? "Closest matches" : "")
+    : q ? (items.length ? "" : "Searching…") : pages.length ? "Recent" : jumps.length || further.length ? "Go to" : "";
+  const textLate = contentPending && slowKey === searchKey && items.length > 0;
   const none = !incomplete && !waiting && !!hits && hits.length === 0 && first.length + functions.length === 0 && others.length === 0 && !messages.length;
   const native = !desktop && !!onCommand && nativeScreens();
   const nativeList = nativeRows();
@@ -521,13 +555,13 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   };
   const nativeItems = native ? items.map(nativeRow) : [], split = items.length - further.length;
   useNativePart("search", !native ? undefined : {
-    sections: q ? (nativeItems.length ? [{ id: "hits", title: head, rows: nativeItems }] : [])
+    sections: q ? (nativeItems.length ? [{ id: "hits", ...(head ? { title: head } : {}), rows: nativeItems }] : [])
       : [{ id: "recent", title: "Recent", rows: nativeItems.slice(0, split) }, { id: "places", title: "Go to", rows: nativeItems.slice(split) }].filter((s) => s.rows.length),
     chips: q || narrowed ? [{ id: "titleOnly", label: "Title only", on: filters.titleOnly }, ...types.filter(o => o.id !== "all").map(o => ({ id: "type:" + o.id, label: o.label, on: o.id === type })),
       ...(currentPage && pageSearch ? [{ id: "inPage", label: "In this page", on: filters.inPage }] : []),
       ...DATE_OPTIONS.filter((o) => pageSearch && o.id !== "any").map((o) => ({ id: "date:" + o.id, label: o.label, on: filters.date === o.id }))] : [],
-    ...(q && !nativeItems.length && !none && !incomplete ? { status: "Searching…" } : {}),
-    ...(none ? { empty: { title: `No results for “${q}”`, text: narrowed ? "The filters above narrow the search." : "Check the spelling, or try fewer or different words." } } : {}),
+    ...(q && !nativeItems.length && !none && !incomplete ? { status: "Searching…" } : textLate ? { status: TEXT_LATE } : {}),
+    ...(none ? { empty: { title: `No results for “${q}”`, text: narrowed ? "Try without the filters." : "Try fewer words." } } : {}),
     ...(incomplete ? { retry: true as const, status: `Couldn’t load ${problem}.${stuck ? " Save any open work, then close and reopen Based." : ""}` } : {}),
   }, { ...nativeList.on, close: onClose, retry, query: changeQuery, go: () => enter(),
     chip: (id: string) => id.startsWith("type:") ? selectType(id.slice(5) === type ? "all" : id.slice(5) as SearchType) : change(id === "titleOnly" ? { titleOnly: !filters.titleOnly } : id === "inPage" ? { inPage: !filters.inPage } : { date: filters.date === id.slice(5) ? "any" : id.slice(5) as QuickFindFilters["date"] }) });
@@ -557,7 +591,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
             aria-controls={actions ? listID + "-actions" : listID}
             aria-activedescendant={actions ? (filteredActions?.[actions.at] ? `${listID}-act-${actions.at}` : undefined) : items[cur] ? `${listID}-${cur}` : undefined}
             aria-label={actions ? `Filter actions for ${actions.title || "Untitled"}` : desktop ? "Search pages, rows, people, mail, files and commands" : "Search pages"}
-            placeholder={actions ? `Filter actions for ${actions.title || "Untitled"}…` : objects ? "Search workspace…" : "Search pages…"}
+            placeholder={actions ? "Filter actions…" : objects ? "Search workspace…" : "Search pages…"}
             value={actions ? actionQuery : query}
             onChange={(e) => {
               if (actions) {
@@ -652,7 +686,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
           </label>
           </>}
         </div> : null}
-        {(actions || q || !desktop) && <div className="qf-head t-meta" data-testid="qf-head">{head}</div>}
+        {(actions || q || !desktop) && head && <div className="qf-head t-meta" data-testid="qf-head">{head}</div>}
         {actions ? (
           <ul ref={actionList} id={listID + "-actions"} role="listbox" aria-label="Actions" className="qf-list" data-testid="qf-actions">
             {(filteredActions ?? []).length ? (filteredActions ?? []).map((a, i) => "separator" in a ? <li key={"sep" + i} role="presentation" className="qf-sep" /> : (
@@ -711,15 +745,15 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
                   {h.path ? <span className="t-desc qf-path"> — {h.path}</span> : null}
                   {h.snippet ? <span className="t-desc qf-snippet" data-testid="qf-snippet"><Highlight text={h.snippet} query={query} exact={!h.approx} /></span> : null}
                 </span>
-                {objects ? <span className={desktop && !q ? "qf-kind sr-only" : "t-desc qf-kind"}>{resolving(h) ? "Checking…" : h.libraryType ? <LibraryTypeBadge type={h.libraryType} /> : h.task ? "Task" : KIND_NOUN[h.kind]}</span> : null}
+                {objects ? <span className={q && (resolving(h) || h.libraryType) ? "t-desc qf-kind" : "qf-kind sr-only"}>{resolving(h) ? "Checking…" : h.libraryType ? <LibraryTypeBadge type={h.libraryType} /> : h.task ? "Task" : KIND_NOUN[h.kind]}</span> : null}
                 {hint(i)}{more(i)}
               </li>
             )}
           </Fragment>)}
+          {textLate && <li role="presentation" className="qf-head t-meta" data-testid="qf-text-late">{TEXT_LATE}</li>}
           {none ? (
             <li className="qf-none" data-testid="qf-none">
               <strong>No results for “{query.trim()}”</strong>
-              <span className="t-desc">{narrowed ? "The filters above narrow the search." : "Check the spelling, or try fewer or different words."}</span>
               {narrowed ? <BasedButton label="Clear filters" onClick={() => setFilter({ type: "all", titleOnly: false, inPage: false, date: "any" })} />
                 : <BasedButton label="Clear search" onClick={() => { changeQuery(""); input.current?.focus(); }} />}
             </li>
@@ -744,7 +778,8 @@ const ResultTitle = memo(function ResultTitle({ text, query, desktop, exact = fa
 
 const isDestination = (id: string) => id === "meetings" || id === "dashboard" || NAV.some(n => n.id === id);
 
-const COMMAND_ICON: Record<string, IconName> = { notifications: "inbox", calendar: "calendar", team: "agent", customers: "person", mail: "mail", home: "home", chat: "chat", tasks: "check", coding: "terminal", graph: "graph", meetings: "mic", meeting: "plus", library: "library", apps: "apps", templates: "template", trash: "trash", settings: "settings" };
+const COMMAND_ICON: Record<string, IconName> = { notifications: "inbox", calendar: "calendar", team: "agent", customers: "person", mail: "mail", home: "home", chat: "chat", tasks: "check", coding: "terminal", graph: "graph", meetings: "mic", meeting: "plus", library: "library", apps: "apps", templates: "template", trash: "trash", settings: "settings",
+  projects: "folder", connections: "link", drive: "drive", foryou: "bulb", dashboard: "board", ideaFiling: "bulb", report: "flag" };
 
 const PAGE = 8;
 

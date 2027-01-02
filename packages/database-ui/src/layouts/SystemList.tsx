@@ -6,7 +6,7 @@
 // schickt sie an die Hülle (`renderSystemList`, apps/web/src/mobile/NativeList.tsx).
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  addMonths, addRow as addRowTo, addRowOnDay, cellText, deleteRows, duplicateRow, withRowContents, formatDateShort, formatDay, formatValue, isCompleted, moveRow, moveRowToCell, moveRowToGroup, pv, setCompleted, setGroupBy, setTaskRepeat, setValue,
+  addMonths, addRow as addRowTo, addRowOnDay, cellText, deleteRows, duplicateRow, withRowContents, formatDay, formatValue, isCompleted, moveRow, moveRowToCell, moveRowToGroup, pv, setCompleted, setGroupBy, setTaskRepeat, setValue,
   spanLabel, startOfMonth, TASK_REPEATS, TIMELINE_SCALES, timelineRange, timelineTicks, updateView, valueCase, values, ymdOf,
   type Block, type Database, type DatabaseView, type DateValue, type PropertySchema, type QueryEngine, type QueryResult, type RowGroup, type RowSpan, type TaskRepeat, type TimelineScale,
 } from "@based/core";
@@ -15,7 +15,7 @@ import type { CircleState } from "@based/ui";
 import { RowNoun, ShellSlots, useDB } from "../context.js";
 import { circleOfOption } from "../ui.js";
 import { cardCover } from "../logic/cover.js";
-import { dueLabel } from "../logic/due.js";
+import { dueLabel, formatDateNear } from "../logic/due.js";
 import { scoped } from "../logic/filters.js";
 import { boardLanes, cellOf, laneProperty, withLane } from "../logic/lanes.js";
 import { pickOption, rowCommands, stopWaiting } from "../logic/rowCommands.js";
@@ -127,7 +127,7 @@ export function fieldText(engine: QueryEngine, db: Database, row: Block, p: Prop
   const v = engine.value(row, p, db);
   if (v.t === "empty") return "";
   if (v.t === "bool") return v.v ? p.name : "";
-  if (v.t === "date") return formatDateShort(v.v, p);
+  if (v.t === "date") return formatDateNear(v.v, p);
   if (v.t === "list") return v.v.map((x) => cellText(engine.store, x)).filter(Boolean).join(", ");
   return formatValue(engine, v, p);
 }

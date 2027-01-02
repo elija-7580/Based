@@ -307,7 +307,6 @@ html[data-phone] :is(.project-overview, [role="dialog"], dialog) :is(kbd,.keycap
    und das Eingabefeld darunter dieselben Kanten hat, ob die Seite rollt oder nicht (WebKit, 900 px). */
 html:not([data-phone]) .project-page-scroll { scrollbar-gutter: stable both-edges; }
 .project-page-dock { flex: none; padding: var(--space-2) max(calc(var(--space-6) + var(--space-2)), calc((100% - 46rem) / 2)) var(--space-4); }
-.project-page-closed { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: 0; padding-block: var(--space-2); border-top: 1px solid var(--line); }
 html[data-phone] .project-page-scroll { padding: var(--space-4); }
 html[data-phone] .project-page-dock { padding: var(--space-2) var(--space-4) var(--space-3); }
 /* Der Text beginnt an der Kante der Seite; der Rand für die Griffe bleibt links davon, rechts braucht es keinen. */

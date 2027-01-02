@@ -34,19 +34,19 @@ export function MailSuggestions({ onChange }: { onChange: (rows: Encounter[]) =>
         .filter(p => !own.has(p.address.toLowerCase()))
         .map(p => ({ email: p.address, ...(p.name ? { name: p.name } : {}), title: t.subject || "(no subject)", atMs: t.date, source: { kind: "mail" as const, id: t.id } })));
       onChange(rows);
-      setStatus("Checked up to 50 recent inbox conversations. Only new contacts appear below.");
+      setStatus("Checked up to 50 recent conversations");
     };
     void load().catch(() => { if (live) setStatus("Couldn’t read this inbox. Choose the account again."); });
     return () => { live = false; };
   }, [account, onChange]);
-  return <section className="cust-section" aria-label="Mail suggestions">
+  return <>
     {accounts?.length ? <BasedPicker label="Include inbox" testID="sales-inbox" value={account}
       options={[{ id: "", label: "None" }, ...accounts]} onChange={id => {
         if (id === account) return;
         onChange([]);
         setStatus(id ? "Checking inbox…" : "");
         setAccount(id);
-      }} /> : <BasedButton label="Review inbox senders" busy={busy} onClick={() => void choose()} />}
+      }} /> : <BasedButton label="Review inbox senders" variant="ghost" busy={busy} onClick={() => void choose()} />}
     {status ? <p className="t-desc" role="status">{status}</p> : null}
-  </section>;
+  </>;
 }

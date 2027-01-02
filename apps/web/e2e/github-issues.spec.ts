@@ -4,6 +4,7 @@
 // Tasks → GitHub issues (Elijá, 22.12.2026: Board nach Multica). Die Issues holt sonst der Server; hier stehen dieselben
 // Records direkt im Workspace. Fotos mit BASED_SCREENSHOTS=1.
 import { expect, test, type Page } from "@playwright/test";
+import { classicHome } from "./classic-home.js";
 
 async function seed(page: Page) {
   await page.goto("/");
@@ -57,7 +58,6 @@ test("GitHub-Issues stehen als Board in Tasks: Spalten, Tasten, Zuweisen, Seiten
   await expect(col("working")).toHaveCount(2);
   await expect(col("review")).toHaveCount(2);
   await expect(col("closed")).toHaveCount(2);
-  await expect(page.getByTestId("issues-count")).toHaveText("9 open");
   // Elijá, 22. 12. 2026: keine farbige Linie links an der Karte, auch nicht, wenn ein Agent arbeitet
   expect(await col("working").evaluateAll((els) => els.map((el) => getComputedStyle(el, "::before").content))).toEqual(["none", "none"]);
 
@@ -143,6 +143,7 @@ test("Zuweisen trifft das gewählte Issue, auch wenn das Seitenblatt verspätet 
 
 // Elijá, 28.12.2026: Ein Issue ist eine Aufgabe und fragt nicht von selbst. Der Plan beginnt am Issue.
 test("Neue Issues stehen nicht als Fragen auf Home, „Plan a response“ steht am Issue", async ({ page, browserName }) => {
+  await classicHome(page);
   await page.setViewportSize({ width: 1280, height: 820 });
   await seed(page);
   await expect(page.getByTestId("tasks-nav-requests")).not.toContainText(/\d/);

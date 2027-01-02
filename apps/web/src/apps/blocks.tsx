@@ -40,7 +40,7 @@ export interface BlockProps {
 }
 
 const LIMIT = 6;
-const Note = ({ children, action }: { children: string; action?: ReactNode }) => <div className="app-note"><p className="t-desc">{children}</p>{action}</div>;
+const Note = ({ children, action }: { children?: string; action?: ReactNode }) => <div className="app-note">{children ? <p className="t-desc">{children}</p> : null}{action}</div>;
 const Loading = () => <p className="t-desc" aria-busy="true">Loading…</p>;
 
 export function BlockBody(p: BlockProps) {
@@ -126,7 +126,7 @@ function useMailAccount(): boolean | undefined {
 }
 
 const ConnectMail = ({ onNavigate }: { onNavigate: Navigate }) =>
-  <Note action={<BasedButton label="Connect mail" variant="secondary" onClick={() => onNavigate({ name: "connections" })} />}>Connect a mail account to see conversations here.</Note>;
+  <Note action={<BasedButton label="Connect mail" variant="secondary" onClick={() => onNavigate({ name: "connections" })} />} />;
 
 function MailWith({ client, store, row, onNavigate }: BlockProps & { row: Row }) {
   const who = useContact(client, store, row.id);

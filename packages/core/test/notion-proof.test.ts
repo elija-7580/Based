@@ -12,6 +12,7 @@ const row = (k: number, title: string, info: string, page: boolean): WorldRow =>
 const table = (n: number, title: string, rows: WorldRow[], inline = false): WorldTable => ({ n, title, rows, inline, column: "Info" });
 const world = (...tables: WorldTable[]): World => ({ home: "Hello", tables });
 const [fern, oak, ivy, moss] = [row(1, "Fern", RED, true), row(2, "Oak", BLUE, true), row(3, "Ivy", BLUE, false), row(4, "Moss", RED, false)] as const;
+const birch = row(5, "Birch", RED, true);
 const tasks = (inline: boolean, ...rows: WorldRow[]) => table(10, "Tasks", rows, inline);
 const ALL = "Tasks: Fern[tok1x|body1x] Ivy[tok3x|] Moss[tok4x|] Oak[tok2x|body2x]";
 const find = (s: WorkspaceStore, title: string): Block => liveRows(s).find((b) => plainText(b.text) === title)!;
@@ -48,11 +49,31 @@ describe.each(FORMATS)("%s", (format, tree, load) => {
       expect(r.warnings).toContain("Not in this export, kept: 2 pages, rows or databases: “Oak”, “Moss”.");
     });
 
-    it("„X_all.csv“ nennt Oak und Moss nicht mehr: sie kommen in den Papierkorb", () => {
+    it("„X_all.csv“ nennt Oak nicht mehr, und jede Zeile darin hat ihre Seite: Oak kommt in den Papierkorb", () => {
+      for (const csv of ["both", "all"] as const) {
+        const { s } = load(tree(world(tasks(inline, fern, oak, birch))));
+        const { r } = load(tree(world(tasks(inline, fern, birch)), { csv }), s);
+        expect([tablesShown(s), inTrash(s)]).toEqual([["Tasks: Birch[tok5x|body5x] Fern[tok1x|body1x]"], ["Oak"]]);
+        expect(moved(r)).toEqual(["Moved 1 unchanged row to the Trash because the complete list of its database no longer has it: “Oak”."]);
+      }
+    });
+
+    it("„X_all.csv“ nennt Moss (ohne Seite) nicht mehr: sie kommt in den Papierkorb", () => {
       for (const csv of ["both", "all"] as const) {
         const { s } = load(full());
-        load(tree(world(tasks(inline, fern, ivy)), { csv }), s);
-        expect([tablesShown(s), inTrash(s).sort()]).toEqual([["Tasks: Fern[tok1x|body1x] Ivy[tok3x|]"], ["Moss", "Oak"]]);
+        load(tree(world(tasks(inline, fern, oak, ivy)), { csv }), s);
+        expect([tablesShown(s), inTrash(s)]).toEqual([["Tasks: Fern[tok1x|body1x] Ivy[tok3x|] Oak[tok2x|body2x]"], ["Moss"]]);
+      }
+    });
+
+    it("„X_all.csv“ nennt Oak nicht mehr, aber Ivy ohne Seite: Ivy könnte die umbenannte Oak sein, alles bleibt, auch beim zweiten Mal", () => {
+      for (const csv of ["both", "all"] as const) {
+        const { s } = load(full());
+        for (let n = 0; n < 2; n++) {
+          const { r } = load(tree(world(tasks(inline, fern, ivy)), { csv }), s);
+          expect([tablesShown(s), inTrash(s), moved(r)]).toEqual([[ALL], [], []]);
+          expect(r.warnings).toContain("Not in this export, kept: 2 pages, rows or databases: “Oak”, “Moss”.");
+        }
       }
     });
 

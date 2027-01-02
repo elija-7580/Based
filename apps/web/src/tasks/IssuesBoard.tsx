@@ -145,11 +145,11 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
         </span> : null}
       </div>
       {error && !detail ? <p className="t-desc plan-error" role="alert">{error.text}</p> : null}
+      {!any && (query || shownRepo !== ALL) ? <p className="t-desc" role="status">No matching issues.</p> : null}
       <div className="runs-board" ref={board} role="group" aria-label="Issues by state" data-arrow-nav="off" onKeyDown={onBoardKey}>
         {cols.map((col) => (
           <section key={col.id} className="runs-col" aria-label={`${col.label}: ${col.total}`} data-testid={`issues-${col.id}`}>
-            <header className="runs-col-head"><StatusCircle state={ISSUE_CIRCLE[col.id]} size={16} /><span className="runs-col-title">{col.label}</span><span className="t-meta">{columnCount(col)}</span></header>
-            {col.cards.length === 0 ? <p className="t-meta runs-col-empty">{query || shownRepo !== ALL ? "No match." : col.empty}</p> : null}
+            <header className="runs-col-head"><StatusCircle state={ISSUE_CIRCLE[col.id]} size={16} /><span className="runs-col-title">{col.label}</span>{col.total ? <span className="t-meta">{columnCount(col)}</span> : null}</header>
             {col.cards.map((c) => (
               <div key={c.taskID} className="runs-card" role="button" data-issue={c.taskID} data-status={c.failed ? "failed" : c.column === "needsYou" ? "needsYou" : c.column === "working" ? "running" : c.column === "closed" ? "cancelled" : "done"}
                 tabIndex={selected?.taskID === c.taskID ? 0 : -1} aria-current={selected?.taskID === c.taskID ? "true" : undefined} aria-label={`${c.repo} #${c.number}: ${c.title}, ${labelOf(c)}, ${c.personalLabel ? c.personalLabel + ", " : ""}${c.state}${c.people.length ? `, ${c.people.join(", ")}` : ""}`}
@@ -169,7 +169,7 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
       <BasedSheet open={!!detail} onClose={closeSheet} title={detail?.title ?? "Issue"} {...(detail ? { subtitle: `${detail.repo} #${detail.number} · ${labelOf(detail)} · ${detail.state}` } : {})} testID="issue-detail">
         {detail && detailTask ? <span className="issue-detail">
           {result ? <AgentText text={result} testID="issue-result" /> : null}
-          {detail.people.length ? <span className="t-desc">{detail.column === "working" ? "Working on it: " : "Worked on by "}{detail.people.join(", ")}</span> : <span className="t-desc">Nobody works on this yet.</span>}
+          {detail.people.length ? <span className="t-desc">{detail.column === "working" ? "Working on it: " : "Worked on by "}{detail.people.join(", ")}</span> : null}
           {/* Das Board liegt hinter dem Blatt: die Meldung gehört dorthin, wo geklickt wurde. */}
           {error?.id === detail.taskID ? <span className="t-desc plan-error" role="alert">{error.text}</span> : null}
           <span className="task-actions">
@@ -177,7 +177,7 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
             {writable && detail.column === "new" && untouchedIssue(detailTask.data) ? <BasedButton label="Plan a response" onClick={() => { const id = detail.taskID, mine = ++attempt.current; setError(undefined); planIssue(client, detailTask).catch((e: unknown) => mine === attempt.current && setError({ id, text: e instanceof Error ? e.message : String(e) })); }} /> : null}
             {detail.runID ? <BasedButton label="Open run" onClick={() => { location.hash = "agent-" + detail.runID; }} /> : null}
             {snap.issueRows && !snap.issueRows.some(row => row.taskID === detail.taskID) ? <span className="t-meta">This issue has no linked task.</span> :
-              detailTask.data.githubIssue?.assignedToAccount ? <span className="t-meta">Assigned to your GitHub account{adopted && " · Stays in My tasks if reassigned"}</span> :
+              detailTask.data.githubIssue?.assignedToAccount ? <span className="t-meta">Assigned to you on GitHub{adopted && " · Stays in My tasks if reassigned"}</span> :
               <BasedButton label={adopted ? "Remove from my tasks" : "Add to my tasks"} disabled={!writable} onClick={() => {
                 setError(undefined);
                 void client.agents({ op: "setPersonalIssue", id: detail.taskID, personal: !adopted })

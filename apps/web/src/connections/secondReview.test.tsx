@@ -145,10 +145,10 @@ it("bestätigt Mail in der gemeinsamen Zeile erst nach dem ersten Abgleich", asy
   expect(toast()).toBe("Connected team@example.org.");
   await p.set([calendar, { ...mail, state: "connected" }]);
   expect(row("add:mail")!.textContent).toContain("Connected");
-  expect(toast()).toBe("Connected team@example.org. It now works in Mail. Manage or remove it in its row.");
+  expect(toast()).toBe("Connected team@example.org. It now works in Mail.");
   // Ein leeres Kalenderverzeichnis derselben Anmeldung betrifft nur den Kalender.
   await p.set([{ ...calendar, calendarRead: { detail: "Check calendar access.", empty: true } }, { ...mail, state: "connected" }]);
-  expect(toast()).toBe("Connected team@example.org. It now works in Mail. Manage or remove it in its row.");
+  expect(toast()).toBe("Connected team@example.org. It now works in Mail.");
 });
 
 it("zeigt einen fehlgeschlagenen Mail-Abgleich und überschreibt keine neuere Meldung", async () => {
@@ -168,7 +168,7 @@ it("zeigt einen fehlgeschlagenen Mail-Abgleich und überschreibt keine neuere Me
   p.done["ics"]!.at(-1)!("Connected Work.");
   await settle();
   await p.set([{ ...mail, state: "connected" }]);
-  expect(toast()).toBe("Connected Work. It now works in Calendar and Home. Manage or remove it in its row.");
+  expect(toast()).toBe("Connected Work. It now works in Calendar and Home.");
 });
 
 it("E8-029: Cancel trifft die laufende Anmeldung, auch wenn schon etwas ansteht", async () => {

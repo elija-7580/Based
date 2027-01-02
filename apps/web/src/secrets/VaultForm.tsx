@@ -6,6 +6,7 @@
 import { useState } from "react";
 import type { SavedVault, VaultKind } from "@based/brain/secrets";
 import { BasedButton, BasedConfirm, BasedField, BasedInlineForm, BasedMenu, BasedPicker } from "@based/ui/astryx";
+import { Icon } from "../icons.js";
 import { Group, Lines, Note, Row } from "../screens/settings/parts.js";
 import { SecretRequestError, secretsClient, type VaultSignIn } from "./client.js";
 import { useSecrets } from "./SecretForm.js";
@@ -22,7 +23,7 @@ const account: readonly Field[] = [
 ];
 const API_KEY = "Open the web vault, then Settings → Security → Keys → View API key.";
 const kvPlace: readonly Field[] = [
-  { id: "mount", label: "Secrets engine", placeholder: "secret", optional: true, place: true, hint: "Name of the KV engine. Empty means “secret”." },
+  { id: "mount", label: "Secrets engine", placeholder: "secret", optional: true, place: true, hint: "Empty means “secret”." },
   { id: "path", label: "Folder", placeholder: "agents", optional: true, place: true, hint: "Only look below this path." },
   { id: "namespace", label: "Namespace", optional: true, place: true },
 ];
@@ -40,7 +41,7 @@ export const VAULT_OFFERS: readonly Offer[] = [
   { id: "kv-role", kind: "kv", label: "HashiCorp Vault or OpenBao, with AppRole", about: "Reads KV secrets engines, version 1 and 2.", scope: POLICY,
     fields: [address("https://vault.example.com:8200"), { id: "roleId", label: "Role ID" }, { id: "secretId", label: "Secret ID", secret: true }, ...kvPlace] },
   { id: "infisical", kind: "infisical", label: "Infisical", about: "Create a machine identity with Universal Auth and add it to the project.", scope: "Based sees only this environment of the project.",
-    fields: [{ ...address("https://app.infisical.com"), hint: "In Europe: https://eu.infisical.com. Your own server works too." }, { id: "clientId", label: "Client ID" }, { id: "clientSecret", label: "Client secret", secret: true },
+    fields: [{ ...address("https://app.infisical.com"), hint: "In Europe: https://eu.infisical.com" }, { id: "clientId", label: "Client ID" }, { id: "clientSecret", label: "Client secret", secret: true },
       { id: "project", label: "Project ID", place: true }, { id: "environment", label: "Environment", placeholder: "prod", place: true }, { id: "path", label: "Folder", placeholder: "/", optional: true, place: true }] },
 ];
 const nameOf = (o: Offer) => o.label.split(",")[0]!;
@@ -80,19 +81,19 @@ const host = (v: SavedVault) => v.url && URL.canParse(v.url) ? new URL(v.url).ho
 export function VaultsSection() {
   const view = useSecrets(), client = secretsClient();
   const [form, setForm] = useState<{ again?: SavedVault }>(), [leaving, setLeaving] = useState<SavedVault>(), [error, setError] = useState("");
-  if (!view.available || view.manage && !view.vaults) return <Note testID="vaults-off">Connect a Based server that is up to date to use a password vault.</Note>;
-  if (!view.manage) return <Note testID="vaults-off">Sign in to your Based account on this device to use a password vault.</Note>;
+  if (!view.available || view.manage && !view.vaults) return <Note testID="vaults-off">Needs an up-to-date Based server.</Note>;
+  if (!view.manage) return <Note testID="vaults-off">Sign in to your Based account on this device first.</Note>;
   const vaults = view.vaults ?? [], close = () => setForm(undefined);
   const from = (v: SavedVault) => view.saved.filter((s) => s.from?.vault === v.label), gone = leaving ? from(leaving).map((s) => `“${s.label}”`) : [];
   return <Lines gap={3} testID="vaults">
     {vaults.length ? <Group>{vaults.map((v) => form?.again?.id === v.id ? <VaultForm key={v.id} again={v} onClose={close} /> : <Row key={v.id} label={v.label}
-      hint={<>{[v.account, host(v)].filter(Boolean).join(" · ") || (v.signIn ? "" : "Connected")}{v.signIn && !v.account && !v.url ? null : <br />}{v.signIn ? <span role="status">No longer signed in. Agents can’t use what comes from here.</span> : from(v).length ? `${from(v).length} ${from(v).length === 1 ? "sign-in" : "sign-ins"} for agents` : "Nothing chosen for agents yet"}</>}>
+      hint={<>{[v.account, host(v)].filter(Boolean).join(" · ")}{(v.account || v.url) && (v.signIn || from(v).length) ? <br /> : null}{v.signIn ? <span role="status">No longer signed in. Agents can’t use what comes from here.</span> : from(v).length ? `${from(v).length} ${from(v).length === 1 ? "sign-in" : "sign-ins"} for agents` : null}</>}>
       {v.signIn ? <BasedButton label="Sign in again…" ariaLabel={`Sign in to ${v.label} again`} onClick={() => setForm({ again: v })} /> : null}
-      <BasedMenu label="Manage" ariaLabel={`Manage ${v.label}`} align="end" items={[
-        { label: "Sign in again…", description: "After a new password, token or API key", onSelect: () => setForm({ again: v }) },
+      <BasedMenu label={`Manage ${v.label}`} icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[
+        { label: "Sign in again…", onSelect: () => setForm({ again: v }) },
         {}, { label: "Disconnect…", danger: true, onSelect: () => setLeaving(v) },
       ]} />
-    </Row>)}</Group> : form ? null : <Note>No vault connected. Works with Vaultwarden, Bitwarden, 1Password, HashiCorp Vault, OpenBao and Infisical.</Note>}
+    </Row>)}</Group> : form ? null : <Note>Vaultwarden, Bitwarden, 1Password, HashiCorp Vault, OpenBao, Infisical</Note>}
     {error ? <p className="t-desc" role="alert">{error}</p> : null}
     {form && !form.again ? <VaultForm onClose={close} /> : <span><BasedButton label="Connect vault…" onClick={() => setForm({})} /></span>}
     <BasedConfirm open={!!leaving} onClose={() => setLeaving(undefined)} title={`Disconnect “${leaving?.label ?? ""}”?`} actionLabel="Disconnect"

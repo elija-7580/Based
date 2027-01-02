@@ -112,10 +112,10 @@ export function BackupsGroup() {
   };
   return (
     <Group>
-      <Row label="Backups" hint="Every hour (when something changed) and when the app quits. Keeps the last 10, 24 hourly, 30 daily and 12 monthly.">
+      <Row label="Backups" hint="Every hour and when the app quits. Keeps up to 12 months.">
         <BasedButton label={busy ? "Backing up…" : "Back up now"} disabled={busy} onClick={() => void now()} />
       </Row>
-      <Row label="Folder" hint={`${info?.dir ?? s.backupDir ?? `Documents/${PLACES.backupFolder}`} — ${s.backupDir ? "chosen by you. If its drive isn't connected, backups pause until it is." : "the standard folder. You can choose another one, for example on an external drive."}`}>
+      <Row label="Folder" hint={`${info?.dir ?? s.backupDir ?? `Documents/${PLACES.backupFolder}`}${s.backupDir ? ". Backups pause while its drive isn't connected." : ""}`}>
         <HStack gap={2} wrap="wrap">
           {info?.dir && !unreachable && isTauri() ? <BasedButton label="Show in Finder" variant="ghost" disabled={busy} onClick={() => void reveal()} /> : null}
           {s.backupDir ? <BasedButton label="Use standard folder" variant="ghost" disabled={busy} onClick={() => void changeFolder("")} /> : null}
@@ -124,7 +124,7 @@ export function BackupsGroup() {
       </Row>
       {unreachable ? <Text type="supporting" color="secondary" role="alert" data-testid="backup-unreachable">{info?.error ?? "The backup folder isn't available."} No backups are made until it's back.</Text> : null}
       <Row label="Last backup"><Value testID="backup-last">{info?.last ? relative(new Date(info.last.at)) : info?.snapshots[0] ? relative(new Date(info.snapshots[0].at)) : "None yet"}</Value></Row>
-      {!syncsHere ? <Text type="supporting" color="secondary" data-testid="backup-not-synced">Backups contain what the local server holds. Use it for sync (above) so they include this app's pages.</Text> : null}
+      {!syncsHere ? <Text type="supporting" color="secondary" data-testid="backup-not-synced">Use the local server for sync so backups include this app's pages.</Text> : null}
       {info?.error && !unreachable ? <Text type="supporting" color="secondary" role="alert">The last backup failed: {info.error}</Text> : null}
       {message ? <Text type="supporting" color="secondary" role="status" data-testid="backup-message">{message}</Text> : null}
       {info && info.snapshots.length > 0 ? (

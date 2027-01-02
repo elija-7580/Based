@@ -32,16 +32,16 @@ export function ICloudGroup() {
     setBusy(true);
     try { await ls.setICloud(!s.icloud); } finally { setBusy(false); }
   };
-  const status = !s.icloud ? "Off" : !running ? "Starts with the local server"
+  const status = !running ? "Starts with the local server"
     : failed ? `Couldn’t check. Based tries again every few seconds.${info?.lastRound ? ` Last checked ${relative(new Date(info.lastRound))}` : ""}`
     : info?.error ? `Problem: ${info.error}` : info?.lastRound ? `Last checked ${relative(new Date(info.lastRound))}` : "Starting…";
   return (
     <Group>
-      <Row label="Sync through iCloud Drive" hint="Keeps your Macs in step through the Based folder in iCloud Drive – no server needed. Each Mac writes only its own files there.">
+      <Row label="Sync through iCloud Drive" hint="Keeps your Macs in step without a server of your own.">
         <BasedButton label={busy ? "Restarting…" : s.icloud ? "Turn off" : "Turn on"} disabled={busy} onClick={() => void toggle()} />
       </Row>
-      <Row label="iCloud Drive"><Value testID="icloud-status">{status}</Value></Row>
-      {s.icloud && running && !syncsHere ? <Row label="Use the local server for sync" hint="This app's pages reach iCloud Drive through the local server. Choose it under Sync (above)." /> : null}
+      {s.icloud ? <Row label="iCloud Drive"><Value testID="icloud-status">{status}</Value></Row> : null}
+      {s.icloud && running && !syncsHere ? <Row label="Use the local server for sync" hint="Until then, this app's pages don't reach iCloud Drive." /> : null}
     </Group>
   );
 }

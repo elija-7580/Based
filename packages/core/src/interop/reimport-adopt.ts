@@ -13,7 +13,7 @@ import { ImportBuilder, type ImportBuilderWire } from "./builder.js";
 import { derivedID, IMPORT_GUESS_KEY, IMPORT_SOURCE_KEY, importFingerprint, isDerivedID } from "./importids.js";
 import { databaseGuess, databaseSource } from "./reimport-clear.js";
 import { blockChanged, importedSchema, isDatabaseContainer } from "./reimport-merge.js";
-import { adoptRows, adoptShownPages, importedRows, notionIDOf, rowsBySource, rowsByDatabase } from "./reimport-rows.js";
+import { adoptRows, adoptShownPages, importedRows, notionIDOf, returnLoosePages, rowsBySource, rowsByDatabase } from "./reimport-rows.js";
 import { exactTitle, groupBy, isNameless } from "./row-titles.js";
 import { identify } from "./identity.js";
 import { differs, sameValue, written } from "./same-value.js";
@@ -74,7 +74,7 @@ export function renameImport(w: ImportBuilderWire, wanted: IDs): ImportBuilderWi
     complete: w.complete.map((c) => renameParent(c, ids)),
     present: (w.present ?? []).map((p) => ids.get(p) ?? p),
     guessedViews: (w.guessedViews ?? []).map((p) => ids.get(p) ?? p),
-    provenLists: (w.provenLists ?? []).map((d) => ids.get(d) ?? d),
+    provenLists: (w.provenLists ?? []).map((l) => ({ ...l, database: ids.get(l.database) ?? l.database })),
     provenColumns: (w.provenColumns ?? []).map((d) => ids.get(d) ?? d),
     unnamed: (w.unnamed ?? []).map(([row, columns]) => [ids.get(row) ?? row, columns.map((c) => ids.get(c) ?? c)]),
     // Ziele der Berichtszeilen zeigen auf dieselben Dinge unter ihrer Kennung in Based.
@@ -312,7 +312,7 @@ function keepShownSource(store: WorkspaceStore, w: ImportBuilderWire): ImportBui
     if (best === undefined || more !== undefined) {
       // Keine ist es sicher: dann beweist auch keine Liste, dass hier eine Zeile fehlt.
       if (mark !== undefined || compareRows(store, w, w.databases.find((d) => d.id === shown.database)!, rows.get(shown.database) ?? [], old) !== "same") {
-        out = { ...out, provenLists: (out.provenLists ?? []).filter((d) => d !== shown.database), provenColumns: (out.provenColumns ?? []).filter((d) => d !== shown.database), sourceGroups: (out.sourceGroups ?? []).filter((g) => g.page !== page) };
+        out = { ...out, provenLists: (out.provenLists ?? []).filter((l) => l.database !== shown.database), provenColumns: (out.provenColumns ?? []).filter((d) => d !== shown.database), sourceGroups: (out.sourceGroups ?? []).filter((g) => g.page !== page) };
       }
       continue;
     }
@@ -400,6 +400,6 @@ export function adoptExisting(store: WorkspaceStore, builder: ImportBuilder): Im
     return pages === given ? builder : ImportBuilder.fromWire(pages, { now: builder.now });
   }
   const placed = keepOwnTables(store, adoptDatabases(store, markShownSource(store, keepShownSource(store, wire))));
-  const out = adoptShownPages(store, adoptRows(store, placed, wire.databases.map((d) => d.id)));
+  const out = adoptShownPages(store, adoptRows(store, returnLoosePages(store, placed), wire.databases.map((d) => d.id)));
   return out === given ? builder : ImportBuilder.fromWire(out, { now: builder.now });
 }

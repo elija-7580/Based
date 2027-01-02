@@ -143,10 +143,10 @@ function NoteEditor({ client, personID, name }: { client: StoreClient; personID:
   return (
     <section className="cust-section" aria-label="Private note" data-testid="customer-private-note" data-part="note">
       <h2 className="t-section">Private note</h2>
-      <BasedTextArea label={`Your note about ${name || "this person"}`} value={body} onChange={change} rows={3}
-        placeholder="How it's going, what matters to them, what to remember next time"
-        hint={state === "saved" ? "Kept apart from the record: sharing this person or the database never includes it." : state === "saving" ? "Saving…" : "Not saved yet. Based keeps trying."} />
-      <BasedCheck label="Agents may read this note" description="Off: agents only learn that there is a note, never what it says."
+      <BasedTextArea label={`Your note about ${name || "this person"}`} labelHidden value={body} onChange={change} rows={3}
+        placeholder="What to remember next time"
+        hint={state === "failed" ? "Not saved yet. Based keeps trying." : "Never included when you share this person or the database."} />
+      <BasedCheck label="Agents may read this note" description="When off, they only see that there is a note."
         checked={note.agents} onChange={(v) => void save({ agents: v })} />
       {shareFailed ? <p className="t-desc" role="alert">This could not be saved. {note.agents ? "Agents may still read this note." : "Agents still can't read this note."} Try again.</p> : null}
     </section>

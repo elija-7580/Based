@@ -13,7 +13,7 @@ it("parseDay: ISO und Tag.Monat.Jahr, nur echte Kalendertage", () => {
 });
 
 it("formatDay: ohne Zeitzone", () => {
-  expect(formatDay("2027-01-31")).toBe("31 Jan 2027");
-  expect(formatDay("2027-12-01")).toBe("1 Dec 2027");
+  expect(formatDay("2027-01-31")).toBe("Jan 31, 2027");
+  expect(formatDay("2027-12-01")).toBe("Dec 1, 2027");
   expect(formatDay("soon")).toBe("soon");
 });

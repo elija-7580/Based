@@ -64,7 +64,8 @@
   padding: var(--space-4); border-radius: var(--radius-xl); border: 1px solid var(--line);
 }
 .welcome-ai .welcome-choice-text { flex: 1 1 calc(var(--page-measure) / 2.4); }
-.welcome-foot { margin: 0; }
+/* Der Einstieg hat seinen eigenen Weg weiter; der Knopf zum Hauptagenten läge darauf. */
+.shell:has(.content.welcome) .agent-tab { display: none; }
 
 /* BSD-436: Startvorlagen als dritter Weg. Jede steht auf ihrem eigenen kleinen Tisch, vier in einer Reihe, am Telefon zwei. */
 .welcome-templates { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -96,7 +97,6 @@
 .tour-point-title strong { font-weight: var(--weight-heading); overflow-wrap: anywhere; }
 .tour-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .tour-actions .grow { flex: 1; }
-.tour-actions .welcome-foot { flex: 1 1 calc(var(--page-measure) / 2); }
 .tour-next { display: contents; }
 .tour-extra { display: flex; align-items: center; gap: var(--space-3); }
 .tour-extra .grow { flex: 1; }
@@ -156,9 +156,8 @@ html[data-phone] .shell .tour-actions .astryx-button.astryx-button { width: 100%
 html[data-phone] .shell .tour-actions .astryx-button.astryx-button[data-variant="primary"] { grid-column: 1 / -1; grid-row: 1; min-height: 3.125rem; }
 /* „Skip“ allein steht in der Mitte statt links neben einer Lücke. */
 html[data-phone] .shell .tour-actions > .astryx-button:only-of-type { grid-column: 1 / -1; }
-/* Die Wahl am Ende rollt: Dort liegt nur „Back“ und ein Satz, beides unter den Vorlagen. */
+/* Die Wahl am Ende rollt: Dort liegt nur „Back“ unter den Vorlagen. */
 html[data-phone] .shell [data-step="start"] .tour-actions { position: static; }
-html[data-phone] .shell .tour-actions .welcome-foot { grid-column: 1 / -1; grid-row: 1; text-align: center; }
 html[data-phone] .shell .panel:has(.welcome)::after { display: none; }
 @media (min-height: 44em) { html[data-phone] .shell .desk { --unit: 0.05rem; } }
 /* Bei der Wahl sollen auch unter der Uhr alle vier Vorlagen zu sehen sein: etwas weniger Luft, die Figur etwas kleiner. */
@@ -177,6 +176,8 @@ html[data-native-start] .content.welcome { visibility: hidden; }
 .setup-done { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink); white-space: nowrap; }
 .setup-panel { flex: 1 0 100%; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); padding-block: var(--space-2); }
 /* Klappt ein Formular auf oder ist das Fenster niedrig, bleiben die Knöpfe unten stehen. */
+/* Der klebende Fuß steht ganz unten: Im Innenabstand darunter liefen sonst Zeilen durch. */
+.content.welcome:has(.setup-actions) { padding-bottom: 0; }
 .setup-actions { position: sticky; inset-block-end: 0; z-index: 1; padding-block: var(--space-3); background: var(--bg); }
 .setup-ask { display: flex; flex-direction: column; gap: var(--space-2); }
 .setup-ask .tour-actions { min-height: 2rem; }

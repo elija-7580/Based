@@ -84,7 +84,7 @@ export function PreviewNotes({ source, project, version, cancel, prepare }: {
     if (!prepare(notesPrompt(project, version, notes))) setError("The message field is unavailable or already contains a draft. Your notes are still here.");
   };
   return <section className="preview-notes" aria-label="Mark changes">
-    <p className="t-desc">Static HTML · v{version}. Drag to mark an area or choose text. Scripts and live data are off.</p>
+    <p className="t-desc">Drag to mark an area or choose text.</p>
     <div className="preview-canvas" ref={area} onPointerDown={e => {
       if (!ready || e.button !== 0 || !e.isPrimary || notes.length >= MAX || drag.current) return;
       const el = e.currentTarget, r = el.getBoundingClientRect();

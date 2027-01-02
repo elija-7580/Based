@@ -130,10 +130,10 @@ export function PhoneAsk(props: PhoneAskProps) {
     {sources.length ? <section className="phone-sources" aria-label="Sources"><h2>Sources</h2><div className="phone-group">{sources.map((s) =>
       <BasedPhoneRow key={s.key} lead={<Icon name={SOURCE_ICON[s.type] ?? "page"} size={20} />} title={s.title} testID="phone-source" onClick={() => leave(s.route)} />)}</div></section> : null}
     {/* Auch unter einer Antwort: Die nächste Frage nimmt die Seite wieder mit, das soll man sehen und abwählen können. */}
-    {page ? <BasedChip label={`About “${page.title}”`} pressed={withPage} onChange={setWithPage} /> : null}
+    {page ? <div><BasedChip label="This page" pressed={withPage} onChange={setWithPage} /></div> : null}
     {error ? <p role="alert" className="t-desc">{error}</p> : null}
     <Composer client={client} showDetails={false} onSubmit={send} disabled={!writable} inputID="phone-ask-input" draftKey="phone-ask" commands={commands} autoFocus={!taskID}
-      label="Ask Based" placeholder={card ? "Ask something else…" : about ? "Ask about this page…" : "Ask Based…"}
+      label="Ask Based" placeholder={card ? "Ask something else…" : "Ask anything…"}
       notice={ui.ready ? null : <ModelState context="planner" ready={ui.ready} onSetup={leave} />} />
   </BasedDialog>;
 }

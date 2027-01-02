@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { ready } from "./crawl-tools.js";
 import { fillWorkspace } from "./full-workspace.js";
 import { test as stored } from "./replay/fixture.js";
+import { classicHome } from "./classic-home.js";
 
 // Befunde aus dem Bild-Durchgang (Elijá, 25. 12. 2026): Freigaben nennen Agent und Seite, Zähler stimmen, eine leere
 // Suche sagt, warum nichts da ist, Analytics steht auf einer Linie, nichts rollt doppelt.
@@ -121,6 +122,7 @@ test("Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste", async ({
 
 // Zweiter Durchgang (Elijá, 25. 12. 2026, 20 Befunde). Die Nummern sind die der Liste.
 stored("1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich", async ({ page }) => {
+  await classicHome(page);
   await open(page, "dark");
   await page.reload();
   await ready(page);
@@ -187,10 +189,13 @@ stored("8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen
   expect((await allow.boundingBox())!.y + (await allow.boundingBox())!.height).toBeLessThanOrEqual((await dock.boundingBox())!.y);
   expect((await dock.boundingBox())!.height).toBeLessThanOrEqual(64);
   await page.setViewportSize({ width: 1728, height: 1000 });
-  // Seit 26.12.2026 reicht die Zeile selbst bis zur Kante von „Projects“ (mac-review „Agenda“), die Knöpfe bleiben bei der Bitte.
+  // Daily Home: Zeile, Trennlinie und Knöpfe enden gemeinsam an der Kante der Spalte, nur der Text behält seine Lesebreite.
   const request = page.getByTestId("home-group").locator(".based-approval").first();
-  await expect.poll(async () => (await request.boundingBox())!.width).toBeLessThanOrEqual(46 * 16);
-  await expect.poll(async () => (await allow.boundingBox())!.x + (await allow.boundingBox())!.width - (await request.boundingBox())!.x).toBeLessThanOrEqual(46 * 16);
+  const right = async (of: Locator) => { const box = (await of.boundingBox())!; return box.x + box.width; };
+  const needs = page.locator(".home-needs");
+  await expect.poll(async () => Math.abs(await right(request) - await right(needs))).toBeLessThanOrEqual(1);
+  await expect.poll(async () => await right(needs) - await right(request.locator(".based-approval-actions button").last())).toBeLessThanOrEqual(16);
+  await expect.poll(async () => (await request.locator(".based-approval-details").boundingBox())!.width).toBeLessThanOrEqual(46 * 16);
 });
 
 test("11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten", async ({ page }) => {
@@ -266,5 +271,5 @@ test("19: ohne Modell steht die Einrichtung einmal, am Eingabefeld", async ({ pa
   await page.setViewportSize({ width: 900, height: 600 });
   await go(page, "chat");
   await expect(page.getByRole("button", { name: "Set up a model" })).toHaveCount(1);
-  await expect(page.locator(".chat-setup")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Set up a model" })).toBeInViewport({ ratio: 1 });
 });

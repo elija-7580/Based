@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test as base, type Page } from "@playwright/test";
 import { seedRows } from "./editor-helpers.js";
+import { classicHome } from "./classic-home.js";
+import { fillWorkspace } from "./full-workspace.js";
 
 // WebKit bietet OPFS nur mit einem persistenten Profil. Playwright legt für "" pro Test ein temporäres Profil an.
 const test = base.extend({
@@ -28,20 +30,42 @@ async function open(page: Page, hash: string, theme = "light") {
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.waitForFunction(() => "__basedTasks" in globalThis);
 }
-/** Was der Knopf gerade verdeckt und selbst anklickbar ist. */
+/** Was der Knopf gerade verdeckt und selbst anklickbar ist. Gezählt wird, was im Rollbereich wirklich zu sehen ist. */
 const covered = (page: Page) => page.evaluate(() => {
   const at = document.querySelector(".agent-tab")!.getBoundingClientRect();
-  return [...document.querySelectorAll<HTMLElement>("main button, main a[href], main input, main textarea")].filter((el) => {
+  const shown = (el: HTMLElement) => {
     const r = el.getBoundingClientRect();
-    return r.width > 0 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && r.width < 600 && r.left < at.right && r.right > at.left && r.top < at.bottom && r.bottom > at.top;
+    let { top, bottom } = r;
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      if (getComputedStyle(p).overflowY === "visible") continue;
+      const from = p.getBoundingClientRect().top + p.clientTop;
+      top = Math.max(top, from);
+      bottom = Math.min(bottom, from + p.clientHeight);
+    }
+    return { left: r.left, right: r.right, width: r.width, top, bottom };
+  };
+  return [...document.querySelectorAll<HTMLElement>("main button, main a[href], main input, main textarea")].filter((el) => {
+    const r = shown(el);
+    return r.width > 0 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && r.width < 600 && r.left < at.right && r.right > at.left && r.top < Math.min(at.bottom, r.bottom) && r.bottom > at.top;
   }).map((el) => el.getAttribute("aria-label") || el.textContent || el.tagName);
 });
+/** Oben, mitten in der Liste und am Ende: Auch beim Rollen liegt nie ein Knopf unter ihm. */
+async function neverCovers(page: Page, area: string) {
+  for (const part of [0, 0.5, 1]) {
+    await page.evaluate((to) => {
+      for (const el of document.querySelectorAll<HTMLElement>("main, main *"))
+        if (/auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1) el.scrollTop = (el.scrollHeight - el.clientHeight) * to;
+    }, part);
+    await expect.soft.poll(() => covered(page), { message: `${area} · ${part * 100} %` }).toEqual([]);
+  }
+}
 const shot = async (page: Page, name: string, browserName: string) => {
   if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-agent-button-${name}.png` });
 };
 
 for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
   test(`Der Hauptagent steht in jedem Bereich unten rechts und verdeckt keinen Knopf (${width} × ${height})`, async ({ page, browserName }) => {
+    await classicHome(page);
     await page.setViewportSize({ width, height });
     await open(page, "home");
     let place: unknown;
@@ -56,7 +80,7 @@ for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) 
       place ??= corner;
       expect(corner, area).toEqual(place);
       await shot(page, `${area}-${width}`, browserName);
-      expect.soft(await covered(page), area).toEqual([]);
+      await neverCovers(page, area);
     }
     // Auf Home rollt der letzte Knopf über das Feld am unteren Rand hinaus.
     await page.evaluate(() => { location.hash = "home"; });
@@ -66,6 +90,30 @@ for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) 
     await expect(button(page)).toHaveCount(0);
   });
 }
+
+test("Auch mit vollen Listen verdeckt er keinen Knopf, und „Assign task“ steht über ihm", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 900, height: 600 });
+  await open(page, "home");
+  await fillWorkspace(page);
+  const project = await page.evaluate(async () => (await (globalThis as unknown as { __based: { client: { agents(a: unknown): Promise<{ id: string }> } } }).__based.client.agents({ op: "createProject", name: "Garden party" })).id);
+  for (const area of ["library", "team-squads", "team-routines", "team-projects", "templates", "notifications", "trash", "project-" + project]) {
+    await page.evaluate((h) => { location.hash = h; }, area);
+    await expect(page.locator(".screen-loading")).toHaveCount(0);
+    for (const [width, height] of [[900, 600], [1280, 820]] as const) {
+      await page.setViewportSize({ width, height });
+      await neverCovers(page, `${area} ${width}`);
+    }
+  }
+  // Ohne Modell steht der Weg zur Einrichtung unter den Knöpfen des Formulars, also genau dort, wo der Reiter sitzt.
+  await page.getByRole("button", { name: "Assign task" }).first().click();
+  await expect(page.locator(".project-page-dock")).toBeVisible();
+  for (const [width, height] of [[1280, 820], [900, 600]] as const) {
+    await page.setViewportSize({ width, height });
+    await neverCovers(page, `Assign task ${width}`);
+    await page.locator(".project-page-dock").getByRole("button", { name: "Set up a model" }).click({ trial: true });
+  }
+});
 
 for (const theme of ["light", "dark"]) {
   test(`Er weiß, was offen ist, und zeigt, dass er arbeitet (${theme})`, async ({ page, browserName }) => {
@@ -131,6 +179,7 @@ for (const [width, height] of [[1280, 820], [900, 600]] as const) {
   test(`Einstellungen enden über dem Hauptagenten (${width} × ${height})`, async ({ page, browserName }) => {
     await page.setViewportSize({ width, height });
     await open(page, "prefs-diagnostics");
+    await expect(button(page)).toBeVisible();
     for (const area of ["prefs-diagnostics", "prefs-agents", "prefs-sync", "prefs-appearance"]) {
       await page.evaluate((h) => { location.hash = h; }, area);
       await expect(page.locator(".settings-page")).toBeVisible();

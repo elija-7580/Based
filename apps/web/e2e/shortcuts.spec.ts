@@ -90,15 +90,15 @@ test("⌘P sucht, ⇧⌘L schaltet hell/dunkel, ⌘1/⌘9 wählen Tabs", async (
   await expect(tabs.nth(2)).toHaveAttribute("aria-selected", "true");
 });
 
-test("Kopfzeile: „Edited …“ und •••-Menü mit allen Seitenaktionen", async ({ page }) => {
+test("Kopfzeile: still, solange alles gespeichert ist, und •••-Menü mit „Edited …“ und allen Seitenaktionen", async ({ page }) => {
   await ready(page);
   await page.keyboard.press("ControlOrMeta+Alt+n");
   await expect(page.getByLabel("Page title")).toBeFocused(); // BSD-659: erst die neue Seite, sonst trifft der Klick die vorige
   await expectEditable(page);
   await focusEditorEnd(page);
   await page.keyboard.type("Hello");
-  // WebKit-Testprofile haben kein OPFS („Not saved“); dort zeigt nur das Menü die Zeit.
-  await expect(page.getByTestId("page-edited")).toHaveText(/Edited just now|Not saved/);
+  // WebKit-Testprofile haben kein OPFS: dort weicht der Zustand ab, und der Kopf sagt es.
+  await expect(page.getByTestId("page-edited")).toHaveText(/^$|Not saved/);
 
   await page.getByRole("button", { name: "Page menu" }).click();
   const menu = page.getByRole("menu", { name: "Page menu" });

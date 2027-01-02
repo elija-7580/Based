@@ -78,8 +78,8 @@ describe("Drive-Liste", () => {
 
   it("leere Zustände und ein Ordner, den es nicht mehr gibt", () => {
     const empty: DriveSnapshot = { files: [], folders: [] };
-    expect(driveListing(empty, DEFAULT_VIEW).empty?.title).toBe("Your Drive is ready");
-    expect(driveListing(empty, { ...DEFAULT_VIEW, tab: "trash" }).empty?.title).toBe("Trash is empty");
+    expect(driveListing(empty, DEFAULT_VIEW).empty?.title).toBe("No files yet");
+    expect(driveListing(empty, { ...DEFAULT_VIEW, tab: "trash" }).empty).toEqual({ title: "Trash is empty", text: "" });
     expect(driveListing(empty, { ...DEFAULT_VIEW, tab: "starred" }).empty?.title).toBe("No starred items yet");
     expect(driveListing(empty, { ...DEFAULT_VIEW, tab: "recent" }).empty?.title).toBe("No recent files yet");
     const l = driveListing(snap(), { ...DEFAULT_VIEW, folderID: "T" });

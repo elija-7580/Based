@@ -19,10 +19,10 @@ async function pageWithLines(page: Page) {
   for (const l of ["first line", "second line", "third line"]) { await page.keyboard.type(l); await page.keyboard.press("Enter"); }
 }
 
-test("⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche", { tag: "@smoke" }, async ({ page }) => {
+test("⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, nichts von der Oberfläche", { tag: "@smoke" }, async ({ page }) => {
   await pageWithLines(page);
-  // Fokus aus dem Text nehmen: Klick auf die Metazeile (kein Eingabefeld)
-  await page.locator(".meta-line").click();
+  // Fokus aus dem Text nehmen: Klick in die Kopfzeile (kein Eingabefeld)
+  await page.getByTestId("page-edited").locator("..").click({ position: { x: 1, y: 1 } });
   await page.keyboard.press("ControlOrMeta+a");
   await expect(selectedBlocks(page)).toHaveCount(await blockEditor(page).locator(".bx2-block").count());
   expect(await selectedBlocks(page).count()).toBeGreaterThanOrEqual(3);
@@ -55,7 +55,7 @@ test("im Text bleibt es wie bisher: erst der Block, dann alle Blöcke", async ({
 test("ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A", async ({ page }) => {
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await page.getByRole("heading", { name: "Start here" }).click();
+  await page.getByRole("heading", { name: "Today", exact: true }).click();
   await page.keyboard.press("ControlOrMeta+a");
   expect(await selectedText(page)).toBe("");
   await page.goto("/#prefs-sync");
@@ -82,15 +82,15 @@ test("im Dialog markiert ⌘A weder den Dialog noch die Seite dahinter", async (
   }
 });
 
-test("Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick)", async ({ page }) => {
+test("Kopfzeile und Seitenkopf lassen sich nicht markieren (Ziehen, Doppelklick)", async ({ page }) => {
   await pageWithLines(page);
-  for (const sel of [".meta-line", ".topbar", ".sidebar"]) {
+  for (const sel of [".page-icon-row", ".topbar", ".sidebar"]) {
     expect(await userSelect(page.locator(sel).first()), sel).toBe("none");
   }
-  await page.locator(".meta-line span").first().dblclick();
+  await page.locator(".topbar").getByText("Private").first().dblclick();
   expect(await selectedText(page)).toBe("");
-  // von der Metazeile bis unter den Text ziehen: Blöcke werden ausgewählt, kein Text der Oberfläche
-  const meta = (await page.locator(".meta-line").boundingBox())!;
+  // vom Seitenkopf bis unter den Text ziehen: Blöcke werden ausgewählt, kein Text der Oberfläche
+  const meta = (await page.locator(".page-icon-row").boundingBox())!;
   const last = (await blockEditor(page).getByText("third line").boundingBox())!;
   await page.mouse.move(meta.x + meta.width - 5, meta.y + 2);
   await page.mouse.down();

@@ -10,11 +10,6 @@ import { servesStep, setupStep, setupSteps, type SetupStep } from "./setup.js";
 import type { ConnectionOffer, ConnectionItem } from "./sources.js";
 
 const titles = { mail: "Mail", calendar: "Calendar", models: "AI models" };
-const hints = {
-  mail: "Pick a mail account. Your provider may require an app password.",
-  calendar: "Choose a calendar. Check whether it can make changes before connecting.",
-  models: "Choose a provider. Configured means the settings are saved. It does not confirm a successful model call.",
-};
 
 /** Wo die Einrichtung steht: liegt bei der Seite, weil das Fenster beim Verbinden einer Karte Platz macht. */
 export interface SetupState { step: SetupStep; note: string }
@@ -39,7 +34,7 @@ function SetupDialogContent({ items, offers, ai, state, onState, onPick, onClose
   const available = offers.filter(item => setupStep(item) === step);
 
   return <BasedDialog key={step} open title={`${titles[step]} · ${index + 1} of ${steps.length}`}
-    subtitle={hints[step]} onClose={onClose} testID="connections-setup"
+    onClose={onClose} testID="connections-setup"
     actions={<>
       {previous ? <BasedButton label="Back" variant="ghost" onClick={() => setStep(previous)} /> : null}
       <BasedButton label={next ? (existing.length || note ? "Next" : "Skip") : "Finish"} variant="primary"
@@ -47,19 +42,19 @@ function SetupDialogContent({ items, offers, ai, state, onState, onPick, onClose
     </>}>
     {note ? <p role="status">{note}</p> : null}
     {!enabled ? <>
-      <p className="t-desc">AI is off on this device. Enable it to configure a model, or finish without AI.</p>
+      <p className="t-desc">AI is off on this device.</p>
       <BasedButton label="Enable AI on this device" onClick={() => aiSetting.set(true)} />
     </> : <>
       {existing.length ? <ul className="group setup-options">{existing.map(item => <li className="row" key={item.id}>
         <ConnectionIcon offer={item.offerID} fallback={item.icon} />
         <span className="grow setup-description"><strong>{item.name}</strong><span className="t-desc">{item.detail}</span></span>
-        <span>{STATE_LABEL[item.state]}</span>
+        <span className={item.state === "connected" || item.state === "configured" ? "sr-only" : "t-desc"}>{STATE_LABEL[item.state]}</span>
       </li>)}</ul> : null}
       {available.length ? <ul className="group setup-options">{available.map(o => <li className="row" key={o.id}>
         <ConnectionIcon offer={o.id} fallback={o.icon} />
         <span className="grow setup-description"><strong>{o.name}</strong><span className="t-desc">{o.purpose}</span></span>
         <BasedButton label="Set up" ariaLabel={`Set up ${o.name}`} onClick={() => onPick(o)} />
-      </li>)}</ul> : <p className="t-desc">No additional options are available on this device.</p>}
+      </li>)}</ul> : <p className="t-desc">Nothing else to connect here.</p>}
     </>}
   </BasedDialog>;
 }

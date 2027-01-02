@@ -144,7 +144,7 @@ it("E14-022: projects in the Trash count, and are deleted with it", async () => 
   const command = vi.fn(async () => undefined), agents = vi.fn(async () => undefined);
   const page = open("workspace", "workspace", { command, agents }, { nodes: {}, trash: [{ id: "a", trashedAt: 1 }, { id: "home-of-p", trashedAt: 2 }] },
     { agents: { trashedProjects: [{ id: "p", name: "Launch", trashedAt: 2, pageID: "home-of-p" }] } });
-  expect(page.text()).toContain("2 items waiting in the Trash");
+  expect(page.text()).toContain("2 items");
   page.press("Empty Trash…");
   expect(dialogText()).toContain("2 items will be deleted");
   inDialog("Empty Trash");

@@ -9,7 +9,7 @@ import { plainText } from "../richtext.js";
 import { keyBetween, keysBetween } from "../sortkeys.js";
 import { keyOf, type Tx, type WorkspaceStore } from "../store/store.js";
 import { derivedID, IMPORT_FINGERPRINT_KEY, IMPORT_SOURCE_KEY } from "./importids.js";
-import { isPageLike, isTrashable, isUnchangedImport, nestedPages, rowsToClear, staysInDatabase, valuesInPlace, wasImported } from "./reimport-clear.js";
+import { isPageLike, isTrashable, isUnchangedImport, nestedPages, rowsToClear, staysInDatabase, valuesInPlace, wasImported, withdrawOpenLists } from "./reimport-clear.js";
 import { blockChanged, importedBlockFingerprint, keptTables, keptText, keptTotal, reimportDatabases, type KeptCount } from "./reimport-merge.js";
 
 export type AssetRef = NonNullable<BlockProps["asset"]>;
@@ -205,10 +205,11 @@ export interface ImportBuilderWire {
   createdBy: string | null;
   present?: string[];
   guessedViews?: string[];
-  provenLists?: string[];
+  provenLists?: ProvenList[];
   provenColumns?: string[];
   unnamed?: [string, string[]][];
   rowHeads?: RowHead[];
+  loosePages?: string[];
   sourceGroups?: SourceGroup[];
   places?: ImportPlaces;
 }
@@ -218,6 +219,12 @@ export interface ImportBuilderWire {
  * und wie viele Absätze mit dieser Nummerierung die Seite hat.
  */
 export interface RowHead { page: string; lines: [string, string][]; blocks: number }
+
+/**
+ * Eine Liste, die jede Zeile einer Datenbank nennt: `rows` zählt alle, auch leere und solche, die der Import nicht lesen konnte.
+ * `byID`: jede mit ihrer Notion-ID (API). Ob sie etwas beweist, entscheidet `withdrawOpenLists`.
+ */
+export interface ProvenList { database: string; rows: number; byID: boolean }
 
 /** Datenbank mit mehreren Quellen: Block der Seite und ihre Quellen (ID, Name, Datenbank), die gezeigte zuerst. */
 export interface SourceGroup { page: string; sources: { id: string; name: string; database: string }[] }
@@ -246,7 +253,7 @@ export class ImportBuilder {
   /** Verknüpfte Ansichten, deren Quelle nur über gleiche Zeilen gefunden wurde, nicht über eine Notion-ID. */
   readonly guessedViews = new Set<string>();
   /** Datenbanken, von denen dieser Import beweisbar jede Zeile kennt. Nur dort räumt er fehlende weg (`reimport-clear.ts`). */
-  readonly provenLists = new Set<string>();
+  readonly provenLists = new Map<string, ProvenList>();
   /** Datenbanken, von denen er jede Spalte kennt: nur dort heißt eine fehlende, dass es sie nicht mehr gibt. */
   readonly provenColumns = new Set<string>();
   /** Zeile → Spalten, zu denen der Import für sie nichts sagt (nicht: die leer sind). Ihre Werte bleiben in Based. */
@@ -254,6 +261,8 @@ export class ImportBuilder {
   /** Datenbanken mit mehreren Quellen; welche davon die Seite zeigt, kann wechseln. */
   readonly sourceGroups: SourceGroup[] = [];
   readonly rowHeads: RowHead[] = [];
+  /** Zeilenseiten, die zu mehreren Tabellen gehören könnten und deshalb als eigene Seite kommen (`row-owner.ts`). */
+  readonly loosePages = new Set<string>();
   private readonly lastKey = new Map<string, string>();
   /** Platzhalter-Asset-ID → Datei, die `resolveAssets` in den Asset-Speicher kopiert. */
   readonly pendingAssets = new Map<string, Pending>();
@@ -323,7 +332,7 @@ export class ImportBuilder {
   /** Einen Container (Seite, Block, Datenbank) als vollständig importiert markieren (`b:<id>`, `d:<id>`). */
   markComplete(parent: string) { this.complete.add(parent); }
   /** Jede Zeile und jede Spalte dieser Datenbank steht in diesem Import. */
-  markProven(databaseID: string) { this.provenLists.add(databaseID); this.provenColumns.add(databaseID); }
+  markProven(list: ProvenList) { this.provenLists.set(list.database, list); this.provenColumns.add(list.database); }
 
   /** Verschiebt einen Block ans Ende eines anderen Elternteils. */
   reparent(id: string, parent: string) {
@@ -458,7 +467,7 @@ export class ImportBuilder {
     return {
       blocks: this.blocks, databases: this.databases, views: this.views, roots: this.roots, complete: [...this.complete],
       warnings: this.warnings, notes: this.notes, pendingAssets: [...this.pendingAssets].map(([id, f]): [string, Pending] => [id, { name: f.name, mime: f.mime, data: f.data ?? f.load?.() ?? new Uint8Array(0) }]), storedAssets: this.storedAssets, createdBy: this.createdBy,
-      present: [...this.present], guessedViews: [...this.guessedViews], provenLists: [...this.provenLists], provenColumns: [...this.provenColumns], unnamed: [...this.unnamed].map(([id, c]): [string, string[]] => [id, [...c]]), sourceGroups: this.sourceGroups, rowHeads: this.rowHeads,
+      present: [...this.present], guessedViews: [...this.guessedViews], provenLists: [...this.provenLists.values()], provenColumns: [...this.provenColumns], unnamed: [...this.unnamed].map(([id, c]): [string, string[]] => [id, [...c]]), sourceGroups: this.sourceGroups, rowHeads: this.rowHeads, loosePages: [...this.loosePages],
       ...(this.places.size > 0 ? { places: Object.fromEntries(this.places) } : {}),
     };
   }
@@ -477,9 +486,10 @@ export class ImportBuilder {
     b.storedAssets = w.storedAssets;
     for (const id of w.present ?? []) b.present.add(id);
     for (const id of w.guessedViews ?? []) b.guessedViews.add(id);
-    for (const id of w.provenLists ?? []) b.provenLists.add(id);
+    for (const list of w.provenLists ?? []) b.provenLists.set(list.database, list);
     for (const id of w.provenColumns ?? []) b.provenColumns.add(id);
     b.rowHeads.push(...(w.rowHeads ?? []));
+    for (const id of w.loosePages ?? []) b.loosePages.add(id);
     for (const [id, columns] of w.unnamed ?? []) b.unnamed.set(id, new Set(columns));
     b.sourceGroups.push(...(w.sourceGroups ?? []));
     for (const [text, to] of Object.entries(w.places ?? {})) b.places.set(text, to);
@@ -581,6 +591,7 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
   /** Was bleibt, wie es in Based steht: Ziele der Hinweise im Bericht. */
   const keptLocal: string[] = [], keptAdded: string[] = [], keptPlace: string[] = [], absent: string[] = [], trashedRows: string[] = [], removedBlocks: string[] = [];
   const tables = keptTables(store, builder);
+  withdrawOpenLists(store, builder);
   const clear = rowsToClear(store, builder);
   let keptChanges: KeptCount | undefined, keptAdditions: KeptCount | undefined;
   store.transact(name, (tx) => {

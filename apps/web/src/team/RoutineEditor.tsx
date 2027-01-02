@@ -69,6 +69,8 @@ function RoutineEditorContent({ client, snap, id, preset, onClose: closed, onNav
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [view, setView] = useState<View>("setup");
+  /** „Only if“ und Änderungen durch Agenten: selten, offen nur mit einem Wert oder auf Wunsch. */
+  const [more, setMore] = useState(() => !!form.condition || form.anyone);
   const [choosingPage, setChoosingPage] = useState(false);
   const [pageQuery, setPageQuery] = useState("");
   const [pageLimit, setPageLimit] = useState(PAGES);
@@ -88,6 +90,8 @@ function RoutineEditorContent({ client, snap, id, preset, onClose: closed, onNav
   const set = (patch: Partial<RoutineForm>) => { setForm((f) => ({ ...f, ...patch })); setError(undefined); };
   const err = (field: string) => (error?.field === field ? { error: error.message } : {});
   const triage = form.start === MAIL_EVENT && form.prompt.trim().startsWith("[mail:triage]");
+  /** Die Vorlage für Mail, solange das Formular noch leer ist. */
+  const offersTriage = !id && !preset && !form.prompt;
   const flags = /^\[mail:triage\]((?: \[(?:calendar:review|model:ollama)\])*)/.exec(form.prompt.trimStart());
   const calendar = flags?.[1]?.includes("[calendar:review]") ?? false;
   const local = flags?.[1]?.includes("[model:ollama]") ?? false;
@@ -106,8 +110,7 @@ function RoutineEditorContent({ client, snap, id, preset, onClose: closed, onNav
   useSyncExternalStore(config.subscribe, config.getState);
   const agentModel = agents.find(a => a.id === form.agentID)?.data.model;
   const choice = config.taskModel(agentModel);
-  const model = !agentModel && runsOnServer(runtime) ? "Server default" :
-    choice ? modelText(config, choice).title : agentModel ? "Check agent model" : "Task default";
+  const model = choice ? modelText(config, choice).title : "Check agent model";
 
   useEffect(() => {
     if (form.start === "calendar.event") { void cal.load(); void rt.refresh(); }
@@ -166,8 +169,8 @@ function RoutineEditorContent({ client, snap, id, preset, onClose: closed, onNav
   const chosen = form.resultPage !== NO_RESULT_PAGE && form.resultPage !== NEW_RESULT_PAGE && form.resultPage !== RESULT_TALK ? form.resultPage : undefined;
   const chosenGone = chosen !== undefined && outline !== undefined && outline.nodes[chosen]?.kind !== "page";
   const resultOptions = [
-    { id: NO_RESULT_PAGE, label: "Run only", description: "The result stays in the run." },
-    { id: RESULT_TALK, label: "Main agent chat", description: "It writes to you there, and you can answer." },
+    { id: NO_RESULT_PAGE, label: "Run only", description: "The agent asks before it writes anywhere." },
+    { id: RESULT_TALK, label: "Main agent chat", description: "You can answer there." },
     { id: NEW_RESULT_PAGE, label: "New page", description: `Creates “${form.name.trim() || "Routine"}” when you save.` },
     ...(chosen ? [{ id: chosen, label: chosenGone ? "Removed page" : titles.get(chosen) || "Untitled" }] : []),
     { id: CHOOSE, label: "Choose a page…" },
@@ -231,7 +234,7 @@ function RoutineEditorContent({ client, snap, id, preset, onClose: closed, onNav
         {id ? <div className="team-bar"><BasedSwitcher label="Show" value={view} onChange={(v) => setView(v === "runs" ? "runs" : "setup")} items={[...VIEWS]} /></div> : null}
         {view === "runs" ? (
           history.length === 0 ? (
-            <p className="t-desc routine-text" data-testid="routine-runs-empty">This routine has not run yet. “Run now” in the list starts it once.</p>
+            <p className="t-desc routine-text" data-testid="routine-runs-empty">No runs yet</p>
           ) : (
             <ul className="group routine-runs" aria-label="Recent runs" data-testid="routine-runs">
               {history.map((h) => (
@@ -249,10 +252,6 @@ function RoutineEditorContent({ client, snap, id, preset, onClose: closed, onNav
         ) : (
           <>
             <BasedField label="Name" value={form.name} onChange={(v) => set({ name: v })} placeholder="Morning briefing" autoFocus={!preset && !id} required {...err("name")} onEnter={save} />
-            {!id && !preset && !form.prompt ? <BasedButton label="Prepare mail triage" variant="ghost" onClick={() => set({
-              start: MAIL_EVENT, name: form.name || "Mail triage",
-              prompt: "[mail:triage] Summarize the email, add a task and prepare a reply.",
-            })} /> : null}
             <div className="routine-pickers" data-testid="routine-start">
               <BasedPicker label="Starts" options={startOptions} value={form.start} onChange={(v) => set({ start: v as StartKind })} testID="routine-starts" />
               {rowEvent ? <BasedPicker label="Database" options={databaseOptions} value={form.databaseID} onChange={(v) => set({ databaseID: v, propertyID: ANY, equals: "" })} defaultValue={ANY} testID="routine-database" /> : null}
@@ -263,24 +262,21 @@ function RoutineEditorContent({ client, snap, id, preset, onClose: closed, onNav
               Could not load {rowEvent && unread.databases ? "the databases" : "the properties"}. What is chosen stays.{" "}
               <BasedButton label="Try again" variant="ghost" onClick={() => retry((n) => n + 1)} />
             </p> : null}
-            {form.start === "other" ? <p className="t-desc routine-text">This routine starts on an event from a newer version of Based. You can change everything else here; what starts it stays as it is.</p> : null}
-            {form.start === "row.changed" && !form.databaseID ? <p className="t-desc routine-text">It starts when any value or the title of a row changes. Choose a database to watch one property.</p> : null}
+            {form.start === "other" ? <p className="t-desc routine-text">Starts on an event from a newer version of Based. That part stays as it is.</p> : null}
             {form.start === "schedule" ? (
-              <BasedField label="When" value={form.when} onChange={(v) => set({ when: v })} placeholder="daily 07:00" hint="For example daily 07:00, weekdays 18:00, weekly mon,thu 09:00, every 2d 08:00, every 2h. Local time." required {...err("when")} onEnter={save} />
+              <BasedField label="When" value={form.when} onChange={(v) => set({ when: v })} placeholder="daily 07:00" hint={"Also weekdays 18:00, weekly mon,thu 09:00 or every 2h." + (runsOnServer(runtime) ? "" : " Runs while Based is open.")} required {...err("when")} onEnter={save} />
             ) : null}
             {form.start === "row.changed" && form.propertyID && becomes.kind === "text" ? (
-              <BasedField label="Becomes" value={form.equals} onChange={(v) => set({ equals: v })} placeholder="Optional. Empty: every change of this property counts" onEnter={save} />
+              <BasedField label="Becomes" value={form.equals} onChange={(v) => set({ equals: v })} placeholder="Any value" onEnter={save} />
             ) : null}
             {form.start === "calendar.event" ? (
               <>
-                <BasedField label="Minutes before" value={form.leadMinutes} onChange={(v) => set({ leadMinutes: v })} inputMode="numeric" placeholder="15" hint="0 starts it when the event begins. All-day events are skipped." required {...err("leadMinutes")} onEnter={save} />
-                <BasedCheck label="Prepare Based events on the server" checked={form.serverCalendar}
-                  disabled={!serverReady && !form.serverCalendar} onChange={(serverCalendar) => set({ serverCalendar })}
-                  description={serverReady ? "Runs even with the app closed. Other calendars still need the app open."
-                    : "Requires a synced Based server with calendar support and a connected model. If enabled, the app waits for that server."} />
+                <BasedField label="Minutes before" value={form.leadMinutes} onChange={(v) => set({ leadMinutes: v })} inputMode="numeric" placeholder="15" hint="All-day events are skipped." required {...err("leadMinutes")} onEnter={save} />
+                {serverReady || form.serverCalendar ? <BasedCheck label="Prepare Based events on the server" checked={form.serverCalendar} onChange={(serverCalendar) => set({ serverCalendar })}
+                  description={serverReady ? "Runs with the app closed. Other calendars need it open." : "Waits for a synced server with calendar support and a model."} /> : null}
                 {calendars.loaded && calendars.calendars.length === 0 ? (
                   <p className="t-desc team-note routine-text" data-testid="routine-no-calendar">
-                    To include events from an external calendar, connect it on this device.{" "}
+                    Only Based events start it on this device.{" "}
                     <BasedButton label="Connect a calendar" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "my-connections" })} />
                   </p>
                 ) : null}
@@ -289,37 +285,35 @@ function RoutineEditorContent({ client, snap, id, preset, onClose: closed, onNav
             {form.start === MAIL_EVENT ? (
               <>
                 {triage ? <>
-                  <p className="t-desc routine-text">The agent needs permission to read mail, draft replies and add task rows. Review drafts in Mail → Review replies. Nothing is sent automatically.</p>
+                  <p className="t-desc routine-text">Needs permission to read mail, draft replies and add task rows. Nothing is sent automatically.</p>
                   <BasedCheck label="Suggest calendar events" checked={calendar}
                     onChange={on => set({ prompt: triagePrompt(instructions, on, local) })}
-                    description="Check the Based calendar and ask before adding a meeting. No guests are invited." />
+                    description="Asks before adding a meeting. No guests are invited." />
                   <BasedCheck label="Use Ollama on the server" checked={local}
                     onChange={on => set({ prompt: triagePrompt(instructions, calendar, on) })}
-                    description={local ? "Requires Ollama as the server model. No fallback to a subscription." : "Otherwise, sign in to ChatGPT or Claude on the server."} />
+                    {...(local ? { description: "Requires Ollama as the server model. No fallback to a subscription." } : {})} />
                 </> : null}
-                <BasedField label="From contains" value={form.fromContains} onChange={(v) => set({ fromContains: v })} placeholder="Optional sender name or address" onEnter={save} />
-                <BasedField label="Subject contains" value={form.titleContains} onChange={(v) => set({ titleContains: v })} placeholder="Optional word or phrase" hint="Mail arrives on your server, so this routine runs there." onEnter={save} />
+                <BasedField label="From contains" value={form.fromContains} onChange={(v) => set({ fromContains: v })} placeholder="Any sender" onEnter={save} />
+                <BasedField label="Subject contains" value={form.titleContains} onChange={(v) => set({ titleContains: v })} placeholder="Any subject" hint="Runs on your server, where mail arrives." onEnter={save} />
                 {mailAccounts === 0 ? (
                   <p className="t-desc team-note routine-text" data-testid="routine-no-mail">
-                    No mail account is connected, so this routine does not start yet.{" "}
+                    Cannot start yet: no mail account is connected.{" "}
                     <BasedButton label="Connect mail" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "my-connections" })} />
                   </p>
                 ) : null}
               </>
             ) : null}
             {form.start !== "schedule" && form.start !== "other" && form.start !== MAIL_EVENT ? (
-              <BasedField label="Title contains" value={form.titleContains} onChange={(v) => set({ titleContains: v })} placeholder="Optional. Only when the title has this text" onEnter={save} />
+              <BasedField label="Title contains" value={form.titleContains} onChange={(v) => set({ titleContains: v })} placeholder="Any title" onEnter={save} />
             ) : null}
-            {form.start !== "schedule" && form.start !== "other" && form.start !== "calendar.event" && form.start !== MAIL_EVENT ? (
-              <BasedCheck label="Also when an agent made the change" description="Off: only changes made by people count, so routines do not start each other." checked={form.anyone} onChange={(on) => set({ anyone: on })} />
-            ) : null}
+            <BasedTextArea label="What to do" value={instructions} onChange={(v) => set({ prompt: triage ? triagePrompt(v, calendar, local) : v })} rows={5} required {...err("prompt")} />
             {withAgent ? (
               <div className="routine-pickers">
                 <BasedPicker label="Run by" options={[{ id: MAIN_AGENT_ID, label: "Main agent" }, ...agents.map((a) => ({ id: a.id, label: a.name })), ...(goneID ? [{ id: goneID, label: "Removed agent" }] : [])]} value={form.agentID} onChange={(v) => set({ agentID: v })} defaultValue={MAIN_AGENT_ID} testID="routine-agent" />
               </div>
             ) : null}
             <DevicePicker snap={snap} value={deviceID} onChange={setDeviceID} />
-            {!triage ? <p className="t-desc">{agentModel ? "Agent model" : "Run model"} · {model}</p> : null}
+            {!triage && agentModel ? <p className="t-desc">Agent model · {model}</p> : null}
             {showsResult ? (
               <>
                 <div className="routine-pickers">
@@ -340,18 +334,27 @@ function RoutineEditorContent({ client, snap, id, preset, onClose: closed, onNav
                       {pageMatches.list.length === 0 ? <li className="row"><span className="t-desc">No page matches.</span></li> : null}
                     </ul>
                   </>
-                ) : (
+                ) : form.resultPage === NO_RESULT_PAGE || form.resultPage === RESULT_TALK ? null : (
                   <p className="t-desc routine-text" data-testid="routine-result-hint">
-                    {form.resultPage === NO_RESULT_PAGE ? "To write anywhere, the agent asks you each time, or needs a write target."
-                      : form.resultPage === RESULT_TALK ? "The result appears in your conversation with the main agent. To write anywhere, the agent asks you."
-                      : chosenGone ? "This page no longer exists. Choose another one, or the agent asks you each time."
-                      : "Each run adds its result to this page without asking. Everything else still needs your OK."}
+                    {chosenGone ? "This page no longer exists. Choose another one, or the agent asks you each time."
+                      : "Each run adds its result to this page without asking."}
                   </p>
                 )}
               </>
             ) : null}
-            <BasedTextArea label="Only if" value={form.condition} onChange={(v) => set({ condition: v })} rows={2} placeholder="The page has more than a title" hint="Optional. The agent checks this first and stops if it is not met." {...err("condition")} />
-            <BasedTextArea label="What to do" value={instructions} onChange={(v) => set({ prompt: triage ? triagePrompt(v, calendar, local) : v })} rows={5} required {...err("prompt")} />
+            {more ? <>
+              {form.start !== "schedule" && form.start !== "other" && form.start !== "calendar.event" && form.start !== MAIL_EVENT ? (
+                <BasedCheck label="Also when an agent made the change" description="Routines can then start each other." checked={form.anyone} onChange={(on) => set({ anyone: on })} />
+              ) : null}
+              <BasedTextArea label="Only if" value={form.condition} onChange={(v) => set({ condition: v })} rows={2} placeholder="The page has more than a title" hint="The agent checks this first and stops if it is not met." {...err("condition")} />
+            </> : null}
+            {more && !offersTriage ? null : <div className="routine-pickers">
+              {more ? null : <BasedButton label="More options" variant="ghost" onClick={() => setMore(true)} />}
+              {offersTriage ? <BasedButton label="Prepare mail triage" variant="ghost" onClick={() => set({
+                start: MAIL_EVENT, name: form.name || "Mail triage",
+                prompt: "[mail:triage] Summarize the email, add a task and prepare a reply.",
+              })} /> : null}
+            </div>}
             {error?.field === "form" ? <p className="t-desc routine-error" role="alert">{error.message}</p> : null}
           </>
         )}

@@ -31,6 +31,7 @@ export interface AccountFormProps {
 type FieldName = "email" | "user" | "password" | "imap" | "smtp" | "form";
 interface ServerText { host: string; port: string; secure: boolean }
 
+const NO_SIGNATURE = "None yet";
 const toText = (s: MailServerSettings): ServerText => ({ host: s.host, port: String(s.port), secure: s.secure });
 const SECURITY = [{ id: "tls", label: "TLS" }, { id: "starttls", label: "STARTTLS" }] as const;
 const validEmail = (v: string) => invalidAddresses(v).length === 0 && parseAddressList(v).length === 1;
@@ -163,14 +164,13 @@ export function useAccountForm({ account, onDone, provider: given }: Pick<Accoun
     editing, google, target, signIn, setSignIn, provider, setProvider, email, setEmail, valid: validEmail(email.trim()), password, setPassword, senderName, setSenderName, user, setUser, imap, setImap, smtp, setSmtp,
     step, preset, settingsOpen, setSettingsOpen, errors, setErrors, busy, changed, secret, applyEmail, submit, linkedCalendar, offerGoogle,
     googleLabel: google ? "Sign in to Gmail again" : "Sign in with Google",
-    passwordHint: missing ? `Your ${missing.name} calendars are not connected yet. Enter an app password to connect them, or leave this empty to change only mail.` : editing ? "Leave empty to keep the current password." : "Stored on your Based server only.",
+    passwordHint: missing ? `Your ${missing.name} calendars are not connected yet. Enter an app password to connect them, or leave this empty to change only mail.` : editing ? "Leave empty to keep the current password." : "",
     /** Was vor dem Verbinden zu wissen ist, ohne den Link zum App-Passwort. */
     note: !preset ? "" : [
       preset.appPassword && !/(?:app(?:lication)?[- ](?:specific )?|device )password/i.test(preset.note ?? "") ? `${preset.provider} needs an app password here, not your normal password.` : "",
       preset.note ?? "", linkedCalendar ? `This also connects your ${linkedCalendar.name} calendars.` : "",
-      !preset.appPassword && !preset.note ? `${preset.provider} settings detected.` : "",
     ].filter(Boolean).join(" "),
-    signature: !account ? "" : hasSignature(account.signature) ? (account.signature.html ? "HTML signature" : account.signature.text.split("\n")[0]!) : account.replySignature || account.forwardSignature ? "Custom signatures" : "None yet",
+    signature: !account ? "" : hasSignature(account.signature) ? (account.signature.html ? "HTML signature" : account.signature.text.split("\n")[0]!) : account.replySignature || account.forwardSignature ? "Custom signatures" : NO_SIGNATURE,
     reconnect: account?.state === "reconnect" ? (account.stateText ?? "This account cannot connect.") + (google ? "" : " Check the password and the server settings.") : undefined,
     action: step === 1 ? "Continue" : editing ? (busy ? "Saving…" : "Save") : busy ? "Connecting…" : "Connect",
   };
@@ -192,35 +192,36 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
   return (
     <div className="mail-form" data-testid="mail-account-form">
       <div className="mail-form-fields">
-      {target ? <p className="t-desc">Mail and credentials are stored on {serverPlace(target)}.</p> : null}
+      {target && !editing ? <p className="t-desc">Mail and credentials are stored on {serverPlace(target)}.</p> : null}
       {f.reconnect ? <p className="mail-form-alert" role="alert">{f.reconnect}</p> : null}
-      {/* Schritt 1 geht mit Enter oder „Continue“ weiter; danach belegt eine geänderte Adresse die Serverdaten neu. */}
-      <div onBlur={() => { if (!editing && step === 2 && f.valid) applyEmail(); }}>
-        <BasedField label="Email address" type="email" value={email} onChange={(v) => { setEmail(v); if (errors.email) setErrors({}); }} placeholder="you@example.com" autoComplete="email" autoFocus={!editing} disabled={editing || busy} {...err("email")} onEnter={() => void submit()} />
-      </div>
+      {/* Schritt 1 geht mit Enter oder „Continue“ weiter; danach belegt eine geänderte Adresse die Serverdaten neu.
+          Eine verbundene Adresse lässt sich nicht ändern: sie steht unter dem Titel statt in einem gesperrten Feld. */}
+      {editing ? null : <div onBlur={() => { if (step === 2 && f.valid) applyEmail(); }}>
+        <BasedField label="Email address" type="email" value={email} onChange={(v) => { setEmail(v); if (errors.email) setErrors({}); }} placeholder="you@example.com" autoComplete="email" autoFocus disabled={busy} {...err("email")} onEnter={() => void submit()} />
+      </div>}
       {offerGoogle ? <div>
         <BasedButton label={f.googleLabel} variant="secondary" disabled={busy} onClick={() => { setPassword(""); f.setSignIn(true); }} />
       </div> : null}
       {step === 2 ? (
         <>
-          {!google && preset ? (
+          {!google && preset && (f.note || preset.appPassword) ? (
             <p className="t-desc mail-form-note" data-testid="mail-preset-note">
               {f.note ? f.note + " " : null}
               {preset.appPassword ? <a href={preset.appPassword.url} target="_blank" rel="noreferrer noopener">{preset.appPassword.label}</a> : null}
             </p>
           ) : null}
           {!google ? <BasedField label={secret} type="password" value={password} onChange={(v) => { setPassword(v); if (errors.password) setErrors({}); }} autoComplete={editing ? "off" : "current-password"} autoFocus={!editing} disabled={busy}
-            hint={f.passwordHint} {...err("password")} onEnter={() => void submit()} /> : null}
-          <BasedField label="Your name" value={senderName} onChange={setSenderName} placeholder="Sender name (optional)" autoComplete="name" disabled={busy} onEnter={() => void submit()} />
+            {...(f.passwordHint ? { hint: f.passwordHint } : {})} {...err("password")} onEnter={() => void submit()} /> : null}
+          <BasedField label="Your name" value={senderName} onChange={setSenderName} placeholder="Optional" autoComplete="name" disabled={busy} onEnter={() => void submit()} />
           {account && onSignature ? (
             <div className="mail-form-toggle" data-testid="mail-account-signature">
               <BasedButton label="Signature…" variant="ghost" disabled={busy} onClick={onSignature} />
-              <span className="t-desc mail-form-summary">{f.signature}</span>
+              {f.signature === NO_SIGNATURE ? null : <span className="t-desc mail-form-summary">{f.signature}</span>}
             </div>
           ) : null}
           {!google ? <div className="mail-form-toggle">
             <BasedButton label={settingsOpen ? "Hide server settings" : "Server settings"} variant="ghost" onClick={() => setSettingsOpen(!settingsOpen)} />
-            {!settingsOpen ? <span className="t-desc mail-form-summary">{imap.host || "No IMAP server yet"}</span> : null}
+            {!settingsOpen && imap.host ? <span className="t-desc mail-form-summary">{imap.host}</span> : null}
           </div> : null}
           {!google && settingsOpen ? (
             <div className="mail-form-settings" data-testid="mail-server-settings">

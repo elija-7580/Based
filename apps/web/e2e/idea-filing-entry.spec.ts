@@ -20,8 +20,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.type("A map of every routine and what it writes");
     await page.keyboard.press("ControlOrMeta+Enter");
     const detail = page.getByTestId("notifications-detail");
-    await expect(detail).toContainText("Saved locally");
-    await expect(detail).toContainText("Ideas are developed and filed by your server");
+    await expect(detail).toContainText("Connect a server to file ideas automatically.");
     for (const size of SIZES) {
       await page.setViewportSize(size);
       await page.waitForTimeout(200);
@@ -40,6 +39,12 @@ for (const theme of ["light", "dark"] as const) {
     await expect(dialog).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
+
+    // Ohne Server führt der Dialog dorthin, wo man ihn verbindet.
+    await detail.getByRole("button", { name: "Set up filing" }).click();
+    await dialog.getByRole("button", { name: "Open Sync & server" }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(new URL(page.url()).hash).toBe("#prefs-sync");
 
     // ⌘K findet den Dialog unter „idea“ und „filing“.
     for (const words of ["idea filing", "filing"]) {

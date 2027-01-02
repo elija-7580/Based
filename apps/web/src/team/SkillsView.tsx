@@ -73,13 +73,13 @@ export function SkillsView({ client: store, state, readOnly, onNavigate }: { cli
 
   return <>
     <AreaActions main={readOnly ? undefined : { label: "Import skill", onClick: pick }}
-      more={[{ label: "Skill settings", description: "Automatic picks, export and corrections", onSelect: () => onNavigate({ name: "settings", page: "agent-skills" }) }]} />
+      more={[{ label: "Skill settings", onSelect: () => onNavigate({ name: "settings", page: "agent-skills" }) }]} />
     <input ref={file} type="file" accept=".md,.zip" multiple hidden data-testid="team-skill-import" onChange={(e) => { void importFiles(e.target.files); e.target.value = ""; }} />
     {note ? <p className="t-desc team-note" role="status">{note}</p> : null}
     {failed ? <LoadProblem what="skills" retry={() => void load()} />
       : !skills ? <p className="t-desc" role="status">Loading skills…</p>
       : !skills.length ? (
-        <BasedEmpty testID="team-skills-empty" figure={<EmptyDesk area="skills" />} title="No skills yet" description={readOnly ? "A skill teaches agents how to do one thing your way. Skills added to this workspace show up here." : "A skill teaches agents how to do one thing your way. Import a SKILL.md, or type /skill in a chat to save what worked there."}
+        <BasedEmpty testID="team-skills-empty" figure={<EmptyDesk area="skills" />} title="No skills yet" description={readOnly ? "A skill teaches agents how to do one thing your way." : "Import a SKILL.md, or type /skill in a chat to save what worked there."}
           action={readOnly ? undefined : { label: "Import skill", onClick: pick }} />
       ) : (
         <ul className="team-rows" aria-label="Skills" data-testid="team-skills">

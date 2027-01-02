@@ -22,17 +22,16 @@ type Props = {
 export type AssignmentSource = { type: "person" | "page" | "task"; id: string }
   | { type: "mail"; id: string; accountID: string; store: MailStore };
 
-export function PageAssignment({ pageID, title, kind, onNavigate, ...props }: Props & {
-  pageID: string; title: string; kind: string; onNavigate(route: Route): void;
+export function PageAssignment({ pageID, kind, onNavigate, ...props }: Props & {
+  pageID: string; kind: string; onNavigate(route: Route): void;
 }) {
   return <SourceAssignment {...props} source={{ type: "page", id: pageID }}
     placeholder={"What should the agent do with this " + kind + "?"}
-    context={"Linked to " + (title || "Untitled") + " · Saved in Tasks on assignment"}
     onOpen={(type, id) => onNavigate({ name: type === "run" ? "agent" : "page", id })} />;
 }
 
 export function SourceAssignment({ client, source, snap, placeholder, context, onOpen, close: closed }: Props & {
-  source: AssignmentSource; placeholder: string; context: string; onOpen(type: "task" | "run", id: string): void;
+  source: AssignmentSource; placeholder: string; context?: string; onOpen(type: "task" | "run", id: string): void;
 }) {
   const [draft, setDraft] = useKeptDraft(JSON.stringify(["assign", source.type, source.type === "mail" ? source.accountID : "", source.id]));
   const close = () => { setDraft(""); closed(); };
@@ -102,7 +101,7 @@ export function SourceAssignment({ client, source, snap, placeholder, context, o
         onChange={v => { if (!pending.current) { setRecipient(v); setError(""); } }} />}
       <BasedButton label="Assign" variant="primary" disabled={!snap || !target || !hasTask || readOnly} busy={busy} onClick={() => void send()} />
       <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
-      <span className="page-assignment-context t-desc" data-page={source.type === "page" ? "" : undefined} title={context}>{context}</span>
+      {context ? <span className="page-assignment-context t-desc">{context}</span> : null}
       {loadError ?? (!snap && <span className="t-desc" role="status">Loading agents…</span>)}
       {readOnly && <span role="status" className="t-desc">This workspace is read-only right now. Your text stays here.</span>}
       {!target && !error && <span role="alert" className="t-desc">Choose an available agent or squad.</span>}

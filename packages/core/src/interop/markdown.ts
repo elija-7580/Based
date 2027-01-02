@@ -637,7 +637,8 @@ export function unguardCSVFormula(cell: string): string {
   return /^'[=+\-@\t\r]/.test(cell) && guardCSVFormula(cell.slice(1)) === cell ? cell.slice(1) : cell;
 }
 
-export function decodeCSV(text: string): string[][] {
+/** `blank`: auch ganz leere Zeilen. In einer Tabelle mit nur einer Spalte sind das Zeilen ohne Titel. */
+export function decodeCSV(text: string, blank = false): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -660,5 +661,5 @@ export function decodeCSV(text: string): string[][] {
     }
   }
   if (field !== "" || row.length > 0) { row.push(field); rows.push(row); }
-  return rows.filter((r) => !(r.length === 1 && r[0] === ""));
+  return blank ? rows : rows.filter((r) => !(r.length === 1 && r[0] === ""));
 }

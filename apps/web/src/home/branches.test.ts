@@ -24,7 +24,7 @@ test("Home groups by project ID, prioritizes decisions and keeps the original re
   const list = homeList({ nowMs, model });
   const flow = projectFlow(snap, list);
   expect(flow.map((p) => p.id)).toEqual(["site", "app", "new", "paused"]);
-  expect(flow[0]).toMatchObject({ status: "Needs you", direction: "in", steps: [{ key: "approval:ask:permission" }, { key: "running:work" }] });
+  expect(flow[0]).toMatchObject({ status: "Needs you", direction: "in", steps: [{ key: "approval:ask:permission", detail: "Wants to read file · ask" }, { key: "running:work" }] });
   expect(flow[1]).toMatchObject({ status: "Running", direction: "out", steps: [{ key: "running:build" }, { key: "queued:check" }] });
   expect(list.items.filter((it) => it.group === "queued")).toHaveLength(1);
 });

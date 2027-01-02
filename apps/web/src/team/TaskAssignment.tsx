@@ -218,7 +218,7 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
             if (!pending.current) setSelection(model ? { model, ...(account && { account }) } : undefined);
           },
         }} />}
-      {projects.length || project ? <BasedPicker label="Project" options={[{ id: "", label: "None" }, ...projects.map(p => ({ id: p.id, label: p.name }))]}
+      {projects.length || project ? <BasedPicker label="Project" options={[{ id: "", label: "No project" }, ...projects.map(p => ({ id: p.id, label: p.name }))]}
         value={project} onChange={v => { if (!pending.current) { setProject(v); setError(undefined); } }} testID="team-assign-project" /> : null}
     </div>
     {existing && <>
@@ -242,8 +242,7 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
     {!target && !error && <p className="t-desc" role="alert">Recipient unavailable. Choose another agent or squad.</p>}
     {error && <p className="routine-error t-desc" role="alert">{error}</p>}
     <div className="team-assignment-actions">
-      {readOnly ? <span className="t-desc">Read-only workspace</span> :
-        <BasedButton label="Open Tasks" icon={<Icon name="tasks" size={16} />} variant="ghost" onClick={() => onNavigate({ name: "tasks" })} />}
+      {readOnly ? <span className="t-desc">Read-only workspace</span> : null}
       <span className="team-assignment-send">
       {onCancel ? <BasedButton label="Cancel" variant="ghost" keys="Escape" onClick={onCancel} disabled={busy} /> : null}
       <BasedButton label="Assign task" variant="primary" {...(onCancel ? { keys: "Enter" } : {})} onClick={() => void send()} busy={busy} disabled={readOnly || !target || (existing && !picked)} />

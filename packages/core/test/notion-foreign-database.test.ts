@@ -5,7 +5,7 @@
 // führt nur die Notion-ID der Datenbank. Gleiche Titel oder Zeilen tun es nie, auch nicht beim zweiten Import. Alles erfunden.
 import { describe, expect, it } from "vitest";
 import { makeBlock, plainText, type WorkspaceStore } from "../src/index.js";
-import { BLUE, foreignStock, hexOf, idOf, inTrash, liveRows, RED, tablesShown, textInside, valuesText, worldHTML, worldMarkdown, type ForeignName, type World, type WorldRow, type WorldTable } from "./fixtures/notion-world.js";
+import { BLUE, foreignStock, hexOf, idOf, inTrash, isAlive, liveRows, RED, tablesShown, textInside, valuesText, worldHTML, worldMarkdown, type ForeignName, type World, type WorldRow, type WorldTable } from "./fixtures/notion-world.js";
 import { loadHTML, loadMarkdown, type Tree } from "./fixtures/notion-zip.js";
 
 const row = (k: number, title: string, info: string, page: boolean): WorldRow => ({ k, title, info, page });
@@ -74,6 +74,57 @@ describe("Markdown: eine fremde Datenbank gleichen Namens", () => {
       loadMarkdown(mine(...rows), s);
       expect([lists(s), inTrash(s)]).toEqual([["Ivy[] Kickoff[body1x] Mine[] Oak[body2x]"], []]);
     }
+  });
+});
+
+describe("Markdown: zwei „Tasks“ im selben Ordner", () => {
+  /** In der eigenen „Tasks“ zeigt die Ansicht Kickoff nicht, und seine Seitendatei fehlt. Es steht nur in „_all.csv“. */
+  const partial = { noKey: true, hiddenPages: false, shown: (r: WorldRow) => r.k !== 1 };
+  const kickoff = row(1, "Kickoff", RED, true), milk = row(2, "Milk", BLUE, true), oak = row(3, "Oak", BLUE, true);
+  const mine = table(10, "Tasks", [kickoff, milk, oak]);
+  const theirs = (info: string) => table(50, "Tasks", [row(61, "Kickoff", info, true), row(62, "Soup", BLUE, true)]);
+  const everywhere = (s: WorkspaceStore) => [...s.blocks.values()].filter((b) => isAlive(s, b.id)).map((b) => plainText(b.text)).join(" ");
+  const listOf = (s: WorkspaceStore, title: string) => liveRows(s).filter((b) => b.parent === find(s, title).parent).map((b) => `${plainText(b.text)}[${textInside(s, b.id).trim()}]`).sort();
+
+  it.each([["gleicher Wert", RED], ["ohne Wert", ""], ["anderer Wert", BLUE]])("Kickoff steht in beiden, %s: die fremde Seite ersetzt keine Zeile", (_name, info) => {
+    const s = loadMarkdown(worldMarkdown(world(mine), { noKey: true })).s;
+    for (let n = 0; n < 3; n++) {
+      const { r: report } = loadMarkdown(worldMarkdown(world(mine, theirs(info)), partial), s);
+      expect([listOf(s, "Oak"), inTrash(s)]).toEqual([["Kickoff[body1x]", "Milk[body2x]", "Oak[body3x]"], []]);
+      expect(everywhere(s).split("body61x")).toHaveLength(2);
+      if (info !== BLUE) expect(report.warnings.join()).toContain("could belong to more than one");
+    }
+    expect(listOf(s, "Soup")).toHaveLength(2);
+  });
+
+  it.each([["gleicher Wert", RED], ["ohne Wert", ""]])("leerer Arbeitsbereich, %s: die Seite steht in keiner der beiden, geht aber nicht verloren", (_name, info) => {
+    const { s, r: report } = loadMarkdown(worldMarkdown(world(mine, theirs(info)), partial));
+    expect([listOf(s, "Oak"), listOf(s, "Soup"), inTrash(s)]).toEqual([["Kickoff[]", "Milk[body2x]", "Oak[body3x]"], ["Kickoff[]", "Soup[body62x]"], []]);
+    expect(everywhere(s)).toContain("body61x");
+    expect(report.warnings.join()).toContain("could belong to more than one");
+    // Später liegt die Seite der eigenen Zeile bei, die fremde Datenbank nicht: nichts wird vermischt, nichts verschwindet.
+    loadMarkdown(worldMarkdown(world(mine), { noKey: true }), s);
+    expect([listOf(s, "Oak"), inTrash(s)]).toEqual([["Kickoff[body1x]", "Milk[body2x]", "Oak[body3x]"], []]);
+    expect(everywhere(s)).toContain("body61x");
+  });
+
+  it("beide Seiten liegen bei und sehen gleich aus: wiederholt bleibt jede in ihrer Datenbank", () => {
+    const s = loadMarkdown(worldMarkdown(world(mine), { noKey: true })).s;
+    for (let n = 0; n < 3; n++) {
+      loadMarkdown(worldMarkdown(world(mine, theirs(RED)), { noKey: true }), s);
+      expect([listOf(s, "Oak"), inTrash(s)]).toEqual([["Kickoff[body1x]", "Milk[body2x]", "Oak[body3x]"], []]);
+      expect(everywhere(s).split("body61x")).toHaveLength(2);
+    }
+  });
+});
+
+describe("Markdown: ganz leere Zeilen", () => {
+  it("eine namenlose Zeile samt Seite fehlt, „_all.csv“ nennt beide: nichts wird geräumt", () => {
+    const first = row(1, "", RED, true), milk = row(2, "Milk", BLUE, true), empty = row(3, "", "", true), plants = world(table(10, "Plants", [first, milk, empty]));
+    const s = loadMarkdown(worldMarkdown(plants, { noKey: true })).s;
+    for (let n = 0; n < 2; n++) loadMarkdown(worldMarkdown(plants, { noKey: true, hiddenPages: false, shown: (r) => r.k !== 1 }), s);
+    expect(inTrash(s)).toEqual([]);
+    expect(liveRows(s).map((b) => textInside(s, b.id).trim()).sort()).toEqual(expect.arrayContaining(["body1x", "body2x", "body3x"]));
   });
 });
 

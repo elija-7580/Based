@@ -77,6 +77,8 @@ function MoveDialogContent({ client, state, ids, onClose, onMoved }: { client: S
   const [error, setError] = useState<string | undefined>();
   const outline = state.outline;
   const targets = useMemo(() => (outline ? moveTargets(outline, state.titles, ids, query) : { sections: [], pages: [], more: 0 }), [outline, state.titles, ids, query]);
+  /** „Private“ unter jeder Seite sagt nichts, solange es nur diesen Bereich gibt. */
+  const severalSections = (outline?.sections.length ?? 0) > 1;
   const what = ids.length === 1 ? `“${state.titles.get(ids[0]!) ?? "Untitled"}”` : `${ids.length} items`;
 
   const move = async (t: MoveTarget) => {
@@ -116,20 +118,20 @@ function MoveDialogContent({ client, state, ids, onClose, onMoved }: { client: S
               {error ? <p role="alert" className="dialog-error">{error}</p> : null}
               <div className="move-list">
                 {targets.sections.length ? (
-                  <List density="compact" header={<Text type="label" color="secondary">Sections</Text>}>
+                  <List density="compact" aria-label="Sections">
                     {targets.sections.map((t) => (
                       <ListItem key={t.id} label={t.label} startContent={tile(t)} isDisabled={busy} onClick={() => void move(t)} />
                     ))}
                   </List>
                 ) : null}
                 {targets.pages.length ? (
-                  <List density="compact" header={<Text type="label" color="secondary">Pages</Text>}>
+                  <List density="compact" aria-label="Pages">
                     {targets.pages.map((t) => (
-                      <ListItem key={t.id} label={t.label} description={t.kind === "page" ? t.path : undefined} startContent={tile(t)} isDisabled={busy} onClick={() => void move(t)} />
+                      <ListItem key={t.id} label={t.label} description={t.kind === "page" && (severalSections || t.path.includes(" / ")) ? t.path : undefined} startContent={tile(t)} isDisabled={busy} onClick={() => void move(t)} />
                     ))}
                   </List>
                 ) : null}
-                {targets.more > 0 ? <Text type="supporting" color="secondary">{targets.more} more — type to narrow down.</Text> : null}
+                {targets.more > 0 ? <Text type="supporting" color="secondary">{targets.more} more. Type to narrow down.</Text> : null}
                 {targets.sections.length + targets.pages.length === 0 ? <Text type="body" color="secondary">No matching destination.</Text> : null}
               </div>
             </VStack>
@@ -176,12 +178,12 @@ function PagePickerDialogContent({ state, title, pagesOnly, onPick, onClose }: {
           {shown.length ? (
             <List density="compact">
               {shown.map((p) => (
-                <ListItem key={p.id} label={p.label} description={p.path} onClick={() => onPick(p)}
+                <ListItem key={p.id} label={p.label} description={(outline?.sections.length ?? 0) > 1 || p.path.includes(" / ") ? p.path : undefined} onClick={() => onPick(p)}
                   startContent={<span className="move-tile" aria-hidden="true"><IconView icon={p.icon} fallback={<Icon name={p.kind === "database" ? "database" : "page"} size={16} />} /></span>} />
               ))}
             </List>
           ) : <Text type="body" color="secondary">{index.size ? "No matching page." : "No pages yet."}</Text>}
-          {hits.length > MAX_PAGES ? <Text type="supporting" color="secondary">More pages match — type to narrow down.</Text> : null}
+          {hits.length > MAX_PAGES ? <Text type="supporting" color="secondary">More pages match. Type to narrow down.</Text> : null}
         </div>
       </VStack>
     </BasedDialog>

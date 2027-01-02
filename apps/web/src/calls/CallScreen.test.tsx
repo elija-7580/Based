@@ -126,6 +126,24 @@ it("Löschen fragt nach; beginnt währenddessen eine Aufnahme, bleibt das Meetin
   expect(navigate).not.toHaveBeenCalled();
 });
 
+it("Ruhe (elements.md v13, Punkt 15): leere Liste ohne Suchfeld und Erklärung, die Seite nennt nichts doppelt und keine Platzhalter", async () => {
+  list("ready");
+  await vi.waitFor(() => expect(text()).toContain("No meetings yet"));
+  expect(document.querySelector("input[type=search]")).toBeNull();
+  expect(text()).not.toContain("Recording is optional");
+  expect(document.querySelector('[data-testid="calls-count"]')?.className).toBe("sr-only");
+  rows = [{ id: "a", pageID, title: "Alpha call", kind: "meeting", status: "failed", speakers: [], atMs: Date.now() }];
+  flushSync(() => root.render(null));
+  list("ready");
+  // Abweichung bleibt an der Zeile.
+  await vi.waitFor(() => expect(document.querySelector(".calls-badge")?.textContent).toBe("Failed"));
+  expect(document.querySelector("input[type=search]")).not.toBeNull();
+  call("ready");
+  await vi.waitFor(() => expect(button("Edit attendees")).toBeTruthy());
+  expect(text()).not.toMatch(/Started|Ended|Status|–/);
+  expect([...document.querySelectorAll("button")].filter((b) => b.textContent?.startsWith("Open notes"))).toHaveLength(1);
+});
+
 it("Liste: nur Lesen legt nichts an; wer weggeht, bevor die Notiz da ist, wird weder zurückgeholt noch aufgenommen", async () => {
   list("readonly");
   await vi.waitFor(() => expect(document.body.textContent).toContain("No meetings yet"));

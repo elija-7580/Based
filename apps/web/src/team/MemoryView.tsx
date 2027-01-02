@@ -64,19 +64,17 @@ function MemoryEmbeddings({ client }: { client: StoreClient }) {
       await change();
     }
   };
-  const details = downloading ? `Downloading the local model (${transfer ?? 0}%). Using text for now.`
-    : status?.model === "installed" ? "Local model installed."
-    : status?.model === "missing" ? "No local model installed. Using text."
-    : "Local model unavailable. Using text.";
+  // Der Knopf sagt schon, ob es erlaubt ist; hier steht nur, was davon abweicht.
+  const state = error ? "Couldn’t check the current setting." : downloading ? `Downloading the local model (${transfer ?? 0}%)`
+    : status?.allowed && status.model !== "installed" && status.model !== "missing" ? "Local model unavailable" : "";
   return (
     <div className="memory-controls" role="group" aria-label="Local memory matching">
       <div className="grow">
         <strong>Match memories by meaning</strong>
-        <div className="t-desc" role="status">{error ? "Couldn’t check the current setting." : !status ? "Checking local model…" :
-          `${status.allowed ? "Allowed this session." : "Off."} ${details}`}</div>
-        <div className="t-desc">Chat, writing tools and local agent runs can use a vector index saved on this device. Selected facts go to the chosen AI model. Revoke deletes the local index and keeps the model.</div>
+        <div className="t-desc">Uses an index on this device. Selected facts go to the chosen AI model.{status?.allowed ? " Revoke deletes the index." : ""}</div>
+        <div className="t-desc" role="status">{state}</div>
         {memoryModel && status?.allowed && status.model === "missing" && !downloading &&
-          <div className="t-desc">Download E5 once from huggingface.co. Your memories stay on this device during matching.</div>}
+          <div className="t-desc">The model E5 comes from huggingface.co. Your memories are not sent there.</div>}
         {problem && <div role="alert" className="t-desc">{problem}</div>}
       </div>
       {memoryModel && (downloading
@@ -158,18 +156,21 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
   const [sort, setSort] = useListPreference("memory.sort", "recent");
   if (sort === "name") for (const group of groups) group.rows.sort((a, b) => a.title.localeCompare(b.title));
   const batch = useBatchSelection(groups.flatMap(g => g.rows.map(r => r.entry.id)));
-  if (failed) return <BasedButton label="Reload memories" onClick={() => reload(n => n + 1)} />;
+  if (failed) return <p role="alert">Could not load memories. <BasedButton label="Reload memories" onClick={() => reload(n => n + 1)} /></p>;
   if (!memories) return null;
   const all = memoryGroups(memories, snap, undefined, true);
 
+  // Ein Filter mit nur einer möglichen Antwort fehlt; ein gesetzter bleibt stehen, damit man ihn lösen kann.
   const any = { id: "", label: "All" };
+  const kinds = Array.from(new Set(memories.map(m => m.kind)));
+  const sources = ["Page", "Run", "Chat", "Unknown"].filter(label => label.toLowerCase() === source || memories.some(m => matchesMemory(m, snap, "", "", label.toLowerCase(), "")));
+  const squads = snap?.squads ?? [];
   return (
     <section data-batch-list="" aria-label="Memory selection">
-      <MemoryEmbeddings client={client} />
       {undo && <div role="status">{undo.message} <BasedButton label="Undo" keys={ACTION_KEYS.undo} disabled={busy} onClick={undo.run} /></div>}
       {error && <p role="alert">{error}</p>}
       {(all.length > 0 || only) && <div className="memory-controls">
-        {batch.controls}
+        {batch.ids.length > 0 && batch.controls}
         {batch.ids.length > 0 && <BasedButton label="Pin selected" disabled={busy} onClick={() => {
           const pinned = new Set(memories.filter(m => m.pinned).map(m => m.id));
           const ids = batch.ids.filter(id => !pinned.has(id));
@@ -181,21 +182,20 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
           void change({ op: "trash", ids }, { op: "restore", ids }, "Moved to Trash.");
           batch.clear();
         }} />}
-        <BasedField label="Search memories" labelHidden type="search" placeholder="Search memories by text" value={query} onChange={setQuery} />
-        <BasedPicker label="Sort" value={sort} options={[{ id: "recent", label: "Pinned first" }, { id: "name", label: "Name" }]} onChange={setSort} />
-        {only ? <BasedButton label="Show all agents" variant="ghost" onClick={() => { setAgent(""); onShowAll(); }} /> :
+        <BasedField label="Search memories" labelHidden type="search" placeholder="Search memories" value={query} onChange={setQuery} />
+        {memories.length > 1 && <BasedPicker label="Sort" value={sort} options={[{ id: "recent", label: "Pinned first" }, { id: "name", label: "Name" }]} onChange={setSort} />}
+        {only ? <BasedButton label="Show all agents" variant="ghost" onClick={() => { setAgent(""); onShowAll(); }} /> : (all.length > 1 || agent) &&
           <BasedPicker label="Agent" options={[any, ...all.map(g => ({ id: g.agentID, label: g.name }))]} value={agent} defaultValue="" onChange={setAgent} />}
-        <BasedPicker label="Squad" options={[any, ...(snap?.squads ?? []).map(q => ({ id: q.id, label: q.name }))]} value={squad} defaultValue="" onChange={setSquad} />
-        <BasedPicker label="Kind" options={[any, ...Array.from(new Set(memories.map(m => m.kind)), id => ({ id, label: id }))]} value={kind} defaultValue="" onChange={setKind} />
-        <BasedPicker label="Source" options={[any, ...["Page", "Run", "Chat", "Unknown"].map(label => ({ id: label.toLowerCase(), label }))]} value={source} defaultValue="" onChange={setSource} />
+        {(squads.length > 0 || squad) && <BasedPicker label="Squad" options={[any, ...squads.map(q => ({ id: q.id, label: q.name }))]} value={squad} defaultValue="" onChange={setSquad} />}
+        {(kinds.length > 1 || kind) && <BasedPicker label="Kind" options={[any, ...kinds.map(id => ({ id, label: id }))]} value={kind} defaultValue="" onChange={setKind} />}
+        {(sources.length > 1 || source) && <BasedPicker label="Source" options={[any, ...sources.map(label => ({ id: label.toLowerCase(), label }))]} value={source} defaultValue="" onChange={setSource} />}
       </div>}
-      {squad && <p className="t-desc">Grouped by the recorded run, or by current membership when the run is unavailable.</p>}
       {!all.length ? <BasedEmpty figure={<EmptyDesk area="memory" />} title="Nothing remembered yet" testID="team-memory-empty"
-        description="Ask Based to remember a decision. You can review, edit or forget it here." /> :
+        description="Ask Based to remember a decision." action={{ label: "Open chat", onClick: () => onNavigate({ name: "chat" }) }} /> :
         !groups.some(g => g.rows.length) && <section role="status">No matching memories. <BasedButton label="Clear filters" onClick={() => { setSource(""); setKind(""); setSquad(""); setQuery(""); setAgent(""); }} /></section>}
       {groups.map(g => (
         <section key={g.agentID} className="team-work" aria-label={g.agentID === "user" ? "Your memory" : g.name + " memory"} data-testid="team-memory-group">
-          <h2 className="t-section team-memory-head">{g.name}<span className="t-meta"> · {g.rows.length} {g.rows.length === 1 ? "memory" : "memories"}</span></h2>
+          <h2 className="t-section team-memory-head">{g.name}</h2>
           <ul className="group" aria-label={g.agentID === "user" ? "Your memories" : "What " + g.name + " remembers"}>
             {g.rows.map(({ entry: m, title, status }) => {
               const ids = [m.id];
@@ -203,8 +203,7 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
               const valid = draft?.next.title.trim() && draft.next.paragraphs.every(p => p.text.trim());
               const save = () => { if (draft && valid) void correct(draft); };
               const text = factText(m.body);
-              return <li {...batch.row(m.id)} key={m.id} className="row memory-controls" data-object={objectAttr("page", m.id)} aria-label={title} data-testid="team-memory-row">
-                {batch.check(m.id, title)}
+              return <li {...batch.row(m.id)} key={m.id} className="row memory-controls memory-row" data-object={objectAttr("page", m.id)} aria-label={title} data-testid="team-memory-row">
                 {draft ? <div className="grow">
                   <BasedInlineForm title="Edit memory" onClose={() => setEdit(m.id)} busy={busy} onSubmit={save}
                     actions={<>
@@ -221,24 +220,27 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
                 <span className="grow">
                   <strong>{title}</strong>
                   {text && text !== title && <span> · {text}</span>}
-                  <span className="t-desc"> · {m.kind}{status !== "Active" && " · " + status} · This workspace · {g.agentID === "user" ? "Saved by you" : g.agentID === "shared" ? "Origin unknown" : "Saved by " + g.name}
-                    {m.createdAt !== undefined && " · " + new Date(toMs(m.createdAt)).toLocaleString()}
-                  </span>
+                  <span className="t-desc" title={["This workspace", g.agentID === "user" ? "Saved by you" : g.agentID === "shared" ? "Origin unknown" : "Saved by " + g.name,
+                    m.createdAt === undefined ? "" : new Date(toMs(m.createdAt)).toLocaleString()].filter(Boolean).join(" · ")}> · {m.kind}{status !== "Active" && " · " + status}</span>
                   {origins(m.body).map((link, i) => {
                     const route = routeOfObject(link);
                     return route && <span key={i}> · from <BasedButton variant="ghost" label={link.title} onClick={() => onNavigate(route)} /></span>;
                   })}
                 </span>
+                <span className="memory-actions" data-picked={batch.ids.includes(m.id) ? "" : undefined}>
+                  {batch.check(m.id, title)}
                   <BasedButton label="Open" variant="ghost" ariaLabel={"Open memory " + title} onClick={() => onNavigate({ name: "page", id: m.id })} />
                   {m.edit && <BasedButton label="Edit" variant="ghost" onClick={() => m.edit && setEdit(m.id, { before: m.edit, next: m.edit })} />}
                   <BasedButton label={m.pinned ? "Unpin" : "Pin"} variant="ghost" disabled={busy} onClick={() => void change({ op: "favorite", ids, on: !m.pinned }, { op: "favorite", ids, on: !!m.pinned }, m.pinned ? "Removed from Favorites." : "Pinned to Favorites.")} />
                   <BasedButton label="Forget" variant="ghost" disabled={busy} ariaLabel={"Forget " + title} onClick={() => void change({ op: "trash", ids }, { op: "restore", ids }, "Moved to Trash.")} />
+                </span>
                 </>}
               </li>;
             })}
           </ul>
         </section>
       ))}
+      <MemoryEmbeddings client={client} />
     </section>
   );
 }

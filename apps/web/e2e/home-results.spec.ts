@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test as base, type Page } from "@playwright/test";
+import { classicHome } from "./classic-home.js";
+
 
 // WebKit bietet OPFS nur mit einem persistenten Profil. Playwright legt für "" pro Test ein temporäres Profil an.
 const test = base.extend({
   page: async ({ playwright, browserName, baseURL }, use) => {
     const context = await playwright[browserName].launchPersistentContext("", { baseURL: baseURL! });
+    // This spec is about the classic Home; Daily Home has its own (daily-home.spec.ts).
+    await classicHome(context);
     try {
       await context.addInitScript(() => localStorage.setItem("based.ai", "true"));
       await use(context.pages()[0] ?? await context.newPage());
