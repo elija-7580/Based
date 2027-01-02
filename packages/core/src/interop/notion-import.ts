@@ -581,7 +581,7 @@ class MarkdownNotionImporter {
 
   private reportUnusedFiles(root: string) {
     if (!this.opts.assets) return;
-    const n = this.files.walk(root).filter((f) => !hiddenPath(f.slice(root === "" ? 0 : root.length + 1)) && !this.usedFiles.has(f) && !this.ids.has(f)).length;
+    const n = this.files.walk(root).filter((f) => isAttachmentPath(f) && !this.usedFiles.has(f) && !this.ids.has(f)).length;
     if (n > 0) this.warn(`${n} file${n === 1 ? "" : "s"} in the export ${n === 1 ? "isn't" : "aren't"} used by any page and ${n === 1 ? "wasn't" : "weren't"} imported`);
   }
 
