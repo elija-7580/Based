@@ -316,6 +316,24 @@ test("Beta-Build: Start, Seite und Datenbank laden keinen Chat- oder Agenten-Cod
   }
 });
 
+// Die Beta legt AI-Teile erst bei Gebrauch ab (scripts/web-app-shell.ts). Was eine gleich abgelegte Datei fest einbindet, muss
+// trotzdem dabei sein, auch wenn der Build Teile zusammenlegt. Ausgenommen ist nur der AI-Code selbst (BSD-595, Test oben).
+test("Beta-Build: die Offline-Liste enthält alles, was ihre Dateien fest einbinden, außer AI-Code", async ({ request }) => {
+  const worker = await (await request.get("/based-sw.js")).text();
+  const list = JSON.parse(/__BASED_SHELL_FILES__ = (\[\[.*?\]\]);\n/s.exec(worker)![1]!) as [string, string, string?][];
+  const scripts = list.filter(([path]) => /\.m?js$/.test(path));
+  const later = new Set(scripts.filter(([, , mode]) => mode === "lazy").map(([path]) => path));
+  expect(later.size).toBeGreaterThan(0);
+  const missing: string[] = [];
+  for (const [path] of scripts.filter(([p]) => !later.has(p))) {
+    const code = await (await request.get("/" + path)).text();
+    for (const [, file] of code.matchAll(/(?:\bimport|\bfrom)\s*"\.\/([^"]+\.m?js)"/g)) {
+      if (later.has("assets/" + file) && !/^(?:tools|aiConfig|cloudTools|mcp)-/.test(file!)) missing.push(`${path} → ${file}`);
+    }
+  }
+  expect(missing).toEqual([]);
+});
+
 // BSD-630: Auch in der Beta steht unter Connect AI apps die Adresse des lokalen Servers für MCP-Clients kopierbar da
 // (im Browser per Test-Haken, in der Mac-App vom laufenden Server). Fotos 1280 × 820 hell/dunkel.
 for (const theme of ["light", "dark"] as const) {
