@@ -1,0 +1,43 @@
+2027-01-02 10:38:32.354 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 115,84 after 0 moves on CapsuleButton tab-home
+2027-01-02 10:38:32.403 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch ended at 115,84 after 0 moves on CapsuleButton tab-home
+2027-01-02 10:38:34.627 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 after 0 moves on UpdateCoalescingCollectionView
+2027-01-02 10:38:38.494 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 10:38:51.605 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 106,742 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 10:38:54.350 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 10:38:58.892 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 10:39:08.003 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,242 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 10:39:08.086 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,242 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 10:39:14.900 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 174,438 after 0 moves on TableCell table-cell-1-1
+2027-01-02 10:39:14.906 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch ended at 174,438 after 0 moves on TableCell table-cell-1-1
+2027-01-02 10:39:40.330 F  Based[80590:34648] [com.friedrich-ulrich.based.next:still] The app stood still for 6.8 s
+2027-01-02 10:41:03.215 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 174,483 after 0 moves on TableCell table-cell-2-1
+2027-01-02 10:41:04.330 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 174,483 after 0 moves on _UIContextMenuContainerView
+2027-01-02 10:41:05.201 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch ended at 174,483 after 0 moves on _UIContextMenuContainerView
+2027-01-02 10:43:09.578 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 223,406 after 0 moves on UIStackView
+2027-01-02 10:43:16.241 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 301,461 after 0 moves on UIView
+2027-01-02 10:43:20.641 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 38,84 after 0 moves on _UIButtonBarButton native-back
+2027-01-02 10:43:20.716 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch ended at 38,84 after 0 moves on _UIButtonBarButton native-back
+2027-01-02 10:43:30.787 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 38,84 after 0 moves on _UIButtonBarButton native-back
+2027-01-02 10:43:30.853 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch ended at 38,84 after 0 moves on _UIButtonBarButton native-back
+2027-01-02 10:43:35.778 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 115,84 after 0 moves on CapsuleButton tab-home
+2027-01-02 10:43:35.864 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch ended at 115,84 after 0 moves on CapsuleButton tab-home
+2027-01-02 10:43:37.935 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 after 0 moves on UpdateCoalescingCollectionView
+2027-01-02 10:43:42.082 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 10:43:51.416 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 106,742 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 10:44:03.652 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,523 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 10:44:03.707 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,523 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 10:44:06.866 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,437 after 0 moves on PageField page-text
+2027-01-02 10:44:06.931 F  Based[80590:3419d] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,437 after 0 moves on PageField page-text
+2027-01-02 10:44:43.040 F  Based[98699:3eba6] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 after 0 moves on UpdateCoalescingCollectionView
+2027-01-02 10:44:47.996 F  Based[98699:3eba6] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 10:44:58.097 F  Based[98699:3eba6] [com.friedrich-ulrich.based.next:touch] Touch began at 106,742 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 10:45:02.132 F  Based[98699:3eba6] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 10:45:08.009 F  Based[98699:3eba6] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 10:45:16.435 F  Based[98699:3eba6] [com.friedrich-ulrich.based.next:touch] Touch began at 201,242 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 10:45:16.498 F  Based[98699:3eba6] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,242 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 10:46:30.158 F  Based[3533:41e9a] [com.friedrich-ulrich.based.next:still] The app stood still for 2.9 s
+2027-01-02 10:46:44.108 F  Based[3533:41dd6] [com.friedrich-ulrich.based.next:touch] Touch began at 360,824 after 0 moves on UIButton native-create
+2027-01-02 10:46:44.151 F  Based[3533:41dd6] [com.friedrich-ulrich.based.next:touch] Touch ended at 360,824 after 0 moves on UIButton native-create
+2027-01-02 10:46:48.283 F  Based[3533:41dd6] [com.friedrich-ulrich.based.next:touch] Touch began at 269,809 after 0 moves on UIStackView
+2027-01-02 10:46:57.711 F  Based[3533:41dd6] [com.friedrich-ulrich.based.next:touch] Touch began at 21,187 after 0 moves on UIView
+2027-01-02 10:47:04.806 F  Based[3533:41dd6] [com.friedrich-ulrich.based.next:touch] Touch began at 20,209 after 0 moves on UIView
