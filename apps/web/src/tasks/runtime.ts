@@ -81,7 +81,8 @@ async function connectedSources(client: StoreClient, id: string, nowMs: number) 
   });
 }
 
-export function clientRunBackend(client: StoreClient): AgentRunBackend {
+/** `limited`: Läufe, die nicht in Mail und Kalender dieses Kontos lesen. */
+export function clientRunBackend(client: StoreClient, limited: (runID: string) => boolean = () => false): AgentRunBackend {
   const q = client.agents.bind(client), brain = new BrainClient(client);
   return {
     runs: () => q({ op: "runs" }),
@@ -101,7 +102,7 @@ export function clientRunBackend(client: StoreClient): AgentRunBackend {
       return q({ op: "fireDueSchedule", id, nowMs, connected });
     },
     briefing: async (id, nowMs) => {
-      const connected = await connectedSources(client, id, nowMs);
+      const connected = limited(id) ? undefined : await connectedSources(client, id, nowMs);
       if (connected) return q({ op: "readBriefing", id, nowMs, connected });
     },
     chatCreate: (title) => client.chatCreate(title),
@@ -144,16 +145,20 @@ export class TasksRuntime {
   /** AI ist aus: kein wartender Lauf beginnt. Vor dem ersten `start()` gilt das nicht (Tests rufen die Takte selbst). */
   private paused = false;
   private claimed: Promise<string> | undefined;
+  private readonly claimAt: AgentRunnerOptions["reserve"] & {};
+  /** Läufe, an deren Auftrag ein anderes Konto mitgeschrieben hat: ohne Mail, Kalender, Dienste und Geräte dieses Kontos. */
+  private readonly limited = new Set<string>();
   /** Was `start()` angemeldet hat; `stop()` meldet es ab. */
   private undo: (() => void)[] = [];
 
-  constructor(private readonly client: StoreClient, private readonly config: AiConfig = aiConfig(), private readonly server: () => ServerRuntime | undefined = () => serverRuntime(), private readonly claimAt: AgentRunnerOptions["reserve"] & {} = claimOnServer(syncConfig.get)) {
+  constructor(private readonly client: StoreClient, private readonly config: AiConfig = aiConfig(), private readonly server: () => ServerRuntime | undefined = () => serverRuntime(), claimAt?: AgentRunnerOptions["reserve"]) {
+    this.claimAt = claimAt ?? claimOnServer(syncConfig.get, undefined, (run, limited) => this.limitRun(run, limited));
     maskPeople(() => new BrainClient(client).personNames());
     const online = () => this.onlineOverride ?? (typeof navigator === "undefined" ? true : navigator.onLine !== false);
     const owner = tabOwner();
     this.runner = new TaskRunner({ backend: clientTaskBackend(client), engine: () => this.plannerEngine(), online, owner, onError: (e) => console.warn("main agent:", e) });
     this.agents = new AgentRunner({
-      backend: clientRunBackend(client), engine: (req) => this.agentEngine(req), owner: owner + "-agents", autoRetry: true, onChange: () => this.refresh(),
+      backend: clientRunBackend(client, id => this.limited.has(id)), engine: (req) => this.agentEngine(req), owner: owner + "-agents", autoRetry: true, onChange: () => this.refresh(),
       onFree: () => { if (this.started) void this.agentsTick(); },
       pathOf: (id) => client.chatPagePaths(id), // BSD-245: Pfad-Regeln
       reserve: (runID, step, owner) => this.reserve(runID, step, owner),
@@ -305,6 +310,11 @@ export class TasksRuntime {
     }
   }
 
+  private limitRun(runID: string, limited: boolean) {
+    if (limited) this.limited.add(runID);
+    else this.limited.delete(runID);
+  }
+
   private async reserve(runID: string, step: string, owner: string): Promise<boolean | "uncertain"> {
     const epoch = this.epoch;
     const granted = await this.claimAt(runID, step, owner);
@@ -364,7 +374,7 @@ export class TasksRuntime {
       },
       call: async (name, input) => {
         if (!runID) return this.client.chatTool(name, input);
-        const connected = name === "manage_commitment" ? await connectedSources(this.client, runID, this.now()) : undefined;
+        const connected = name === "manage_commitment" && !this.limited.has(runID) ? await connectedSources(this.client, runID, this.now()) : undefined;
         return this.client.agents({ op: "runWorkspaceTool", runID, name, input, ...(connected && { connected }) });
       },
     };
@@ -373,6 +383,7 @@ export class TasksRuntime {
   private async agentEngine(req: AgentEngineRequest): Promise<ChatEngine | undefined> {
     await loadCompanyRules(this.client);
     if (this.agentOverride) return this.agentOverride(req);
+    const limited = !!req.runID && this.limited.has(req.runID);
     // Ohne Lauf: das Lesen nach einer Antwort im Gespräch. Im Skript hat es keine Werkzeuge.
     if (this.runScript && !req.runID) return new ScriptedEngine({ script: this.runScript.script });
     if (this.runScript && req.runID) {
@@ -383,7 +394,7 @@ export class TasksRuntime {
       await this.catalog?.catch(() => undefined);
       const memory = await runBrainHost(this.client, req.runID);
       await mailStore().ready();
-      return new ScriptedEngine({ script: reply && run && isConversationTurn(run.data) ? reply : script, tools: combineToolHosts(...[host, memory, await agentBrowserTools(req.agentID || MAIN_AGENT_ID), mailStore().tools()].filter((h) => h !== undefined)), policy: req.policy, delayMs });
+      return new ScriptedEngine({ script: reply && run && isConversationTurn(run.data) ? reply : script, tools: combineToolHosts(...[host, memory, ...(limited ? [] : [await agentBrowserTools(req.agentID || MAIN_AGENT_ID), mailStore().tools()])].filter((h) => h !== undefined)), policy: req.policy, delayMs });
     }
     const base = this.toolHost(req.runID);
     await this.catalog?.catch(() => undefined);
@@ -411,7 +422,7 @@ export class TasksRuntime {
     await mailStore().ready();
     // Etappe 7: was der Agent sich merkt, trägt seinen Namen (Reiter „Memory“ am Agenten)
     const memory = req.runID ? await runBrainHost(this.client, req.runID) : undefined;
-    const tools = combineToolHosts(...[base, memory, extra, cloud, computer, stations, browser, calendar, bookingTools(), mailStore().tools()].filter((h) => h !== undefined));
+    const tools = combineToolHosts(...[base, memory, ...(limited ? [bookingTools()] : [extra, cloud, computer, stations, browser, calendar, bookingTools(), mailStore().tools()])].filter((h) => h !== undefined));
     // BSD-392: Budget ab 80 % → ohne ausdrücklich gewähltes Modell auf Low routen (wie Swift `AgentBudget.forceLow`).
     const ref = req.model || !req.forceLow ? req.model : this.config.modelFor({ text: req.task ?? "" }, { forceLow: true }).choice?.ref;
     return this.modelEngine(ref, { tools, policy: req.policy }, undefined, req.account);
