@@ -2,19 +2,19 @@ TAP version 13
 # Subtest: A second tap on the same field cannot cancel the pending choice
 ok 1 - A second tap on the same field cannot cancel the pending choice
   ---
-  duration_ms: 39.60243
+  duration_ms: 53.917991
   type: 'test'
   ...
 # Subtest: Cancel and a failed stream leave the field available for another choice
 ok 2 - Cancel and a failed stream leave the field available for another choice
   ---
-  duration_ms: 9.13651
+  duration_ms: 6.753263
   type: 'test'
   ...
 # Subtest: An active WebView tap uses its own chooser
 ok 3 - An active WebView tap uses its own chooser
   ---
-  duration_ms: 1.217009
+  duration_ms: 5.537207
   type: 'test'
   ...
 1..3
@@ -25,7 +25,7 @@ ok 3 - An active WebView tap uses its own chooser
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 123.673726
+# duration_ms 179.913485
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
 > Task :app:preBuild UP-TO-DATE
@@ -109,9 +109,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1798846191768.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1798849951835.json
 
-BUILD SUCCESSFUL in 15s
+BUILD SUCCESSFUL in 21s
 68 actionable tasks: 1 executed, 67 up-to-date
 Performing Streamed Install
 Success
@@ -173,3 +173,75 @@ Missing: mail 2
 The choice does not count
 Missing: Mark read
 == mailWriting (dark)
+FAILED: mailWriting (dark)
+
+com.friedrichulrich.based.BasedUITest:
+Error in mailWriting(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+The mails are missing
+Missing: the button for something new
+No sheet to write in
+Missing: Subject
+Missing: the text
+Missing: Format
+Missing: Bold
+Bold is not on
+Missing: Bold
+Missing: Bulleted list
+Return in an empty point does not end the list
+Missing: Link
+No question for the address
+Missing: Done
+The address is not in the text
+Missing: Close
+Missing: Save draft
+Missing: the options of the list
+Missing: Work settings
+The account is not drawn by Compose
+Missing: Signature
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:164)
+
+
+Time: 236.315
+There was 1 failure:
+1) mailWriting(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+The mails are missing
+Missing: the button for something new
+No sheet to write in
+Missing: Subject
+Missing: the text
+Missing: Format
+== requests (dark)
+== chat (dark)
+== dictation (dark)
+== panel (dark)
+== note (dark)
+== graph (dark)
+== board (dark)
+FAILED: board (dark)
+
+com.friedrichulrich.based.BasedUITest:
+Error in board(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+What lies beside the frame is still there to be read
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:164)
+
+
+Time: 85
+There was 1 failure:
+1) board(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+What lies beside the frame is still there to be read
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:164)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+== newProperty (dark)
+== looks (dark)
