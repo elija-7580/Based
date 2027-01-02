@@ -15,11 +15,16 @@ import { HTMLNode } from "../html.js";
 import { ImportBuilder } from "../builder.js";
 import { derivedID, notionIDInFileName, notionUUID, removingPercentEncoding } from "../importids.js";
 import { decodeCSV } from "../markdown.js";
+import { rowsOnlyInCSV } from "../csv-rows.js";
+import { listsEveryRow } from "../row-files.js";
+import { plainMentions } from "../notion-markdown-layout.js";
+import { inferCSVType } from "../notion-import.js";
+import { written, type Place } from "../same-value.js";
 import type { NotionTransport } from "../notion-api/client.js";
 import { at, jarr, jstr } from "../notion-api/crawler.js";
-import { convertNotionFormula } from "../notion-api/mapper.js";
+import { convertNotionFormula, SOME_COLUMNS } from "../notion-api/mapper.js";
 import { Formula, referencedProperties, type FormulaExpr } from "../../query/formula.js";
-import { cleanTitle, guessType, NotionHTMLImporter, numberFormat, optionValues, parseNotionNumber, people } from "../notion-html.js";
+import { cleanTitle, csvText, guessType, NotionHTMLImporter, numberFormat, optionValues, parseNotionNumber, people, SHOWN_NUMBER } from "../notion-html.js";
 import type { NotionExportIndex } from "../notion-hybrid/export-index.js";
 import { plain, type Run } from "../runs.js";
 import { columnFromName, describedIcon, describedID, describedProperties, finishIDs, OfflineFindings, propertyJSON, propertyNamed, sourceName, squash, viewJSON,
@@ -38,6 +43,8 @@ interface Source {
   rows: Map<string, Row>;
   /** Spaltennamen aus dem Export, in ihrer Reihenfolge, mit dem dort genannten Typ. */
   columns: Map<string, string | undefined>;
+  /** „X_all.csv“ liegt vor: sie nennt jede Spalte. */
+  wholeCSV?: boolean;
 }
 interface Container { id: string; kind: "own" | "linked"; sources: string[]; table: ScannedTable | undefined; described: boolean; title: string; parent: string | undefined }
 
@@ -108,9 +115,6 @@ function richJSON(runs: readonly Run[], alias: (id: string) => string): JSONValu
   });
 }
 
-/** Eine Zahl, wie Notion sie zeigt – strenger als `parseNotionNumber`, das aus jedem Text Ziffern sammelt. */
-const NUMBER = /^[-+]?(?:R\$|CHF|[$€£¥₹₩₽₺])?\s?[-+]?(?:0|[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d*)(?:\.\d+)?(?:e[-+]?\d+)?\s?[%€]?$/i;
-
 /** Datum einer Zelle. „5. Januar, 15:00 → 17:00“ nennt den Tag nur einmal. */
 function cellDate(raw: string): { date: DateValue | undefined; complete: boolean } {
   const s = raw.replace(/^@/, "");
@@ -138,24 +142,8 @@ function relationIDs(c: Cell): { ids: string[]; unlinked: number } {
   return { ids: [...new Set(ids.filter((x): x is string => x !== undefined))], unlinked: ids.filter((x) => x === undefined).length };
 }
 
-/**
- * Zeilen der CSV-Datei mit demselben Titel ohne die, die schon da sind. Bei gleichen Titeln entscheiden die Werte: was in
- * den meisten Spalten übereinstimmt, ist dieselbe Zeile. `sure`: keine Zuordnung blieb unter verschiedenen Zeilen offen.
- */
-function withoutRows(rows: string[][], had: readonly Row[], header: readonly string[]): { rest: string[][]; sure: boolean } {
-  if (had.length === 0 || rows.length <= had.length) return { rest: rows.slice(had.length), sure: true };
-  if (had.length * rows.length > 1e6) return { rest: rows.slice(had.length), sure: false };
-  const bare = (t: string) => squash(t).replace(/^@/, "");
-  const listed = rows.map((x) => header.slice(1).map((_, i) => bare(x[i + 1] ?? "")));
-  const scores = had.flatMap((r) => {
-    const own = header.slice(1).map((h) => { const c = r.cells.get(h); return c === undefined ? "" : hasCheckbox(c) ? (checked(c) ? "Yes" : "No") : bare(cellText(c)); });
-    return listed.map((x, at) => ({ r, at, n: own.filter((v, i) => v === x[i]).length }));
-  }).sort((a, b) => b.n - a.n);
-  const found = new Map<Row, { at: number; n: number }>(), taken = new Set<number>();
-  for (const { r, at, n } of scores) if (!found.has(r) && !taken.has(at)) { found.set(r, { at, n }); taken.add(at); }
-  const sure = !scores.some(({ r, at, n }) => { const f = found.get(r)!; return !taken.has(at) && n === f.n && listed[at]!.some((v, i) => v !== listed[f.at]![i]); });
-  return { rest: rows.filter((_, i) => !taken.has(i)), sure };
-}
+/** Werte einer Zeile, so geschrieben wie in der CSV. */
+const rowText = (r: Row, place: (file: string) => Place) => (h: string): string => { const c = r.cells.get(h); return c === undefined ? "" : hasCheckbox(c) ? (checked(c) ? "Yes" : "No") : written(csvText(c.node), place(c.file)); };
 
 /** Spalten anderer Seiten, die ein Ausdruck nennt: `current.prop("…")`. */
 function pageProperties(e: FormulaExpr, out = new Set<string>()): Set<string> {
@@ -268,7 +256,9 @@ class Assembly {
       const id = notionIDInFileName(basename(t.folder));
       return this.folders.get(t.folder) ?? (id === undefined ? undefined : this.d.sources.has(id) ? id : this.ownedBy(id)[0]);
     };
-    for (const t of [...open.filter(inside), ...open.filter((x) => !inside(x))]) {
+    // Ganzseitige vor allen: eine Ansicht auf einer Seite darüber beanspruchte sonst ihren Ordner.
+    const rank = (t: ScannedTable) => (!t.inline ? 0 : inside(t) ? 1 : 2);
+    for (const t of [...open].sort((a, b) => rank(a) - rank(b))) {
       this.undescribed.push(t.container);
       const ds = known(t);
       if (ds !== undefined) {
@@ -418,7 +408,7 @@ class Assembly {
   // MARK: CSV
 
   private csvFiles: Map<string, { all: string | undefined; other: string | undefined }> | undefined;
-  private csv(container: string): { header: string[]; rows: string[][]; file: string } | undefined {
+  private csv(container: string): { header: string[]; rows: string[][]; file: string; /** „X_all.csv“: nennt jede Zeile */ complete: boolean } | undefined {
     if (!this.csvFiles) {
       this.csvFiles = new Map();
       for (const f of this.index.files.walk("")) {
@@ -426,7 +416,7 @@ class Assembly {
         const m = /([0-9a-f]{32})(_.*)?$/i.exec(basename(stripExtension(f)));
         if (!m) continue;
         const id = notionUUID(m[1]!)!, had = this.csvFiles.get(id) ?? { all: undefined, other: undefined };
-        if (m[2]?.toLowerCase() === "_all") had.all ??= f; else had.other ??= f;
+        if (listsEveryRow(f)) had.all ??= f; else had.other ??= f;
         this.csvFiles.set(id, had);
       }
     }
@@ -434,30 +424,28 @@ class Assembly {
     if (file === undefined) return undefined;
     const t = decodeCSV(this.index.files.readText(file) ?? "").filter((r) => r.some((x) => x !== ""));
     this.index.release();
-    return t[0] ? { header: t[0].map((h) => squash(h.replace(/^\uFEFF/, ""))), rows: t.slice(1), file } : undefined;
+    return t[0] ? { header: t[0].map((h) => squash(h.replace(/^\uFEFF/, ""))), rows: t.slice(1), file, complete: hit?.all !== undefined } : undefined;
   }
 
   /**
    * Die CSV-Datei neben einer Datenbank nennt alle Zeilen, die Tabelle nur die der exportierten Ansicht. Eine Zeile, die
-   * allein dort steht, wird angelegt – aber nur, wenn die Rechnung genau aufgeht; sonst entstünde sie womöglich doppelt.
+   * allein dort steht, wird angelegt – lieber steht eine doppelt da und im Bericht, als dass eine fehlt.
    */
   private csvRows() {
     for (const c of [...this.containers.values()]) {
       const s = c.kind === "own" && c.sources.length === 1 ? this.sources.get(c.sources[0]!) : undefined;
       const blocks = [c.id, ...[...this.aliases].filter(([, db]) => db === c.id).map(([block]) => block)];
       const csv = s === undefined ? undefined : blocks.map((x) => this.csv(x)).find((x) => x !== undefined);
-      if (!s || !csv || csv.rows.length <= s.rows.size) continue;
-      const name = (t: string) => squash(t) || "Untitled";
-      const have = new Map<string, Row[]>(), listed = new Map<string, string[][]>();
-      for (const r of s.rows.values()) { const t = name(plain(r.title)), l = have.get(t); if (l) l.push(r); else have.set(t, [r]); }
-      for (const r of csv.rows) { const t = name(r[0] ?? ""), l = listed.get(t); if (l) l.push(r); else listed.set(t, [r]); }
-      const unsure = new Set<string[]>();
-      const missing = new Set([...listed].flatMap(([t, rows]) => { const x = withoutRows(rows, have.get(t) ?? [], csv.header); if (!x.sure) for (const r of x.rest) unsure.add(r); return x.rest; }));
-      const only = csv.rows.filter((r) => missing.has(r));
-      if (only.length !== csv.rows.length - s.rows.size) { this.findings.add(KIND.rowCount, `${s.title || "Untitled"}: ${csv.rows.length} rows in the CSV file, ${s.rows.size} found`); continue; }
+      if (!s || !csv) continue;
+      if (csv.complete) s.wholeCSV = true;
+      const name = (t: string) => squash(t) || "Untitled", place = (file: string): Place => ({ dir: dirname(file), isFile: (path) => this.index.files.isFile(path) });
+      const shown = (raw: string) => plainMentions(raw, (path) => { const id = notionIDInFileName(basename(removingPercentEncoding(path) ?? path)); return id === undefined || !this.scan.pages.has(id) ? undefined : this.titleOf(id); });
+      const { only, unsure, unlisted } = rowsOnlyInCSV({ rows: csv.rows, header: csv.header, kinds: csv.header.map((h, i) => inferCSVType(h, csv.rows.map((r) => r[i] ?? ""))), place: place(csv.file), complete: csv.complete },
+        [...s.rows.values()].map((r) => ({ title: plain(r.title), text: rowText(r, place) })), shown);
+      if (only.length > 0 && unlisted > 0) this.findings.add(KIND.rowCount, `${s.title || "Untitled"}: ${csv.rows.length} rows in the CSV file, ${s.rows.size} found, ${unlisted} of them not in the CSV file under their title`);
       const seen = new Map<string, number>();
       for (const r of only) {
-        const t = name(r[0] ?? "");
+        const t = name(shown(r[0] ?? ""));
         // Zeilen der Tabelle ohne Kennung zählen im selben Raum: eine vergebene Nummer wird übersprungen.
         let n = (seen.get(t) ?? 0) + 1;
         while (this.rowSource.has(derivedID(s.id, "row", t, String(n)))) n += 1;
@@ -533,7 +521,7 @@ class Assembly {
           if (f !== undefined) p.format ??= f === "numberWithCommas" ? "number_with_commas" : f;
         }
         if (p.type === "formula" || p.type === "rollup") {
-          p.result = filled.length === 0 ? p.declared ?? "string" : filled.every(hasCheckbox) ? "boolean" : filled.every((c) => NUMBER.test(cellText(c))) ? "number"
+          p.result = filled.length === 0 ? p.declared ?? "string" : filled.every(hasCheckbox) ? "boolean" : filled.every((c) => SHOWN_NUMBER.test(cellText(c))) ? "number"
             : filled.every((c) => c.node.first((n) => n.tag === "time") !== undefined && cellDate(cellText(c)).complete) ? "date" : "string";
         }
         if (p.type === "select" || p.type === "multi_select" || p.type === "status") {
@@ -740,6 +728,8 @@ class Assembly {
         const values: [string, JSONValue][] = [];
         for (const [n, c] of r.cells) {
           const p = this.byName.get(s.id)!.get(n)!;
+          // Im Export leer, nicht: nicht genannt. Nur ein leeres Feld leert den Wert in Based.
+          if (p.type !== "title" && p.type !== "checkbox" && isBlank(c)) { values.push([p.name, { id: p.id, type: p.type }]); continue; }
           const v = this.valueJSON(p, c, r.id, `${s.title || "Untitled"} / ${plain(r.title) || "Untitled"} / ${p.name}`);
           if (v === undefined) continue;
           values.push([p.name, v]);
@@ -752,7 +742,7 @@ class Assembly {
       }
       api.rows.set(s.id, rows);
       const icon = describedIcon(line?.state.icon, this.findings);
-      api.sources.set(s.id, { object: "data_source", id: s.id, parent: { type: "database_id", database_id: s.database }, title: text(s.title), icon,
+      api.sources.set(s.id, { object: "data_source", id: s.id, ...(s.described || s.wholeCSV ? {} : { [SOME_COLUMNS]: true }), parent: { type: "database_id", database_id: s.database }, title: text(s.title), icon,
         properties: Object.fromEntries(s.properties.map((p) => [p.name, schemaJSON(p)])) });
     }
     for (const c of this.containers.values()) {

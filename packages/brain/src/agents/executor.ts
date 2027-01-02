@@ -10,6 +10,7 @@
 // Agenten-Graph: `plan_graph` legt über den Plan-Host (AgentStore) einen Plan an und startet ihn (`createPlan` +
 // `startPlan`, je Schritt ein wartender Lauf). Damit auch das ein Schritt bleibt, läuft der Plan in `store.atomic`:
 // die Transaktionen des Hosts gehen in der des Ausführers auf.
+import { from, textOrigins } from "./brief.js";
 import {
   derivedID, insertPage, isPageLike, keyOf, makeBlock, makeRecordID, MarkdownImporter, sortKeys, stampToString,
   type Block, type RecordKeyString, type Tx, type WireRecord, type WorkspaceStore,
@@ -247,7 +248,7 @@ export function executePlan(store: WorkspaceStore, x: ExecuteInput): ExecuteResu
         case "spawn_agent": {
           const run: RunData = {
             v: 1, kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: a.title, startedAt: store.now(), taskID: x.taskID,
-            instructions: a.instructions, usage: { inputTokens: 0, outputTokens: 0, costUSD: 0 }, costEUR: 0,
+            instructions: a.instructions, textOrigins: { instructions: textOrigins(from(x.taskID, a.instructions)) }, usage: { inputTokens: 0, outputTokens: 0, costUSD: 0 }, costEUR: 0,
             ...(a.model ? { model: a.model } : {}), ...(a.estimateEUR !== undefined ? { budgetEUR: a.estimateEUR } : {}),
             ...(a.projectID ? { projectID: a.projectID } : {}), ...(x.runID ? { parentID: x.runID } : {}),
           };

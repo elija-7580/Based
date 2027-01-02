@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { said } from "../src/index.js";
 import { addRow, createTaskTracker, MemoryPersistence, objectLink, pv, setPageFormat, setValue, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import { fromMs } from "../src/agents/basics.js";
@@ -144,7 +145,7 @@ describe("one workspace task per commitment", () => {
     const { task, store, mail, agents } = setup();
     const id = task("Proposal"), issue = task("Imported issue");
     mail(id);
-    const run = agents.say("I’ll send " + objectLink({ type: "task", id }));
+    const run = agents.say(said("I’ll send " + objectLink({ type: "task", id })));
     const project = agents.createProject("Proposal", {});
     agents.projectUpdate(project.id, "Proofreading complete");
     const snapshot = { ...agents.snapshot(), issueRows: [{ taskID: "req", rowID: issue, assigned: true }] };

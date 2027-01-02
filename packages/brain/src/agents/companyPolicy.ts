@@ -187,8 +187,8 @@ export class ModelPolicyError extends Error {
   constructor(message = "Stopped: this model is not allowed by the workspace rules.") { super(message); }
 }
 
-/** Re-read the authoritative source at each reservation, including summary and consultation calls. */
-export function checkRunModel(store: WorkspaceStore, ref: string | undefined): number | undefined {
+/** Re-read the authoritative source at each reservation, including summary and consultation calls. Without a store: every rule known to this process. */
+export function checkRunModel(store: WorkspaceStore | undefined, ref: string | undefined): number | undefined {
   let cap: number | undefined;
   for (const { execution } of companyPolicies(store)) {
     if (!execution) continue;
