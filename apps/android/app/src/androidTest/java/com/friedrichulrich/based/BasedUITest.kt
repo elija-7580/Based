@@ -1324,13 +1324,15 @@ class BasedUITest {
         check(wait(By.descContains("Mia today")) != null, "The text was lost")
         photo("A7-board-written")
 
+        fresh()
+        val whole = device.findObjects(id("board-object")).size
         press("board-more", "Board options")
         row("Present frames")
         check(wait(id("board-present-end")) != null, "No way out of the slides")
         pause(1.0)
         photo("A8-board-present")
-        // Seven objects are on the board. A screen reader hears those of the frame, not what the cover hides.
-        check(until(5) { fresh(); if (device.findObjects(id("board-object")).size < 7) true else null } == true, "What lies beside the frame is still there to be read")
+        // The line drawn above lies beside the frame: a screen reader hears what the frame shows, not what the cover hides.
+        check(until(5) { fresh(); if (device.findObjects(id("board-object")).size in 1 until whole) true else null } == true, "What lies beside the frame is still there to be read")
         press("board-present-end", "Stop presenting")
         press("native-back", "back")
         check(gone(id("board-field")), "Back does not lead away from the board")
