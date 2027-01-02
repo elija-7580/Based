@@ -7,53 +7,70 @@ import { basename } from "./files.js";
 import { HTMLNode, trimSpaces } from "./html.js";
 import { removingPercentEncoding } from "./importids.js";
 import { fileTokens } from "./notion-markdown-layout.js";
+import { exactTitle, groupBy, uniquePairs } from "./row-titles.js";
 
 const squash = (t: string) => t.replace(/\s+/gu, " ").trim();
 
 /** Eine Zeile, die schon da ist: ihr Wert je Spalte, so geschrieben wie in der CSV. */
 export type RowText = (column: string) => string;
+export interface KnownRow { title: string; text: RowText }
 
-/**
- * Zeilen der CSV-Datei mit demselben Titel ohne die, die schon da sind. Bei gleichen Titeln entscheiden die Werte: was in
- * den meisten Spalten übereinstimmt, ist dieselbe Zeile. `sure`: keine Zuordnung blieb unter verschiedenen Zeilen offen.
- */
-export function withoutRows(rows: string[][], had: readonly RowText[], header: readonly string[]): { rest: string[][]; sure: boolean } {
-  if (had.length === 0 || rows.length <= had.length) return { rest: rows.slice(had.length), sure: true };
-  if (had.length * rows.length > 1e6) return { rest: rows.slice(had.length), sure: false };
-  const bare = (t: string) => squash(t).replace(/^@/, "");
-  const listed = rows.map((x) => header.slice(1).map((_, i) => bare(x[i + 1] ?? "")));
-  const scores = had.flatMap((r) => {
-    const own = header.slice(1).map((h) => bare(r(h)));
-    return listed.map((x, at) => ({ r, at, n: own.filter((v, i) => v === x[i]).length }));
-  }).sort((a, b) => b.n - a.n);
-  const found = new Map<RowText, { at: number; n: number }>(), taken = new Set<number>();
-  for (const { r, at, n } of scores) if (!found.has(r) && !taken.has(at)) { found.set(r, { at, n }); taken.add(at); }
-  const sure = !scores.some(({ r, at, n }) => { const f = found.get(r)!; return !taken.has(at) && n === f.n && listed[at]!.some((v, i) => v !== listed[f.at]![i]); });
-  return { rest: rows.filter((_, i) => !taken.has(i)), sure };
+export interface CSVRest {
+  /** Zeilen der CSV, die noch keine Zeile haben, in ihrer Reihenfolge. */
+  only: string[][];
+  /** Davon die, bei denen offen blieb, ob sie nicht doch schon da sind (gleicher Titel, und die Werte entscheiden nicht). */
+  unsure: ReadonlySet<string[]>;
+  /** So viele Zeilen sind da, ohne dass die CSV sie unter ihrem Titel nennt. */
+  unlisted: number;
 }
 
-/** Zeilen, die nur die CSV kennt. `exact`: die Rechnung geht auf; sonst entstünde womöglich eine Zeile doppelt. */
-export function rowsOnlyInCSV(rows: string[][], header: readonly string[], had: readonly { title: string; text: RowText }[], titleOf: (raw: string) => string): { only: string[][]; exact: boolean } {
-  // Auszeichnungen, Satzzeichen und Links („[a.md](http://a.md)“) schreibt Notion in Seite und CSV verschieden.
-  const key = (t: string) => t.replace(/\[([^\]]*)\]\([^()\s]*\)/g, "$1").normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "") || (squash(t) === "" ? "untitled" : squash(t));
-  const have = new Map<string, RowText[]>(), listed = new Map<string, string[][]>();
-  for (const r of had) { const t = key(r.title), l = have.get(t); if (l) l.push(r.text); else have.set(t, [r.text]); }
-  for (const r of rows) { const t = key(titleOf(r[0] ?? "")), l = listed.get(t); if (l) l.push(r); else listed.set(t, [r]); }
-  const missing = new Set([...listed].flatMap(([t, same]) => withoutRows(same, have.get(t) ?? [], header).rest));
-  // Zeilen mit anders geschriebenem Titel: dieselbe ist, was in mindestens der Hälfte ihrer gefüllten Spalten übereinstimmt.
-  for (const [t, same] of have) {
-    for (const text of same.slice(listed.get(t)?.length ?? 0)) {
-      const own = header.map((h, i) => (i === 0 ? "" : squash(text(h)))), filled = own.filter((v) => v !== "").length;
-      let best: { row: string[]; n: number } | undefined;
-      for (const row of missing) {
-        const n = own.filter((v, i) => v !== "" && v === squash(row[i] ?? "")).length;
-        if (n * 2 >= filled && n > (best?.n ?? 0)) best = { row, n };
-      }
-      if (best) missing.delete(best.row);
-    }
+/** Ab so vielen Paaren gleichen Titels wird nicht mehr jedes verglichen. */
+const MAX_PAIRS = 250_000;
+
+/**
+ * Zeilen gleichen Titels: welche der CSV sind schon da? Gleiche Werte beweisen es, sonst die meisten Übereinstimmungen.
+ * Passen mehrere verschiedene gleich gut, gilt keine als schon da: lieber steht eine doppelt, als dass eine fehlt.
+ */
+function splitSameTitle(rows: readonly string[][], had: readonly KnownRow[], header: readonly string[]): { rest: string[][]; unsure: string[][] } {
+  if (rows.length <= had.length) return { rest: [], unsure: [] };
+  const bare = (t: string) => squash(t).replace(/^@/, "");
+  const columns = header.slice(1), key = (cells: readonly string[]) => cells.join("\u001f");
+  const open = new Map(rows.map((row) => [row, columns.map((_, i) => bare(row[i + 1] ?? ""))]));
+  const byValues = groupBy(open.keys(), (row) => key(open.get(row)!));
+  const left: string[][] = [];
+  for (const r of had) {
+    const own = columns.map((h) => bare(r.text(h))), same = byValues.get(key(own))?.shift();
+    if (same) open.delete(same); else left.push(own);
   }
-  const only = rows.filter((r) => missing.has(r));
-  return { only, exact: only.length === rows.length - had.length };
+  if (left.length === 0) return { rest: [...open.keys()], unsure: [] };
+  if (left.length * open.size > MAX_PAIRS) return { rest: [...open.keys()], unsure: [...open.keys()] };
+  const unsure = new Set<string[]>();
+  const scores = left.flatMap((own, at) => [...open].map(([row, cells]) => ({ at: String(at), row, n: own.filter((v, i) => v === cells[i]).length }))).sort((a, b) => b.n - a.n);
+  for (const list of groupBy(scores, (x) => x.at).values()) {
+    const free = list.filter((x) => open.has(x.row)), best = free.filter((x) => x.n === free[0]?.n);
+    if (best.length === 0) continue;
+    if (best[0]!.n === 0 || new Set(best.map((x) => key(open.get(x.row)!))).size > 1) for (const x of best) unsure.add(x.row);
+    else open.delete(best[0]!.row);
+  }
+  return { rest: [...open.keys()], unsure: [...unsure].filter((row) => open.has(row)) };
+}
+
+/**
+ * Zeilen, die nur die CSV kennt: erst der genaue Titel, dann der vereinfachte, wenn er auf beiden Seiten nur einmal
+ * vorkommt (`row-titles.ts`). Alles andere ist eine eigene Zeile.
+ */
+export function rowsOnlyInCSV(rows: readonly string[][], header: readonly string[], had: readonly KnownRow[], titleOf: (raw: string) => string): CSVRest {
+  const title = new Map(rows.map((r) => [r, titleOf(r[0] ?? "")]));
+  const have = groupBy(had, (r) => exactTitle(r.title)), listed = groupBy(rows, (r) => exactTitle(title.get(r)!));
+  const missing = new Set<string[]>(), unsure = new Set<string[]>();
+  for (const [t, same] of listed) {
+    const split = splitSameTitle(same, have.get(t) ?? [], header);
+    for (const r of split.rest) missing.add(r);
+    for (const r of split.unsure) unsure.add(r);
+  }
+  const unlisted = new Set([...have].flatMap(([t, same]) => same.slice(listed.get(t)?.length ?? 0)));
+  for (const [row, known] of uniquePairs(rows, had, missing, unlisted, (r) => title.get(r)!, (r) => r.title)) { missing.delete(row); unlisted.delete(known); }
+  return { only: rows.filter((r) => missing.has(r)), unsure, unlisted: unlisted.size };
 }
 
 const textNode = (t: string) => new HTMLNode("", new Map(), [], t);

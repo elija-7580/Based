@@ -31,7 +31,7 @@ import { convertForeignExport } from "./foreign/index.js";
 import { FILE_COLUMN, HINT } from "./foreign/table.js";
 import { extractTar } from "./tar.js";
 import { matchRowFiles } from "./row-files.js";
-import { exactTitle, groupBy, plainTitle } from "./row-titles.js";
+import { exactTitle, groupBy, MAX_NAMESAKES, plainTitle } from "./row-titles.js";
 import { databaseDescription, fileTokens, isAttachmentPath, isNotionMarkdownExport, isNotionName, linkPropertyFiles, plainMentions, sourceCSV, teamspaceID, type SortLine } from "./notion-markdown-layout.js";
 
 /** Prüfung Pass 37: Dateiendung → Blockart für alleinstehende Datei-Links im Markdown. */
@@ -1430,8 +1430,6 @@ export function linkPropertyLines(body: string, known: (path: string) => boolean
 /** Titel zum Vergleichen: nur Buchstaben und Ziffern, klein. */
 const looseTitle = (t: string) => t.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
-/** So viele Zeilen gleichen Titels werden höchstens mit einer Zeilenseite verglichen. */
-const MAX_NAMESAKES = 200;
 /** Wie viele Werte einer Zeilenseite die ähnlichste der Zeilen `rows` auch hat. */
 const sharedValues = (lines: ReadonlyMap<string, string>, header: readonly string[], rows: readonly { cells: readonly string[] }[]) =>
   Math.max(0, ...rows.slice(0, MAX_NAMESAKES).map(({ cells }) => header.filter((n, i) => i > 0 && (cells[i] ?? "") !== "" && lines.get(n) === trimSpaces(cells[i]!)).length));

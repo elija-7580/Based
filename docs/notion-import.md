@@ -44,8 +44,8 @@ Seiten über die API.
   die Fassung in Based; der Bericht nennt die Anzahl.
 - **Im Zweifel nie zusammenführen** (HTML und Markdown, GitHub #622). Zeilen ohne Notion-ID erkennt ein Import an der
   gemerkten Kennung, dann am genauen Titel, den sie beim letzten Import hatten, bei gleichen Titeln an ihren Werten. Der
-  vereinfachte Titel (Umbrüche, Leerzeichen, „@“ und Pfade erwähnter Seiten) gilt nur zwischen Seite und CSV und nur, wenn er
-  auf beiden Seiten einmal vorkommt. Umlaute, Emojis und Satzzeichen unterscheiden Titel. Eine in Based geänderte Zeile ohne
+  vereinfachte Titel (ohne Umbrüche, Leerzeichen, „@“, Ziele von Links, „http://“, nur der Anfang sehr langer Titel) gilt nur
+  zwischen Seite und CSV und nur, wenn er auf beiden Seiten einmal vorkommt. Umlaute, Emojis und Satzzeichen unterscheiden Titel. Eine in Based geänderte Zeile ohne
   Notion-ID gilt nur als dieselbe, wenn die Quelle sie noch mit den Werten des letzten Imports nennt; sonst bleibt sie stehen,
   und die Zeile der Quelle kommt als neue dazu. Gleichnamige Datenbanken unterscheidet ihr Inhalt, nicht Name, Spalten oder
   Reihenfolge; ohne eindeutige Übereinstimmung entsteht eine neue. Der Bericht zählt Erkanntes („Recognized …“) und Offenes
@@ -269,7 +269,8 @@ Nichts kürzen, umbenennen oder „aufräumen“. Eine Zeile je Datenbank oder S
   Kennungen. Eine kaputte Zeile lehnt den Lauf ab, bevor etwas entsteht. Eine Datenbank ohne Zeile in der Beschreibung
   kommt trotzdem, mit Typen aus dem Export und einer schlichten Tabelle.
 - **Zeilen.** Eine Zeile ohne eigene Datei bleibt eine Zeile mit den Werten aus der Tabelle. Eine Zeile, die nur in der
-  CSV-Datei steht, wird angelegt, wenn die Zahlen genau aufgehen. Bei gleichen Titeln entscheiden die Werte, welche fehlt;
+  CSV-Datei steht, wird angelegt, auch wenn CSV und Tabelle nicht ganz zusammenpassen. Bei gleichen Titeln entscheiden die
+  Werte, welche fehlt;
   unterscheidet sie nichts, sagt es der Bericht. Vorlagenseiten bleiben weg, eine Datenbank mit Zeilen darin nicht: sie steht
   oben und unter „Databases without a place of their own“. Teilen sich mehrere Quellen eine Datenbank, sagen die Spalten einer
   Zeilenseite, zu welcher sie gehört.
@@ -310,7 +311,7 @@ erfundenen Daten: `packages/core/test/notion-html-layout.test.ts`. Neuere Export
 | Im Export | In Based |
 | --- | --- |
 | `X <id>.html` mit `collection-content-wrapper`, daneben `X <id>.csv` und `X/` ohne Kennung | eine ganzseitige Datenbank mit dem Titel der Seite und den Zeilen aus dem Ordner |
-| Zeilen, die nur die CSV nennt (die exportierte Ansicht war gefiltert) | Zeilen mit den Werten aus der CSV, wenn die Rechnung genau aufgeht; sonst nennt der Bericht die Anzahl. Kennung: `derivedID(<Datenbank>, "row", Titel, Nummer)` |
+| Zeilen, die nur die CSV nennt (die exportierte Ansicht war gefiltert) | Zeilen mit den Werten aus der CSV. Ist offen, ob eine davon schon da ist, steht sie lieber doppelt, und der Bericht nennt sie. Kennung: `derivedID(<Datenbank>, "row", Titel, Nummer)` |
 | `X <id>_Quelle <id>.csv` (Datenbank mit mehreren Quellen; die Seite zeigt nur eine) | je weitere Quelle eine eigene Datenbank daneben, mit Werten und geratenen Spaltentypen aus der CSV |
 | dieselbe Datenbank als Ansicht auf einer anderen Seite | verknüpfte Ansicht; die Zeilen bleiben bei der Datenbank |
 | angehängte `.md`, `.csv`, `.html` im Ordner der Seite | Anhang der Seite, nie eine eigene Seite oder Datenbank |

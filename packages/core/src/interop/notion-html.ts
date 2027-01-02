@@ -25,6 +25,7 @@ import { plainMentions } from "./notion-markdown-layout.js";
 import { plainText } from "../richtext.js";
 import { notionPageLink } from "./notion-api/client.js";
 import { normalize, PLAIN, plain, slice, toRichText, isAtomic, type Marks, type Run } from "./runs.js";
+import { exactTitle, groupBy, MAX_NAMESAKES, plainTitle } from "./row-titles.js";
 import { ImportCancelled } from "./zip.js";
 
 const TITLE_PROPERTY_ID = "title";
@@ -1464,40 +1465,42 @@ export class NotionHTMLImporter {
   private assignRowPages(folder: string, sources: readonly NotionSource[]): Map<string, NotionSource> {
     const out = new Map<string, NotionSource>();
     if (!this.files.isDirectory(folder) || this.files.isFile(folder)) return out;
-    const key = (t: string) => t.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-    const byTitle = sources.map((x) => { const m = new Map<string, string[][]>(); for (const r of x.rows) { const k = key(r[0] ?? ""); m.set(k, [...(m.get(k) ?? []), r]); } return m; });
+    const byTitle = sources.map((x) => ({ exact: groupBy(x.rows, (r) => exactTitle(r[0] ?? "")), plain: groupBy(x.rows, (r) => plainTitle(r[0] ?? "")) }));
+    let unsure = 0;
     for (const file of this.files.list(folder)) {
       if (!this.files.isFile(file) || !isHTMLFile(file) || notionIDInFileName(basename(file)) === undefined) continue;
       const doc = this.load(file);
       if (!doc) continue;
-      const title = key(doc.first((n) => n.has("page-title"))?.textContent ?? "");
+      const title = doc.first((n) => n.has("page-title"))?.textContent ?? "";
       const values = (doc.first((n) => n.tag === "table" && n.has("properties"))?.all((n) => n.tag === "tr") ?? [])
-        .map((tr) => [tr.first((n) => n.tag === "th")?.textContent ?? "", key(tr.first((n) => n.tag === "td")?.textContent ?? "")] as const);
+        .map((tr) => [tr.first((n) => n.tag === "th")?.textContent ?? "", plainTitle(tr.first((n) => n.tag === "td")?.textContent ?? "")] as const);
       const scores = sources.map((x, i) => {
-        const foreign = values.filter(([name]) => !x.header.includes(name)).length, rows = byTitle[i]!.get(title) ?? [];
-        const equal = Math.max(0, ...rows.map((r) => values.filter(([name, v]) => v !== "" && key(r[x.header.indexOf(name)] ?? "") === v).length));
-        return -foreign * 1e6 + (rows.length > 0 ? 1e4 : 0) + equal * 100 + values.length - foreign;
+        const foreign = values.filter(([name]) => !x.header.includes(name)).length;
+        const exact = byTitle[i]!.exact.get(exactTitle(title)), rows = exact ?? byTitle[i]!.plain.get(plainTitle(title)) ?? [];
+        const equal = Math.max(0, ...rows.slice(0, MAX_NAMESAKES).map((r) => values.filter(([name, v]) => v !== "" && plainTitle(r[x.header.indexOf(name)] ?? "") === v).length));
+        return -foreign * 1e6 + (exact ? 2e4 : rows.length > 0 ? 1e4 : 0) + equal * 100 + values.length - foreign;
       });
-      out.set(file, sources[scores.indexOf(Math.max(...scores))]!);
+      const top = Math.max(...scores), at = scores.indexOf(top);
+      if (at !== scores.lastIndexOf(top)) unsure += 1;
+      out.set(file, sources[at]!);
     }
+    if (unsure > 0) this.builder.warnings.push(`“${cleanTitle(basename(folder)) || "Untitled"}”: ${unsure} row page${unsure === 1 ? "" : "s"} could belong to more than one of its data sources and ${unsure === 1 ? "was" : "were"} added to the first`);
     return out;
   }
 
   /**
    * Zeilen, die nur die CSV neben der Datenbank nennt (die exportierte Ansicht war gefiltert und sie haben keine Seite).
-   * Sie kommen dazu, wenn die Rechnung genau aufgeht, sonst nennt sie der Bericht. Die Werte folgen mit dem Schema.
+   * Sie kommen dazu; was nicht sicher verschieden ist, nennt der Bericht. Die Werte folgen mit dem Schema.
    */
   private csvOnlyRows(csv: CSVTwin, dbID: string, title: Run[], rows: RowSource[]): { header: string[]; dir: string; rows: { row: RowSource; raw: string[] }[] } | undefined {
-    if (csv.rows.length <= rows.length) return undefined;
     const titleOf = (raw: string) => plainMentions(raw, (path) => this.titles.get(this.idInName(basename(removingPercentEncoding(path) ?? path)) ?? ""));
     const checked = (n: HTMLNode) => n.first((x) => x.has("checkbox"));
     const had = rows.map((r) => ({ title: plain(r.title), text: (h: string) => { const c = r.cells.get(h); const box = c && checked(c); return box ? (box.has("checkbox-on") ? "Yes" : "No") : c?.textContent ?? ""; } }));
-    const { only, exact } = rowsOnlyInCSV(csv.rows, csv.header, had, titleOf);
-    const name = plain(title) || "Untitled", count = csv.rows.length - rows.length;
-    if (!exact) {
-      this.builder.warnings.push(`“${name}”: the CSV file lists ${csv.rows.length} rows, the pages and the table only ${rows.length} — ${count} row${count === 1 ? " is" : "s are"} missing`);
-      return undefined;
-    }
+    const { only, unsure, unlisted } = rowsOnlyInCSV(csv.rows, csv.header, had, titleOf);
+    // Passen CSV und Tabelle nicht zusammen, heißt eine fehlende Zeile nicht, dass es sie in Notion nicht mehr gibt.
+    if (unlisted > 0 || unsure.size > 0) this.builder.partialRows.set(dbID, "csv");
+    const name = plain(title) || "Untitled", count = only.length;
+    if (count === 0) return undefined;
     const seen = new Map<string, number>();
     const added = only.map((raw) => {
       const label = trimSpaces(titleOf(raw[0] ?? "")), n = (seen.get(label) ?? 0) + 1;
@@ -1507,7 +1510,8 @@ export class NotionHTMLImporter {
       this.rowDatabase.set(row.id, dbID);
       return { row, raw };
     });
-    this.builder.warnings.push(`“${name}”: ${count} row${count === 1 ? " is" : "s are"} only in the CSV file of the export (the exported view was filtered) — added with the values listed there`);
+    this.builder.warnings.push(`“${name}”: ${count} row${count === 1 ? " is" : "s are"} only in the CSV file of the export (the exported view was filtered) — added with the values listed there${unsure.size > 0 ? `; ${unsure.size} of them may already be there under the same title: compare them` : ""}`);
+    if (unlisted > 0) this.builder.warnings.push(`“${name}”: ${unlisted} row${unlisted === 1 ? " of the table is" : "s of the table are"} not in the CSV file under ${unlisted === 1 ? "its" : "their"} title — compare ${unlisted === 1 ? "it" : "them"} with the added ones`);
     return { header: csv.header, dir: csv.dir, rows: added };
   }
 
@@ -1714,7 +1718,6 @@ export class NotionHTMLImporter {
     const csvRows = csv && this.csvOnlyRows(csv, dbID, title, rows);
     // Was der Export über die Zeilen nicht sagt, räumt ein erneuter Import nicht weg.
     if (!csv || csv.header.length === 0) this.builder.partialRows.set(dbID, "csv");
-    else if (!csvRows && csv.rows.length > rows.length) this.builder.partialRows.set(dbID, "any");
     for (const name of csvRows?.header.slice(1) ?? []) if (name !== "" && !columns.some((c) => c.name === name) && !extraNames.includes(name)) extraNames.push(name);
 
     // Schema

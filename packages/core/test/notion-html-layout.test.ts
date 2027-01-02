@@ -71,10 +71,11 @@ describe("Neuer HTML-Export: ganzseitige Datenbank", () => {
 
   it("ein zweiter Import legt nichts doppelt an", () => twice(plants));
 
-  it("geht die Rechnung mit der CSV nicht auf, entsteht keine Zeile doppelt und der Bericht nennt es", () => {
+  it("nennt die CSV andere Zeilen als die Tabelle, fehlt keine, und der Bericht nennt beide Seiten", () => {
     const { s, r } = load({ ...plants, [`Home/Plants ${id(2)}.csv`]: "Name,Bed,Done\nOak,East,No\nElm,East,No\nAsh,West,No\n" });
-    expect(titles(s, "d:" + db(s, "Plants").id).sort()).toEqual(["Fern", "Moss"]);
-    expect(r.warnings.some((w) => w.includes("lists 3 rows") && w.includes("1 row is missing"))).toBe(true);
+    expect(titles(s, "d:" + db(s, "Plants").id).sort()).toEqual(["Ash", "Elm", "Fern", "Moss", "Oak"]);
+    expect(r.warnings.some((w) => w.includes("3 rows are only in the CSV file"))).toBe(true);
+    expect(r.warnings.some((w) => w.includes("2 rows of the table are not in the CSV file"))).toBe(true);
   });
 
   it("„#“ im Titel einer Zeile: dieselbe Zeile wie in der CSV, nicht eine zweite", () => {
@@ -146,7 +147,7 @@ describe("csv-rows", () => {
   const text = (r: string[], header: string[]) => ({ title: r[0]!, text: (h: string) => r[header.indexOf(h)] ?? "" });
   it("gleiche Titel: die Werte entscheiden, welche Zeile fehlt", () => {
     const header = ["Name", "Bed"], rows = [["Fern", "North"], ["Fern", "South"], ["Moss", ""]];
-    expect(rowsOnlyInCSV(rows, header, [text(["Fern", "South"], header)], (t) => t)).toEqual({ only: [["Fern", "North"], ["Moss", ""]], exact: true });
+    expect(rowsOnlyInCSV(rows, header, [text(["Fern", "South"], header)], (t) => t)).toEqual({ only: [["Fern", "North"], ["Moss", ""]], unsure: new Set(), unlisted: 0 });
   });
   it("Relation aus der CSV: Links auf die Zeilen, sonst Text", () => {
     const links = csvCell("relation", `Fern (Plants/Fern%20${id(3)}.html), Moss (Plants/Moss%20${id(4)}.html)`).all((n) => n.tag === "a");

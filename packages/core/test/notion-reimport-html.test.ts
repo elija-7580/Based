@@ -87,15 +87,23 @@ describe("HTML: Zeilen nur aus der CSV", () => {
     }
   });
 
-  it("fehlt die CSV oder geht der Abgleich nicht auf, bleibt jede Zeile und der Bericht sagt es", () => {
-    for (const csv of [undefined, "Name,Bed\nOak,East\nElm,East\nAsh,West\nFir,West\n"]) {
-      const { s, d, bed, ivy } = start();
-      const { [csvFile]: _, ...rest } = tree;
-      const { r } = load(csv === undefined ? rest : { ...rest, [csvFile]: csv }, s);
-      expect(titles(s, "d:" + d.id).sort()).toEqual(["Fern", "Ivy", "Moss"]);
-      expect(s.blocks.get(ivy)!.values![bed]).toEqual(mine);
-      expect(r.warnings.some((w) => w.includes("doesn't list completely"))).toBe(true);
-    }
+  it("fehlt die CSV, bleibt jede Zeile und der Bericht sagt es", () => {
+    const { s, d, bed, ivy } = start();
+    const { [csvFile]: _, ...rest } = tree;
+    const { r } = load(rest, s);
+    expect(titles(s, "d:" + d.id).sort()).toEqual(["Fern", "Ivy", "Moss"]);
+    expect(s.blocks.get(ivy)!.values![bed]).toEqual(mine);
+    expect(r.warnings.some((w) => w.includes("doesn't list completely"))).toBe(true);
+  });
+
+  it("nennt die CSV lauter andere Zeilen, bleibt Geändertes und jede ihrer Zeilen kommt dazu", () => {
+    const { s, d, bed, ivy } = start();
+    load({ ...tree, [csvFile]: "Name,Bed\nOak,East\nElm,East\nAsh,West\nFir,West\n" }, s);
+    expect(titles(s, "d:" + d.id).sort()).toEqual(["Ash", "Elm", "Fern", "Fir", "Ivy", "Moss", "Oak"]);
+    expect(s.blocks.get(ivy)!.values![bed]).toEqual(mine);
+    // Auch Unverändertes, das nur die frühere CSV kannte, geht nicht, solange die CSV nicht zur Tabelle passt.
+    load({ ...tree, [csvFile]: "Name,Bed\nOak,East\n" }, s);
+    expect(titles(s, "d:" + d.id).sort()).toEqual(["Ash", "Elm", "Fern", "Fir", "Ivy", "Moss", "Oak"]);
   });
 
   it("Teil-Export ohne Zeilenseite, dann der ganze: Inhalt und Kennung bleiben", () => {

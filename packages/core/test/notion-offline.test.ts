@@ -499,15 +499,22 @@ describe("Zeilen, die nur die CSV-Datei kennt", () => {
     expect(found(F.rowCSV)).toEqual(["Tasks / Buy reagents"]);
   });
 
-  it("gleicher Titel und nichts, was die Zeilen unterscheidet: die Zahl stimmt, und der Bericht sagt es", async () => {
+  it("gleicher Titel und nichts, was die Zeilen unterscheidet: keine fehlt, und der Bericht nennt beide", async () => {
     const { w, store: s, found } = await lab({ files: (f, x) => {
       const id = dbNamed(x, "Experiments").rows[1]!.id;
       for (const k of Object.keys(f)) if (k.endsWith(".html")) f[k] = bytes(text(f[k]).replace(new RegExp(`(<tr id="${dashed(id)}">).*?</tr>`, "g"), `$1<td class="cell-title">Western blot</td></tr>`));
       for (const k of Object.keys(f)) if (k.includes(id) && k.endsWith(".html")) delete f[k];
       change(f, dbNamed(x, "Experiments").id, "_all.csv", (t) => t + "Western blot,,Negative,\"March 1, 2026\",\n");
     } });
-    expect(titles(s, "d:" + dsOf(dbNamed(w, "Experiments").id)).filter((t) => t === "Western blot")).toHaveLength(2);
-    expect(found(F.rowCSV)).toEqual(["Experiments / Western blot (several rows have this title and nothing tells them apart: compare them)"]);
+    expect(titles(s, "d:" + dsOf(dbNamed(w, "Experiments").id)).filter((t) => t === "Western blot")).toHaveLength(3);
+    expect(found(F.rowCSV)).toHaveLength(1);
+    expect(found(F.rowCSV)[0]).toMatch(/^Experiments \/ Western blot \(several rows have this title and nothing tells them apart: compare them\)/);
+  });
+
+  it("ähnliche Titel mit gleichen Werten: die Zeile mit Seite steht einmal da, die andere kommt dazu", async () => {
+    const { w, store: s, found } = await lab({ files: (f, x) => change(f, dbNamed(x, "Tasks").id, "_all.csv", (t) => t.replace(/\nBuy reagents(,[^\n]*)/, "\nBuy reagents++$1\nBuy reagents$1")) });
+    expect(tasks(s, w).filter(([t]) => String(t).startsWith("Buy reagents")).map(([t]) => t).sort()).toEqual(["Buy reagents", "Buy reagents++"]);
+    expect(found(F.rowCSV)).toEqual(["Tasks / Buy reagents++"]);
   });
 
   it("eine Zeile der Tabelle ohne Kennung und eine aus der CSV-Datei fallen nicht zusammen", async () => {

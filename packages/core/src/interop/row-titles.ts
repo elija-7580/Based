@@ -10,17 +10,26 @@ export function exactTitle(title: string): string {
   return t === "Untitled" ? "" : t;
 }
 
+/** Notion kürzt den Titel auf der Seite auf 1000 Zeichen; ohne Leerzeichen und Zusätze sind es weniger. */
+const COMPARED_LENGTH = 700;
+
 /**
  * Titel ohne das, was Notion nachweislich nur in einer der beiden Dateien schreibt: Zeilenumbrüche fehlen auf der Seite,
- * Links und Erwähnungen stehen in der CSV mit ihrem Ziel, auf der Seite die Erwähnung mit „@“. Nur als zweite Wahl, siehe `uniquePairs`.
+ * Links und Erwähnungen stehen in der CSV mit ihrem Ziel, auf der Seite die Erwähnung mit „@“, und vor Adressen ergänzt die
+ * CSV „http://“ oder „mailto:“. Nur als zweite Wahl, siehe `uniquePairs`.
  */
 export function plainTitle(title: string): string {
   return exactTitle(title
     .replace(/\[([^\]]*)\]\((?:[^\s()]|\([^\s()]*\))*\)/g, "$1")
     .replace(/ ?\((?:[^\s()]|\([^\s()]*\))*%20[0-9a-f]{32}\.(?:md|html)\)/gi, "")
-    .replace(/(^|\s)@(?=\S)/gu, "$1"))
-    .replace(/\s+/gu, "");
+    .replace(/ ?\(https:\/\/(?:www|app)\.notion\.(?:so|com)\/[^\s()]*\)/gi, "")
+    .replace(/https?:\/\/|mailto:/gi, "")
+    .replace(/(^|[^\p{L}\p{N}])@(?=\S)/gu, "$1"))
+    .replace(/\s+/gu, "").slice(0, COMPARED_LENGTH);
 }
+
+/** So viele Zeilen gleichen Titels werden höchstens mit einer Zeilenseite verglichen. */
+export const MAX_NAMESAKES = 200;
 
 export function groupBy<T>(list: Iterable<T>, key: (x: T) => string): Map<string, T[]> {
   const out = new Map<string, T[]>();
