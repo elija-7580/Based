@@ -1,61 +1,61 @@
-success 62f2cff843ff12ef6dba5ba366c18d3d8dd322fe
-  -  215 [webkit] › e2e/settings.spec.ts:281:5 › Browser storage: 1280×820 light – Zeile vollständig, nichts gekürzt
-  -  216 [webkit] › e2e/settings.spec.ts:281:5 › Browser storage: 900×600 light – Zeile vollständig, nichts gekürzt
-  -  217 [webkit] › e2e/settings.spec.ts:281:5 › Browser storage: 1728×1000 light – Zeile vollständig, nichts gekürzt
-  -  218 [webkit] › e2e/settings.spec.ts:281:5 › Browser storage: 1280×820 dark – Zeile vollständig, nichts gekürzt
-  -  219 [webkit] › e2e/settings.spec.ts:281:5 › Browser storage: 900×600 dark – Zeile vollständig, nichts gekürzt
-  -  220 [webkit] › e2e/settings.spec.ts:281:5 › Browser storage: 1728×1000 dark – Zeile vollständig, nichts gekürzt
-  -  221 [webkit] › e2e/settings.spec.ts:313:5 › Fast start: 1280×820 light – Schalter sichtbar, nichts gekürzt; nach Neustart lädt Based nach Bedarf
-  -  222 [webkit] › e2e/settings.spec.ts:313:5 › Fast start: 900×600 light – Schalter sichtbar, nichts gekürzt; nach Neustart lädt Based nach Bedarf
-  -  223 [webkit] › e2e/settings.spec.ts:313:5 › Fast start: 1728×1000 light – Schalter sichtbar, nichts gekürzt; nach Neustart lädt Based nach Bedarf
-  -  224 [webkit] › e2e/settings.spec.ts:313:5 › Fast start: 1280×820 dark – Schalter sichtbar, nichts gekürzt; nach Neustart lädt Based nach Bedarf
-  -  225 [webkit] › e2e/settings.spec.ts:313:5 › Fast start: 900×600 dark – Schalter sichtbar, nichts gekürzt; nach Neustart lädt Based nach Bedarf
-  -  226 [webkit] › e2e/settings.spec.ts:313:5 › Fast start: 1728×1000 dark – Schalter sichtbar, nichts gekürzt; nach Neustart lädt Based nach Bedarf
-  ✓  214 [webkit] › e2e/shell-parity.spec.ts:194:1 › Import eines ZIPs mit Bild: der Bildblock zeigt das Bild aus dem Asset-Speicher (4.9s)
-  ✓  227 [webkit] › e2e/settings.spec.ts:357:1 › About: „Show licenses“ zeigt die Lizenztexte der eingebauten Pakete (5.1s)
-  ✓  228 [webkit] › e2e/shell-parity.spec.ts:219:1 › Graph zeigt echte Seiten; Suche, Hervorheben, Klick öffnet (5.0s)
-  ✓  230 [webkit] › e2e/sidebar-scroll.spec.ts:10:1 › @smoke Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile bleibt unter der Maus (4.2s)
-  ✓  229 [webkit] › e2e/settings.spec.ts:382:3 › Aufbau: jede Seite kurz, ohne Kästen, Linien bündig mit dem Titel (light) (7.0s)
-  ✓  231 [webkit] › e2e/sidebar-steady.spec.ts:50:1 › Leiste ohne Private: Favorites und Recent, alle Seiten über die Library (6.9s)
-  ✓  232 [webkit] › e2e/settings.spec.ts:382:3 › Aufbau: jede Seite kurz, ohne Kästen, Linien bündig mit dem Titel (dark) (6.7s)
-  ✓  233 [webkit] › e2e/sidebar-steady.spec.ts:85:1 › Recent hält seine Plätze: Öffnen ordnet die Liste nicht um (4.1s)
-  ✓  234 [webkit] › e2e/settings.spec.ts:423:1 › Übersicht: Theme mit Vorschau, Freigabe und Wege wirken sofort und führen zur Seite (3.9s)
-  ✓  236 [webkit] › e2e/settings.spec.ts:449:1 › Alte Adressen öffnen die Seite, auf der ihr Abschnitt jetzt steht, und rollen dorthin (2.7s)
-  ✓  237 [webkit] › e2e/settings.spec.ts:460:1 › Agents: Regeln und Budget stehen mit ihrem „Save“ in einer Karte; Background work ist eine Karte wie die anderen (2.2s)
-  ✓  235 [webkit] › e2e/sidebar-steady.spec.ts:104:1 › Jeder Eintrag bleibt in jedem Bereich an seinem Platz (7.8s)
-  ✓  238 [webkit] › e2e/settings.spec.ts:479:1 › Based MCP verbindet nur Apps; Ideen und Suche stehen bei Models; Sync & server ohne Terminal und Ordner (2.8s)
-  ✓  240 [webkit] › e2e/sweep-findings.spec.ts:10:1 › Kein „to navigate“ von Astryx: Tastenhinweise zeigt Based nur beim Halten von ⌘ (2.9s)
-  ✓  239 [webkit] › e2e/sidebar-steady.spec.ts:144:1 › Recent zeigt eine neu geöffnete Seite sofort, auch mit langem Verlauf (5.1s)
-  ✓  242 [webkit] › e2e/sidebar-steady.spec.ts:156:1 › Ein Bereich im Fuß hat dieselbe Spalte: → hinein, ← zurück, Esc in die Seite (3.2s)
-  ✓  241 [webkit] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen (3.4s)
-  ✓  244 [webkit] › e2e/sweep-findings.spec.ts:47:1 › Voice notes: eigener Leerzustand statt „No meetings yet“ (2.0s)
-  ✓  243 [webkit] › e2e/sidebar-steady.spec.ts:175:1 › Ausgeblendet, aber erreichbar: Today ohne Home, For you ohne Inbox, Library bleibt stehen (4.5s)
-  ✓  246 [webkit] › e2e/sidebar-steady.spec.ts:197:1 › „Restore defaults“ lässt den Seitenbaum, wie er eingestellt ist (4.1s)
-  ✓  247 [webkit] › e2e/sidebar-steady.spec.ts:213:3 › Chat und Projects räumen die fremden Untermenüs weg (1280×820) (4.4s)
-  ✓  245 [webkit] › e2e/team.spec.ts:49:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (11.1s)
-  ✓  248 [webkit] › e2e/sidebar-steady.spec.ts:213:3 › Chat und Projects räumen die fremden Untermenüs weg (1728×1000) (5.3s)
-  ✓  250 [webkit] › e2e/sidebar-steady.spec.ts:253:1 › A pinned Meetings shortcut stays selected until returning to Calendar (4.9s)
-  ✓  249 [webkit] › e2e/team.spec.ts:49:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (10.0s)
-  ✓  251 [webkit] › e2e/today.spec.ts:24:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (4.0s)
-  ✓  253 [webkit] › e2e/today.spec.ts:43:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (4.4s)
-  ✓  252 [webkit] › e2e/team.spec.ts:173:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (9.5s)
-  ✓  254 [webkit] › e2e/today.spec.ts:93:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (3.8s)
-  ✓  256 [webkit] › e2e/today.spec.ts:118:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (3.4s)
-  ✓  255 [webkit] › e2e/team.spec.ts:173:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (10.0s)
-  ✓  257 [webkit] › e2e/today.spec.ts:150:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (4.1s)
-  ✓  259 [webkit] › e2e/today.spec.ts:182:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (3.2s)
-  ✓  260 [webkit] › e2e/today.spec.ts:197:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (2.4s)
-  ✓  261 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (2.2s)
-  ✓  258 [webkit] › e2e/team.spec.ts:281:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (8.5s)
-  ✓  262 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (3.2s)
-  -  264 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
-  ✓  263 [webkit] › e2e/team.spec.ts:281:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (8.2s)
-  ✓  265 [webkit] › e2e/team.spec.ts:318:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (2.0s)
-  ✓  266 [webkit] › e2e/team.spec.ts:332:1 › Team: Agent mit festen Skills und Verbindungen (1.7s)
-  ✓  267 [webkit] › e2e/team.spec.ts:345:1 › Team: Runtimes zeigt, wo Agenten laufen können (1.5s)
-  ✓  268 [webkit] › e2e/team.spec.ts:357:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (2.3s)
-  ✓  269 [webkit] › e2e/team.spec.ts:376:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (4.6s)
-  ✓  270 [webkit] › e2e/team.spec.ts:376:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (4.8s)
+success 95ebd64e345e3736c71020bd4583133b5d8e69d2
+  ✓  243 [webkit] › e2e/team.spec.ts:49:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (12.1s)
+  ✓  246 [webkit] › e2e/sidebar-steady.spec.ts:175:1 › Ausgeblendet, aber erreichbar: Today ohne Home, For you ohne Inbox, Library bleibt stehen (4.5s)
+  ✓  248 [webkit] › e2e/sidebar-steady.spec.ts:197:1 › „Restore defaults“ lässt den Seitenbaum, wie er eingestellt ist (4.7s)
+  ✓  249 [webkit] › e2e/sidebar-steady.spec.ts:213:3 › Chat und Projects räumen die fremden Untermenüs weg (1280×820) (5.2s)
+  ✓  247 [webkit] › e2e/team.spec.ts:49:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (12.3s)
+  ✓  250 [webkit] › e2e/sidebar-steady.spec.ts:213:3 › Chat und Projects räumen die fremden Untermenüs weg (1728×1000) (6.0s)
+  ✓  251 [webkit] › e2e/team.spec.ts:173:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (11.2s)
+  ✓  252 [webkit] › e2e/sidebar-steady.spec.ts:253:1 › A pinned Meetings shortcut stays selected until returning to Calendar (5.9s)
+  ✓  254 [webkit] › e2e/today.spec.ts:24:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (4.6s)
+  ✓  255 [webkit] › e2e/today.spec.ts:43:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (4.9s)
+  ✓  253 [webkit] › e2e/team.spec.ts:173:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (11.0s)
+  ✓  256 [webkit] › e2e/today.spec.ts:93:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (4.8s)
+  ✓  258 [webkit] › e2e/today.spec.ts:118:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (3.2s)
+  ✓  257 [webkit] › e2e/team.spec.ts:281:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (8.9s)
+  ✓  259 [webkit] › e2e/today.spec.ts:150:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (5.6s)
+  ✓  261 [webkit] › e2e/today.spec.ts:182:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (2.9s)
+  ✓  260 [webkit] › e2e/team.spec.ts:281:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (9.6s)
+  ✓  262 [webkit] › e2e/today.spec.ts:197:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (2.6s)
+  ✓  263 [webkit] › e2e/team.spec.ts:318:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (4.4s)
+  ✓  264 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (4.6s)
+  ✓  265 [webkit] › e2e/team.spec.ts:332:1 › Team: Agent mit festen Skills und Verbindungen (3.8s)
+  ✓  266 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (4.7s)
+  -  268 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
+  ✓  267 [webkit] › e2e/team.spec.ts:345:1 › Team: Runtimes zeigt, wo Agenten laufen können (2.8s)
+  ✓  269 [webkit] › e2e/team.spec.ts:357:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (2.4s)
+  ✓  270 [webkit] › e2e/team.spec.ts:376:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (5.5s)
+  ✓  271 [webkit] › e2e/team.spec.ts:376:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (5.6s)
 
+
+  1) [webkit] › e2e/sidebar-scroll.spec.ts:10:1 › @smoke Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile bleibt unter der Maus 
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  getByRole('treeitem').filter({ hasText: /^Seed/ }).last()
+    Expected: "true"
+    Received: "false"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveAttribute" getByRole('treeitem').filter({ hasText: /^Seed/ }).last() with timeout 5000ms
+      - waiting for getByRole('treeitem').filter({ hasText: /^Seed/ }).last()
+        13 × locator resolved to <div data-row="" tabindex="-1" aria-level="1" role="treeitem" class="tree-row" draggable="true" aria-selected="false" aria-label="Seed 024">…</div>
+           - unexpected value "false"
+
+
+      23 |   await tree.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      24 |   await last.click();
+    > 25 |   await expect(last).toHaveAttribute("aria-selected", "true");
+         |                      ^
+      26 |   // Nach oben rollen, die Elternseite aufklappen
+      27 |   await tree.evaluate((el) => { el.scrollTop = 0; });
+      28 |   await expect.poll(() => tree.evaluate((el) => el.scrollTop)).toBe(0);
+        at /home/runner/work/Based/Based/apps/web/e2e/sidebar-scroll.spec.ts:25:22
+
+    Error Context: test-results/sidebar-scroll--smoke-Aufk-f6b30-Zeile-bleibt-unter-der-Maus-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/sidebar-scroll.spec.ts:10:1 › @smoke Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile bleibt unter der Maus 
   20 skipped
-  250 passed (11.8m)
+  249 passed (14.7m)

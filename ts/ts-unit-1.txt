@@ -1,21 +1,21 @@
 --- unit altes Datenformat 1/2
+[22m[39magents-permissions: 200/200 grün (8 bewusst abweichend)
+[22m[39magents-permissions (parse): 5/5 grün (1 bewusst abweichend)
+[22m[39magents-budget: 34/34 grün (9 bewusst abweichend)
 [22m[39magents-linediff: 12/13 grün (1 bewusst abweichend)
 agents-citations: 38/40 grün (2 bewusst abweichend)
 agents-context: 27/28 grün (1 bewusst abweichend)
 agents-queue: 9/9 grün
 agents-skills: 67/67 grün
-[22m[39magents-permissions: 200/200 grün (8 bewusst abweichend)
-[22m[39magents-permissions (parse): 5/5 grün (1 bewusst abweichend)
-[22m[39magents-budget: 34/34 grün (9 bewusst abweichend)
 [22m[39mbrain-routing: 25/25 grün
-     [33m[2m✓[22m[39m Archiv importiert vor dem ersten Versuch (IDs und Stempel bleiben) [33m 504[2mms[22m[39m
-     [33m[2m✓[22m[39m Archiv importiert nach dem ersten Versuch (IDs und Stempel bleiben) [33m 700[2mms[22m[39m
-     [33m[2m✓[22m[39m auch nach dem Löschen der neuesten Blöcke gilt eine neue Seite als unterwegs (Import gelöscht und neu importiert) [33m 1456[2mms[22m[39m
-     [33m[2m✓[22m[39m eine angekommene Seite, hier endgültig gelöscht und neu importiert während des Abgleichs: eine eigene leere Seite, kein fehlender Text, auch nach einem Neustart [33m 752[2mms[22m[39m
+     [33m[2m✓[22m[39m Archiv importiert vor dem ersten Versuch (IDs und Stempel bleiben) [33m 757[2mms[22m[39m
+     [33m[2m✓[22m[39m Archiv importiert nach dem ersten Versuch (IDs und Stempel bleiben) [33m 594[2mms[22m[39m
+     [33m[2m✓[22m[39m auch nach dem Löschen der neuesten Blöcke gilt eine neue Seite als unterwegs (Import gelöscht und neu importiert) [33m 1887[2mms[22m[39m
+     [33m[2m✓[22m[39m eine angekommene Seite, hier endgültig gelöscht und neu importiert während des Abgleichs: eine eigene leere Seite, kein fehlender Text, auch nach einem Neustart [33m 1183[2mms[22m[39m
+[22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss NotSavedError: collab state not saved
 [22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss NotSavedError: collab state not saved
 The above error occurred in one of your React components.
 React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
-[22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss NotSavedError: collab state not saved
 The above error occurred in one of your React components.
 React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
 The above error occurred in one of your React components.
@@ -38,13 +38,13 @@ The above error occurred in the <Crash> component.
 React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
 The above error occurred in one of your React components.
 React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
-The above error occurred in one of your React components.
-React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
-The above error occurred in one of your React components.
-React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
-The above error occurred in one of your React components.
-React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
 [22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss NotSavedError: collab state not saved
+The above error occurred in one of your React components.
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
+The above error occurred in one of your React components.
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
+The above error occurred in one of your React components.
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
 The above error occurred in the <Panel> component.
 React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
 [2m      Tests [22m [1m[32m6122 passed[39m[22m[2m | [22m[33m14 skipped[39m[90m (6136)[39m

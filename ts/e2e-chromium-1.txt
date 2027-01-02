@@ -1,61 +1,61 @@
-success 62f2cff843ff12ef6dba5ba366c18d3d8dd322fe
-  ✓  376 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory (4.4s)
-  ✓  379 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings (4.3s)
-  ✓  378 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail (6.0s)
-  ✓  377 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar (10.9s)
-  ✓  380 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes (4.2s)
-  ✓  381 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf People (4.3s)
-  ✓  383 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps (3.9s)
-  ✓  382 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive (4.5s)
-  ✓  386 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash (2.9s)
-  ✓  384 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates (5.4s)
-  ✓  385 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph (4.8s)
-  ✓  388 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections (5.4s)
-  ✓  387 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat (8.5s)
-  ✓  389 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup (10.3s)
-  ✓  391 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync (6.8s)
-  ✓  390 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome (10.9s)
-  ✓  392 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents (5.7s)
-  ✓  393 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications (5.7s)
-  ✓  394 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace (6.3s)
-  ✓  395 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import (6.0s)
-  ✓  398 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings (4.3s)
-  ✓  396 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance (11.8s)
-  ✓  397 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor (11.4s)
-  ✓  400 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account (3.8s)
-  ✓  401 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps (2.7s)
-  ✓  399 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language (9.2s)
-  ✓  404 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about (4.1s)
-  ✓  402 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates (5.1s)
-  ✓  403 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics (8.7s)
+success 95ebd64e345e3736c71020bd4583133b5d8e69d2
+  ✓  347 [chromium] › e2e/switch-parity.spec.ts:90:1 › Einstellungen → Pages: neue Seiten mit Serif und voller Breite, Rechtschreibprüfung aus (4.8s)
+  ✓  349 [chromium] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (4.5s)
+  ✓  350 [chromium] › e2e/switch-parity.spec.ts:109:1 › Bild: Doppelklick zeigt es groß, Esc schließt; Breite bleibt nach dem Neuladen (4.4s)
+  ✓  352 [chromium] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (2.0s)
+  ✓  351 [chromium] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (3.4s)
+  ✓  348 [chromium] › e2e/start-hang.spec.ts:227:1 › Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen (11.4s)
+  ✓  353 [chromium] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (2.4s)
+  ✓  354 [chromium] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (2.9s)
+  ✓  355 [chromium] › e2e/start-hang.spec.ts:256:1 › Astra E18-029: der allererste Schirm lädt nicht: eine Meldung mit „Try again“, kein leerer Workspace (1.7s)
+  ✓  356 [chromium] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (3.0s)
+  ✓  357 [chromium] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (3.1s)
+  ✓  359 [chromium] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (2.6s)
+  ✓  360 [chromium] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (2.3s)
+  ✓  362 [chromium] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (3.0s)
+  ✓  363 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Library (6.5s)
+  ✓  361 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox (11.8s)
+  ✓  358 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Home (15.3s)
+  ✓  364 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Page (8.2s)
+  ✓  366 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks (9.1s)
+  ✓  367 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects (7.4s)
+  ✓  368 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Project (8.4s)
+  ✓  365 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Database (23.7s)
+  ✓  369 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents (11.0s)
+  ✓  370 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs (7.9s)
+  ✓  373 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans (3.3s)
+  ✓  372 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads (5.6s)
+  ✓  371 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines (9.1s)
+  ✓  374 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics (4.9s)
+  ✓  375 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory (4.1s)
+  ✓  378 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings (4.1s)
+  ✓  377 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail (5.6s)
+  ✓  379 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes (3.9s)
+  ✓  376 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar (10.3s)
+  ✓  380 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf People (3.9s)
+  ✓  381 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive (4.0s)
+  ✓  382 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps (3.8s)
+  ✓  383 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates (5.2s)
+  ✓  385 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash (2.8s)
+  ✓  384 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph (4.6s)
+  ✓  387 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections (5.2s)
+  ✓  386 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat (8.1s)
+  ✓  388 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup (9.2s)
+  ✓  390 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync (6.2s)
+  ✓  389 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome (10.0s)
+  ✓  391 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents (5.3s)
+  ✓  392 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications (5.3s)
+  ✓  393 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace (6.1s)
+  ✓  394 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import (5.7s)
+  ✓  397 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings (4.1s)
+  ✓  395 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance (11.1s)
+  ✓  396 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor (10.8s)
+  ✓  399 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account (3.5s)
+  ✓  398 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language (8.7s)
+  ✓  400 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps (2.5s)
+  ✓  401 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates (4.7s)
+  ✓  403 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about (3.8s)
+  ✓  402 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics (8.0s)
 
-
-  1) [chromium] › e2e/create-anything.spec.ts:85:1 › ⌘K: Art bei jedem Treffer, Personen werden gefunden, → zeigt Aktionen 
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: getByTestId('qf-actions').getByRole('option', { name: 'Open' })
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" getByTestId('qf-actions').getByRole('option', { name: 'Open' }) with timeout 5000ms
-      - waiting for getByTestId('qf-actions').getByRole('option', { name: 'Open' })
-
-
-      105 |   await page.keyboard.press("ArrowRight");
-      106 |   const actions = page.getByTestId("qf-actions");
-    > 107 |   await expect(actions.getByRole("option", { name: "Open" })).toBeVisible();
-          |                                                               ^
-      108 |   await expect(actions.getByRole("option", { name: "Copy link" })).toBeVisible();
-      109 |   await expect(page.getByTestId("qf-head")).toHaveText("Actions · Quentin Quickfind");
-      110 |   await page.keyboard.press("ArrowLeft");
-        at /home/runner/work/Based/Based/apps/web/e2e/create-anything.spec.ts:107:63
-
-    Error Context: test-results/create-anything-⌘K-Art-bei-55732-n-gefunden-→-zeigt-Aktionen-chromium/error-context.md
-
-  1 flaky
-    [chromium] › e2e/create-anything.spec.ts:85:1 › ⌘K: Art bei jedem Treffer, Personen werden gefunden, → zeigt Aktionen 
   13 skipped
-  389 passed (12.9m)
+  390 passed (10.8m)
