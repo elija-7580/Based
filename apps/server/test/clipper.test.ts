@@ -59,8 +59,6 @@ function open(html: string, url = "https://example.com/post") {
   vi.stubGlobal("document", dom.window.document);
   vi.stubGlobal("location", dom.window.location);
   vi.stubGlobal("getComputedStyle", dom.window.getComputedStyle.bind(dom.window));
-  // JSDOM hat kein Layout: jeder Text bekommt eine Fläche. Was Layout braucht, prüft apps/web/e2e/clipper-hidden.spec.ts.
-  dom.window.Range.prototype.getClientRects = () => [{ width: 10, height: 10, right: 10, bottom: 10 }];
   return dom.window;
 }
 

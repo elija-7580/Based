@@ -133,15 +133,31 @@ async function showUnsent() {
 
 const originOf = (server) => { const url = new URL(server); return `${url.protocol}//${url.hostname}/*`; };
 
-/** Was nicht verbunden ist, behält keinen Zugriff; der Host der bestehenden Verbindung schon. */
+/** Der jüngste Versuch zu verbinden. Antwortet ein älterer erst danach, zählt er nicht mehr. */
+let connecting;
+
+/** Was nicht verbunden ist, behält keinen Zugriff; der Host der bestehenden oder gerade entstehenden Verbindung schon. */
 async function giveBackAccess(server) {
-  if (!settings.server || originOf(server) !== originOf(settings.server)) await ext.permissions.remove({ origins: [originOf(server)] }).catch(() => false);
+  if (![settings.server, connecting?.server].some((s) => s && originOf(s) === originOf(server))) await ext.permissions.remove({ origins: [originOf(server)] }).catch(() => false);
+}
+
+/** Ein gescheiterter Versuch hinterlässt weder Entwurf noch Zugriff; ein überholter ändert am jüngeren nichts. */
+async function connectFailed(attempt, error) {
+  const latest = connecting === attempt;
+  if (latest) {
+    connecting = undefined;
+    await session.remove("draft");
+  }
+  await giveBackAccess(attempt.server);
+  if (latest) say(error.message, true);
 }
 
 /** Prüft Adresse und Token am Server und merkt sich beides erst, wenn es passt. */
-async function connect({ server, token }) {
+async function connect(attempt) {
+  const { server, token } = attempt;
   say("Connecting…");
   const allowed = allowedTargets(await client({ server, token }).commands());
+  if (connecting !== attempt) return giveBackAccess(server);
   if (!allowed.length) throw new Error("This token may not add anything. Allow the commands listed above for at least one destination.");
   const before = settings.server;
   // Adresse und Token wechseln zusammen und erst, wenn der neue Server geantwortet hat.
@@ -167,19 +183,19 @@ async function openClip() {
 $("connect").addEventListener("submit", async (event) => {
   event.preventDefault();
   $("connect-save").disabled = true;
-  let server;
+  let attempt;
   try {
-    server = serverURL($("server").value);
+    const server = serverURL($("server").value);
     const token = tokenFor($("token").value, server, settings);
     // Die Frage des Browsers kann dieses Popup schließen. Der Entwurf bringt das nächste Öffnen hierher zurück.
     // Ohne `await`: nur direkt nach dem Klick darf gefragt werden.
-    void session.set({ draft: { server, token } });
+    connecting = attempt = { server, token };
+    void session.set({ draft: attempt });
     if (!(await ext.permissions.request({ origins: [originOf(server)] }))) throw new Error("The clipper needs access to your server to save anything.");
-    await connect({ server, token });
+    await connect(attempt);
   } catch (e) {
-    await session.remove("draft");
-    if (server) await giveBackAccess(server);
-    say(e.message, true);
+    if (attempt) await connectFailed(attempt, e);
+    else say(e.message, true);
   }
   $("connect-save").disabled = false;
 });
@@ -237,11 +253,8 @@ if (draft && !draftAllowed) await session.remove("draft");
 if (draftAllowed) {
   show(false);
   $("server").value = draft.server;
-  try { await connect(draft); } catch (e) {
-    await session.remove("draft");
-    await giveBackAccess(draft.server);
-    say(e.message, true);
-  }
+  connecting = draft;
+  try { await connect(draft); } catch (e) { await connectFailed(draft, e); }
 } else if (settings.server && settings.token) {
   await openClip();
   if (!$("save").disabled) $("save").focus();

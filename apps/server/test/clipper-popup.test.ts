@@ -110,4 +110,27 @@ describe("Web-Clipper: Popup", () => {
     await same.ready;
     expect([...same.permissions]).toEqual([`${A}/*`]);
   });
+
+  it("keeps the newer connection when a resumed one answers late", async () => {
+    const C = "https://c.example.com";
+    for (const outcome of ["answers", "fails"]) {
+      let late!: () => void;
+      const slow = new Promise<void>((r) => { late = r; });
+      const popup = await open({ local: connected, session: { draft: { server: B, token: NEXT } }, granted: [`${A}/*`, `${B}/*`], answer: async (c) => {
+        if (!c.url.startsWith(B)) return reply(c, "");
+        await slow;
+        if (outcome === "fails") throw new TypeError("Failed to fetch");
+        return reply(c, "");
+      } });
+      await vi.waitFor(() => expect(popup.el("status").textContent).toBe("Connecting…"));
+      popup.connect(C, "bdm_invented-third-token");
+      await vi.waitFor(() => expect(popup.el("status").textContent).toBe("Connected."));
+      late();
+      await popup.ready;
+      expect(popup.areas.local.data, outcome).toMatchObject({ server: C, token: "bdm_invented-third-token" });
+      expect(popup.el("status").textContent, outcome).toBe("Connected.");
+      expect([...popup.permissions], outcome).toEqual([`${C}/*`]);
+      vi.resetModules();
+    }
+  });
 });

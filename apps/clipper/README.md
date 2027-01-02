@@ -46,9 +46,9 @@ old connection stays until the new one works. Revoke the entry in Based to end a
 
 - Needs a Based server (Cloud or own). “This Mac” (stdio) has no token to enter.
 - Images stay links to the original site. Frames, canvas and PDF pages can't be clipped.
-- Leaving out hidden text is not a guarantee. Only clear cases are left out, so that no visible text is lost. Text that is
-  almost transparent, tiny, cut off, covered by something else or in the colour of its background can end up in a clip.
-  So can text that fades in. Collapsed sections are left out.
+- Only text that is clearly switched off is left out: `display: none`, `visibility: hidden`, collapsed sections and the usual
+  one-pixel boxes for screen readers. Text that is moved off the page, transparent, tiny or covered by something else can
+  end up in a clip.
 - Clips are cut at 200,000 characters. The popup says so before and after saving, and the clip ends with a note.
 - If the connection breaks after Based created a page or row but before its answer arrived, trying again can add a
   second one. The Inbox is not affected.

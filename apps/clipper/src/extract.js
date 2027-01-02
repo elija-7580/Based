@@ -17,60 +17,31 @@ export function extractPage({ kind, limit = Infinity } = {}) {
   const ZERO_WIDTH_SPACE = "\u200B";
   const tag = (n) => n.localName;
 
-  // Unsichtbares gehört nicht in den Clip: niemand hat es gelesen, und Agenten läsen es in Based mit.
-  // `aria-hidden` zählt nicht dazu, das ist zu sehen und wird nur nicht vorgelesen.
-  // Abgelöste Kopien (eine Auswahl) sind schon gefiltert und haben keine berechneten Stile.
-  // Im Zweifel bleibt Text stehen: Sichtbares zu verlieren ist schlimmer, als Verstecktes mitzunehmen. Keine Regel fragt,
-  // wo etwas gerade auf dem Bildschirm steht, sonst hinge der Clip davon ab, wohin gerollt ist.
-  const FAR_OFF = -4000;
+  // Eindeutig Ausgeblendetes gehört nicht in den Clip: niemand hat es gelesen, und Agenten läsen es in Based mit.
+  // Bewusst nur, was nach CSS sicher nicht zu sehen ist. Lage, Deckkraft und Größe zählen nicht: jede Regel dafür hat auf
+  // echten Seiten sichtbaren Text gekostet, und der fehlt dann still. Im Zweifel bleibt Text stehen.
+  // `aria-hidden` ist zu sehen und wird nur nicht vorgelesen. Abgelöste Kopien (eine Auswahl) sind schon gefiltert.
   const visibleStyle = (n) => getComputedStyle(n).visibility === "visible";
-  const placed = (style) => ["absolute", "fixed"].includes(style.position);
-  const clippedAway = (n, style) => {
-    if (["contents", "inline"].includes(style.display)) return false;
-    if (/^inset\((?:[5-9]\d|100)(?:\.\d+)?%\)$|^circle\(0/.test(style.clipPath)) return true;
-    const [top, right, bottom, left] = (/^rect\((.*)\)$/.exec(style.clip)?.[1] ?? "").split(/,\s*|\s+/).map(parseFloat);
-    if (placed(style) && (right - left <= 1 || bottom - top <= 1)) return true;
-    const flat = (style.overflowX !== "visible" && n.offsetWidth <= 1) || (style.overflowY !== "visible" && n.offsetHeight <= 1);
-    // Ein Kasten schneidet nicht ab, was sich an einem Element außerhalb von ihm ausrichtet.
-    return flat && !Array.from(n.querySelectorAll("*")).some((c) => placed(getComputedStyle(c)) && !n.contains(c.offsetParent));
+  // Mit `::details-content` kann eine Seite den Inhalt auch zugeklappt zeigen.
+  const folded = (n) => n?.localName === "details" && !n.open && getComputedStyle(n, "::details-content").contentVisibility === "hidden";
+  /** Das übliche Muster „nur für Vorleser“: ein Kasten von einem Pixel, der alles darin abschneidet. */
+  const readAloudOnly = (n, style) => {
+    const escapes = (c) => ["absolute", "fixed"].includes(getComputedStyle(c).position) && !n.contains(c.offsetParent);
+    return ["absolute", "fixed"].includes(style.position) && style.overflowX === "hidden" && style.overflowY === "hidden"
+      && n.offsetWidth <= 1 && n.offsetHeight <= 1 && !Array.from(n.querySelectorAll("*")).some(escapes);
   };
-  const rightToLeft = (n) => { for (let e = n; e; e = e.parentElement) if (getComputedStyle(e).direction === "rtl") return true; return false; };
-  /**
-   * Mit `left: -9999px` und Ähnlichem aus der Seite geschoben, samt allem Inhalt. Eine Scroll-Sperre schiebt die Seite auch
-   * weit nach oben, aber nie um mehr als ihre eigene Höhe. Von rechts nach links liegt links der Seite Erreichbares.
-   */
-  const pushedOff = (n, style) => placed(style) && (parseFloat(style.top) + Math.max(n.offsetHeight, n.scrollHeight) < FAR_OFF
-    || (parseFloat(style.left) + Math.max(n.offsetWidth, n.scrollWidth) < FAR_OFF && !rightToLeft(n)));
   /** Mit allem darin unsichtbar. */
   const invisible = (n) => {
     if (!n.isConnected) return false;
-    const fold = n.parentElement;
-    if (fold?.localName === "details" && !fold.open && n !== fold.querySelector(":scope > summary")) return true;
+    if (folded(n.parentElement) && n !== n.parentElement.querySelector(":scope > summary")) return true;
     const style = getComputedStyle(n);
-    if (style.display === "none" || style.contentVisibility === "hidden") return true;
-    // Was eine Seite erst beim Rollen einblendet, hat einen Übergang oder eine Animation und gehört zum Text.
-    const fades = style.animationName !== "none" || style.transitionDuration.split(",").some((d) => parseFloat(d) > 0);
-    if (style.opacity === "0" && style.display !== "contents" && !fades) return true;
+    if (style.display === "none") return true;
     // In einem unsichtbaren Element kann ein sichtbares stehen.
     if (style.visibility !== "visible" && !Array.from(n.querySelectorAll("*")).some(visibleStyle)) return true;
-    return clippedAway(n, style) || pushedOff(n, style);
+    return readAloudOnly(n, style);
   };
   const skipped = (n) => n.matches(SKIP) || invisible(n);
-  /** Text, der eine Fläche hat und nicht mit `text-indent` aus seinem eigenen Block geschoben ist. */
-  const shown = (text) => {
-    const parent = text.parentElement;
-    if (!text.isConnected || !text.nodeValue.trim()) return true;
-    if (!visibleStyle(parent) || (parent.localName === "details" && !parent.open)) return false;
-    const range = document.createRange();
-    range.selectNodeContents(text);
-    const boxes = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
-    if (!boxes.length) return false;
-    if (!(parseFloat(getComputedStyle(parent).textIndent) < FAR_OFF)) return true;
-    let own = parent;
-    while (own.parentElement && getComputedStyle(own).display === "inline") own = own.parentElement;
-    const { left } = own.getBoundingClientRect();
-    return boxes.some((r) => r.right > left);
-  };
+  const shown = (text) => !text.isConnected || (visibleStyle(text.parentElement) && !folded(text.parentElement));
 
   const address = (value) => {
     if (!value) return undefined;
@@ -106,10 +77,10 @@ export function extractPage({ kind, limit = Infinity } = {}) {
     const fence = "`".repeat(longest + 1), pad = code.startsWith("`") || code.endsWith("`") ? " " : "";
     return fence + pad + code + pad + fence;
   };
-  /** Der sichtbare Text, wie er dasteht. */
+  /** Der Text von Code, wie er dasteht, auch der von Schaltflächen darin. */
   const plain = (n) => {
     if (n.nodeType === 3) return shown(n) ? n.nodeValue : "";
-    if (n.nodeType !== 1 || skipped(n)) return "";
+    if (n.nodeType !== 1 || invisible(n)) return "";
     return tag(n) === "br" ? "\n" : Array.from(n.childNodes, plain).join("");
   };
   const inline = (node, inLink = false) => {
@@ -162,8 +133,6 @@ export function extractPage({ kind, limit = Infinity } = {}) {
         }
       };
       collect(item);
-      // Ein Punkt, dessen Text nicht zu sehen ist, hinterlässt auch keinen leeren.
-      if (!tidy(own) && !nested.some(Boolean) && item.textContent.trim()) continue;
       const marker = tag(node) === "ol" ? `${number++}.` : "-";
       lines.push(`${marker} ${tidy(own)}`, ...nested.map((n) => n.replace(/^(?=.)/gm, "    ")));
     }
@@ -229,7 +198,7 @@ export function extractPage({ kind, limit = Infinity } = {}) {
       const text = node.nodeValue.slice(node === range.startContainer ? range.startOffset : 0, node === range.endContainer ? range.endOffset : undefined);
       return text && shown(node) ? document.createTextNode(text) : undefined;
     }
-    if (node.nodeType !== 1 || skipped(node)) return undefined;
+    if (node.nodeType !== 1 || invisible(node)) return undefined;
     const copy = node.cloneNode(false);
     copy.append(...Array.from(node.childNodes, (c) => copyVisible(c, range)).filter(Boolean));
     return copy.hasChildNodes() || !node.hasChildNodes() ? copy : undefined;
