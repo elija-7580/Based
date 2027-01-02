@@ -1,20 +1,10 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPaste]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:383: error: -[BasedUITests.BasedUITests testPaste] : failed - Missing: New page
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:385: error: -[BasedUITests.BasedUITests testPaste] : XCTAssertTrue failed - The page is not drawn by iOS
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:372: error: -[BasedUITests.BasedUITests testPaste] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type TextView` -> `Elements matching predicate '"page-title" IN identifiers'`, given input App element pid: 18732
-Test Case '-[BasedUITests.BasedUITests testPaste]' failed (91.181 seconds).
-Test Suite 'BasedUITests' failed at 2027-01-02 14:45:49.412.
-Test Suite 'BasedUITests.xctest' failed at 2027-01-02 14:45:49.413.
-Test Suite 'Selected tests' failed at 2027-01-02 14:45:49.414.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testPaste]' passed (96.714 seconds).
+** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPasteInTitle]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:425: error: -[BasedUITests.BasedUITests testPasteInTitle] : XCTAssertEqual failed: ("Trip home") is not equal to ("Trip to the sea and home")
-Test Case '-[BasedUITests.BasedUITests testPasteInTitle]' failed (327.668 seconds).
-Test Suite 'BasedUITests' failed at 2027-01-02 14:52:32.920.
-Test Suite 'BasedUITests.xctest' failed at 2027-01-02 14:52:32.921.
-Test Suite 'Selected tests' failed at 2027-01-02 14:52:32.922.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testPasteInTitle]' passed (276.394 seconds).
+** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTable]' started.
-Test Case '-[BasedUITests.BasedUITests testTable]' passed (454.079 seconds).
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (404.943 seconds).
 ** TEST EXECUTE SUCCEEDED **
