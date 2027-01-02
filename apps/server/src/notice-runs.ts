@@ -3,7 +3,6 @@
 
 import { AGENT_TYPE, AgentStore, getRecord, isSquadPartOf, isToolRequest, MAIN_AGENT_ID, type AgentData, type Rec, type RunData } from "@based/brain";
 import { canonicalEqual, type WorkspaceStore } from "@based/core";
-import type { SqlDatabase } from "@based/sync";
 
 // Zuordnung von Läufen für Sicherheitshinweise (#855). Nur lesen: nichts hier erlaubt, startet oder beendet einen Lauf.
 // `parentID` allein beweist nichts, `create_run` nimmt `parent_run` ungeprüft vom Aufrufer an.
@@ -18,21 +17,19 @@ export interface NoticeRuns {
   canReadRun: (id: string) => boolean;
 }
 
-/** Was der Server über die Auftraggeber eines Laufs weiß. Das ist das Recht des Laufs, etwas auszuführen, kein Leserecht:
- * Ein gesperrter Lauf bleibt lesbar, und ein erlaubter Lauf macht niemanden zum Leser. */
-export interface RunRights {
-  /** Kein Konto hinter dem Lauf ist gesperrt (RunAccess). Ohne Eintrag ebenfalls `true`. */
-  allowed: (id: string) => boolean;
+/** Was der Server über die Konten hinter einem Lauf weiß (RunAccess). Das ist das Recht des Laufs, etwas auszuführen, kein
+ * Leserecht: Ein gesperrter Lauf bleibt lesbar, und ein erlaubter Lauf macht niemanden zum Leser. */
+export interface RunBackers {
+  /** Kein Konto hinter dem Lauf ist gesperrt. Ohne Eintrag ebenfalls `true`. */
+  allowed(id: string): boolean;
   /** Konten außer dem Besitzer, die den Lauf beauftragt haben, sortiert. Leer: Besitzer, Server oder vor dieser Erfassung. */
-  askers: (id: string) => readonly string[];
+  askers(id: string): readonly string[];
+  /** Dazu die Konten, deren Text der Lauf verwendet. Davon hängt ab, ob er persönliche Verbindungen und den Rechner nutzt. */
+  accounts(id: string): readonly string[];
 }
 
-/** Liest nur. Die Tabelle gehört RunAccess und besteht, sobald der Server läuft. */
-export const runAskers = (db: SqlDatabase) => (id: string): string[] =>
-  db.all("SELECT account FROM server_run_access WHERE id = ? ORDER BY account", [id]).map(row => String(row.account));
-
 /** Je Anfrage neu anlegen, damit gelöschte Läufe und geänderte Rechte sofort zählen. */
-export function noticeRuns(store: WorkspaceStore, rights: RunRights): NoticeRuns {
+export function noticeRuns(store: WorkspaceStore, backers: RunBackers): NoticeRuns {
   const agents = new AgentStore(store);
   const roots = new Map<string, string | undefined>();
 
@@ -44,12 +41,12 @@ export function noticeRuns(store: WorkspaceStore, rights: RunRights): NoticeRuns
     return agent && { rules: agent.permissions, connections: agent.connections, writes: agent.writeScope, account: agent.account };
   };
   /** Zweimal „gesperrt“ sagt nur, dass beide nichts mehr dürfen, nicht für wen sie liefen. Zweimal „erlaubt“ gilt auch
-   * für zwei verschiedene Admins. Deshalb zählen nur erlaubte Läufe derselben Auftraggeber zusammen. */
-  const sameAskers = (child: string, parent: string): boolean => rights.allowed(child) && rights.allowed(parent)
-    && canonicalEqual(rights.askers(child), rights.askers(parent));
+   * für zwei verschiedene Admins oder wenn nur einer der Läufe fremden Text verwendet. Im Zweifel bleiben sie getrennt. */
+  const sameBackers = (child: string, parent: string): boolean => backers.allowed(child) && backers.allowed(parent)
+    && canonicalEqual(backers.askers(child), backers.askers(parent)) && canonicalEqual(backers.accounts(child), backers.accounts(parent));
   const sameScope = (child: Rec<RunData>, parent: Rec<RunData>): boolean => {
     if (child.data.projectID !== parent.data.projectID || child.data.deviceID !== parent.data.deviceID
-      || child.data.account !== parent.data.account || !sameAskers(child.id, parent.id)) return false;
+      || child.data.account !== parent.data.account || !sameBackers(child.id, parent.id)) return false;
     if (child.data.agentID === parent.data.agentID) return true;
     const own = scope(child.data.agentID), above = scope(parent.data.agentID);
     return !!own && !!above && canonicalEqual(own, above);

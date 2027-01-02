@@ -315,7 +315,8 @@ Zustand für die Oberfläche: `GET /agents/v1/providers` (Owner) → `{ executes
 
 Führt der Server keine Läufe aus, tun es die offenen Apps. Damit ein Lauf nur auf einem Gerät beginnt, fragt die App vorher
 `POST /agents/v1/runs/claim` (Owner) mit `{ run, attempt, owner }` → `{ granted }`. Die Zusage gilt fünf Minuten, steht nur im
-Speicher und ist für denselben `owner` wiederholbar. Ältere Server antworten 404, dann beginnt die App wie früher.
+Speicher und ist für denselben `owner` wiederholbar. Schränken Texte anderer den Lauf
+ein, nennt die Antwort auch `personal` und `computes` ([Rechte](architecture/workspace-scope.md#zwei-rechte)). Ältere Server antworten 404, dann beginnt die App wie früher.
 
 Abo-Verbrauch (12.12.2026, Vorbild Orca): `GET /agents/v1/usage` (Owner) → `{ usage: [{ id: "claude" | "chatgpt",
 name, state: "ok" | "signedOut" | "expired" | "error", plan?, note?, windows: [{ label, usedPercent, resetsAt? }] }] }`.
@@ -758,8 +759,8 @@ Bei Ausfall der Auswertung bleiben Anmeldung und Werkzeugentscheidungen unverän
   anhand ihrer Protokollnummer unterscheiden.
 - **Unteraufträge.** Sie zählen zum obersten Lauf, wenn der Speicher denselben Auftrag belegt (Teil eines Squads,
   gleiche Aufgabe oder Aufgabenzeile), Projekt und Gerät übereinstimmen, dieselben Konten beide Läufe beauftragt
-  haben und beide heute noch ausführen dürfen. Ist ein Lauf gesperrt, bleiben sie getrennt, auch wenn es beide sind:
-  Zwei Sperren belegen keinen gemeinsamen Auftrag. Frühere Rechte hält das Protokoll nicht fest. Ein übergeordneter
+  haben, beide mit Texten derselben Konten arbeiten und beide heute noch ausführen dürfen. Ist ein Lauf gesperrt,
+  bleiben sie getrennt, auch wenn es beide sind: Zwei Sperren belegen keinen gemeinsamen Auftrag. Frühere Rechte hält das Protokoll nicht fest. Ein übergeordneter
   Lauf allein genügt nicht: Nachfragen, Chats und Anfragen von außen bleiben eigene Aufträge.
 - **Link zum Lauf.** `runID` steht nur dabei, solange der Lauf im Workspace vorhanden ist. Lesen dürfen ihn Besitzer
   und Admins, auch wenn er selbst nichts mehr ausführen darf. Beim Klick fragt die App die Hinweise neu ab und öffnet
@@ -915,7 +916,7 @@ Kommandozeile eines Agenten werden abgelehnt. Eigene oder geänderte Agenten: `-
 | Route | Zweck |
 |---|---|
 | `GET /coding/agents` | eingeschaltete Agenten |
-| `GET/POST /coding/sessions` | Neue Sitzung mit `{agent, cwd, account?, mode?, resume?, handoffFrom?, carryTranscript?, model?, thinking?}`. Eine Übergabe mit `handoffFrom` startet eine neue Sitzung mit dem bisherigen Kontext. Mit `carryTranscript: true` zeigt auch die neue Sitzung den bisherigen Verlauf an. Die Auswahl für `model` und `thinking` liefert `GET /coding/models`. Mit `work: {rowID, runID}` gehört die Sitzung zu einer Aufgabe: Hält der Server den Arbeitsbereich, führt er den Stand am Lauf nach und gibt der Sitzung die Based-Werkzeuge. Die Liste nennt mit `place` die dauerhafte Kennung des Servers. |
+| `GET/POST /coding/sessions` | Neue Sitzung mit `{agent, cwd, account?, mode?, resume?, handoffFrom?, carryTranscript?, model?, thinking?}`. Eine Übergabe mit `handoffFrom` startet eine neue Sitzung mit dem bisherigen Kontext. Mit `carryTranscript: true` zeigt auch die neue Sitzung den bisherigen Verlauf an. Die Auswahl für `model` und `thinking` liefert `GET /coding/models`. Mit `work: {rowID, runID}` gehört die Sitzung zu einer Aufgabe: Hält der Server den Arbeitsbereich, führt er den Stand am Lauf nach und gibt der Sitzung die Based-Werkzeuge. Mit `run: {id, personal, computes, elsewhere?}` arbeitet sie für einen Lauf, den eine App ausführt: `false` schränkt ein, `elsewhere` heißt, dass ihn ein anderer Server verwaltet. Die Antwort nennt `run` und `contained`. Die Liste nennt mit `place` die dauerhafte Kennung des Servers. |
 | `GET /coding/models?agent=<id>[&refresh=1]` | Modelle und Denkstufen, die die angemeldete CLI anbietet: `{agent, models: [{id, name, description?, efforts?: [{id, name}], effort?}], current, at}`. Der Server startet dafür eine kurze Sitzung ohne Prompt und merkt sich das Ergebnis 30 Minuten; meldet die CLI keine Auswahl, ist die Liste leer |
 | `GET /coding/sessions/:id/events?since=N&wait=ms` | ChatEvents ab N, Long-Poll bis 25 s |
 | `POST /coding/sessions/:id/prompt` `{prompt}` | Turn starten (202; läuft schon einer: 409) |

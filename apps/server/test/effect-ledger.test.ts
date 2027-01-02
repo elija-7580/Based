@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { EMPTY } from "@based/brain";
 import { createApp } from "../src/app.js";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
 import { accountInput, ME, until } from "./mail-helpers.js";
@@ -112,7 +113,7 @@ it("leaves an approval alone that another server of the same workspace asked for
     let id = "";
     createToolRequest(asking!.store, { name: "mail_send", title: "Test", input, actor: { kind: "agent", name: "one" }, onCreated: (run) => { id = run; new EffectLedger(asking!.db).record(run, undefined, "mail_send", input); } });
     // Ein Gerät trägt die Anfrage und die Zustimmung zu beiden Servern; der andere sieht sie zuerst.
-    other!.runs.createRun(structuredClone(asking!.runs.run(id)!.data), id);
+    other!.runs.createRun(structuredClone({ ...asking!.runs.run(id)!.data, instructions: EMPTY, system: EMPTY }), id);
     answerToolRequest(other!.store, id, true);
     await new Promise((r) => setTimeout(r, 150));
     expect(other!.runs.run(id)!.data.status).toBe("queued");

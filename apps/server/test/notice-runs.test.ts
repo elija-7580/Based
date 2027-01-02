@@ -5,7 +5,7 @@ import { AGENT_TYPE, AgentStore, MAIN_AGENT_ID, putRecord, removeRecord, RUN_TYP
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { AuditLog, type AuditEntry } from "../src/audit.js";
-import { noticeRuns, runAskers } from "../src/notice-runs.js";
+import { noticeRuns } from "../src/notice-runs.js";
 import { securityNotices, type SecurityNotice } from "../src/security-notifications.js";
 import { auth, get, startApp } from "./helpers.js";
 
@@ -26,10 +26,14 @@ function put(store: WorkspaceStore, id: string, data: Partial<RunData> = {}): st
 function workspace() {
   let time = 1_000;
   const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence(), now: () => ++time });
-  const revoked = new Set<string>(), askers = new Map<string, string[]>();
-  const runs = () => noticeRuns(store, { allowed: id => !revoked.has(id), askers: id => askers.get(id) ?? [] });
+  const revoked = new Set<string>(), askers = new Map<string, string[]>(), sources = new Map<string, string[]>();
+  const askedBy = (id: string) => askers.get(id) ?? [];
+  const runs = () => noticeRuns(store, {
+    allowed: id => !revoked.has(id), askers: askedBy,
+    accounts: id => [...new Set([...askedBy(id), ...sources.get(id) ?? []])].sort(),
+  });
   return {
-    store, revoked, askers, runs, agents: new AgentStore(store),
+    store, revoked, askers, sources, runs, agents: new AgentStore(store),
     add: (id: string, data: Partial<RunData> = {}) => put(store, id, data),
     root: (id: string) => runs().rootRun(id),
   };
@@ -128,6 +132,29 @@ describe("proven link between a run and its task", () => {
     ws.askers.set("lead", lead).set("part", part);
     expect(ws.root("part")).toBe(root);
     expect(notices(ws, entry(1, "lead"), entry(2, "part"))).toHaveLength(root ? 1 : 0);
+  });
+
+  it.each<[string, string[], string[], string | undefined]>([
+    ["the same account", ["b"], ["b"], "lead"],
+    ["an account in only one of them", [], ["b"], undefined],
+    ["nobody in particular in only one of them", [], ["unknown"], undefined],
+    ["the account that asked anyway", [], ["a"], "lead"],
+  ])("compares whose text two runs for the same account work from: %s", (_, lead, part, root) => {
+    const ws = workspace();
+    ws.add("lead", { taskID: "task" });
+    ws.add("part", { taskID: "task", parentID: "lead" });
+    ws.askers.set("lead", ["a"]).set("part", ["a"]);
+    ws.sources.set("lead", lead).set("part", part);
+    expect(ws.root("part")).toBe(root);
+  });
+
+  it("does not take the request of an account for a text of that account", () => {
+    const ws = workspace();
+    ws.add("lead", { taskID: "task" });
+    ws.add("part", { taskID: "task", parentID: "lead" });
+    ws.askers.set("lead", ["a"]);
+    ws.sources.set("part", ["a"]);
+    expect(ws.root("part")).toBeUndefined();
   });
 
   it("names no start for a loop and ends on a very long chain", () => {
@@ -243,17 +270,22 @@ it("reads over the route who asked for a run and whether that account is still a
   for (const id of ["one", "two"]) db.run("INSERT INTO member_accounts(id, login, name, role, salt, hash, params, created, updated) VALUES(?, ?, ?, 'admin', '', '', '{}', ?, ?)",
     [id, `${id}@example.invalid`, id, now, now]);
   const ask = (run: string, account: string) => db.run("INSERT INTO server_run_access(id, account) VALUES(?, ?)", [run, account]);
+  const wrote = (run: string, account: string) => db.run("INSERT INTO server_run_source(id, account) VALUES(?, ?)", [run, account]);
   const found = async () => (await get(`${app.url}/audit/v1/notices`, auth)).body as { status: string; notices: SecurityNotice[] };
 
   ask("lead", "two");
   ask("lead", "one");
-  expect(runAskers(db)("lead")).toEqual(["one", "two"]);
-  expect(runAskers(db)("part")).toEqual([]);
   expect(await found()).toMatchObject({ status: "ok", notices: [] });
 
   ask("part", "one");
   ask("part", "two");
   expect(await found()).toMatchObject({ status: "ok", notices: [{ rule: "repeated_denial", count: 2, runID: "lead" }] });
+
+  // The same accounts asked, but one run now also works from a guest's text.
+  wrote("part", "guest:g1");
+  expect(await found()).toMatchObject({ status: "ok", notices: [] });
+  wrote("lead", "guest:g1");
+  expect(await found()).toMatchObject({ status: "ok", notices: [{ count: 2, runID: "lead" }] });
 
   // Both are blocked now. That ends their shared context, not the right of the owner to read them.
   db.run("UPDATE member_accounts SET role = 'member' WHERE id = 'one'");

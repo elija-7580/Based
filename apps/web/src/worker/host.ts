@@ -2,6 +2,7 @@
 // als Transaktionen aus und schickt der UI nur, was sie braucht: Seitenleisten-Struktur (nur bei Strukturänderungen),
 // Titel (nur geänderte), Status und die Records offener Seiten. Ohne Worker-Globals, damit er in Node testbar ist
 // (die Worker-Datei `store.worker.ts` verbindet ihn nur mit `self`).
+import { EMPTY } from "@based/brain";
 import type { Outline } from "@based/core";
 import { APP_TYPE, listApps } from "@based/brain/apps/model";
 import {
@@ -493,7 +494,7 @@ export class StoreHost {
           if (msg.action.op === "contextPack" && this.memoryEmbeddingsAllowed) {
             // Do not block edits or Revoke behind inference.
             void this.agents.agents.rankedContextPack(msg.action.id, (q, ids) => this.brain.rankFacts(q, ids))
-              .then(reply, () => reply(""));
+              .then(reply, () => reply(EMPTY));
           } else reply(await this.agents.handle(msg.action));
           break;
         case "drive": reply(this.drive.handle(msg.action)); break;
