@@ -68,7 +68,16 @@ pnpm --filter @based/web dev                 # http://localhost:5173
 pnpm --filter @based/desktop dev             # alternative for macOS, requires Rust
 ```
 
-Run the relevant tests first, then the checks in [AGENTS.md](AGENTS.md).
+Run a focused test locally, for example `pnpm test:unit packages/core/test/backup.test.ts`.
+Open a draft pull request to run type checks, lint, script tests, both data formats, lazy loading, smoke and beta
+on GitHub Actions. Mark it ready for review to run the Chromium and WebKit matrix. See [AGENTS.md](AGENTS.md).
+
+<details>
+<summary>Optional local reproduction of a full run</summary>
+
+The root test commands and `ci/typecheck/run-ts.sh` share one slot across worktrees. After 30 minutes
+(`BASED_GATE_WAIT` in seconds), a waiting run exits with status 75. Vitest defaults to two workers locally
+(`VITEST_MAX_WORKERS=1` through `4`). Playwright defaults to two locally.
 
 On macOS, the release and restore tests use Linux command options. With Homebrew
 `coreutils`, `flock` and `curl` installed, run the checks in a shell with
@@ -76,11 +85,12 @@ On macOS, the release and restore tests use Linux command options. With Homebrew
 The [encrypted recovery test](ci/encrypted-restore.sh) runs separately in Docker with test data.
 
 ```bash
-pnpm --filter @based/editor test            # example for a single package
 pnpm --filter @based/web exec playwright install --with-deps chromium webkit
 ci/typecheck/run-ts.sh --fast
 ci/typecheck/run-ts.sh --e2e                # full local browser suite
 ```
+
+</details>
 
 <details>
 <summary><b>Repository layout</b></summary>

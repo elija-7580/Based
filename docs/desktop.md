@@ -56,6 +56,7 @@ ersten Start nicht einfach durch:
   neuere Version, kommt die Frage **„Install and Restart“** – ein Klick lädt das Paket, prüft seine Signatur gegen den
   öffentlichen Schlüssel in `apps/desktop/src-tauri/tauri.conf.json`, ersetzt die App und startet sie neu.
 - Von Hand: Menü **Based Next → Check for Updates…** (meldet auch „kein Update“ und Fehler).
+- Der eigene Server: Danach sucht die App auch nach einem neueren Stand für ihn und bietet ihn an ([Anleitung](server-update.md)).
 - Versionsnummer: `0.1.<Laufnummer des Desktop-Workflows>`; jede Version ist damit neuer als die vorige. Läufe, die
   nichts bauen, zählen mit, die Nummern haben also Lücken.
 - Angeboten wird nur, was den vollen Testlauf bestanden hat. Ist er rot, wartet das Update auf den nächsten grünen Stand.

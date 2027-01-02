@@ -8,8 +8,8 @@
 #                       beide Browser, z. B. --e2e-area editor  oder  --e2e-area "database-(views|create)"
 #   --e2e               dazu der volle Playwright-Lauf (WebKit + Chromium, inkl. @perf mit den lokalen Schwellen)
 #   Browser vorher mit `pnpm --filter @based/web exec playwright install --with-deps chromium webkit` holen.
-#   Mehrere Arbeitsordner auf einer Maschine: BASED_E2E_PORT=<port> setzen (höchstens 38000). Unit- und
-#   Browser-Tests warten, bis der Durchgang eines anderen Ordners fertig ist (BASED_GATE_SLOT=off schaltet das ab).
+#   Lokale Ausnahme für einen ausdrücklich gewünschten Durchgang. Regulär prüft GitHub den Entwurfs-PR.
+#   Ein Platz je Maschine schon vor der Installation. BASED_E2E_PORT=<port> (höchstens 38000).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
@@ -32,10 +32,12 @@ case "$mode" in
   --e2e-area) area="${2:?--e2e-area braucht ein Muster}" ;;
   *) echo "unbekannte Option: $mode (erlaubt: --fast, --e2e, --e2e-area <muster>)" >&2; exit 2 ;;
 esac
+source ci/typecheck/gate-slot.sh
+gate_slot_take
+trap gate_slot_release EXIT
 # pnpm und Node 22 wie in der CI, auch wenn die Maschine beides nicht hat. Mit neuerem Node scheitern Web- und Website-Tests.
 tool_env="$(scripts/pnpm.sh --env)"
 eval "$tool_env"
-node --test ci/pnpm-sh.test.mjs
 pnpm install --frozen-lockfile
 # Die Update- und Release-Tests führen Linux-Skripte aus (u. a. stat -c, date -d und flock).
 # Unter macOS die Homebrew-Werkzeuge nur für diese Testphase vorziehen.
@@ -43,36 +45,12 @@ test_path="$PATH"
 if [[ "$OSTYPE" == darwin* ]] && brew_prefix="$(brew --prefix 2>/dev/null)"; then
   test_path="$brew_prefix/opt/coreutils/libexec/gnubin:$brew_prefix/opt/flock/bin:$brew_prefix/opt/curl/bin:$PATH"
 fi
-source ci/typecheck/gate-slot.sh
-# Typen und die übrigen schnellen Prüfungen laufen in zwei Spuren nebeneinander. Beide laufen zu Ende: ein Durchgang
-# nennt alle Fehler dieser Stufe, nicht nur den ersten.
-types() { pnpm -r --no-sort --no-bail --workspace-concurrency=4 typecheck; }
-guards() {
-  local failed=0
-  pnpm lint || failed=1
-  # BSD-348: Design-Wächter (kein neues <button>, kein direkter Astryx-Import, keine festen px; Bestand darf nur schrumpfen)
-  PATH="$test_path" node --test ci/design-guard.test.mjs ci/language-guard.test.mjs ci/ci-template.test.mjs ci/deps-audit.test.mjs ci/update-scripts.test.mjs ci/release.test.mjs ci/css-speed.test.mjs ci/e2e-shard.test.mjs ci/e2e-theme-split.test.mjs ci/gate-slot.test.mjs scripts/handwriting/score.test.mjs || failed=1
-  node ci/design-guard.mjs --base origin/main || failed=1
-  return "$failed"
-}
-types_log="$(mktemp "${TMPDIR:-/tmp}/based-types.XXXXXX")"
-types >"$types_log" 2>&1 & types_pid=$!
-trap 'kill "$types_pid" 2>/dev/null || true; rm -f "$types_log"; gate_slot_release' EXIT
-static_failed=0
-guards || { echo "FEHLER: Lint, CI-Skripte oder Design-Wächter (siehe oben)" >&2; static_failed=1; }
-types_failed=0
-wait "$types_pid" || types_failed=1
-cat "$types_log"
-(( types_failed == 0 )) || { echo "FEHLER: typecheck (siehe oben)" >&2; static_failed=1; }
-(( static_failed == 0 )) || exit 1
-# Ab hier wird es schwer. Je Maschine ein Durchgang: mehrere Arbeitsordner zugleich bremsen sich sonst gegenseitig aus.
-gate_slot_take
-# Wie in der CI ein gemeinsamer Vorrat an Prozessen für alle Pakete. Die Hälfte der Kerne lässt Platz für parallele
-# Arbeitsordner; VITEST_MAX_WORKERS geht vor.
-if [[ -z "${VITEST_MAX_WORKERS:-}" ]]; then
-  cores="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
-  export VITEST_MAX_WORKERS=$(( cores > 5 ? cores / 2 : 2 ))
-fi
+# Lokal nacheinander, damit Typprüfung, Lint und Skripttests nicht um die Kerne konkurrieren.
+pnpm -r --no-sort --no-bail --workspace-concurrency=2 typecheck
+pnpm lint
+PATH="$test_path" node --test --test-concurrency=2 ci/*.test.mjs scripts/handwriting/score.test.mjs
+# BSD-348: Design-Wächter (kein neues <button>, kein direkter Astryx-Import, keine festen px; Bestand darf nur schrumpfen)
+node ci/design-guard.mjs --base origin/main
 # Mehr Platz für kurzlebige Objekte in großen Fixtures. Explizite V8-Optionen gehen vor.
 if [[ "${NODE_OPTIONS:-}" != *max-semi-space-size* ]]; then
   export NODE_OPTIONS="${NODE_OPTIONS:-} --max-semi-space-size=64"
@@ -96,6 +74,6 @@ esac
 # In Kombination mit --fast alle Browserprüfungen anschließen. Nur den gemeinsamen
 # Vorlauf aus Installation, Typen, Lint und allen Testvarianten einmal ausführen.
 if [[ -n "$area" ]]; then
-  if ls apps/web/e2e | grep -E -- "$area" >/dev/null; then pw "$area"; else pw --grep "$area"; fi
+  if (cd apps/web/e2e && printf '%s\n' * | grep -E -- "$area" >/dev/null); then pw "$area"; else pw --grep "$area"; fi
 fi
 echo "ts OK"
