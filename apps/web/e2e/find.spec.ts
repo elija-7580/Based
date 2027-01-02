@@ -186,6 +186,24 @@ test("Quick Find: scheitert die Suche, hängt Enter nicht", async ({ page }) => 
   await expect(page.getByLabel("Page title")).toHaveValue("Kestrel plans");
 });
 
+test("Quick Find: hilft auch der neue Versuch nicht, steht der Rat zum Neuladen da, mit ganz lesbaren Knöpfen", async ({ page }) => {
+  await ready(page);
+  await based(page, `b.client.search = () => Promise.reject(new Error("Part of Based couldn't load."));`);
+  await page.keyboard.press("ControlOrMeta+k");
+  const qf = page.getByRole("dialog", { name: "Quick Find" });
+  await qf.getByRole("combobox", { name: "Search pages" }).fill("kestrel");
+  const status = qf.getByRole("status").filter({ hasText: "Couldn’t load all search results" });
+  await status.getByRole("button", { name: "Retry" }).click();
+  await expect(status).toContainText("Check your connection, then reload this window.");
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 820 });
+    for (const name of ["Retry", "Reload"]) {
+      const cut = await status.getByRole("button", { name }).evaluate((b) => [b, ...b.querySelectorAll("*")].some((e) => e.clientWidth > 1 && e.scrollWidth > e.clientWidth));
+      expect(cut, `${name} bei ${width}`).toBe(false);
+    }
+  }
+});
+
 test("Quick Find: die Auswahl bleibt beim Blättern mit den Pfeiltasten sichtbar", async ({ page }) => {
   await ready(page);
   await page.setViewportSize({ width: 900, height: 600 });

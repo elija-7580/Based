@@ -28,11 +28,15 @@ export function mentionDates(query: string, now: Date): Extract<MentionItem, { k
   return out;
 }
 
+/** `failed`: Die Seitensuche hat nicht geantwortet. Dann fehlen Seiten, und niemand weiß, ob es die gesuchte schon gibt. */
+export interface MentionResult { items: MentionItem[]; failed: boolean }
+
 /** Vorschläge zu `query`. `wiki`: hinter „[[“ nur Seiten. */
-export async function findMentions(store: WorkspaceStore, pageID: string, query: string, from: { pages?: PageDirectory | undefined; objects?: ObjectDirectory | undefined; wiki?: boolean; mayCreate: boolean }): Promise<MentionItem[]> {
+export async function findMentions(store: WorkspaceStore, pageID: string, query: string, from: { pages?: PageDirectory | undefined; objects?: ObjectDirectory | undefined; wiki?: boolean; mayCreate: boolean }): Promise<MentionResult> {
   const { pages, objects, wiki } = from;
+  let failed = false;
   const [found, things] = await Promise.all([
-    (pages?.search(query) ?? Promise.resolve([] as PageRef[])).catch(() => [] as PageRef[]),
+    (pages?.search(query) ?? Promise.resolve([] as PageRef[])).catch(() => { failed = true; return [] as PageRef[]; }),
     // Etappe 3: Aufgaben, Personen, Calls, Mails, Dateien, Agenten … (nur hinter „@“, nicht in „[[“)
     !wiki && objects ? objects.search(query).catch(() => [] as ObjectMentionRef[]) : Promise.resolve([] as ObjectMentionRef[]),
   ]);
@@ -42,10 +46,11 @@ export async function findMentions(store: WorkspaceStore, pageID: string, query:
   const typed = new Set(things.map((t) => decodeURIComponent(t.link.slice(t.link.lastIndexOf("/") + 1))));
   const hits = found.filter((p) => p.id !== pageID && !p.trashed && !p.missing && !typed.has(p.id) && !objects?.hidden?.(p.id)).slice(0, 8);
   const items: MentionItem[] = [...hits.map((ref) => ({ kind: "page" as const, ref })), ...groupByKind(things.slice(0, 8)).map((ref) => ({ kind: "object" as const, ref })), ...(wiki ? [] : mentionDates(query, new Date()))];
-  // BSD-407 Teil 6.4: „New page“ legt eine Unterseite dieser Seite an und erwähnt sie (wie im alten Editor)
+  // BSD-407 Teil 6.4: „New page“ legt eine Unterseite dieser Seite an und erwähnt sie (wie im alten Editor). Nicht nach einer
+  // gescheiterten Suche: Die Seite gäbe es sonst womöglich doppelt.
   const title = query.trim();
-  if (from.mayCreate && title && !/^remind\b/i.test(title)) items.push({ kind: "new", title });
-  return items;
+  if (from.mayCreate && !failed && title && !/^remind\b/i.test(title)) items.push({ kind: "new", title });
+  return { items, failed };
 }
 
 /** Was die Wahl in den Text schreibt; „New page“ legt die Seite dabei an. */

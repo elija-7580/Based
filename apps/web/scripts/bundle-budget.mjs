@@ -27,6 +27,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
+import { withEagerChunks } from "./eager-chunks.mjs";
 
 const BUDGET_KB = { js: 577, css: 97, worker: 246 };
 /** Auf eine Stelle aufgerundet: Was über der Grenze liegt, steht auch so da (nicht „254 kB (budget 254 kB) OVER“). */
@@ -38,23 +39,24 @@ const entry = (ext) => {
   if (!m) throw new Error(`no entry .${ext} in dist/index.html`);
   return m[1];
 };
+// Was eine Startdatei fest importiert, lädt genauso vor dem ersten Bild: es zählt mit.
+const eager = (files) => withEagerChunks(files, (f) => readFileSync(join(dir, f), "utf8"));
+const size = (files) => files.reduce((sum, f) => sum + gzipSync(readFileSync(join(dir, f))).length, 0) / 1024;
 let failed = false;
 for (const ext of ["js", "css"]) {
   const file = entry(ext);
-  const code = readFileSync(join(dir, file));
-  // Was das Startskript fest importiert, lädt genauso vor dem ersten Bild: es zählt mit.
-  const shared = ext === "js" ? [...new Set([...code.toString().matchAll(/(?:\bimport|\bfrom)\s*"\.\/([^"]+\.js)"/g)].map((m) => m[1]))] : [];
-  const kb = [code, ...shared.map((f) => readFileSync(join(dir, f)))].reduce((sum, part) => sum + gzipSync(part).length, 0) / 1024;
+  const kb = size(ext === "js" ? eager([file]) : [file]);
   const ok = kb <= BUDGET_KB[ext];
   console.log(`${ok ? "ok  " : "OVER"} ${file}: ${shown(kb)} kB gzip (budget ${shown(BUDGET_KB[ext])} kB)`);
   if (!ok) failed = true;
 }
 {
   // Startdatei und der Teil, den sie sofort importiert (scripts/worker-entry.ts), heißen beide store.worker-*.
-  const files = readdirSync(dir).filter((f) => /^store\.worker-.*\.js$/.test(f));
-  if (!files.length) throw new Error("no store.worker-*.js in dist/assets");
+  const entries = readdirSync(dir).filter((f) => /^store\.worker-.*\.js$/.test(f));
+  if (!entries.length) throw new Error("no store.worker-*.js in dist/assets");
+  const files = eager(entries);
   const file = files.join(" + ");
-  const kb = files.reduce((sum, f) => sum + gzipSync(readFileSync(join(dir, f))).length, 0) / 1024;
+  const kb = size(files);
   const ok = kb <= BUDGET_KB.worker;
   console.log(`${ok ? "ok  " : "OVER"} ${file}: ${shown(kb)} kB gzip (budget ${shown(BUDGET_KB.worker)} kB)`);
   if (!ok) failed = true;

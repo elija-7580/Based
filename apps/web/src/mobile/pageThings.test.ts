@@ -27,7 +27,7 @@ function open(records: WireRecord[], over: Partial<PageThingsHost> = {}) {
     asset: async () => ({ error: "Offline" }), upload: async () => "based-asset:new", html: (code) => "<!doctype html>" + code, ...over,
   });
   const lead = { symbol: "doc.text" };
-  const text = new PageText({ store, pageID: "P", send: (p) => { sent.push(p); }, page: (id) => ({ title: plainText(store.blocks.get(id)?.text), lead }), slash: [], slashLead: () => lead, mentions: async () => [], mentionLead: () => lead, open: () => undefined, things });
+  const text = new PageText({ store, pageID: "P", send: (p) => { sent.push(p); }, page: (id) => ({ title: plainText(store.blocks.get(id)?.text), lead }), slash: [], slashLead: () => lead, mentions: async () => ({ items: [], failed: false }), mentionLead: () => lead, open: () => undefined, things });
   text.start();
   const lines = () => { text.later(); return sent; };
   return { store, things, text, calls, sent, lines, thing: (id: string): NativeThing | undefined => { const f = cmd.flatPage(store, "P"); return things.describe(store.blocks.get(id)!, f); } };

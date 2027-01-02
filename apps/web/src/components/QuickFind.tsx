@@ -119,6 +119,8 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const showKeys = useSyncExternalStore(keyHints.subscribe, keyHints.get);
   const [filters, setFilters] = useState<QuickFindFilters>({ titleOnly: false, inPage: false, date: "any", sort: "bestMatch" });
   const { retry, attempt, failed, setFailed } = useRetry();
+  /** So viele Suchen hintereinander sind gescheitert; ab der zweiten rät der Hinweis zum Neuladen. */
+  const [fails, setFails] = useState(0);
   const [missing, setMissing] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<{ key: string; hits: QuickFindHit[]; resolving?: boolean; contacts?: Map<string, ObjectMentionRef> }>();
@@ -189,11 +191,13 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     }
     let alive = true;
     const t0 = performance.now();
+    let counted = false;
+    const fail = () => { setFailed(true); if (!counted) setFails((n) => n + 1); counted = true; };
     // A busy store may still return useful hits after the warning. Keep that
     // request alive, but never reopen an item from a delayed Enter.
     const timeout = setTimeout(() => {
       pendingEnter.current = undefined;
-      setFailed(true);
+      fail();
       setResult({ key: searchKey, hits: [] });
       setTook(undefined);
       diagnosticsLog.add("warning", "quick find: worker response overdue");
@@ -207,6 +211,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
       if (!alive) return;
       if (!r) throw new Error("Missing search response");
       setFailed(false);
+      setFails(0);
       const ids = new Set(r.hits.filter(h => h.kind === "row").map(h => h.pageID));
       const resolve = desktop && type === "all" && ids.size > 0;
       if (resolve) setResult({ key: searchKey, hits: r.hits, resolving: true });
@@ -223,7 +228,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
       if (!alive) return;
       clearTimeout(timeout);
       pendingEnter.current = undefined;
-      setFailed(true);
+      fail();
       diagnosticsLog.add("warning", `quick find: search failed (${e instanceof Error ? e.message : String(e)})`);
       setResult({ key: searchKey, hits: [] });
       setTook(undefined);
@@ -275,6 +280,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const unavailable = [...new Set(chat.error ? [...missing, "chat"] : missing)];
   const sourceError = missing.length > 0;
   const incomplete = failed || unavailable.length > 0;
+  const stuck = failed && fails > 1;
   const problem = failed || unavailable.length !== 1 ? "all search results" : `${objectNoun(unavailable[0]!)} results`;
   const waiting = chat.loading || (!!directory && !!q && searchDirectory && (found?.q !== q || found.partial) && !sourceError);
   const others: ObjectMentionRef[] = [
@@ -520,7 +526,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
       ...DATE_OPTIONS.filter((o) => pageSearch && o.id !== "any").map((o) => ({ id: "date:" + o.id, label: o.label, on: filters.date === o.id }))] : [],
     ...(q && !nativeItems.length && !none && !incomplete ? { status: "Searching…" } : {}),
     ...(none ? { empty: { title: `No results for “${q}”`, text: narrowed ? "The filters above narrow the search." : "Check the spelling, or try fewer or different words." } } : {}),
-    ...(incomplete ? { retry: true as const, status: `Couldn’t load ${problem}.` } : {}),
+    ...(incomplete ? { retry: true as const, status: `Couldn’t load ${problem}.${stuck ? " Check your connection, then close and reopen Based." : ""}` } : {}),
   }, { ...nativeList.on, close: onClose, retry, query: changeQuery, go: () => enter(),
     chip: (id: string) => id.startsWith("type:") ? selectType(id.slice(5) === type ? "all" : id.slice(5) as SearchType) : change(id === "titleOnly" ? { titleOnly: !filters.titleOnly } : id === "inPage" ? { inPage: !filters.inPage } : { date: filters.date === id.slice(5) ? "any" : id.slice(5) as QuickFindFilters["date"] }) });
   if (native) return <div data-native-page="search" hidden />;
@@ -720,7 +726,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
         {canAct && <span className="qf-more" ref={moreButton}>
           {moreIcon}
         </span>}
-        {incomplete && <LoadProblem what={problem} retry={retry} />}
+        {incomplete && <LoadProblem what={problem} retry={retry} stuck={stuck} />}
       </div>
     </div>
   );

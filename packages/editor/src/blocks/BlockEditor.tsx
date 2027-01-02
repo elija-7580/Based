@@ -859,10 +859,10 @@ export function BlockEditor(props: PageEditorProps) {
   };
   const mentionsFor = (st: MentionState) => findMentions(store, pageID, st.query, { pages: props.pages, objects: props.objects, wiki: st.trigger === "[[", mayCreate: editable });
   const searchMention = async (st: MentionState) => {
-    const items = await mentionsFor(st);
+    const { items, failed } = await mentionsFor(st);
     const cur = mentionRef.current;
     if (!cur || cur.id !== st.id || cur.at !== st.at || cur.query !== st.query) return;
-    setMention({ ...cur, items, found: st.query, index: 0 });
+    setMention({ ...cur, items, fails: failed ? (cur.fails ?? 0) + 1 : 0, found: st.query, index: 0 });
   };
   const updateMention = (id: string) => {
     const s = mentionRef.current;
@@ -914,7 +914,9 @@ export function BlockEditor(props: PageEditorProps) {
     setMention(undefined);
     const release = props.keepOpen?.();
     try {
-      const [first] = await mentionsFor(st);
+      const { items: [first], failed } = await mentionsFor(st);
+      // Gemeint war vielleicht eine Seite, die die Suche gerade nicht fand: nichts anderes dafür einsetzen.
+      if (failed) { notify("Couldn’t look up the page. Your text stays as it is."); return; }
       const b = store.blocks.get(st.id);
       if (first && b && b.trashedAt === undefined) insertChosen(st, first);
     } finally { release?.(); }
@@ -1025,6 +1027,8 @@ export function BlockEditor(props: PageEditorProps) {
       }
       if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); chooseMention(m.items[m.index]!); return; }
     }
+    // Nur der Hinweis steht da: Die Taste gilt dem Text, der Hinweis geht.
+    if (m?.fails && !m.items.length && /^(Enter|Tab|Arrow(Up|Down))$/.test(e.key)) setMention(undefined);
     if (m && e.key === "Escape") { e.preventDefault(); setMention(undefined); return; }
     // ⌘⌥T gilt überall im Editor (auch nach einem Klick auf einen Pfeil)
     if (e.code === "KeyT" && blockShortcut(e, [])) return;
@@ -1887,7 +1891,7 @@ export function BlockEditor(props: PageEditorProps) {
           })()} />
       ) : null}
       {linking ? <DatabasePicker source={databases} onClose={() => { const l = linking; setLinking(undefined); ctrl.setCaret({ id: l.after, from: textLen(store, l.after), to: textLen(store, l.after) }); }} onPick={(d) => void pickDatabase(linking, d)} /> : null}
-      {mention && mention.items.length ? <MentionMenu state={mention} onChoose={chooseMention} onHover={(i) => setMention({ ...mention, index: i })} /> : null}
+      {mention && (mention.items.length || mention.fails) ? <MentionMenu state={mention} onChoose={chooseMention} onRetry={() => void searchMention(mention)} onHover={(i) => setMention({ ...mention, index: i })} /> : null}
       {dateEdit ? <DatePopover key={dateEdit.id + ":" + dateEdit.from} state={dateEdit} onChange={(v) => changeDate(dateEdit, v)} onClose={() => setDateEdit(undefined)} /> : null}
       {link ? <LinkPopover x={link.x} y={link.y} value={link.value} onDone={commitLink} /> : null}
       {aiReq && props.ai ? <BlockAIBox key={aiReq.key} ai={props.ai} req={aiReq} onClose={() => setAIReq(undefined)} /> : null}
@@ -3913,14 +3917,16 @@ function DatePopover({ state, text, onChange, onClose }: { state: { id: string; 
   );
 }
 // `trigger`: „@“ (Seiten und Daten) oder „[[“ (nur Seiten, wie im alten Editor).
-export interface MentionState { id: string; at: number; trigger: "@" | "[["; query: string; index: number; x: number; y: number; above?: number; items: MentionItem[]; /** Suche, zu der `items` gehört. */ found?: string; }
+export interface MentionState { id: string; at: number; trigger: "@" | "[["; query: string; index: number; x: number; y: number; above?: number; items: MentionItem[]; /** Suche, zu der `items` gehört. */ found?: string; /** So oft hintereinander hat die Seitensuche nicht geantwortet. */ fails?: number; }
 
-function MentionMenu({ state, onChoose, onHover }: { state: MentionState; onChoose: (r: MentionItem) => void; onHover: (i: number) => void }) {
+function MentionMenu({ state, onChoose, onRetry, onHover }: { state: MentionState; onChoose: (r: MentionItem) => void; onRetry: () => void; onHover: (i: number) => void }) {
   const firstDate = state.items.findIndex((x) => x.kind === "date");
   const ref = useRef<HTMLDivElement>(null);
-  const menuID = useFitInWindow(ref, state, state.items.length);
+  const fails = state.fails ?? 0;
+  const menuID = useFitInWindow(ref, state, state.items.length + Math.min(fails, 2) / 4); // der Hinweis ändert die Höhe
   return (
     <div ref={ref} id={menuID} className="bx2-menu bx2-slash" role="listbox" aria-label="Mention a page" data-testid="mention-menu" style={{ left: state.x, top: state.y }} onPointerDown={(e) => e.preventDefault()}>
+      {fails ? <div className="bx2-menu-empty" role="status">Couldn’t search pages.{fails > 1 ? " Check your connection, then reload this window." : ""} <BasedButton label="Retry" variant="ghost" onClick={onRetry} /></div> : null}
       {state.items.length && state.items[0]!.kind === "page" ? <div className="bx2-menu-label">Link to page</div> : null}
       {state.items.map((it, i) => (
         <Fragment key={it.kind === "page" ? it.ref.id : it.kind === "object" ? it.ref.link : it.kind === "new" ? "new" : "d" + it.label}>

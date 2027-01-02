@@ -28,7 +28,7 @@ gleich. Verlässlich ist `cpu` (Thread-Uhr), `wait` schwankt.
 | Kennzahl | Ziel | Stand | Wächter |
 | --- | --- | --- | --- |
 | Erststart-JS (index-*.js mit fest importierten Teilen, gzip) | so klein wie möglich; Grenze 570 KiB, die CI prüft sie bei jedem Lauf (27.12.) | 552 KiB (27.12.; davor kurz 625, weil `assetBridge.ts` den ganzen Import mitholte) · 918,8 kB (1 065,7) nach BSD-595 | `apps/web/scripts/bundle-budget.mjs` |
-| Store-Worker (store.worker-*.js, gzip) | Grenze 243 KiB | 234 KiB (27.12.) · 19.11.: 319 → 281 KiB | `bundle-budget.mjs` |
+| Store-Worker (store.worker-*.js mit fest importierten Teilen, gzip) | Grenze 246 KiB | 241,1 KiB (02.01.2027, Suchindex lädt nach `init`; davor 253,3) · 234 KiB (27.12.) · 19.11.: 319 → 281 KiB | `bundle-budget.mjs` |
 | Erststart-JS (index-*.js mit fest importierten Teilen, gzip) | so klein wie möglich; Grenze 570 KiB, die CI prüft sie bei jedem Lauf (27.12.) | 552 KiB (27.12.; davor kurz 625, weil `assetBridge.ts` den ganzen Import mitholte) · 918,8 kB (1 065,7) nach BSD-595 | `apps/web/scripts/bundle-budget.mjs` |
 | Erststart-CSS (gzip) | Grenze 97 KiB | 94 KiB (27.12.) | `bundle-budget.mjs` |
 | Web-Bundle gesamt (dist) | so klein wie möglich | 27,0 MB, davon 11,0 MB `ort-wasm-simd-threaded.wasm` | – |

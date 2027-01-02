@@ -161,6 +161,31 @@ test("retry after a failed search keeps the query but does not replay a pending 
   } finally { view.close(); }
 });
 
+test("a second failed search advises reloading, a successful one clears the advice", async () => {
+  let offline = true;
+  const view = searchView(async () => {
+    if (offline) throw new Error("Part of Based couldn't load.");
+    return { hits: [hit] };
+  });
+  const status = () => view.host.querySelector('section[role="status"]')?.textContent ?? "";
+  try {
+    view.type("panes");
+    await vi.waitFor(() => expect(status()).toContain("Couldn’t load"));
+    expect(status()).not.toContain("reload");
+    view.press("Retry");
+    await vi.waitFor(() => expect(status()).toContain("Check your connection, then reload this window."));
+    expect(view.maybeButton("Reload")).toBeTruthy();
+    offline = false;
+    view.press("Retry");
+    await vi.waitFor(() => expect(view.row()).toBeTruthy());
+    expect(status()).toBe("");
+    offline = true;
+    view.type("glass");
+    await vi.waitFor(() => expect(status()).toContain("Couldn’t load"));
+    expect(status()).not.toContain("reload");
+  } finally { view.close(); }
+});
+
 test("an empty result offers Clear search, keeps the dialog open and returns focus to the input", async () => {
   const view = searchView(async () => ({ hits: [] }));
   try {

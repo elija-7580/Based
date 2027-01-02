@@ -272,6 +272,27 @@ test("Tastatur: Tab legt eine Zeile an, Pfeile wechseln erst am Rand des Textes,
   await expect(selection(page)).toHaveCount(0);
 });
 
+test("@ in einer Zelle bei gescheiterter Seitensuche: Hinweis statt „New page“, Retry findet die Seite", async ({ page }) => {
+  await open(page);
+  await page.evaluate(async () => {
+    const lab = globalThis as unknown as { broken: boolean; __based: Based & { client: { findPages(q: string, n?: number): Promise<unknown> } } };
+    await lab.__based.client.command({ op: "createPage", title: "Lighthouse" });
+    const { client } = lab.__based, find = client.findPages.bind(client);
+    lab.broken = true;
+    client.findPages = (q, n) => (lab.broken ? Promise.reject(new Error("Part of Based couldn't load.")) : find(q, n));
+  });
+  await cell(page, 3, 3).click();
+  await moveCaretToEdge(cell(page, 3, 3), "end");
+  await page.keyboard.type(" @Light");
+  const menu = page.getByTestId("mention-menu");
+  await expect(menu.getByRole("status").first()).toContainText("Couldn’t search pages.");
+  await expect(menu.getByText(/New page/)).toHaveCount(0);
+  await page.evaluate(() => { (globalThis as unknown as { broken: boolean }).broken = false; });
+  await menu.getByRole("button", { name: "Retry" }).click();
+  await menu.getByRole("option", { name: /^Lighthouse/ }).click();
+  await expect(cell(page, 3, 3).locator(".bx2-mention")).toContainText("Lighthouse");
+});
+
 test("@ in einer Zelle erwähnt eine Seite, ⌘K setzt einen Link", async ({ page }) => {
   const id = await open(page);
   await page.evaluate(() => (globalThis as unknown as { __based: Based }).__based.client.command({ op: "createPage", title: "Lighthouse" }));

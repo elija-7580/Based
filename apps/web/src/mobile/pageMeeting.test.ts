@@ -39,7 +39,7 @@ function open(over: { meeting?: BlockProps["meeting"]; more?: WireRecord[]; read
     asset: async () => ({ error: "" }), upload: async () => "", html: (c) => c,
   });
   const lead = { symbol: "doc.text" };
-  const text = box.text = new PageText({ store, pageID: "P", send: (p) => { patches++; last = p; lines = p.first ? [...p.lines] : lines.toSpliced(p.at, p.gone, ...p.lines); }, page: () => ({ title: "", lead }), slash: [], slashLead: () => lead, mentions: async () => [], mentionLead: () => lead, open: () => undefined, things });
+  const text = box.text = new PageText({ store, pageID: "P", send: (p) => { patches++; last = p; lines = p.first ? [...p.lines] : lines.toSpliced(p.at, p.gone, ...p.lines); }, page: () => ({ title: "", lead }), slash: [], slashLead: () => lead, mentions: async () => ({ items: [], failed: false }), mentionLead: () => lead, open: () => undefined, things });
   things.meetings.start();
   text.start();
   const settle = async () => { await Promise.resolve(); await Promise.resolve(); };

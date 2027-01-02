@@ -85,3 +85,41 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("customer-name")).toHaveText("Lena Haddad");
   });
 }
+
+test("@ bei gescheiterter Seitensuche: der Hinweis steht da, kein „New page“, und danach geht es ohne Neuladen", async ({ page, browserName }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await based<string>(page, "command", { op: "createPage", title: "Lighthouse" });
+  const pageID = await based<string>(page, "command", { op: "createPage", title: "Trip" });
+  await page.goto(`/#page-${pageID}`);
+  await editor(page).getByTestId("block-editor-tail").click();
+  await expect(fields(page).first()).toBeFocused();
+  await page.evaluate(() => {
+    const lab = globalThis as unknown as { broken: boolean; __based: { client: { findPages: (q: string, n?: number) => Promise<unknown> } } };
+    const { client } = lab.__based, find = client.findPages.bind(client);
+    lab.broken = true;
+    client.findPages = (q, n) => (lab.broken ? Promise.reject(new Error("Part of Based couldn't load.")) : find(q, n));
+  });
+  const menu = page.getByTestId("mention-menu"), status = menu.getByRole("status").first();
+  await page.keyboard.type("@L");
+  await expect(status).toContainText("Couldn’t search pages.");
+  await expect(menu.getByText(/New page/)).toHaveCount(0);
+  await page.keyboard.type("ighthouse");
+  await expect(status).toContainText("Check your connection, then reload this window.");
+  await expect(menu.getByText(/New page/)).toHaveCount(0);
+  for (const scheme of ["light", "dark"] as const) {
+    await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), scheme);
+    await shots(page, "failed", scheme, browserName);
+  }
+  // Enter gilt dem Text, der Hinweis geht
+  await page.keyboard.press("Enter");
+  await expect(menu).toHaveCount(0);
+  await expect(fields(page)).toHaveCount(2);
+  await page.keyboard.type("@Light");
+  await expect(status).toBeVisible();
+  await page.evaluate(() => { (globalThis as unknown as { broken: boolean }).broken = false; });
+  await status.getByRole("button", { name: "Retry" }).click();
+  await menu.getByRole("option", { name: /^Lighthouse/ }).click();
+  await expect(fields(page).nth(1).locator(".bx2-mention")).toContainText("Lighthouse");
+  await expect(fields(page).first()).toHaveText("@Lighthouse");
+});
