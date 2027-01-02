@@ -147,14 +147,16 @@ describe("Store-Worker-Schnittstelle", () => {
       expect(stored().blocks.get(id)?.text).toBe("vorn mitte hi");
       expect(page.store.blocks.get(id)?.text).toBe("vorn mitte hi");
     });
-    // Dieselbe Stelle zugleich ersetzt: gemeldet, nichts überschrieben; zurückgenommen kommt der andere Stand an.
+    // Dieselbe Stelle zugleich ersetzt: nichts überschrieben, und das Eigene liegt auf der Seite, die der Hinweis nennt.
     other("links");
     page.store.setText(id, "rechts");
-    await vi.waitFor(() => expect(page.lastError).toContain("another window"));
-    expect(sent.filter((e) => e.type === "notice" && e.message.includes("another window"))).toHaveLength(1);
-    expect(stored().blocks.get(id)?.text).toBe("links");
-    page.store.setText(id, "vorn mitte hi");
-    await vi.waitFor(() => expect(page.store.blocks.get(id)?.text).toBe("links"));
+    await vi.waitFor(() => expect(client.getState().notice?.message).toBe("Changed in another window. Your version is on the page “Recovered: rechts”."));
+    expect(sent.filter((e) => e.type === "notice" && e.message.includes("another window"))).toHaveLength(0);
+    expect([stored(), page.store].map((s) => s.blocks.get(id)?.text)).toEqual(["links", "links"]);
+    const copy = [...stored().blocks.values()].find((b) => b.text === "Recovered: rechts")!;
+    expect(stored().children("b:" + copy.id).map((child) => stored().blocks.get(child)?.text)).toEqual(["rechts"]);
+    page.store.setText(id, "links weiter");
+    await vi.waitFor(() => expect(stored().blocks.get(id)?.text).toBe("links weiter"));
     expect(page.lastError).toBeUndefined();
   });
 
