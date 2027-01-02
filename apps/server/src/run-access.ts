@@ -4,8 +4,8 @@
 import type { SqlDatabase, SqlitePersistence } from "@based/sync";
 import type { AuditActor } from "./audit.js";
 import { isWork, schemaTexts, WorkOrigins, workflowTexts } from "./work-origin.js";
-import { isRow } from "./work-text.js";
-import { combineToolHosts, dataOf, RUN_TYPE, SCHEDULE_TYPE, TASK_TYPE, taskRowFacts, type RunData, type ScheduleData, type ToolHost, COMPANY_POLICY_ID, MAIN_AGENT_ID, type AgentData, type AgentRunner, type AgentStore } from "@based/brain";
+import { formulaTexts, isRow, pieceTexts } from "./work-text.js";
+import { storedBrief, UNKNOWN, type Brief, type Origin, type TextOrigins, combineToolHosts, dataOf, RUN_TYPE, SCHEDULE_TYPE, TASK_TYPE, taskRowFacts, type RunData, type ScheduleData, type ToolHost, COMPANY_POLICY_ID, MAIN_AGENT_ID, type AgentData, type AgentRunner, type AgentStore } from "@based/brain";
 import { canonicalEqual, type Block, type Database, type WireRecord, type WorkspaceStore } from "@based/core";
 
 /** What another account may change without having a say in what the run does. Everything else counts. */
@@ -17,9 +17,12 @@ function steers(now: Readonly<Record<string, unknown>>, old: Readonly<Record<str
     .some(key => !neutral.includes(key) && !canonicalEqual(now[key] ?? null, old[key] ?? null));
 }
 
-/** The account behind a change, or a stable key for a guest without one. The owner and the server have none. */
+/** Somebody nobody can name, such as whoever answered a public form. Their text is foreign, but no account withholds a run. */
+export const NOBODY = "unknown";
+
+/** The account behind a change, or a stable key for somebody without one. The owner and the server have none. */
 export function steeringAccount(actor: AuditActor): string | undefined {
-  return actor.account ?? (actor.kind === "guest" || actor.kind === "link" ? `${actor.kind}:${actor.id ?? ""}` : undefined);
+  return actor.account ?? (actor.kind === "unknown" ? NOBODY : undefined) ?? (actor.kind === "guest" || actor.kind === "link" ? `${actor.kind}:${actor.id ?? ""}` : undefined);
 }
 
 /** Deeper than a task's text goes into its request (taskRows.ts). */
@@ -144,6 +147,52 @@ export class RunAccess {
       ...(row && db ? this.origins.inTracker(row, db, facts, this.committed(db.blockID), run.assignee) : [])];
   }
 
+  /** Note whose text is in what a run is about to read, before its tools are ready. */
+  noteBrief(id: string, brief: Brief) {
+    this.addSources(id, this.sourcesOf(brief));
+  }
+
+  /** Accounts whose text is in these pieces, by the records they name and by the words that are really in them. */
+  private sourcesOf(brief: Brief): string[] {
+    if (!this.origins.written && !this.anyRunNoted()) return [];
+    return [...new Set(brief.pieces.flatMap(({ text: piece, from }) => this.pieceSources(piece, from)))];
+  }
+
+  private pieceSources(piece: string, from: readonly Origin[]): string[] {
+    const idsOf = (kind: "b" | "d") => from.filter(origin => origin.startsWith(kind + ":")).map(origin => origin.slice(2));
+    const records = idsOf("b"), databases = idsOf("d");
+    const words = pieceTexts(piece), formulas = databases.flatMap(id => formulaTexts(this.tracker(id)));
+    return [...(from.includes(UNKNOWN) ? this.unnamed() : []),
+      ...this.origins.sources(...records), ...this.origins.standing(records, words), ...this.accountsOf(records),
+      ...(databases.length ? this.origins.standing(databases, [...words, ...formulas]) : [])];
+  }
+
+  /** Text that does not say where it is from is foreign, unless nobody but the owner has ever written here. */
+  private unnamed(): string[] {
+    return this.origins.writers.some(account => account !== NOBODY) ? [NOBODY] : [];
+  }
+
+  /** What the run itself carries. An older app does not say where it is from. */
+  private ownTexts(run: RunData): string[] {
+    const origins = run.textOrigins as { instructions?: TextOrigins; system?: TextOrigins } | undefined;
+    return (["instructions", "system"] as const).flatMap(field => {
+      const value = run[field];
+      if (!text(value) || !value) return [];
+      const brief = storedBrief(value, origins?.[field]);
+      return brief ? this.sourcesOf(brief) : this.unnamed();
+    });
+  }
+
+  private anyRunNoted(): boolean {
+    return this.db.all("SELECT 1 FROM server_run_access UNION ALL SELECT 1 FROM server_run_source LIMIT 1").length > 0;
+  }
+
+  private accountsOf(ids: readonly string[]): string[] {
+    const asked = JSON.stringify(ids);
+    return this.db.all(`SELECT account FROM server_run_access WHERE id IN (SELECT value FROM json_each(?))
+      UNION SELECT account FROM server_run_source WHERE id IN (SELECT value FROM json_each(?))`, [asked, asked]).map(row => String(row.account));
+  }
+
   /** Accounts whose text is inside this task right now, whoever put it there. */
   private inTask(row: string, batch: readonly Block[]): string[] {
     const arriving = new Map(batch.map(block => [block.id, block]));
@@ -182,6 +231,7 @@ export class RunAccess {
           if (alone) this.grant(id, this.origins.askedBy(now.taskID, "task"));
         }
       }
+      if (run && (!old || old.instructions !== run.instructions || old.system !== run.system)) this.addSources(id, this.ownTexts(run));
       if (!run || old) continue;
       this.addSources(id, [...who.sources ?? [], ...this.textsFor(run, all)]);
       this.grant(id, alone ? this.origins.askedFor(run) : who.asked ?? []);
@@ -201,7 +251,8 @@ export class RunAccess {
   }
 
   private grant(id: string, accounts: readonly string[]) {
-    for (const account of accounts) this.db.run("INSERT OR IGNORE INTO server_run_access(id, account) VALUES (?, ?)", [id, account]);
+    if (accounts.includes(NOBODY)) this.addSources(id, [NOBODY]);
+    for (const account of accounts) if (account !== NOBODY) this.db.run("INSERT OR IGNORE INTO server_run_access(id, account) VALUES (?, ?)", [id, account]);
   }
 
   private addSources(id: string, accounts: readonly string[]) {
@@ -275,7 +326,7 @@ export class RunAccess {
 
   /** Nobody but the owner has ever had a say in what an agent does here. */
   get untouched(): boolean {
-    return this.origins.untouched && !this.db.all("SELECT 1 FROM server_run_access UNION ALL SELECT 1 FROM server_run_source LIMIT 1").length;
+    return this.origins.untouched && !this.anyRunNoted();
   }
 
   revoke(account: string) {

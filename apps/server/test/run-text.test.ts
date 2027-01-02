@@ -6,10 +6,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as path } from "node:path";
 import { AgentStore } from "@based/brain";
+import { WorkOrigins } from "../src/work-origin.js";
 import { addProperty, plainText, pv, setValue, updateProperty, type Block, type PropertySchema, type WorkspaceStore } from "@based/core";
 import { afterEach, expect, it, vi } from "vitest";
 import { auth, post, startApp } from "./helpers.js";
-import { access, apps, device, OTHERS, RUN, sharer, tasks, type App, type Headers, type Other } from "./run-helpers.js";
+import { access, apps, device, HOUR, OTHERS, RUN, sharer, tasks, type App, type Headers, type Other } from "./run-helpers.js";
 
 vi.mock("node:crypto", async original => (await import("./scrypt-once.js")).scryptOnce(await original()));
 
@@ -127,7 +128,7 @@ it.each(OTHERS)("counts the title of a related page a %s wrote", async kind => {
   expect(s.personal(row)).toBe(false);
 });
 
-it("forgets the marks of records that are gone for good, and keeps none for the owner alone", async () => {
+it("forgets the marks of records that have been gone for 90 days, and keeps none for the owner alone", async () => {
   const dir = mkdtempSync(path(tmpdir(), "based-marks-")), db = path(dir, "workspace.sqlite");
   dirs.push(dir);
   const s = await shared("guest", db), count = (app: App) => Number(app.sync.persistence.db.all("SELECT COUNT(*) n FROM server_work_source")[0]!.n);
@@ -141,5 +142,11 @@ it("forgets the marks of records that are gone for good, and keeps none for the 
   apps.splice(apps.indexOf(s.app), 1);
   const again = await startApp({ db, scheduleEvery: false, mail: false });
   apps.push(again);
-  expect(again.sync.persistence.db.all("SELECT id FROM server_work_source").map(r => r.id)).toEqual([kept]);
+  const ids = () => again.sync.persistence.db.all("SELECT id FROM server_work_source ORDER BY id").map(r => r.id);
+  expect(ids()).toEqual([gone, kept].sort());
+  const day = 24 * HOUR, tidy = (days: number) => new WorkOrigins(again.sync.persistence.db).tidy(Date.now() + days * day);
+  tidy(89);
+  expect(ids()).toEqual([gone, kept].sort());
+  tidy(91);
+  expect(ids()).toEqual([kept]);
 });

@@ -3,7 +3,7 @@
 //
 // Wer einen Lauf auslöst, wessen Text er liest und auf welchem Weg er beginnt: jede Verbindung der drei einmal.
 import { addTaskComment, AgentStore, MAIN_AGENT_ID, repeatSuccessorID, saveWorkflow, TASK_TYPE, updateRecord, type RunData } from "@based/brain";
-import { addProperty, agentPerson, plainText, pv, setTaskRepeat, setValue, updateProperty, type Block } from "@based/core";
+import { addProperty, addRow, agentPerson, createDatabase, plainText, pv, setTaskRepeat, setValue, updateProperty, type Block } from "@based/core";
 import { expect, it, vi } from "vitest";
 import { auth, post, startApp } from "./helpers.js";
 import { until } from "./mail-helpers.js";
@@ -34,7 +34,7 @@ const held = { label: "Local", async *run(_request: unknown, signal?: AbortSigna
 
 async function world(path: string): Promise<World & { leave(): Promise<void> }> {
   // Apps only start runs where the server has no model.
-  const app = await startApp({ scheduleEvery: HOUR, mail: false, ...(path === "app" ? {} : { agentEngine: () => () => held }) });
+  const app = await startApp({ scheduleEvery: HOUR, mail: false, ...(CLAIMED.includes(path) ? {} : { agentEngine: () => () => held }) });
   apps.push(app);
   const t = tasks(app), server = new AgentStore(app.sync.store), page = crypto.randomUUID().toUpperCase();
   // Tracker and notes stand on one shared page.
@@ -182,7 +182,49 @@ const PATHS: Record<string, Path> = {
     const d = w.t.on(row), run = d.agents.createRun({ ...RUN, taskRowID: row } as Parameters<AgentStore["createRun"]>[0] & Partial<RunData>).id;
     return await send(d, w, trigger, run) ? run : undefined;
   },
+  // Text where only a name belongs, written past the app.
+  createdBy: async (w, trigger, origin) => {
+    const row = w.t.create();
+    if (!w.app.sync.store.databases.get(w.t.databaseID)!.properties.some(p => p.type === "createdBy")) addProperty(w.app.sync.store, w.t.databaseID, "Created by", "createdBy");
+    const data = { ...structuredClone(w.app.sync.store.blocks.get(row)!), createdBy: TEXT, stamp: { millis: Date.now() + 1000, counter: 0, node: "other" } };
+    expect((await post(w.app.url + "/sync/v2/push", { records: [{ kind: "block", data }], deletions: [] }, w.headers[origin])).status).toBe(200);
+    await assign(w, row, trigger);
+    return runOn(w, row, MAIN);
+  },
+  // The name of an option in another tracker, which this task shows through one relation.
+  rollup: async (w, trigger, origin) => {
+    const store = w.app.sync.store, other = createDatabase(store, { parent: "b:" + w.page, title: "Topics" } as never), kind = addProperty(store, other.databaseID, "Kind", "select")!;
+    updateProperty(store, other.databaseID, kind, p => { p.options = [{ id: "o1", name: "Food", color: "blue" }] as never; });
+    const topic = addRow(store, other.databaseID, { title: "Lunch" })!, relation = addProperty(store, w.t.databaseID, "Topic", "relation")!, rollup = addProperty(store, w.t.databaseID, "Kinds", "rollup")!;
+    setValue(store, topic, kind, pv("select", "o1"));
+    updateProperty(store, w.t.databaseID, relation, p => { p.relation = { databaseID: other.databaseID } as never; });
+    updateProperty(store, w.t.databaseID, rollup, p => { p.rollup = { relationPropertyID: relation, targetPropertyID: kind, function: "showOriginal" } as never; });
+    const row = w.t.create();
+    setValue(store, row, relation, pv("relation", [topic]));
+    const d = device(w.app, [`database:${other.databaseID}`, `property:${other.databaseID}/${kind}`, `block:${other.blockID}`].filter(key => store.record(key as never)));
+    updateProperty(d.store, other.databaseID, kind, p => { p.options![0]!.name = TEXT; });
+    await d.send(w.headers[origin]);
+    await assign(w, row, trigger);
+    return runOn(w, row, MAIN);
+  },
+  // Pages of the project and results of earlier steps reach the run only when it begins.
+  projectPage: async (w, trigger, origin) => {
+    const page = await place(w, "page", "b:" + w.page, origin), project = w.server.createProject("Letters " + page).id;
+    w.server.updateProject(project, { contextPages: [page] });
+    const d = device(w.app, [`block:${project}`]), run = d.agents.createRun({ ...RUN, projectID: project }).id;
+    return await send(d, w, trigger, run) ? run : undefined;
+  },
+  earlierStep: async (w, trigger, origin) => {
+    const first = w.server.createRun({ ...RUN, status: "done", result: "Old." }).id, author = device(w.app, [`block:${first}`]);
+    author.store.transact("Edit", tx => tx.update(first, (b: Block) => { b.props = JSON.parse(JSON.stringify(b.props).replace("Old.", TEXT)); }));
+    await send(author, w, origin, first);
+    if (w.server.run(first)!.data.result !== TEXT) return undefined;
+    const d = device(w.app, [`block:${first}`]), run = d.agents.createRun({ ...RUN, dependsOn: [first] }).id;
+    return await send(d, w, trigger, run) ? run : undefined;
+  },
 };
+/** Diese beginnen auf einem Gerät, das vorher den Server fragt; der prüft dabei, was es dazu liest. */
+const CLAIMED = ["app", "projectPage", "earlierStep"];
 
 type Table = Record<Person, readonly Outcome[]>;
 const row = (owner: Outcome, others: Outcome): readonly Outcome[] => [owner, others, others, others, others, others];
@@ -200,8 +242,9 @@ const ALONE: Table = { ...RECORD, owner: some("all", "limited"), admin: some("li
 const EXPECTED: Record<keyof typeof PATHS, Table> = {
   assignment: SHARED, workflow: SHARED, repeat: SHARED, followUp: SHARED,
   movedPage: SHARED, movedText: SHARED, signs: SHARED, column: SHARED,
-  mention: RECORD, app: RECORD,
-  plan: ALONE, request: ALONE,
+  createdBy: SHARED, rollup: SHARED,
+  mention: RECORD, app: RECORD, projectPage: RECORD,
+  plan: ALONE, request: ALONE, earlierStep: ALONE,
 };
 
 it.each(Object.keys(PATHS))("decides by who starts a run and whose text it reads: %s", async path => {
@@ -215,9 +258,10 @@ it.each(Object.keys(PATHS))("decides by who starts a run and whose text it reads
   await w.leave();
   const outcome = async (run: string | undefined): Promise<Outcome> => {
     if (!run) return "none";
-    const rights = access(w.app), decided = !rights.allowed(run) ? "never" : rights.personal(run) ? "all" : "limited";
-    if (path !== "app") return decided;
+    const rights = access(w.app), decide = (): Outcome => !rights.allowed(run) ? "never" : rights.personal(run) ? "all" : "limited";
+    if (!CLAIMED.includes(path)) return decide();
     const claim = (await post(w.app.url + "/agents/v1/runs/claim", { run, attempt: "0.0", owner: "app", limits: true })).body as { granted: boolean; personal?: boolean };
+    const decided = decide();
     // The owner's app gets no run an admin asked for; that one runs on the admin's own device.
     expect(claim).toEqual(rights.askers(run).length ? { granted: false } : { granted: true, ...(decided === "limited" ? { personal: false } : {}) });
     return decided;

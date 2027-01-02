@@ -5,6 +5,7 @@
 // Teil 2: Ist auf dem Server ein Modell eingerichtet (`engine`), führt er wartende Läufe selbst aus – derselbe
 // AgentRunner wie in der App, Lease über den Run-Record (läuft die App zugleich, übernimmt nur einer). Fragen
 // überstehen einen Neustart und geben den Platz für andere Projekte frei. Die Antwort der App kommt über Sync.
+import { from, type Brief } from "@based/brain";
 import { watchRunAccess } from "./run-access.js";
 import { ProjectPlacement, type DeviceProbe } from "./device-placement.js";
 import { randomUUID } from "node:crypto";
@@ -58,6 +59,7 @@ export interface SchedulerOptions {
   routineUsage?: RoutineUsage;
   /** Can a provider run something right now? Without a yes, requests from Home stay with the app. */
   modelReady?: (() => Promise<boolean>) | undefined;
+  runSources?: RunSources | undefined;
 }
 
 // Keine Rohdaten im Journal. Eine alte Freigabe darf weder für einen anderen Lauf noch geänderte Eingaben gelten.
@@ -77,8 +79,11 @@ function approvalGate(ledger: EffectLedger, { effectInput, approverValid }: Sche
   };
 }
 
+/** Whose text a run reads, kept by the server (run-access.ts). */
+export interface RunSources { note(runID: string, brief: Brief): void; personal(runID: string): boolean }
+
 /** Run-Backend direkt über den Server-Store (gleiche Records wie über Sync v2). */
-export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?: RankAgentFacts): AgentRunBackend {
+export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?: RankAgentFacts, sources?: RunSources): AgentRunBackend {
   const a = <T>(f: () => T) => Promise.resolve().then(f);
   const brain = new AgentBrain(agents.store);
   return {
@@ -89,7 +94,14 @@ export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?
     chatCreate: (title) => a(() => chats.create({ title })), chatSave: (id, b, e) => a(() => chats.save(id, b, e)),
     chatLoad: (id) => a(() => chats.load(id)),
     projectUpdate: (id, md, runID) => a(() => agents.projectUpdate(id, md, runID)),
-    briefing: (id, now) => readBriefing(agents.store, id, now),
+    ...(sources ? { noteSources: (id, brief) => a(() => sources.note(id, brief)) } : {}),
+    briefing: async (id, now) => {
+      const read = await readBriefing(agents.store, id, now);
+      if (!read || !sources?.personal(id)) return read;
+      sources.note(id, read.text);
+      // Somebody else's text is in it: then it does not go together with the owner's mail and calendar.
+      return sources.personal(id) ? read : readBriefing(agents.store, id, now);
+    },
     contextPack: (id) => rankFacts ? agents.rankedContextPack(id, rankFacts) : a(() => agents.contextPack(id)),
     plans: () => a(() => agents.plans()),
     conversation: () => a(() => agents.conversation()),
@@ -164,7 +176,7 @@ export class Scheduler {
       ? new AgentRunner({
         onChange: () => { if (this.runner) checkAccess(this.runner); },
         replays: opts.replays ?? configuredReplays(opts.log), takePictures: opts.takePictures,
-        deviceID: opts.deviceID, pinnedOnly: opts.pinnedOnly, backend: storeRunBackend(this.agents, new ChatStore(store), opts.rankFacts), engine: opts.engine, owner: this.owner, now: this.now,
+        deviceID: opts.deviceID, pinnedOnly: opts.pinnedOnly, backend: storeRunBackend(this.agents, new ChatStore(store), opts.rankFacts, opts.runSources), engine: opts.engine, owner: this.owner, now: this.now,
         runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => opts.runAllowed?.(run.id) !== false && (!run.data.placement || this.placement?.ready(run) === true) && this.tasks!.ready(run)
           && !(run.data.resume?.server && opts.ledger?.askedElsewhere(run.data.resume.server)) && (!quota || quota.ready(run)),
         approvals: "defer", autoRetry: true, onFree: () => this.wakeRunner(), pathOf: (id) => pagePathCandidates(store, id), ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.deadOwner ? { deadOwner: opts.deadOwner } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger, opts) } : {}),
@@ -218,7 +230,7 @@ export class Scheduler {
   private noteRoutine(s: ReturnType<AgentStore["schedules"]>[number], result: string, entry: string) {
     try {
       if (this.store.isReadOnly || this.agents.run(entry)) return;
-      this.agents.createRun({ kind: "schedule", scheduleID: s.id, agentID: s.data.agentID, title: s.name, instructions: s.data.prompt, status: "failed", loopGuard: true, result,
+      this.agents.createRun({ kind: "schedule", scheduleID: s.id, agentID: s.data.agentID, title: s.name, instructions: from(s.id, s.data.prompt), status: "failed", loopGuard: true, result,
         ...(s.data.deviceID !== undefined ? { deviceID: s.data.deviceID } : {}), ...(s.data.projectID ? { projectID: s.data.projectID } : {}) }, entry);
     } catch { this.opts.log?.warning("scheduler: could not note a changed routine"); }
   }

@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { derivedID, type WorkspaceStore } from "@based/core";
+import { joined, outside, unsourced, type Brief } from "./brief.js";
+import { fromNamed } from "./namedSources.js";
 import { calendarBriefing } from "../calendar/tool.js";
 import { personalPriorities } from "../home/priorities.js";
 import { briefingChanges, workspaceSources, type BriefingCursor, type BriefingSource } from "../home/sources.js";
@@ -26,7 +28,7 @@ export interface BriefingReceipt {
   answered?: string[];
 }
 export interface DailyRead {
-  text: string;
+  text: Brief;
   unchanged: boolean;
   receipt: BriefingReceipt;
   silent: BriefingReceipt;
@@ -164,6 +166,19 @@ export async function readBriefing(store: WorkspaceStore, runID: string, nowMs: 
   const unchanged = !!receipt && attention.every(id => known.has(id)) && !changes.some(s => s.items.length);
   const stamp = { atMs: nowMs, attention, ...(answered.length ? { answered } : {}) };
   const text = dailyOverview(store, nowMs, { ...access, previous, prepared: sources, includeOlder: true });
-  return { text, unchanged, receipt: { ...stamp, cursors: next, ...(choices.length && { choices }) },
+  return { text: overviewLines(store, text, sources), unchanged, receipt: { ...stamp, cursors: next, ...(choices.length && { choices }) },
     silent: { ...stamp, cursors: briefingChanges(sources, previous, false).next } };
 }
+
+/** Die Übersicht Zeile für Zeile: Jede Angabe nennt die Kennung ihres Records. Was weder das tut noch aus Mail oder Kalender stammt, hat keine bekannte Quelle. */
+function overviewLines(store: WorkspaceStore, text: string, sources: readonly BriefingSource[]): Brief {
+  const links = sources.filter(s => s.source === "mail" || s.source === "calendar").flatMap(s => s.items.map(i => JSON.stringify(i.href)));
+  return joined(text.split("\n").map(line => {
+    const known = !line.startsWith("- ") || line === "- … more in Based" || links.some(link => line.includes(link));
+    return fromNamed(store, line, known ? outside : unsourced);
+  }), "\n");
+}
+
+/** Die Übersicht ohne Mail und Kalender, für einen Lauf, den eine App ausführt. */
+export const overviewBrief = (store: WorkspaceStore, nowMs: number): Brief =>
+  overviewLines(store, dailyOverview(store, nowMs, { page: true, github: true, notion: true, mail: true, conversation: true, includeOlder: true }), []);

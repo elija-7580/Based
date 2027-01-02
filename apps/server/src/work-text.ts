@@ -4,14 +4,14 @@
 // What counts as text in a task, a request, a plan or a tracker, and whether somebody's text still stands in it. Text is
 // kept as fingerprints only, so that a rewrite by the owner can be told from an edit that leaves foreign words standing.
 import { createHash } from "node:crypto";
-import { dataOf, MAIN_AGENT_ID, parseWorkflowAssignee, PLAN_TYPE, TASK_TYPE, type TaskRowFact } from "@based/brain";
+import { dataOf, MAIN_AGENT_ID, parseWorkflowAssignee, PLAN_TYPE, RUN_TYPE, SCHEDULE_TYPE, TASK_TYPE, type TaskRowFact } from "@based/brain";
 import { personRef, plainText, valueCase, type Block, type Database, type PropertySchema, type WireRecord } from "@based/core";
 
 type Fields = Readonly<Record<string, unknown>>;
 /** One text as it stands in the record, and its words to compare it with a later version. */
 export interface Words { readonly text: string; readonly words: readonly string[] }
 /** One foreign text: its phrases, and the words that came with it. */
-export interface Mark { readonly p: readonly string[]; readonly w: readonly string[] }
+export interface Mark { readonly p: readonly string[]; readonly w: readonly string[]; /** Counts only where a request shows it (`shownTexts`). */ readonly shown?: true }
 
 /** Progress, structure and where the work belongs. Anything not listed, also a field of a later version, is content. */
 const PLAN_NEUTRAL = new Set(["v", "id", "status", "createdAt", "startedAt", "taskID", "runID", "projectID", "dependsOn", "wave", "role", "budgetEUR", "foreign"]);
@@ -89,6 +89,29 @@ export function textsOf(block: Block | undefined, db?: Database): Words[] {
   const typed = Object.entries(block.values ?? {}).filter(([id, value]) => !picked(value, db?.properties.find(p => p.id === id)));
   return wordsOf([plainText(block.text), ...typed.map(([, value]) => valueCase(value)?.[1] ?? value)]);
 }
+
+/** Kept with their own rules (`textsOf`, run-access.ts). */
+const OWN_RULES: ReadonlySet<string> = new Set([TASK_TYPE, PLAN_TYPE, RUN_TYPE, SCHEDULE_TYPE]);
+
+/** What an app without accounts writes as the name of its user. */
+const WHOEVER_WRITES = "me";
+
+/** Texts that are content only where a request shows them: who made or edited it, and what an agent, a project or a table keeps in its settings. */
+export function shownTexts(block: Block | undefined): Words[] {
+  if (!block) return [];
+  const { taskWorkflow: _, ...props } = (block.props ?? {}) as Fields;
+  return [...wordsOf([block.createdBy, block.updatedBy].filter(name => name !== WHOEVER_WRITES)), ...(OWN_RULES.has(block.type) ? [] : wordsOf(stringsIn(props)))];
+}
+
+function stringsIn(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  return value && typeof value === "object" ? Object.values(value).flatMap(stringsIn) : [];
+}
+
+/** A piece of a request, to compare it with what somebody wrote. */
+export const pieceTexts = (text: string): Words[] => wordsOf(text);
+/** Formulas can put a text together from parts, so it does not stand in the result. */
+export const formulaTexts = (db: Database | undefined): Words[] => wordsOf(db?.properties.filter(p => p.type === "formula") ?? [], SCHEMA_NEUTRAL);
 
 /** Names and descriptions in a tracker or in one of its properties. */
 export function schemaTexts(record: WireRecord | undefined): Words[] {
