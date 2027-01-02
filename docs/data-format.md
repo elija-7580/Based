@@ -693,5 +693,6 @@ zurückgeht, führt dort auch auf unbelegte Stände zusammen.
 
 Ein Eintrag in `sync.base.*` der lokalen Datei kann zusätzlich `older: true` tragen: Das Fenster hat diesen Stand
 beim Trennen mitgemeldet, er liegt aber vor dem zuletzt bestätigten. Er zählt beim Zusammenführen deshalb nicht als
-spätere Änderung. Das Feld gehört dem Gerät und geht nicht in den Sync. Eine ältere Version liest es nicht und
-behandelt den Eintrag wie einen gewöhnlichen Ausgangsstand. Kein Record und keine Tabelle ändert sich, keine Migration.
+spätere Änderung, außer beim Server fehlt noch alles, was seither bestätigt wurde (volle Platte, Neustart). Das Feld
+gehört dem Gerät und geht nicht in den Sync. Eine ältere Version liest es nicht und behandelt den Eintrag wie einen
+gewöhnlichen Ausgangsstand. Kein Record und keine Tabelle ändert sich, keine Migration.
