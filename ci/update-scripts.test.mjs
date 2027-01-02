@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 
 const root = new URL("..", import.meta.url).pathname;
 
@@ -373,6 +374,38 @@ test("Zurückspielen: antwortet der Server danach nicht, gilt es nicht als ferti
   assert.equal(out.status, 1);
   assert.doesNotMatch(out.stdout, /Restored/);
   assert.match(out.stderr, /does not answer/);
+});
+
+// Der n-te Aufruf von mv, cp, rm oder chmod scheitert, auf Wunsch auch jeder danach. Was es war, steht in „failed“.
+const failAt = (n, on) => `calls=0
+try() { calls=$((calls + 1)); if [ "$calls" ${on ? "-ge" : "="} ${n} ]; then [ -e "$DIR/failed" ] || echo "$*" > "$DIR/failed"; return 1; fi; command "$@"; }
+${["mv", "cp", "rm", "chmod"].map((name) => `${name}() { try ${name} "$@"; }`).join("\n")}`;
+
+test("Web-App: scheitert irgendein Schritt beim Tausch, liegen web und web.old wieder wie zuvor (#1036)", (t) => {
+  const wrong = [], failed = [];
+  for (const on of [false, true]) {
+    for (let n = 1; n < 50; n++) {
+      const dir = serverDir(t);
+      app(join(dir, "web"), "alt", { "nur alt.txt": "x" });
+      app(join(dir, "web.old"), "uralt");
+      app(join(dir, "web.new"), "neu", { "sw.js": "neu" });
+      const files = (name) => existsSync(join(dir, name)) ? readAll(join(dir, name)) : {};
+      const [running, previous, next] = ["web", "web.old", "web.new"].map(files);
+
+      const installed = web(dir, `${failAt(n, on)}\nif install_web; then echo installed; fi`).trim() === "installed";
+
+      if (!existsSync(join(dir, "failed"))) break;
+      const step = readFileSync(join(dir, "failed"), "utf8").trim().replaceAll(`${dir}/`, "");
+      failed.push(step);
+      const now = [files("web"), files("web.old")];
+      let ok = isDeepStrictEqual(now, installed ? [next, running] : [running, previous]);
+      // Geht danach gar nichts mehr, lässt sich auch nichts zurücklegen. Dann liegt die vorige Web-App vollständig in web.keep.
+      if (on && !installed) ok ||= isDeepStrictEqual(files("web.keep"), running);
+      if (!ok) wrong.push(`${step}${on ? " und alles danach" : ""}`);
+    }
+  }
+  assert.deepEqual(wrong, []);
+  for (const step of ["mv web.keep web.old", "chmod a+rx web"]) assert.ok(failed.includes(step), step);
 });
 
 test("Update: nach einer Unterbrechung laufen Quelle und Image von vorher wieder", (t) => {

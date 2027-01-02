@@ -94,6 +94,21 @@ test("Echtes Skript: startet die neue Version nicht, läuft danach die alte mit 
   assert.deepEqual([s.text("docker/running"), s.text("server/web/index.html")], [OLD, "old web"]);
 });
 
+for (const [program, call] of [["mv", "*/web.keep\\ */web.old"], ["chmod", "a+rx\\ */web"]]) {
+  test(`Echtes Skript: scheitert ${program} direkt nach dem Tausch der Web-App, läuft der alte Server mit seiner alten (#1036)`, { skip }, async (t) => {
+    const s = await server(t);
+    mkdirSync(join(s.dir, "server/web.old"));
+    s.put("server/web.old/index.html", "older web");
+    // Nur dieser Aufruf scheitert, alle anderen gehen an das echte Programm.
+    s.script(program, `case "$*" in ${call}) echo "${program}: no" >&2; : > "$FAKE/failed"; exit 1 ;; esac\nPATH=\${PATH#*:}; exec ${program} "$@"`);
+    await s.run("server-update-start", confirmed);
+    const end = await s.finish();
+    assert.ok(existsSync(join(s.dir, "failed")), s.text("server/update.log"));
+    assert.deepEqual([end.commit, end.last.state, end.step, end.last.outcome], [OLD, "failed", "restart", "returned"], s.text("server/update.log"));
+    assert.deepEqual([s.text("docker/running"), s.text("server/web/index.html"), s.text("server/web.old/index.html")], [OLD, "old web", "older web"]);
+  });
+}
+
 test("Echtes Skript: zu wenig Platz wird als solcher gemeldet, bevor etwas geschieht", { skip }, async (t) => {
   const s = await server(t, { BASED_UPDATE_MIN_FREE_GB: "99999999" });
   await s.run("server-update-start", confirmed);
