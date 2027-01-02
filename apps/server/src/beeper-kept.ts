@@ -9,7 +9,7 @@ import { applyPatch, importPage, packThread, refreshRange, threadKey,
   type Account, type Chat, type KeptList, type KeptPatch, type KeptThread, type Message, type Page } from "@based/brain/messenger";
 import { z } from "zod";
 import { KeptFile, type StoredChat } from "./beeper-file.js";
-import { BeeperError, chatID, chatShape, connected, Denied, Gone, id, SignedOut, timestamp, type Query, type readBeeper } from "./beeper-read.js";
+import { BeeperError, chatID, chatShape, connected, Denied, Gone, id, SignedOut, timestamp, type Answer, type Query } from "./beeper-read.js";
 import type { Logger } from "./log.js";
 
 export const MAX_CHATS = 20;
@@ -43,7 +43,7 @@ interface Item extends StoredChat {
   /** Checked against Beeper since the host started. Before that nothing of it is handed out. */
   verified: boolean;
 }
-type Read = (input: Query, signal: AbortSignal) => ReturnType<typeof readBeeper>;
+type Read = (input: Query, signal: AbortSignal) => Promise<Answer>;
 type Range = { chat: Chat; userID: string; cursor: string | null; trimmed?: boolean | undefined; messages: Pick<Message, "id" | "timestamp">[] };
 /** One chat of one Beeper user. Someone else on the same account never touches it. */
 export interface KeptRef { accountID: string; chatID: string; userID: string }
@@ -203,7 +203,7 @@ export class BeeperKept {
     let accounts: Account[];
     try {
       const result = await this.o.read({ read: "accounts" }, AbortSignal.timeout(VERIFY_TIMEOUT_MS));
-      accounts = "accounts" in result && result.accounts ? result.accounts : [];
+      accounts = "accounts" in result ? result.accounts : [];
     } catch (e) {
       // Without an answer the chats stay hidden. A rejected token removes them.
       return this.failed(e);
@@ -270,7 +270,7 @@ export class BeeperKept {
     const query: Query = { read: "messages", accountID: chat.accountID, userID, chatID: chat.id, ...cursor && { cursor } };
     // Removed meanwhile: the late answer does not count, and neither does its failure.
     const result = await this.o.read(query, signal).finally(() => lease.signal.throwIfAborted());
-    if (!("messages" in result) || !result.messages) throw new Error("Unexpected Beeper answer");
+    if (!("messages" in result)) throw new Error("Unexpected Beeper answer");
     return { at: this.now(), messages: result.messages, cursor: result.cursor };
   }
 

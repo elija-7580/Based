@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
+import type { Account, Chat, Message } from "@based/brain/messenger";
 import { z } from "zod";
 
 export const id = z.string().min(1).max(2048);
@@ -25,6 +26,8 @@ export const query = z.discriminatedUnion("read", [
 ]);
 
 export type Query = z.infer<typeof query>;
+/** One shape per query. Written out, so that checking for its list also settles the cursor. */
+export type Answer = { accounts: Account[] } | { chats: Chat[]; cursor: string | null } | { messages: Message[]; cursor: string | null };
 
 /** Safe to show. Never contains anything Beeper answered. */
 export class BeeperError extends Error {}
@@ -55,7 +58,7 @@ export async function credential(file: string): Promise<string> {
 }
 
 // Only these three GETs. No provider URLs, message previews on discovery, or raw provider errors cross the boundary.
-export async function readBeeper(input: Query, token: string, signal: AbortSignal, request = fetch) {
+export async function readBeeper(input: Query, token: string, signal: AbortSignal, request = fetch): Promise<Answer> {
   const get = async (path: string, params = new URLSearchParams()) => {
     const url = new URL("http://127.0.0.1:23373/v1/" + path);
     url.search = params.toString();
