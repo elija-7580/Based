@@ -144,9 +144,25 @@ describe("Blöcke ohne Text", () => {
     expect(htmlTitle("<meta charset=utf-8>".repeat(12_000) + "<h2>Winter <b>garden</b></h2><h3>Later</h3>")).toBe("Winter garden");
   });
 
+  it("nimmt den Namen eines Symbols nur, wenn die Seite selbst keinen hat", () => {
+    const icon = '<svg viewBox="0 0 9 9"><title>Menu icon</title><path d="M0 0"/></svg>';
+    expect(htmlTitle(`${icon}<h1>Winter garden</h1>`)).toBe("Winter garden");
+    expect(htmlTitle(`${icon}<title>Plants</title><h1>Winter garden</h1>`)).toBe("Plants");
+    expect(htmlTitle(`<svg><svg><title>Inner</title></svg><title>Outer</title></svg><h2>Winter garden</h2>`)).toBe("Winter garden");
+    expect(htmlTitle(`${icon}<p>Text</p>`)).toBe("Menu icon");
+    expect(htmlTitle(`<h1> ${icon} </h1>`)).toBe("Menu icon");
+    expect(htmlTitle(`<svg><title>Open</title><h1>Winter garden</h1>`)).toBe("Open");
+  });
+
+  it("liest an spitzen Klammern in Attributen vorbei", () => {
+    expect(htmlTitle('<h1 title="a<b">Text</h1>')).toBe("Text");
+    expect(htmlTitle("<h1 title='a>b'>One <a title=\"c<d\">two</a></h1>")).toBe("One two");
+    expect(htmlTitle('<title data-x="a<b">Plants</title>')).toBe("Plants");
+  });
+
   it("sucht den Titel auch in kaputten großen Dateien schnell", () => {
     // Je Form quadratisch gesucht dauerte 1 MB mehrere Sekunden.
-    for (const piece of ["<script>", "<script ", "<!-- ", "<title", "<title>", "<h1>"]) {
+    for (const piece of ["<script>", "<script ", "<!-- ", "<title", "<title>", "<h1>", "<svg>", "<svg></svg>", '<h1 "', `<h1 "'`, "<h1 '\"' ", '<h1 a="b" ', "</svg>"]) {
       const since = performance.now();
       htmlTitle("<p>" + piece.repeat(1_000_000 / piece.length));
       expect(performance.now() - since, piece).toBeLessThan(2000);

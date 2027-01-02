@@ -334,7 +334,10 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
 
   const commitRename = useCallback((id: string, title: string) => {
     setRenaming(undefined);
-    if (title !== (client.getState().titles.get(id) ?? "")) void runUndoable(client, { op: "rename", id, title });
+    if (title === (client.getState().titles.get(id) ?? "")) return;
+    // Seit das Feld offen ist, kann die Datenbank gesperrt worden sein: Dann steht das Getippte noch im Hinweis.
+    const saved = runUndoable(client, { op: "rename", id, title }).catch(() => false);
+    void saved.then((ok) => { if (!ok) copyNote(`“${title}” was not saved. This name can’t be edited now.`); });
   }, [client]);
 
   const dropAllowed = (id: string, row: SidebarRow, zone: "before" | "inside" | "after") => mayDrop(outline, id, row, zone, (x) => guestAccess(x) !== "read");
@@ -498,7 +501,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
         again={row.id === activeID && i !== activeIndex}
         picked={picked.has(row.id)}
         favorite={outline?.favorites.includes(row.id) ?? false}
-        renaming={renaming === row.key && !outlineNode(outline, row.id)?.nameLocked}
+        renaming={renaming === row.key}
         dropClass={dropClass}
         canAdd={guestAccess(row.id) !== "read"}
         act={act}

@@ -63,10 +63,11 @@ it("ein Tipp auf den Titel benennt um, aber nicht in einem Widget und nicht ohne
   expect(sent?.renames).toBe(true);
   on();
   expect(rename).toHaveBeenCalledOnce();
+  // Zeilen einer App („Runs“) sind gesperrt, ihr Name nicht: Ob er sich ändern lässt, entscheidet die Seite (`onRename`).
   show({ onRename: rename }, { locked: true });
-  expect(sent?.renames).toBeUndefined();
+  expect(sent?.renames).toBe(true);
   on();
-  expect(rename).toHaveBeenCalledOnce();
+  expect(rename).toHaveBeenCalledTimes(2);
   show({ onRename: rename }, { within: { id: "w", title: "Widget", back: "Plants", onBack: none } });
   expect(sent?.renames).toBeUndefined();
   show({});

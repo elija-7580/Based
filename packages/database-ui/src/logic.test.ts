@@ -380,15 +380,33 @@ describe("Filter von außen (scope)", () => {
 describe("Zahlen in Diagrammen", () => {
   const values = [-12345, 2027, 34567].map((n, i) => row(String(i), { n: pv("number", n) }));
   const chart = { ...DEFAULT_CHART, xPropertyID: "n", yPropertyID: "n", aggregate: "sum" };
-  const make = (config = chart, source = db) => chartData(new QueryEngine(store()), values, source, view({ type: "chart", chart: config }));
+  const make = (config = chart, source = db, rows = values) => chartData(new QueryEngine(store()), rows, source, view({ type: "chart", chart: config }));
+  const numbers = (...ns: number[]) => ns.map((n, i) => row(String(i), { n: pv("number", n) }));
 
-  it("gruppiert Achse, Marken und Number, lässt Jahreszahlen der x-Achse und Tabellenzellen in Ruhe", () => {
+  it("gruppiert Achse, Marken und Number gleich, Tabellenzellen bleiben, wie sie sind", () => {
     const data = make();
-    expect(data.points.map(p => p.label)).toEqual(["-12,345", "2027", "34,567"]);
+    expect(data.points.map(p => p.label)).toEqual(["-12,345", "2,027", "34,567"]);
     expect(describeChart(data).marks.map(m => m.text)).toEqual(["-12,345", "2,027", "34,567"]);
     expect(describeChart(make({ ...chart, kind: "number" })).number?.text).toBe("24,249");
     expect(chartData(new QueryEngine(store()), [], db, view()).fmt(12345)).toBe("12,345");
     expect(formatNumber(-12345)).toBe("-12345");
+  });
+
+  it("schreibt eine Achse nur aus Jahreszahlen ohne Komma, auch als kleinstes oder größtes Jahr", () => {
+    const years = numbers(1998, 2026, 2027);
+    expect(make(chart, db, years).points.map(p => p.label)).toEqual(["1998", "2026", "2027"]);
+    for (const [aggregate, text] of [["min", "1998"], ["max", "2027"], ["median", "2026"]] as const) {
+      expect(describeChart(make({ ...chart, aggregate, kind: "number" }, db, years)).number?.text, aggregate).toBe(text);
+      expect(describeChart(make({ ...chart, aggregate }, db, years)).marks.map(m => m.text), aggregate).toEqual(["1998", "2026", "2027"]);
+    }
+    // Eine Summe aus Jahren ist keins mehr, eine Anzahl von 2027 Zeilen auch nicht.
+    expect(describeChart(make({ ...chart, aggregate: "sum", kind: "number" }, db, numbers(2000))).number?.text).toBe("2,000");
+    expect(make({ ...chart, aggregate: "count" }, db, years).fmt(2027)).toBe("2,027");
+  });
+
+  it("zeigt gerundet keine negative Null", () => {
+    expect(make().fmt(-0.001)).toBe("0");
+    expect(make().fmt(Number.NaN)).toBe(formatNumber(Number.NaN, "numberWithCommas"));
   });
 
   it("bewahrt das ausdrücklich gewählte Format auf beiden Achsen", () => {

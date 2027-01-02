@@ -28,6 +28,12 @@ async function toggleLock(page: Page, locked: boolean) {
   await page.keyboard.press("Escape");
 }
 
+/** Ob der Seitenbaum dieses Fensters schon weiß, dass der Name gesperrt ist. */
+const nameLocked = (page: Page, id: string) => page.evaluate((id) => {
+  const { client } = (window as unknown as { __based: { client: { getState(): { outline?: { nodes: Record<string, { nameLocked?: true }> } } } } }).__based;
+  return !!client.getState().outline?.nodes[id]?.nameLocked;
+}, id);
+
 test("Lock database schützt den Namen der Vollseite und lässt sich wieder ausschalten", async ({ page }) => {
   await open(page);
   const title = page.getByLabel("Page title");
@@ -67,6 +73,37 @@ test("Lock database entfernt Rename im Seitenbaum, Entsperren bringt es zurück"
   await page.getByLabel("Page name").fill("Winter reading");
   await page.getByLabel("Page name").press("Enter");
   await expect(page.getByLabel("Page title")).toHaveValue("Winter reading");
+});
+
+test("Lock database in einem anderen Fenster nimmt beim Umbenennen im Seitenbaum nichts still weg", async ({ page }) => {
+  const id = await open(page);
+  const notes = await command(page, { op: "createPage", title: "Notes" });
+  const other = await page.context().newPage();
+  await other.goto("/#page-" + id);
+  await expect(other.getByTestId("database-view")).toBeVisible();
+  await page.goto("/#page-" + notes);
+  const row = page.getByRole("treeitem", { name: "Reading list" }), field = page.getByLabel("Page name");
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+  await field.fill("Winter reading");
+  await toggleLock(other, true);
+  // Die Sperre ist in diesem Fenster angekommen, das offene Feld bleibt trotzdem stehen.
+  await expect.poll(() => nameLocked(page, id as string)).toBe(true);
+  await expect(field).toHaveValue("Winter reading");
+  await expect(field).toBeFocused();
+  await field.press("Enter");
+  await expect(page.getByTestId("copy-toast")).toContainText("“Winter reading” was not saved");
+  await expect(row).toBeVisible();
+  // Entsperrt geht das Feld nicht von selbst wieder auf und fängt keine Eingaben ab.
+  await toggleLock(other, false);
+  const title = page.getByLabel("Page title");
+  await title.click();
+  await title.press("End");
+  await expect.poll(() => nameLocked(page, id as string)).toBe(false);
+  await page.keyboard.type(" abc");
+  await expect(title).toHaveValue("Notes abc");
+  await expect(field).toHaveCount(0);
+  await expect(row).toBeVisible();
 });
 
 test("Lock database weist ein Umbenennen im Worker auch ohne erwarteten Namen ab", async ({ page }) => {

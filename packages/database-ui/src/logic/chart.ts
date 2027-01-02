@@ -28,26 +28,33 @@ export interface ChartData {
   fmt: (n: number) => string;
 }
 
+const YEAR = /^(19|20)\d{2}$/;
+
+/** Beschriftungen einer Zahlenachse: nur Jahreszahlen ohne Komma, sonst alle gruppiert. „Empty“ und „Other“ zählen nicht. */
+function groupedLabels(points: ChartPoint[]): ChartPoint[] {
+  if (points.every((p) => YEAR.test(p.label) || !/^-?\d/.test(p.label))) return points;
+  return points.map((p) => ({ ...p, label: p.label.replace(/^-?\d+/, (n) => n.replace(/\B(?=(\d{3})+$)/g, ",")) }));
+}
+
 export function chartData(engine: QueryEngine, rows: Block[], db: Database, view: DatabaseView): ChartData {
   const config = view.chart ?? DEFAULT_CHART;
   const yProp = config.yPropertyID ? propertyOf(db, config.yPropertyID) : undefined;
   const format = yProp?.numberFormat ?? "numberWithCommas";
-  const points = config.kind === "number" ? [] : chartPoints(engine, rows, db, config);
+  const raw = config.kind === "number" ? [] : chartPoints(engine, rows, db, config);
+  const number = config.kind === "number" ? chartNumber(engine, rows, db, config) : undefined;
   const xProp = config.xPropertyID ? propertyOf(db, config.xPropertyID) : undefined;
-  // Erst nach dem Sortieren gruppieren. Jahreszahlen aus Datumsfeldern und übliche Jahreszahlen
-  // in Zahlenspalten bleiben ohne Komma. Die Dezimalstellen unterscheiden benachbarte Gruppen.
-  if (xProp?.type === "number" && !xProp.numberFormat) {
-    for (const point of points) {
-      if (/^(19|20)\d{2}$/.test(point.label)) continue;
-      point.label = point.label.replace(/^-?\d+/, n => n.replace(/\B(?=(\d{3})+$)/g, ","));
-    }
-  }
+  // Erst nach dem Sortieren gruppieren. Die Dezimalstellen unterscheiden benachbarte Gruppen.
+  const points = xProp?.type === "number" && !xProp.numberFormat ? groupedLabels(raw) : raw;
+  // Das kleinste, größte oder mittlere aus lauter Jahren ist wieder ein Jahr, eine Summe oder Anzahl nicht.
+  const values = number === undefined ? points.map((p) => p.value) : [number];
+  const years = !!yProp && !yProp.numberFormat && ["min", "max", "median"].includes(config.aggregate) && values.every((n) => YEAR.test(String(n)));
   return {
     config, yProp, calm: (config.colorTheme ?? "auto") === "auto", height: HEIGHTS[config.height ?? "medium"] ?? 300,
     // Prozent wird in der Anzeige gerundet (der Wert ist ein Anteil – vorab auf zwei Stellen runden schnitte ihn ab)
-    fmt: (n) => formatNumber(format === "percent" ? n : Math.round(n * 100) / 100, format),
+    // `+ 0` macht aus der negativen Null, die beim Runden kleiner Werte entsteht, eine gewöhnliche.
+    fmt: (n) => formatNumber(format === "percent" ? n : Math.round(n * 100) / 100 + 0, years && YEAR.test(String(n)) ? "number" : format),
     points: themedPoints(points, config.colorTheme),
-    number: config.kind === "number" ? chartNumber(engine, rows, db, config) : undefined,
+    number,
   };
 }
 

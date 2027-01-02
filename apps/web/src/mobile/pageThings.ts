@@ -94,20 +94,39 @@ const OTHER = "This button was changed. Tap it again to run it.";
 const placeOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
 const web = (url: string) => (/^[a-z][a-z0-9+.-]*:/i.test(url) ? url : "https://" + url);
 
-/** `<title>` oder die erste Überschrift einer HTML-Datei. */
+/** Attribute eines Starttags: In Anführungszeichen dürfen auch „<“ und „>“ stehen. */
+const ATTRIBUTES = `(?:[^<>"']|"[^"]*"|'[^']*')*`;
+const TITLE = new RegExp(`<title\\b${ATTRIBUTES}>([^<]+)</title\\s*>`, "i");
+const HEADING_START = new RegExp(`<h[1-3]\\b${ATTRIBUTES}>`, "i");
+const TAG = new RegExp(`<[^<>"']${ATTRIBUTES}>`, "g");
+
+/** HTML ohne Zeichnungen: Der `<title>` eines Symbols benennt das Symbol. Ein `<svg>` ohne Ende bleibt stehen. */
+function withoutSvg(code: string): string {
+  let depth = 0, from = 0, start = 0, out = "";
+  for (const tag of code.matchAll(/<(\/?)svg\b/gi)) {
+    if (!tag[1]) { if (!depth++) start = tag.index; continue; }
+    if (!depth || --depth) continue;
+    out += code.slice(from, start);
+    from = tag.index;
+  }
+  return out + code.slice(from);
+}
+
+/** `<title>` der Seite, ihre erste Überschrift oder sonst der Name ihrer ersten Zeichnung. */
 export function htmlTitle(html: string): string | undefined {
-  const code = visibleHtml(html);
+  const all = visibleHtml(html), code = withoutSvg(all);
   // Ein kaputtes Starttag endet spätestens am nächsten „<“. Ein fehlendes Endtag der Überschrift
   // nur einmal bis zum Dateiende suchen, auch wenn davor Tausende weitere Überschriften stehen.
-  let found = /<title\b[^<>]*>([^<]+)<\/title\s*>/i.exec(code)?.[1];
+  let found = TITLE.exec(code)?.[1];
   if (!found) {
-    const start = /<h[1-3]\b[^<>]*>/i.exec(code);
+    const start = HEADING_START.exec(code);
     if (start) {
       const rest = code.slice(start.index + start[0].length);
       const end = rest.search(/<\/h[1-3]>/i);
-      if (end >= 0) found = rest.slice(0, end).replace(/<[^<>]+>/g, "");
+      if (end >= 0) found = rest.slice(0, end).replace(TAG, "");
     }
   }
+  found = (found?.trim() || TITLE.exec(all)?.[1])?.trim().slice(0, 2000);
   // Als HTML gelesen, in einem Dokument ohne Skripte und ohne Netz: „&lt;“ und „&uuml;“ sind Zeichen.
   const text = (found?.includes("&") ? new DOMParser().parseFromString(found, "text/html").documentElement.textContent : found)?.replace(/\s+/g, " ").trim();
   return text ? text.slice(0, 120) : undefined;
