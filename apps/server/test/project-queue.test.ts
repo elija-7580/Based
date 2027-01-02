@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { fixed } from "@based/brain";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +18,7 @@ import { SyncService } from "../src/sync.js";
 const start = Date.UTC(2026, 11, 29, 9);
 const model = "chatgpt/auto";
 const job = (projectID: string, extra: Partial<NewRun> = {}): NewRun =>
-  ({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "Check", instructions: "Compare prices", projectID, ...extra });
+  ({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "Check", instructions: fixed`Compare prices`, projectID, ...extra });
 
 function database() {
   const dir = mkdtempSync(join(tmpdir(), "based-queue-"));

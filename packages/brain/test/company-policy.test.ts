@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { mkdtempSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,7 @@ import {
 } from "../src/index.js";
 import { createPage, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { runResearch } from "../src/research/deep.js";
+import { containedPrompt, containedSessionMeta } from "../src/acp/company.js";
 import { spawnAgent } from "../src/acp/stdio.js";
 import { BOOKING_CREATE_TOOL, BOOKING_LIST_TOOL } from "../src/calendar/index.js";
 
@@ -407,6 +408,82 @@ describe("subscription agents", () => {
       const client = { availableModes: [], currentMode: undefined };
       await expect((coding as unknown as { requireAsking(s: unknown, c: unknown): Promise<void> }).requireAsking({ agent: agent() }, client)).rejects.toThrow(/no mode that asks/);
     } finally { coding.closeAll(); }
+  });
+
+  it("work of another account gets Based's tools only, whoever would allow more", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "acp-contained-")));
+    const fake = (id: string): AgentDefinition => ({ id, name: id, command: process.execPath, args: [fileURLToPath(new URL("./fixtures/fake-acp-agent.mjs", import.meta.url))], env: { FAKE_AGENT_INFO: JSON.stringify({ name: "@agentclientprotocol/claude-agent-acp", version: "0.120.1" }) }, icon: "x", enabled: true, note: "" });
+    const started: { servers: string[]; meta: unknown }[] = [];
+    const coding = new CodingSessions({ agents: () => [fake("claude"), fake("codex"), fake("gemini")], roots: [root], rules: () => "allow Bash\nallow Edit",
+      mcpServers: () => [{ name: "own", url: "http://127.0.0.1:9/own", headers: {} }] as never, chatMcpServers: () => [{ name: "based", url: "http://127.0.0.1:9/mcp", headers: {} }] as never,
+      connect: async (agent, cwd, roots, permissions) => {
+        const p = await spawnAgent(agent, { cwd, allowedRoots: roots, permissions, baseEnv: { PATH: process.env.PATH, HOME: "/home/x" } });
+        const open = p.client.newSession.bind(p.client);
+        p.client.newSession = (dir, servers = [], meta) => { started.push({ servers: servers.map((s) => s.name), meta }); return open(dir, [], meta); };
+        return p;
+      } });
+    const answer = async (id: string, prompt: string) => {
+      await coding.prompt(id, prompt);
+      for (let n = 0; n < 200 && coding.get(id)!.state === "running"; n++) await new Promise((r) => setTimeout(r, 25));
+      return JSON.stringify((await coding.events(id, 0, 0)).events);
+    };
+    try {
+      for (const agentId of ["codex", "gemini"]) await expect(coding.create({ agentId, cwd: root, purpose: "chat", contained: true })).rejects.toThrow(/started this or wrote part of it/);
+      const own = await coding.create({ agentId: "claude", cwd: root, purpose: "chat" });
+      const contained = await coding.create({ agentId: "claude", cwd: root, purpose: "chat", contained: true });
+      expect(started[0]).toEqual({ servers: ["own", "based"], meta: undefined });
+      expect(started[1]).toMatchObject({ servers: ["based"], meta: { claudeCode: { options: { tools: [], strictMcpConfig: true, settingSources: [], skills: [], verbatimPrompts: true,
+        disallowedTools: expect.arrayContaining(["Bash", "Write", "Read", "WebFetch", "Agent", "Skill", "ReadMcpResourceTool", "Read(//**)"]), settings: { autoMemoryEnabled: false, permissions: { deny: ["Read(//**)"] } },
+        env: { CLAUDE_CODE_DISABLE_ATTACHMENTS: "1", CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" } } } } });
+      expect(await answer(own.id, "run ls")).toContain('"ran"');
+      expect(await answer(contained.id, "run ls")).toContain("Denied");
+      const file = join(root, "a.txt");
+      await answer(contained.id, "edit " + file);
+      expect(existsSync(file)).toBe(false);
+      writeFileSync(file, "on this computer");
+      expect(await answer(own.id, "read " + file)).toContain("content: on this computer");
+      const read = await answer(contained.id, "read " + file);
+      expect(read).toContain("Read not permitted");
+      expect(read).not.toContain("on this computer");
+    } finally { coding.closeAll(); }
+  });
+
+  it("chat and coding sessions keep to the listed providers and models, like runs", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "acp-models-")));
+    const fake = (id: string): AgentDefinition => ({ id, name: id, command: process.execPath, args: [fileURLToPath(new URL("./fixtures/fake-acp-agent.mjs", import.meta.url)), "--models"], env: {}, icon: "x", enabled: true, note: "" });
+    let live: CompanyPolicy = { v: 1 };
+    offs.push(addCompanyPolicySource(() => live));
+    const coding = new CodingSessions({ agents: () => [fake("claude"), fake("codex")], roots: [root], connect: (agent, cwd, roots, permissions) => spawnAgent(agent, { cwd, allowedRoots: roots, permissions, baseEnv: { PATH: process.env.PATH, HOME: "/home/x" } }) });
+    try {
+      // Ohne Regeln bleibt alles, wie es war: auch ein unbekanntes Modell weicht auf das der CLI aus.
+      const before = await coding.create({ agentId: "codex", cwd: root, model: "unknown" });
+      expect(before.state).toBe("idle");
+
+      live = { v: 1, execution: { providers: ["claude"] } };
+      expect(() => coding.prompt(before.id, "hello")).toThrow(/not allowed by the workspace rules/);
+      for (const purpose of ["chat", "coding"] as const) await expect(coding.create({ agentId: "codex", cwd: root, purpose })).rejects.toMatchObject({ status: 403 });
+      expect((await coding.create({ agentId: "claude", cwd: root })).state).toBe("idle");
+
+      live = { v: 1, execution: { models: ["claude/low", "claude/unknown", "chatgpt/high"] } };
+      await expect(coding.create({ agentId: "claude", cwd: root })).rejects.toThrow(/workspace rules/);
+      expect((await coding.create({ agentId: "claude", cwd: root, thinking: "low", effort: "auto" })).state).toBe("idle");
+      expect((await coding.create({ agentId: "codex", cwd: root, effort: "high" })).state).toBe("idle");
+      // Bietet die CLI das erlaubte Modell nicht an, startet sie nicht mit ihrem Standardmodell.
+      expect(await coding.create({ agentId: "claude", cwd: root, model: "unknown" })).toMatchObject({ state: "failed", error: expect.stringContaining("don't allow its default") });
+    } finally { coding.closeAll(); }
+  });
+
+  it("keeps the rules for all agents in a session with Based's tools only", () => {
+    rule({ groups: { files: "deny" }, rules: "deny Bash(git push *)" });
+    const { options } = containedSessionMeta("claude").claudeCode as { options: { settings: { permissions: { deny: string[]; defaultMode: string } } } };
+    expect(options.settings.permissions.deny).toEqual(expect.arrayContaining(["Write", "Bash(git push *)", "Read(//**)"]));
+    expect(options.settings.permissions.defaultMode).toBe("default");
+  });
+
+  it("text that starts with a slash is only text there", () => {
+    expect(containedPrompt("/plugin list")).toBe("Request:\n/plugin list");
+    expect(containedPrompt("  /context")).toBe("Request:\n  /context");
+    expect(containedPrompt("Plan a/b")).toBe("Plan a/b");
   });
 
   it("sessions stay in a mode that asks; a CLI Based can't limit does not start", async () => {

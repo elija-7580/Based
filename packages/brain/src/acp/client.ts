@@ -336,6 +336,13 @@ export class AcpClient {
     return (this.o.allowedRoots ?? []).some((r) => pathWithin(r, path)) ? path : undefined;
   }
 
+  /** Verbotsregeln für Dateien, die der Agent über Based liest oder schreibt. „ask“ gilt hier als erlaubt: das fragt er selbst per request_permission. */
+  private checkRules(tool: "Read" | "Edit", path: string, write: boolean): void {
+    const perms = typeof this.o.permissions === "function" ? this.o.permissions() : this.o.permissions;
+    const verdict = perms?.decide({ tool, argument: path }, write);
+    if (verdict?.effect === "deny") throw new RpcError(-32001, `${write ? "Write" : "Read"} not permitted by the permission rules (${verdict.reason})`);
+  }
+
   private async handleRequest(method: string, params: JSONValue | undefined): Promise<JSONValue> {
     const p = obj(params) ?? {};
     switch (method) {
@@ -364,6 +371,7 @@ export class AcpClient {
       case "fs/read_text_file": {
         const path = await this.checkedPath(p.path);
         if (!path || !this.o.fs) throw new RpcError(-32001, "Read not permitted");
+        this.checkRules("Read", path, false);
         let text = await this.o.fs.read(path);
         const line = n(p.line), limit = n(p.limit);
         if (line !== undefined || limit !== undefined) {
@@ -377,12 +385,7 @@ export class AcpClient {
         const path = await this.checkedPath(p.path);
         const content = s(p.content);
         if (!path || !this.o.fs || content === undefined) throw new RpcError(-32001, "Write not permitted");
-        const perms = typeof this.o.permissions === "function" ? this.o.permissions() : this.o.permissions;
-        if (perms) {
-          const v = perms.decide({ tool: "Edit", argument: path }, true);
-          // „ask“ gilt hier als erlaubt: der Agent hat die Änderung selbst per request_permission erfragt.
-          if (v.effect === "deny") throw new RpcError(-32001, `Write not permitted by the permission rules (${v.reason})`);
-        }
+        this.checkRules("Edit", path, true);
         await this.o.fs.write(path, content);
         return null;
       }

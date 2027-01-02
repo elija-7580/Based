@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Agenten-Graph (11.12.2026): Abhängigkeiten, Wellen, Rollen, Pläne; der Runner startet erst nach den Abhängigkeiten.
+import { briefText } from "../src/index.js";
 import { createPage, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
@@ -64,8 +65,8 @@ describe("Läufe mit Abhängigkeiten", () => {
     expect(startableRuns(agents.runs()).map((r) => r.id)).toEqual([a.id]);
     agents.updateRun(a.id, { status: "done", result: "Schema steht." });
     expect(state()).toBe("ready");
-    expect(dependencyContext(agents.run(b.id)!.data, runsByID(agents.runs()))).toContain("- A: Schema steht.");
-    expect(dependencyContext(agents.run(b.id)!.data, runsByID(agents.runs()))).toContain("Your role in this plan: reviewer.");
+    expect(briefText(dependencyContext(agents.run(b.id)!.data, runsByID(agents.runs())))).toContain("- A: Schema steht.");
+    expect(briefText(dependencyContext(agents.run(b.id)!.data, runsByID(agents.runs())))).toContain("Your role in this plan: reviewer.");
     agents.updateRun(a.id, { status: "failed", result: "Kaputt" });
     expect(state()).toBe("blocked");
     expect(startableRuns(agents.runs())).toEqual([]);
@@ -250,7 +251,7 @@ describe("Welle 3: Kontext-Pakete und Rollen-Rechte", () => {
     agents.updateProject(proj.id, { contextPages: [roadmap, roadmap, "weg"] });
     expect(agents.projects()[0]!.data.contextPages).toEqual([roadmap, "weg"]);
     const p = agents.startPlan(agents.createPlan({ name: "P", projectID: proj.id, nodes: [{ id: "a", title: "A", contextPack: [spec] }] }).id);
-    const pack = agents.contextPack(p.data.nodes[0]!.runID!);
+    const pack = briefText(agents.contextPack(p.data.nodes[0]!.runID!));
     expect(pack).toContain("Context for this run");
     expect(pack).toContain("# Roadmap");
     expect(pack).toContain("# Spec");
@@ -258,7 +259,7 @@ describe("Welle 3: Kontext-Pakete und Rollen-Rechte", () => {
     agents.updateProject(proj.id, { contextPages: null });
     expect(agents.projects()[0]!.data.contextPages).toBeUndefined();
     const plain = agents.assign({ agentID: MAIN_AGENT_ID }, "ohne Projekt");
-    expect(agents.contextPack(plain.id)).toBe("");
+    expect(briefText(agents.contextPack(plain.id))).toBe("");
   });
 
   it("Runner: Kontext geht in den System-Text; Prüfer laufen im Plan-Modus, Umsetzer nicht", async () => {
