@@ -195,12 +195,13 @@ test("Ein leerer Bereich bietet das Anlegen einmal an: in der Mitte statt im Kop
     { hash: "#customers-pipelines", empty: "customers-empty", label: "New pipeline" },
     { hash: "#drive", empty: "drive-empty", label: "Upload files" },
   ];
+  // Schon hier: Direkt vor dem Tastendruck hört der Browser noch nicht zu, und die Dateiauswahl ginge unbemerkt auf.
+  const chooser = page.waitForEvent("filechooser");
   for (const { hash, empty, label } of areas) {
     await page.evaluate((h) => { location.hash = h; }, hash);
     await expect(page.getByTestId(empty).getByRole("button", { name: new RegExp("^" + label) }), hash).toBeVisible();
     await expect(head.getByRole("button", { name: new RegExp("^" + label) }), hash).toHaveCount(0);
   }
-  const chooser = page.waitForEvent("filechooser");
   await page.keyboard.press("n");
   await chooser;
   await page.evaluate(() => { location.hash = "#customers-companies"; });
