@@ -434,7 +434,9 @@ export class SyncService {
       if ((!old && p.records.length > LINEAGE_PUSH) || !now || compareStamps(now, stamp) !== 0 || (at && compareStamps(at, now) === 0)) continue;
       // Auch, was das Gerät kennt und dieser Server nicht: Er kann aus einer Sicherung zurückgespielt sein
       const own = p.seen?.get(id)?.filter((s) => compareStamps(s, stamp) !== 0 && !old?.had.some((h) => compareStamps(h, s) === 0)) ?? [];
-      const had = [...own, ...(old?.had ?? [])], blind = old?.blind ?? [];
+      // Nach einem Löschen beruht der neue Stand nur auf dem, was das Gerät selbst nennt: Den letzten hier hat es vielleicht nie gesehen
+      const named = (s: Stamp) => at !== undefined || p.seen?.get(id)?.some((x) => compareStamps(x, s) === 0) === true;
+      const had = [...own, ...(old?.had.filter(named) ?? [])], blind = [...(old?.blind ?? []), ...(old?.had.filter((s) => !named(s)) ?? [])].slice(-LINEAGE_STAMPS);
       this.lineage.delete(id); // ans Ende
       this.lineage.set(id, !at || p.seen?.has(id)
         ? { had: [...had, ...(at && !had.some((s) => compareStamps(s, at) === 0) ? [at] : []), stamp].slice(-LINEAGE_STAMPS), blind }
