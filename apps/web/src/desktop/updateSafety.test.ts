@@ -6,8 +6,11 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
 const update = { version: "9.9.9", currentVersion: "0.1.0", body: "", downloadAndInstall: vi.fn(async () => undefined) };
+const search: { fails: boolean; update: typeof update | null } = { fails: false, update };
 const relaunch = vi.fn(async () => undefined), shown: string[] = [];
-vi.mock("@tauri-apps/plugin-updater", () => ({ check: async () => update }));
+vi.mock("@tauri-apps/plugin-updater", () => ({ check: async () => { if (search.fails) throw new Error("no network"); return search.update; } }));
+const server = vi.hoisted(() => ({ says: false as boolean | string }));
+vi.mock("./serverUpdate.js", () => ({ offerServerUpdate: async () => server.says }));
 vi.mock("@tauri-apps/api/app", () => ({ getName: async () => "Based Next", getVersion: async () => "0.1.0" }));
 vi.mock("@tauri-apps/plugin-process", () => ({ relaunch }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: async () => true, message: async (text: string) => { shown.push(text); } }));
@@ -17,7 +20,7 @@ vi.mock("../shell/prompts.js", async (original) => ({ ...(await original<object>
 const { checkForUpdates } = await import("../desktop.js");
 const { setRestartCheck } = await import("./preUpdate.js");
 
-beforeEach(() => { shown.length = 0; vi.clearAllMocks(); setRestartCheck(undefined); });
+beforeEach(() => { shown.length = 0; vi.clearAllMocks(); setRestartCheck(undefined); Object.assign(search, { fails: false, update }); server.says = false; });
 
 it("eine laufende Aufnahme verhindert das Update, bevor etwas geladen wird", async () => {
   setRestartCheck(async () => "A meeting is being recorded. Stop the recording first.");
@@ -47,4 +50,23 @@ it("scheitert nur der Neustart, ist das Update trotzdem installiert (E9-039)", a
   await checkForUpdates({ interactive: true });
   expect(shown).toHaveLength(1);
   expect(shown[0]).toContain("The update is installed, but Based could not restart by itself.");
+});
+
+it.each([["hat sich selbst gemeldet", true], ["wurde nicht erreicht", "Your server couldn’t be checked."]])("scheitert die App-Suche von Hand, steht das da, auch wenn der Server etwas sagt: %s", async (_name, says) => {
+  Object.assign(search, { fails: true });
+  server.says = says;
+  await checkForUpdates({ interactive: true });
+  expect(shown).toHaveLength(1);
+  expect(shown[0]).toContain("no network");
+  if (typeof says === "string") expect(shown[0]).toContain(says);
+});
+
+it("ohne neue App-Version sagt die Suche von Hand auch, dass der Server nicht geprüft werden konnte", async () => {
+  search.update = null;
+  server.says = "Your server couldn’t be checked.";
+  await checkForUpdates({ interactive: true });
+  expect(shown[0]).toMatch(/newest version[^]*Your server couldn’t be checked\./);
+  server.says = true;
+  await checkForUpdates({ interactive: true });
+  expect(shown).toHaveLength(1);
 });

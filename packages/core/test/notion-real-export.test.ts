@@ -253,7 +253,7 @@ describe("Notion-Export: Zeilenseiten gehen nicht verloren", () => {
     expect(kind.options!.map((o) => o.name)).toContain("Archive");
     expect(all[2]!.b.values?.[kind.id]).toBeDefined();
     expect(all[2]!.b.id).toBe(dashed(id(2)));
-    expect(r.warnings.join(" ")).toContain("1 row page wasn't listed in the CSV");
+    expect(r.warnings.join(" ")).toContain("1 row page isn't listed in the CSV");
   });
 
   it("ein zweiter Import desselben Exports legt nichts doppelt an", () => {
