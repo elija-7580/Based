@@ -4,6 +4,8 @@ Gibt es für den verbundenen Server einen neueren, voll geprüften Stand, bietet
 Suche nach Updates, unter Settings → **Sync & server** und unter About → **Updates**. Ein Klick, eine Bestätigung mit alter
 und neuer Version, den Rest macht der Server. Auf dem Mac braucht es dafür weder Repo noch Node oder pnpm.
 
+![Angebot unter Sync & server](design/screens/server-update/offer-light.png)
+
 ## Einmalig einrichten
 
 1. **Pakete freigeben** (wer das Repo verwaltet): In GitHub unter Settings → Secrets and variables → Actions → Variables
