@@ -1,4 +1,5 @@
 // Props des Seiten-Editors (Block-Editor, ADR 0016). Bis BSD-407 Teil 4 lagen sie beim alten BlockNote-Editor.
+import type { PenWritingHost } from "../handwriting/penWriting.js";
 import type { PagePeer, PresenceMe } from "../blocks/realtime.js";
 import type { BookmarkMeta, EmbedTarget, WorkspaceStore } from "@based/core";
 import type { ReactNode } from "react";
@@ -87,6 +88,8 @@ export interface PageEditorProps {
   databases?: DatabaseSource;
   /** BSD-225: „Ask AI“ (leere Zeile + Leertaste, /AI, Formatleiste). Ohne: keine AI-Einträge. */
   ai?: EditorAI;
+  /** BSD-268: mit dem Stift in Text schreiben, nur wenn eingeschaltet. Ohne: der Stift arbeitet wie ein Finger. */
+  pen?: PenWritingHost | undefined;
   /** Offene Gespräche an Textstellen: eingefärbt, mit Knopf am Block. */
   comments?: readonly AnchoredThread[] | undefined;
   /** Markierten Text kommentieren (Formatleiste, ⌘⇧M; beim Lesen eine eigene kleine Leiste). Ohne: kein Knopf. */

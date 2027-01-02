@@ -66,6 +66,7 @@ import { featureVisible, productBlurb, productName, workspaceNameHint } from "..
 import { TranscriptionSetup } from "../../meeting/TranscriptionSetup.js";
 import { registerSettingsSection, type SettingsSectionProps } from "./registry.js";
 import { AI_OPTION, aiSetting } from "../../shell/ai.js";
+import { penPossible, penWriting } from "../../shell/penWriting.js";
 import { updateLayout, useLayoutOptions, workViews, type LayoutOptions } from "../../shell/layoutOptions.js";
 import { offerUndo } from "../../shell/pageUndo.js";
 import { resetSidebar } from "../../shell/resetSidebar.js";
@@ -853,6 +854,8 @@ const FONTS = [{ value: "default", label: "Default" }, { value: "serif", label: 
 function WritingSection(_: SettingsSectionProps) {
   const fmt = useSyncExternalStore(newPageFormat.subscribe, newPageFormat.get);
   const spell = useSyncExternalStore(spellCheckPref.subscribe, spellCheckPref.get);
+  const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
+  const pen = useSyncExternalStore(penWriting.subscribe, penWriting.get);
   return (
     <VStack gap={0}>
       <Group>
@@ -866,6 +869,7 @@ function WritingSection(_: SettingsSectionProps) {
       </Group>
       <Group>
         <Switch label="Spell-check" value={spell} onChange={(on) => spellCheckPref.set(on)} labelPosition="start" labelSpacing="spread" width="100%" />
+        {ai && (pen || penPossible()) ? <Switch label="Write with a pen" description="Handwriting on a page becomes text. Each time you pause, Based sends a picture of it to your model. You see which one before the first picture is sent." value={pen} onChange={penWriting.set} labelPosition="start" labelSpacing="spread" width="100%" /> : null}
       </Group>
     </VStack>
   );
@@ -1016,7 +1020,8 @@ export function registerBuiltinSettings() {
     component: TodayLayoutSection, keywords: ["Briefing", ["Calendar", "Calendar and events"], "Work progress", "Home", "Overview"] });
   registerSettingsSection({ id: "start-page", page: "editor", title: "Home", order: 10, component: StartPageSection, keywords: [["Home page", "Opens at startup"], ["Start page", "Opens at startup"]] });
   registerSettingsSection({ id: "writing", page: "editor", title: "New pages", order: 20, component: WritingSection,
-    keywords: ["Default font", "Serif", "Mono", "Small text", "Full width", "Spell-check", ["Spelling", "Spell-check"]] });
+    keywords: ["Default font", "Serif", "Mono", "Small text", "Full width", "Spell-check", ["Spelling", "Spell-check"]],
+    aiKeywords: AI_OPTION && penPossible() ? ["Write with a pen", ["Handwriting", "Write with a pen"], ["Pencil", "Write with a pen"]] : [] });
   if (featureVisible("meetings")) registerSettingsSection({ id: "meetings", page: "meetings", title: "Meeting notes", order: 10, component: MeetingsSection,
     keywords: ["Transcribe recordings", "Transcription", ["Whisper model", "Transcription"], ["Recording", "Transcribe recordings"], "Battery"] });
   if (isTauri()) registerSettingsSection({ id: "mac-access", page: "mac-access", title: "On this Mac", order: 10, component: MacAccessSection,
