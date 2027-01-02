@@ -11,6 +11,7 @@
 // Projekt: Die Aufgabe bekommt die Option „Project“ des Trackers, die zum Agenten-Projekt gehört. Gibt es keine, wird
 // eine gleichnamige freie Option genommen oder angelegt und ausdrücklich verbunden (`trackerOptions`, projects.ts).
 // Datenformat: keine neue Form – Zeile, Personen-Wert, Auswahl-Option und Lauf gab es schon.
+import { EMPTY, fixed, joined, said } from "./brief.js";
 import { agentPerson, hasPageTitle, isTrashed, objectLink, personRef, pv, setValue, squadPerson, valueCase, type Database, type PropertyValue, type WorkspaceStore } from "@based/core";
 import { linkObjects } from "../domain/links.js";
 import { objectRefOf } from "../domain/relations.js";
@@ -120,9 +121,9 @@ function assign(store: WorkspaceStore, agents: AgentStore, input: DelegateInput)
     brief: (t) => {
       // A fresh, standalone order already contains the complete request. Repeating it alongside
       // a generated “Not started” status can make local models report the status as their answer.
-      if (!input.rowID && !project && !input.source && note.length <= TASK_ROW_TEXT_MAX) return note;
+      if (!input.rowID && !project && !input.source && note.length <= TASK_ROW_TEXT_MAX) return said(note);
       // Pass the address, never the source contents. Reads still follow the agent’s permission rules.
-      return [taskRowBrief(store, t.row, t.db), input.source?.type === "page" ? "Source " + objectLink(input.source) : "", extra ? `Also:\n${extra}` : ""].filter(Boolean).join("\n\n");
+      return joined([taskRowBrief(store, t.row, t.db), input.source?.type === "page" ? fixed`Source ${said(objectLink(input.source))}` : EMPTY, extra ? fixed`Also:\n${said(extra)}` : EMPTY], "\n\n");
     },
     ...(project ? { projectID: project.id } : {}),
   }, new AssignLookup(agents));

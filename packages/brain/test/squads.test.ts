@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Squads (Elija 11.12.2026): eigene Agenten, Squads, Aufgaben zuweisen, Weitergabe durch die Leitung, Werkzeuge.
+import { briefText, EMPTY } from "../src/index.js";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
@@ -122,9 +123,9 @@ describe("Aufgaben zuweisen", () => {
   });
 
   it("Texte: leerer Squad, lange Titel, Agent nach Name", async () => {
-    expect(squadLeadSystem({ squad: "Solo", lead: "", members: [], runID: "r1" })).toContain("no other members yet");
-    expect(agentSystem("Main agent", undefined)).toBe("");
-    expect(agentSystem("Scout", {})).toBe("You are Scout.");
+    expect(briefText(squadLeadSystem({ squadID: "s1", squad: "Solo", lead: EMPTY, members: [], runID: "r1" }))).toContain("no other members yet");
+    expect(briefText(agentSystem("main", "Main agent", undefined))).toBe("");
+    expect(briefText(agentSystem("a1", "Scout", {}))).toBe("You are Scout.");
     expect(assignmentTitle("x".repeat(200))).toHaveLength(80);
     const { agents } = await setup();
     const a = agents.createAgent({ name: "Researcher" });
