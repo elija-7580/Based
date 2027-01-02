@@ -81,3 +81,24 @@ for (const loading of [false, true]) {
     await expect(dock(page).getByLabel("Ask Based")).toBeFocused();
   });
 }
+
+test("Escape wirkt, sobald die Einstellungen im Dokument stehen", async ({ page }) => {
+  const arrive = await openBeforeChat(page, 1280);
+  await arrive();
+  // Den ersten Tastendruck unmittelbar beim Einfügen auslösen. Zwischen dem Zeichnen
+  // und einem späteren Effekt liegt selbst auf einem schnellen Rechner ein Zeitfenster.
+  const handled = page.evaluate(() => new Promise<boolean>((resolve) => {
+    const observer = new MutationObserver(() => {
+      const nav = document.querySelector('[role="navigation"][aria-label="Settings pages"]');
+      if (!nav) return;
+      observer.disconnect();
+      const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      nav.dispatchEvent(escape);
+      resolve(escape.defaultPrevented);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  }));
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  expect(await handled).toBe(true);
+  await expect(page.getByLabel("Page title")).toBeVisible();
+});
