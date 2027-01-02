@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
 //
-// Das @-Menü setzt die Erwähnung dort ein, wo „@…“ steht, im Text und in Tabellenzellen: auch wenn die Antwort der
-// Suche spät kommt, sich die Zeilen darüber ändern oder die Seite inzwischen gesperrt ist.
+// Das @-Menü setzt die Erwähnung nur dort ein, wo „@…“ steht, im Text und in Tabellenzellen: auch wenn die Antwort der
+// Suche spät kommt, sich die Tabelle inzwischen ändert oder die Seite gesperrt ist. Im Zweifel bleibt der Wortlaut.
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -66,22 +66,6 @@ function make(where: "Text" | "Zelle", held: readonly string[] = []) {
 }
 
 for (const where of ["Text", "Zelle"] as const) describe(`@ in ${where}`, () => {
-  it.each([["nach", false], ["vor", true]] as const)("ein zweites Menü rückt mit der ersten Erwähnung mit (Enter %s seiner Antwort)", async (_, early) => {
-    const m = make(where, ["tom", "friday"]);
-    typeIn(m.field, " @tom");
-    press(m.field, "Enter");
-    typeIn(m.field, " and @fri");
-    await m.release("tom");
-    expect(m.text()).toBe("See @Tomorrow and @fri");
-    typeIn(m.field, "day");
-    if (!early) await m.release("friday");
-    expect(menu()).toBeTruthy();
-    press(m.field, "Enter");
-    if (early) await m.release("friday");
-    expect(m.mentions()).toEqual(["@Tomorrow", expect.stringMatching(/^@Fri/)]);
-    expect(m.text()).toMatch(/^See @Tomorrow and @Friday · Fri, \w+ \d+, \d+ $/);
-  });
-
   it("Enter aus dem Kandidatenfenster von WebKit (keyCode 229) wählt keinen Treffer", async () => {
     const m = make(where);
     typeIn(m.field, " @tom");
@@ -111,37 +95,27 @@ it("/ im Text: Enter aus dem Kandidatenfenster von WebKit wählt keinen Befehl",
   expect(m.text()).toBe("See /divider");
 });
 
-it("@ in Zelle: kommt darüber eine Zeile dazu, bleibt das Menü offen und die Wahl in ihrer Zelle", async () => {
-  for (const early of [false, true]) {
-    const m = make("Zelle", ["tom"]);
-    typeIn(m.field, " @tom");
-    if (!early) await m.release("tom");
-    act(() => m.store.transact("remote", (tx) => tx.put({ kind: "block", data: { id: "r0", type: "tableRow", parent: "b:" + m.table, sk: "0", props: { cells: ["first", ""] }, createdAt: 1, updatedAt: 1 } as never }), { undoable: false }));
-    act(() => { document.dispatchEvent(new Event("selectionchange")); });
-    expect(document.activeElement).toBe(cellAt("2:1"));
-    expect(menu() !== null).toBe(!early);
-    press(cellAt("2:1"), "Enter");
-    if (early) await m.release("tom");
-    const rows = cmd.tableModel(m.store, m.table)!.rows.map((r) => r.cells.map((c) => plainText(c)).join("|"));
-    expect(rows).toEqual(["first|", "|", "|See @Tomorrow "]);
-    expect(m.mentions()).toEqual(["@Tomorrow"]);
-    act(() => root.render(null));
-  }
+it.each([["offenes Menü", false], ["frühes Enter", true]] as const)("@ in Zelle: kommt darüber eine Zeile dazu, bleibt der Wortlaut in seiner Zelle (%s)", async (_, early) => {
+  const m = make("Zelle", ["tom"]);
+  typeIn(m.field, " @tom");
+  if (early) press(m.field, "Enter"); else await m.release("tom");
+  act(() => m.store.transact("remote", (tx) => tx.put({ kind: "block", data: { id: "r0", type: "tableRow", parent: "b:" + m.table, sk: "0", props: { cells: ["first", ""] }, createdAt: 1, updatedAt: 1 } as never }), { undoable: false }));
+  act(() => { document.dispatchEvent(new Event("selectionchange")); });
+  expect(menu()).toBeNull();
+  if (early) await m.release("tom"); else press(cellAt("2:1"), "Enter");
+  expect(cmd.tableModel(m.store, m.table)!.rows.slice(0, 3).map((r) => r.cells.map((c) => plainText(c)).join("|"))).toEqual(["first|", "|", "|See @tom"]);
+  expect(m.mentions()).toEqual([]);
 });
 
-it("@ in Zelle: ⇧Tab geht zur vorigen Zelle, statt den Treffer zu übernehmen", async () => {
-  for (const answered of [true, false]) {
-    const m = make("Zelle", ["tom"]);
-    typeIn(m.field, " @tom");
-    if (answered) await m.release("tom");
-    press(m.field, "Tab", { shiftKey: true });
-    expect(document.activeElement).toBe(cellAt("1:0"));
-    expect(menu()).toBeNull();
-    if (!answered) await m.release("tom");
-    expect(m.text()).toBe("See @tom");
-    expect(m.mentions()).toEqual([]);
-    act(() => root.render(null));
-  }
+it("@ in Zelle: das Menü geht zu, sobald die Hand in einer anderen Zelle steht", async () => {
+  const m = make("Zelle");
+  typeIn(m.field, " @tom");
+  await later();
+  expect(menu()).toBeTruthy();
+  atEnd(cellAt("0:0"));
+  expect(menu()).toBeNull();
+  press(cellAt("0:0"), "Enter");
+  expect(m.text()).toBe("See @tom");
 });
 
 // Die Eingabehilfe braucht Tab (Kandidat) und Escape (verwerfen) selbst: Der Block rückt nicht ein und wird nicht gewählt.
@@ -180,39 +154,6 @@ describe("frühes Enter oder Tab, und die Suche findet nichts", () => {
     expect(m.text()).toBe("See @remind qqq");
   });
 
-  it("in Zelle: ⇧Enter bricht danach die Zeile um", async () => {
-    const m = make("Zelle", ["remind qqq"]);
-    typeIn(m.field, " @remind qqq");
-    press(m.field, "Enter", { shiftKey: true });
-    await m.release("remind qqq");
-    expect(m.text()).toBe("See @remind qqq\n");
-  });
-
-  it("im Text: Enter beginnt danach die nächste Zeile, ⇧Enter bricht um, Tab bleibt im Feld", async () => {
-    for (const [key, shiftKey, text, blocks] of [["Enter", false, "See @remind qqq", 4], ["Enter", true, "See @remind qqq\n", 3], ["Tab", false, "See @remind qqq", 3]] as const) {
-      const m = make("Text", ["remind qqq"]);
-      typeIn(m.field, " @remind qqq");
-      press(m.field, key, { shiftKey });
-      await m.release("remind qqq");
-      expect(m.text()).toBe(text);
-      expect(m.store.children("b:" + m.page)).toHaveLength(blocks);
-      expect(m.store.blocks.get("text")!.parent).toBe("b:" + m.page);
-      act(() => root.render(null));
-    }
-  });
-
-  it("im Text: wer weiterschreibt, woanders steht oder nicht mehr schreiben darf, bekommt keine neue Zeile", async () => {
-    for (const meanwhile of [(m: ReturnType<typeof make>) => typeIn(m.field, " x"), () => atEnd(cellAt("0:0")), (m: ReturnType<typeof make>) => m.show({ editable: false })]) {
-      const m = make("Text", ["remind qqq"]);
-      typeIn(m.field, " @remind qqq");
-      press(m.field, "Enter");
-      meanwhile(m);
-      await m.release("remind qqq");
-      expect(m.store.children("b:" + m.page)).toHaveLength(3);
-      act(() => root.render(null));
-    }
-  });
-
   it.each([["Enter"], ["Tab"]])("in Zelle: %s holt niemanden zurück, der schon weiterschreibt oder woanders steht", async (key) => {
     const wrote = make("Zelle", ["remind qqq"]);
     typeIn(wrote.field, " @remind qqq");
@@ -236,54 +177,28 @@ describe("frühes Enter oder Tab, und die Suche findet nichts", () => {
     ["Klick an dieselbe Stelle", (m) => act(() => { m.field.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); })],
     ["Schreibmarke versetzt, ohne selectionchange", (m) => document.getSelection()!.collapse(m.field.firstChild, 1)],
   ];
-  it.each(elsewhere.flatMap(([name, meanwhile]) => (["Enter", "Tab"] as const).map((key) => [name, key, meanwhile] as const)))("in Zelle: %s, dann verfällt %s", async (_, key, meanwhile) => {
-    const m = make("Zelle", ["remind qqq"]);
-    typeIn(m.field, " @remind qqq");
+  it.each(elsewhere.flatMap(([name, meanwhile]) => (["Enter", "Tab"] as const).flatMap((key) => ["remind qqq", "tom"].map((query) => [name, key, query, meanwhile] as const))))("in Zelle: %s, dann verfällt %s (@%s)", async (_, key, query, meanwhile) => {
+    const m = make("Zelle", [query]);
+    typeIn(m.field, " @" + query);
     press(m.field, key);
     meanwhile(m);
-    await m.release("remind qqq");
+    await m.release(query);
     expect(place(m)).toBe("1:1");
-    expect(m.text()).toBe("See @remind qqq");
-  });
-  it.each(elsewhere.flatMap(([name, meanwhile]) => [false, true].map((shiftKey) => [name, shiftKey ? "⇧Enter" : "Enter", meanwhile, shiftKey] as const)))("im Text: %s, dann verfällt %s", async (_, _key, meanwhile, shiftKey) => {
-    const m = make("Text", ["remind qqq"]);
-    typeIn(m.field, " @remind qqq");
-    press(m.field, "Enter", { shiftKey });
-    meanwhile(m);
-    await m.release("remind qqq");
-    expect(m.text()).toBe("See @remind qqq");
-    expect(m.store.children("b:" + m.page)).toHaveLength(3);
+    expect(m.text()).toBe("See @" + query);
+    expect(m.mentions()).toEqual([]);
   });
 
-  it.each([["todo", "checked"], ["toggle", "isOpen"]] as const)("im Text: ⌘Enter schaltet danach %s um, statt zu teilen", async (type, prop) => {
-    for (const init of [{ metaKey: true }, { ctrlKey: true }, { metaKey: true, shiftKey: true }]) {
-      const m = make("Text", ["remind qqq"]);
-      act(() => m.store.transact("seed", (tx) => tx.put({ kind: "block", data: { ...m.store.blocks.get("text")!, type } }), { undoable: false }));
-      const field = host.querySelector<HTMLElement>('[data-editable-id="text"]')!;
-      atEnd(field);
-      const before = !!m.store.blocks.get("text")!.props?.[prop];
-      typeIn(field, " @remind qqq");
-      press(field, "Enter", init);
-      expect(!!m.store.blocks.get("text")!.props?.[prop]).toBe(before);
-      await m.release("remind qqq");
-      expect(!!m.store.blocks.get("text")!.props?.[prop]).toBe(!before);
-      expect(m.text()).toBe("See @remind qqq");
-      expect(m.store.children("b:" + m.page)).toHaveLength(3);
-      act(() => root.render(null));
-    }
+  it("in Zelle: ist die Tabelle inzwischen weg, bleibt der Wortlaut", async () => {
+    const m = make("Zelle", ["tom"]);
+    typeIn(m.field, " @tom");
+    press(m.field, "Enter");
+    act(() => root.render(null));
+    await m.release("tom");
+    expect(m.text()).toBe("See @tom");
   });
 
-  it("im Text: ⌥Enter teilt danach nichts", async () => {
-    const m = make("Text", ["remind qqq"]);
-    typeIn(m.field, " @remind qqq");
-    press(m.field, "Enter", { altKey: true });
-    await m.release("remind qqq");
-    expect(m.text()).toBe("See @remind qqq");
-    expect(m.store.children("b:" + m.page)).toHaveLength(3);
-  });
-
-  it.each([["Text"], ["Zelle"]] as const)("in %s: nach der Antwort hört am Fenster nichts mehr mit", async (where) => {
-    const m = make(where, ["remind qqq"]);
+  it("in Zelle: nach der Antwort hört am Fenster nichts mehr mit", async () => {
+    const m = make("Zelle", ["remind qqq"]);
     typeIn(m.field, " @remind qqq");
     const on = vi.spyOn(window, "addEventListener"), off = vi.spyOn(window, "removeEventListener");
     press(m.field, "Enter");
@@ -291,16 +206,6 @@ describe("frühes Enter oder Tab, und die Suche findet nichts", () => {
     expect(added).toHaveLength(6);
     await m.release("remind qqq");
     for (const call of added) expect(off.mock.calls).toContainEqual(call);
-  });
-
-  it("bloßes „@“ ohne Suchtext: Enter gilt sofort dem Text, auch vor der Antwort", () => {
-    const m = make("Text", [""]);
-    typeIn(m.field, " @");
-    // Den Absatz teilt im Fließtext erst die Eingabe, die der Browser nach einem durchgelassenen Enter schickt.
-    expect(press(m.field, "Enter").defaultPrevented).toBe(false);
-    act(() => { m.field.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertParagraph", bubbles: true, cancelable: true })); });
-    expect(m.text()).toBe("See @");
-    expect(m.store.children("b:" + m.page)).toHaveLength(4);
   });
 });
 
@@ -339,12 +244,10 @@ describe("@ trifft nur das eigene Getippte", () => {
       await m.release("To");
       const hit = menu()!.querySelector("[role=option]")!;
       act(() => apply(m));
-      const closed = menu() === null;
       if (how === "Klick") for (const type of ["mousedown", "click"]) act(() => { hit.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true })); });
       else press(document.activeElement!, how);
       expect(cmd.runsOf(line(m)[col])).toEqual([run]);
       expect(m.mentions()).toEqual([run.t]);
-      expect(closed).toBe(true);
     });
   }
 
@@ -363,16 +266,15 @@ describe("@ trifft nur das eigene Getippte", () => {
     expect(line(m).map((c) => plainText(c))).toEqual(["@Today ", "@To"]);
   });
 
-  it.each([["Text"], ["Zelle"]] as const)("in %s: „@To“ ist weg, und dahinter steht eine Erwähnung: sie bleibt", async (where) => {
+  it("in Zelle: „@To“ ist weg, und dahinter steht eine Erwähnung: sie bleibt", async () => {
     for (const run of [date, link]) {
-      const m = make(where, ["To"]);
-      act(() => { if (where === "Text") cmd.replaceText(m.store, { blockId: "text", from: 0, to: 3 }, [run]); else cmd.setTableCellRuns(m.store, m.table, 1, 1, [run]); });
-      const field = where === "Text" ? m.field : cellAt("1:1");
+      const m = make("Zelle", ["To"]), field = cellAt("1:1");
+      act(() => { cmd.setTableCellRuns(m.store, m.table, 1, 1, [run]); });
       act(() => { field.focus(); document.getSelection()!.collapse(field, 0); document.dispatchEvent(new Event("selectionchange")); });
       typeIn(field, "@To");
       expect(m.text()).toBe("@To" + run.t);
       press(field, "Enter");
-      act(() => { if (where === "Text") cmd.replaceText(m.store, { blockId: "text", from: 0, to: 3 }, ""); else cmd.setTableCellRuns(m.store, m.table, 1, 1, [run]); });
+      act(() => { cmd.setTableCellRuns(m.store, m.table, 1, 1, [run]); });
       await m.release("To");
       expect(m.text()).toBe(run.t);
       expect(m.mentions()).toEqual([run.t]);

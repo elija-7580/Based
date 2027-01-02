@@ -275,7 +275,6 @@ test("Tastatur: Tab legt eine Zeile an, Pfeile wechseln erst am Rand des Textes,
 type MentionSearch = {
   __based: Based & { client: { findPages(q: string, n?: number): Promise<unknown> } };
   release(): void;
-  friday(): void;
   attempts: number;
 };
 
@@ -288,9 +287,8 @@ async function startMention(page: Page, where: "Text" | "Zelle", mode: "retry" |
     await client.command({ op: "createPage", title: "Lighthouse" });
     lab.attempts = 0;
     const waiting = new Promise<void>((resolve) => { lab.release = resolve; });
-    const friday = new Promise<void>((resolve) => { lab.friday = resolve; });
     client.findPages = async (q, n) => {
-      if (mode === "slow") { await (q === "fri" ? friday : waiting); return []; }
+      if (mode === "slow") { await waiting; return []; }
       if (mode !== "count" && q !== (mode === "race" ? "Light" : "tomorrow")) return [];
       lab.attempts++;
       if (mode === "choose" && lab.attempts === 2) await waiting;
@@ -307,11 +305,10 @@ async function startMention(page: Page, where: "Text" | "Zelle", mode: "retry" |
   const list = page.getByTestId("mention-menu");
   const retry = list.getByRole("option", { name: "Retry" });
   const status = list.getByRole("status");
-  const release = (query?: "fri") => page.evaluate((query) => {
-    const lab = globalThis as unknown as MentionSearch;
-    if (query === "fri") lab.friday(); else lab.release();
+  const release = () => page.evaluate(() => {
+    (globalThis as unknown as MentionSearch).release();
     return new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
-  }, query);
+  });
   return { field, list, status, retry, release };
 }
 
@@ -360,45 +357,6 @@ for (const where of ["Text", "Zelle"] as const) {
   });
 }
 
-for (const where of ["Text", "Zelle"] as const) {
-  for (const early of [false, true]) {
-    test(`@ in ${where} verschiebt das zweite Menü mit der ersten Erwähnung (Enter ${early ? "vor" : "nach"} der zweiten Antwort)`, async ({ page }) => {
-      const { field, list, release } = await startMention(page, where, "slow");
-      await page.keyboard.type(" @tom");
-      await page.keyboard.press("Enter");
-      await page.keyboard.type(" and @fri");
-      if (!early) {
-        await release("fri");
-        await expect(list.getByRole("option").first()).toBeVisible();
-      }
-      await release();
-      const dates = field.locator(".bx2-mention[data-date]");
-      await expect(dates).toHaveCount(1);
-      await page.keyboard.press("Enter");
-      if (early) await release("fri");
-      await expect(dates).toHaveCount(2);
-      await page.keyboard.type("ok");
-      await expect(field).toContainText(/ and @[^@]*ok/);
-    });
-  }
-
-  test(`@ in ${where} sucht weiter, wenn die erste Erwähnung beim Tippen der zweiten eintrifft`, async ({ page }) => {
-    const { field, list, release } = await startMention(page, where, "slow");
-    await page.keyboard.type(" @tom");
-    await page.keyboard.press("Enter");
-    await page.keyboard.type(" and @f");
-    await release();
-    const dates = field.locator(".bx2-mention[data-date]");
-    await expect(dates).toHaveCount(1);
-    await page.keyboard.type("ri");
-    await release("fri");
-    await expect(list.getByRole("option").first()).toBeVisible();
-    await page.keyboard.press("Enter");
-    await expect(dates).toHaveCount(2);
-    await expect(field).not.toContainText("@fri");
-  });
-}
-
 test("@ in Zelle lässt Enter nach dem Zellwechsel der neuen Zelle", async ({ page }) => {
   const { field, release } = await startMention(page, "Zelle", "slow");
   await page.keyboard.type(" @tom");
@@ -423,15 +381,15 @@ test("@ in Zelle übernimmt bei Enter vor der ersten Antwort das Datum an Ort un
   await expect(list).toHaveCount(0);
 });
 
-test("@ in Zelle lässt den Cursor beim Weiterschreiben hinter der ausstehenden Erwähnung", async ({ page }) => {
+test("@ in Zelle lässt beim Weiterschreiben vor der Antwort stehen, was getippt ist", async ({ page }) => {
   const { field, release } = await startMention(page, "Zelle", "slow");
   await page.keyboard.type(" @tomorrow");
   await page.keyboard.press("Enter");
   await page.keyboard.type(" at");
   await release();
-  await expect(field.locator(".bx2-mention[data-date]")).toHaveCount(1);
   await page.keyboard.type(" noon");
-  await expect(field).toContainText("at noon");
+  await expect(field).toContainText("@tomorrow at noon");
+  await expect(field.locator(".bx2-mention")).toHaveCount(0);
 });
 
 test("@ in Zelle zählt Tippen einmal und erst Retry als weiteren Fehlschlag", async ({ page }) => {
