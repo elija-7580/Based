@@ -122,10 +122,17 @@ jobs:
       # Ubuntu verbietet bwrap sonst die eigenen Namensräume.
       - name: ffmpeg und bubblewrap
         # Die Paketquelle ist an manchen Tagen langsam: am 28.12.2026 war alles eingerichtet, als die fünf Minuten um waren.
-        timeout-minutes: 10
+        # Am 02.01.2027 hing sie zweimal ohne Ausgabe, bis die zehn Minuten um waren. Deshalb drei begrenzte Versuche:
+        # Geladene Pakete bleiben liegen, der nächste Versuch macht dort weiter.
+        timeout-minutes: 11
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends ffmpeg bubblewrap
+          apt() { sudo timeout -k 10 "$1" apt-get -q -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 "${@:2}"; }
+          for try in 1 2 3; do
+            sudo dpkg --configure -a
+            if apt 45 update && apt 140 install -y --no-install-recommends ffmpeg bubblewrap; then break; fi
+            if [ "$try" = 3 ]; then echo "::error::Paketquelle nach drei Versuchen nicht erreichbar"; exit 1; fi
+            echo "Versuch $try gescheitert, neuer Versuch"; sleep 5
+          done
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Unit-Tests (inkl. Fixture-Runner)
         timeout-minutes: 16

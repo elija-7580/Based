@@ -9,6 +9,8 @@ import { allowedOrigin, localAppOrigin, parseOptions, serverOrigins } from "../s
 import { health } from "../src/index.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+/** Die Startmeldung im Log mit dem Port, auf dem der Server wirklich lauscht. */
+const LISTENING = /"message":"based-server listening".*?"port":(\d+)/;
 
 function run(args: string[], env: Record<string, string> = {}) {
   const { BASED_TOKEN: _drop, ...rest } = process.env;
@@ -61,12 +63,15 @@ describe("Start", () => {
 
   it("mit Token: lauscht, antwortet mit Auth, beendet sich auf SIGTERM", async () => {
     const dir = mkdtempSync(join(tmpdir(), "based-main-"));
-    const port = 20_000 + Math.floor(Math.random() * 20_000); // breit: parallele Läufe kollidieren sonst
-    const p = run(["--port", String(port), "--host", "127.0.0.1", "--db", join(dir, "based.sqlite")], { BASED_TOKEN: "main-test-token-123456" });
+    // Port 0: Das System vergibt einen freien. Ein geratener war im CI gelegentlich belegt.
+    const p = run(["--port", "0", "--host", "127.0.0.1", "--db", join(dir, "based.sqlite")], { BASED_TOKEN: "main-test-token-123456" });
+    // Sofort zuhören: Endet der Server schon beim Start, käme das Ereignis sonst vor dem Warten unten und der Test hinge.
+    const ended = new Promise<number | null>((r) => p.on("exit", r));
     let out = "";
     p.stderr.on("data", (d: Buffer) => (out += d.toString()));
     try {
-      await expect.poll(() => out, { timeout: 15_000 }).toContain("based-server listening");
+      await expect.poll(() => out, { timeout: 15_000 }).toMatch(LISTENING);
+      const port = LISTENING.exec(out)![1];
       const r = await fetch(`http://127.0.0.1:${port}/sync/v2/info`, { headers: { Authorization: "Bearer main-test-token-123456" } });
       // BSD-569: eine neue Datei beginnt im neuen Format (Protokoll 3)
       expect(await r.json()).toMatchObject({ protocol: 3, seq: 0, oldestSeq: 0 });
@@ -75,7 +80,7 @@ describe("Start", () => {
       expect(out).not.toContain("main-test-token");
     } finally {
       p.kill("SIGTERM");
-      expect(await new Promise<number | null>((r) => p.on("exit", r))).toBe(0);
+      expect(await ended, out).toBe(0);
     }
   }, 30_000);
 });
