@@ -20,7 +20,9 @@ Fields every payload has:
 
 - `id`: UUID string.
 - `stamp`: `{"millis": 1793974300424, "counter": 201, "node": "3c8ed7c0"}`, a hybrid logical clock (HLC)
-  stamp. It orders versions of the same record. Compare `millis`, then `counter`, then `node`.
+  stamp. It orders versions of the same record. Compare `millis`, then `counter`, then `node`. `node` is an opaque
+  string: a change that yields to concurrent edits keeps `millis` and `counter` of its base and appends its own id
+  (`3c8ed7c0~91ab04fe`), so it sorts right after the base.
 - Blocks also have `parent` (`"w"` for top-level pages, `"b:<blockID>"`, `"d:<databaseID>"` for rows) and
   `sk`, a fractional-index sort key. Children of a parent are ordered by `(sk, id)`. Inserting between
   two siblings means picking a key between theirs; nothing else gets renumbered.

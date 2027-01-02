@@ -218,6 +218,10 @@ Entwicklungsbranch · Deal-CSV unterstützt Feldzuordnung, Konfliktbericht, erne
 
 Entwicklungsbranch · Aktuelle Mail- und Gesprächsquellen ersetzen veraltete Vorschläge. Gleichnamige Kontakte und private Sprachnotizen werden nicht allein anhand des Namens verknüpft. Die Probe mit 100 Kontakten schützt manuell geänderte Felder bei erneuter Annahme. [Code](../../packages/brain/src/crm/relations.ts) · [Prüfung](../../packages/brain/test/crm-review.test.ts)
 
+Entwicklungsbranch · Dieselbe Mail oder derselbe Termin ergibt im Verlauf einer Person einen Eintrag, auch wenn zwei Geräte ihn ohne Verbindung anlegen. Von Hand umgeschriebene Einträge bleiben, gelöschte kommen aus derselben Quelle nicht wieder. Doppelte Personen erkennt das CRM auch an der Adresse, doppelte Firmen an der Domain. Zusammengeführt wird nur auf Wunsch. [Code](../../packages/brain/src/crm/history.ts) · [Zwei Geräte](../../apps/web/src/worker/crm-two-devices.test.ts) · [Am echten Server](../../apps/server/test/crm-two-devices.test.ts)
+
+Entwicklungsbranch · Vorschläge lassen sich im Datenmodell je Quelle übernehmen oder ablehnen und kommen daraus nicht wieder. Unklare Zuordnungen stehen getrennt, und ein Wert am Deal wird nur gesetzt, solange der angezeigte noch gilt. Web, Desktop und Mobil zeigen das Ablehnen, die Belege und die unklaren Fälle noch nicht an. [Code](../../packages/brain/src/crm/suggestions.ts) · [Prüfung mit 100 Kontakten](../../packages/brain/test/crm-suggestions.test.ts)
+
 Entwicklungsbranch · Vorschläge aus Kalender und ausgewähltem Postfach prüfen, nach Firmenphase gruppieren und eine Aufgabe aus einem Deal erstellen. [Code](../../apps/web/src/customers/MailSuggestions.tsx) · [Prüfung](../../apps/web/e2e/contacts-sales.spec.ts)
 
 Personen und Firmen mit Kommunikation, Verkaufschancen und Verlauf verknüpfen. Kontakte über verbundene Adressbücher abgleichen.
