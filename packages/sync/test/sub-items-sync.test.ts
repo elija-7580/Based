@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Unterzeilen auf zwei Geräten: gleichzeitig eingeschaltet entsteht ein Spaltenpaar; gelöscht und wieder eingeschaltet bleibt es da.
 import { describe, expect, it } from "vitest";
-import { addRow, createDatabase, deleteProperty, plainText, setRelation, setSubItems, subItemsOf, type PropertySchema, type WorkspaceStore } from "@based/core";
+import { addRow, addView, createDatabase, deleteProperty, plainText, renameView, setRelation, setSubItems, subItemsOf, visiblePropertyIDs, type PropertySchema, type WorkspaceStore } from "@based/core";
 import { openWorkspace, SyncClient } from "../src/index.js";
 import { openNodeDatabase } from "../src/drivers/node.js";
 import { FakeServer } from "./fake-server.js";
@@ -41,6 +41,23 @@ for (const propertyRecords of [true, false]) describe(`Unterzeilen abgleichen (S
       const now = subItemsOf(m.db(store), m.view(store))!;
       expect([m.ids(store, m.rows[1], now.parent), m.ids(store, m.rows[2], now.parent)]).toEqual([[m.rows[0]], [m.rows[0]]]);
       expect(m.ids(store, m.rows[0], now.children).map((id) => plainText(store.blocks.get(id)!.text)).sort()).toEqual(["Flights", "Hotel"]);
+    }
+  });
+
+  it("gleichzeitig in zwei Ansichten eingeschaltet, eine dritte umbenannt: beide Schalter und der Name bleiben", async () => {
+    const m = await pair(), { blockID } = m.view(m.a.store), first = m.view(m.a.store).id;
+    const [second, third] = [addView(m.a.store, blockID, "table")!, addView(m.a.store, blockID, "table")!];
+    await m.settle();
+    renameView(m.a.store, third, "Packing list");
+    setSubItems(m.a.store, first, true);
+    setSubItems(m.b.store, second, true);
+    await m.settle();
+    for (const { store } of [m.a, m.b]) {
+      const on = (id: string) => subItemsOf(m.db(store), store.views.get(id)!) !== undefined;
+      expect([on(first), on(second), on(third)]).toEqual([true, true, false]);
+      expect(store.views.get(third)!.name).toBe("Packing list");
+      const pairIDs = m.relations(store).map((p) => p.id);
+      for (const id of [first, second, third]) expect(visiblePropertyIDs(store.views.get(id)!, m.db(store)).filter((p) => pairIDs.includes(p))).toEqual([]);
     }
   });
 

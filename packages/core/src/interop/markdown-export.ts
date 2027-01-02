@@ -37,7 +37,7 @@ export function visiblePropertyIDs(v: DatabaseView, db: Database): string[] {
   const configured = v.properties ?? [];
   const ids = configured.filter((p) => p.visible).map((p) => p.id).filter((id) => db.properties.some((p) => p.id === id));
   const known = new Set(configured.map((p) => p.id));
-  for (const p of db.properties) if (!known.has(p.id) && (v.type === "table" || p.type === "title")) ids.push(p.id);
+  for (const p of db.properties) if (!known.has(p.id) && ((v.type === "table" && !p.hideByDefault) || p.type === "title")) ids.push(p.id);
   const title = titleProperty(db).id;
   if (!ids.includes(title)) ids.unshift(title);
   return ids;

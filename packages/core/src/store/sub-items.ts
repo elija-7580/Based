@@ -7,7 +7,7 @@
 import type { Database, DatabaseView, PropertySchema } from "../model/records.js";
 import { derivedID } from "../interop/importids.js";
 import { propertyRecordID } from "../model/property-records.js";
-import { fullPropertyList, TASK_SUBTASKS, uniquePropertyName } from "./database-ops.js";
+import { TASK_SUBTASKS, uniquePropertyName } from "./database-ops.js";
 import type { WorkspaceStore } from "./store.js";
 
 export const PARENT_ITEM = "Parent item";
@@ -51,43 +51,26 @@ function freshPairIDs(store: WorkspaceStore, db: Database): { parentID: string; 
 }
 
 /**
- * Eine Tabelle ohne eigene Spaltenliste (neu, oder eben noch ein Board) zeigte auch das angelegte Paar: Sie bekommt die
- * vollständige Liste ohne die beiden. „Parent task“/„Sub-tasks“ bleiben gewöhnliche Spalten.
+ * Unterzeilen in einer Ansicht zeigen oder nicht. Spalten und Werte bleiben beim Ausschalten stehen. Ein Undo-Schritt.
+ * Geschrieben wird nur diese Ansicht: Eine fremde mitzuschreiben nähme einem anderen Gerät, was es dort gerade ändert.
  */
-export function hideSubItemColumns(store: WorkspaceStore, view: DatabaseView, db: Database): void {
-  const pair = view.type === "table" && !view.properties ? existingPair(store, db) : undefined;
-  if (!pair?.parent.relation?.limitOne) return;
-  view.properties = fullPropertyList(view, db).map((p) => (p.id === pair.parent.id || p.id === pair.children.id ? { ...p, visible: false } : p));
-}
-
-/** Unterzeilen in einer Ansicht zeigen oder nicht. Spalten und Werte bleiben beim Ausschalten stehen. Ein Undo-Schritt. */
 export function setSubItems(store: WorkspaceStore, viewID: string, on: boolean): void {
   const view = store.views.get(viewID), db = view && store.databases.get(view.databaseID);
   if (!view || !db) return;
   store.transact("Sub-items", (tx) => {
-    const edit = (id: string, f: (v: DatabaseView) => void) => {
-      const v = store.views.get(id);
-      if (!v) return;
-      const next = structuredClone(v);
-      f(next);
-      tx.put({ kind: "view", data: next });
+    const show = (childrenID: string | undefined) => {
+      const { subItemsPropertyID: _before, ...rest } = structuredClone(view);
+      tx.put({ kind: "view", data: childrenID === undefined ? rest : { ...rest, subItemsPropertyID: childrenID } });
     };
-    if (!on) { edit(viewID, (v) => { delete v.subItemsPropertyID; }); return; }
+    if (!on) return show(undefined);
     const found = existingPair(store, db);
-    if (found) { edit(viewID, (v) => { v.subItemsPropertyID = found.children.id; }); return; }
+    if (found) return show(found.children.id);
     const { parentID, childrenID } = freshPairIDs(store, db);
-    const parent: PropertySchema = { id: parentID, name: uniquePropertyName(PARENT_ITEM, db), type: "relation", relation: { databaseID: db.id, syncedPropertyID: childrenID, limitOne: true } };
-    const children: PropertySchema = { id: childrenID, name: uniquePropertyName(SUB_ITEMS, db), type: "relation", relation: { databaseID: db.id, syncedPropertyID: parentID } };
-    tx.put({ kind: "database", data: { ...structuredClone(db), properties: [...structuredClone(db.properties), parent, children] } });
     // Die Verschachtelung zeigt die Beziehung schon: Die Spalten selbst stehen in keiner Tabelle, bis jemand sie einblendet.
-    // Die Liste nennt deshalb auch alle anderen Spalten; `addProperty` nimmt sie für vollständig. Andere Ansichten ohne
-    // Liste zeigen neue Spalten nicht; werden sie zur Tabelle, greift `hideSubItemColumns`.
-    for (const v of [...store.views.values()]) {
-      if (v.databaseID !== db.id || (v.type !== "table" && !v.properties && v.id !== viewID)) continue;
-      edit(v.id, (x) => {
-        x.properties = [...fullPropertyList(v, db), { id: parentID, visible: false }, { id: childrenID, visible: false }];
-        if (x.id === viewID) x.subItemsPropertyID = childrenID;
-      });
-    }
+    const column = (id: string, name: string, relation: PropertySchema["relation"]): PropertySchema => ({ id, name: uniquePropertyName(name, db), type: "relation", relation, hideByDefault: true });
+    const parent = column(parentID, PARENT_ITEM, { databaseID: db.id, syncedPropertyID: childrenID, limitOne: true });
+    const children = column(childrenID, SUB_ITEMS, { databaseID: db.id, syncedPropertyID: parentID });
+    tx.put({ kind: "database", data: { ...structuredClone(db), properties: [...structuredClone(db.properties), parent, children] } });
+    show(childrenID);
   });
 }

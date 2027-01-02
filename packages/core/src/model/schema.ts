@@ -197,6 +197,8 @@ export const propertySchema = z.looseObject({
   /** KI-Spalte (14.12.2026, nur TS-Stack): `auto` = neue Zeilen füllt die KI selbst, mit `instruction`; nur Zeilen, die
    *  ab `since` (Swift-Zeit) angelegt wurden – das Einschalten füllt keine alten Zeilen nach. Offen für weitere Felder. */
   autofill: z.looseObject({ auto: z.boolean().optional(), instruction: z.string().optional(), since: swiftDate.optional() }).optional(),
+  /** Tabellen zeigen die Spalte erst, wenn eine Ansicht sie eigens einblendet (das Spaltenpaar der Unterzeilen, nur TS-Stack). */
+  hideByDefault: z.boolean().optional(),
 });
 
 export const database = z.looseObject({

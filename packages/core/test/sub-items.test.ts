@@ -4,7 +4,7 @@
 // Unterzeilen einer Datenbank: eine Relation in beide Richtungen auf sich selbst, eingeschaltet je Ansicht.
 import { describe, expect, it } from "vitest";
 import {
-  addProperty, addRow, addView, createDatabase, createTaskTracker, deleteProperty, dbops, deleteRows, duplicateRow, MemoryPersistence, pv, setRelation, setSubItems, subItemsOf, subtasksProperty, visiblePropertyIDs, WorkspaceStore,
+  addProperty, addRow, addView, createDatabase, createTaskTracker, deleteProperty, dbops, deleteRows, duplicateRow, exportVisiblePropertyIDs, MemoryPersistence, pv, setRelation, setSubItems, subItemsOf, subtasksProperty, visiblePropertyIDs, WorkspaceStore,
 } from "../src/index.js";
 
 function make() {
@@ -59,6 +59,45 @@ describe("Unterzeilen", () => {
     expect(visiblePropertyIDs(m.s.views.get(board)!, m.db())).toEqual([...all, ...status]);
     const table = addView(m.s, m.blockID, "table")!;
     expect(visiblePropertyIDs(m.s.views.get(table)!, m.db())).toEqual([...all, ...status]);
+  });
+
+  it("Einschalten schreibt nur die eine Ansicht", () => {
+    const m = make(), other = addView(m.s, m.blockID, "table")!, before = structuredClone(m.s.views.get(other));
+    setSubItems(m.s, m.view().id, true);
+    expect(m.s.views.get(other)).toEqual(before);
+  });
+
+  it.each(["board", "list", "gallery"])("danach angelegt und zur Tabelle gemacht (%s): das Paar steht nicht darin", (type) => {
+    const m = make();
+    setSubItems(m.s, m.view().id, true);
+    const { parent, children } = subItemsOf(m.db(), m.view())!;
+    const id = addView(m.s, m.blockID, type)!;
+    dbops.setViewType(m.s, id, "table");
+    const shown = visiblePropertyIDs(m.s.views.get(id)!, m.db());
+    expect(shown).not.toContain(parent.id);
+    expect(shown).not.toContain(children.id);
+  });
+
+  it("verknüpfte Tabelle auf einer anderen Seite: das Paar fehlt, auch im Markdown, lässt sich aber einblenden", () => {
+    const m = make();
+    setSubItems(m.s, m.view().id, true);
+    const { parent, children } = subItemsOf(m.db(), m.view())!;
+    const { viewID } = dbops.createLinkedView(m.s, m.databaseID, "w")!;
+    const shown = () => visiblePropertyIDs(m.s.views.get(viewID)!, m.db());
+    for (const list of [shown(), exportVisiblePropertyIDs(m.s.views.get(viewID)!, m.db())]) expect(list.filter((id) => id === parent.id || id === children.id)).toEqual([]);
+    dbops.setPropertyVisible(m.s, viewID, parent.id, true);
+    expect(shown()).toContain(parent.id);
+    expect(shown()).not.toContain(children.id);
+  });
+
+  it("kopiert oder in eine andere Art verwandelt ist es eine gewöhnliche Spalte, die jede Tabelle zeigt", () => {
+    const m = make();
+    setSubItems(m.s, m.view().id, true);
+    const { parent, children } = subItemsOf(m.db(), m.view())!;
+    const copy = dbops.duplicateProperty(m.s, m.databaseID, children.id)!;
+    dbops.changePropertyType(m.s, m.databaseID, parent.id, "text");
+    const table = addView(m.s, m.blockID, "table")!;
+    expect(visiblePropertyIDs(m.s.views.get(table)!, m.db())).toEqual(expect.arrayContaining([copy, parent.id]));
   });
 
   it("Ausschalten lässt Spalten und Werte stehen, erneutes Einschalten nimmt dasselbe Paar, auch in einer anderen Ansicht", () => {

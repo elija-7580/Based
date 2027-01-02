@@ -9,7 +9,6 @@ import { keyBetween, keysBetween } from "../sortkeys.js";
 import { databaseOfRow, enumCase, propertyByName, richPlain, TITLE_PROPERTY_ID, titleProperty } from "../query/engine.js";
 import { newID, plainString, propertyConversion } from "./conversion.js";
 import { mirrorOf } from "./relations.js";
-import { hideSubItemColumns } from "./sub-items.js";
 import { afterRemoteMerge, keyOf, type Tx, type WorkspaceStore } from "./store.js";
 
 export type ViewType = DatabaseView["type"];
@@ -69,7 +68,7 @@ export function visiblePropertyIDs(view: DatabaseView, db: Database): string[] {
   const configured = view.properties ?? [];
   const ids = configured.filter((p) => p.visible).map((p) => p.id).filter((id) => propertyOf(db, id) !== undefined);
   const known = new Set(configured.map((p) => p.id));
-  for (const p of db.properties) if (!known.has(p.id) && (view.type === "table" || p.type === "title") && !ids.includes(p.id)) ids.push(p.id);
+  for (const p of db.properties) if (!known.has(p.id) && ((view.type === "table" && !p.hideByDefault) || p.type === "title") && !ids.includes(p.id)) ids.push(p.id);
   const title = titleProperty(db).id;
   if (!ids.includes(title)) ids.unshift(title);
   return ids;
@@ -1349,6 +1348,7 @@ export function duplicateProperty(store: WorkspaceStore, databaseID: string, pro
   copy.id = newID();
   copy.name = uniquePropertyName(p.name, db);
   if (copy.relation) delete copy.relation.syncedPropertyID;
+  delete copy.hideByDefault;
   return store.transact("Duplicate property", (tx) => {
     updDB(tx, store, databaseID, (d) => {
       const i = d.properties.findIndex((x) => x.id === propertyID);
@@ -1370,6 +1370,7 @@ export function changePropertyType(store: WorkspaceStore, databaseID: string, pr
   store.transact("Change property type", (tx) => {
     if (wasRelation) dropRelationLinks(store, tx, databaseID, propertyID);
     const schema = plan.schema;
+    delete schema.hideByDefault;
     if (wasRelation && type !== "relation") delete schema.relation;
     if (type === "rollup" && schema.rollup === undefined) delete schema.rollup;
     updDB(tx, store, databaseID, (d) => {
@@ -1570,7 +1571,6 @@ export function addView(store: WorkspaceStore, blockID: string, type: string, na
   const existing = viewsForBlock(store, blockID);
   const v = newView(store, db.id, blockID, name ?? defaultViewName(type), type, keyBetween(existing[existing.length - 1]?.sortKey, undefined));
   viewDefaults(v, db);
-  hideSubItemColumns(store, v, db);
   return store.transact("Add view", (tx) => {
     if (type === "map" && !v.mapPropertyID) {
       const p = newProperty(uniquePropertyName("Place", db), "place");
@@ -1651,7 +1651,6 @@ export function setViewType(store: WorkspaceStore, viewID: string, type: string)
     if (type === "chart" && !x.chart && probe.chart) x.chart = probe.chart;
     if (type === "map" && !x.mapPropertyID && probe.mapPropertyID) x.mapPropertyID = probe.mapPropertyID;
     if (!x.properties && probe.properties) x.properties = probe.properties;
-    hideSubItemColumns(store, x, db);
   }, "Change layout");
 }
 
@@ -1714,8 +1713,7 @@ export function moveView(store: WorkspaceStore, viewID: string, before?: string)
   updateView(store, viewID, (x) => { x.sortKey = sk; }, "Move view");
 }
 
-/** Jede Property der Datenbank in der Reihenfolge der Ansicht, mit ihrer jetzigen Sichtbarkeit. */
-export function fullPropertyList(v: DatabaseView, db: Database): ViewProperty[] {
+function fullPropertyList(v: DatabaseView, db: Database): ViewProperty[] {
   const visible = new Set(visiblePropertyIDs(v, db));
   const list: ViewProperty[] = v.properties ? structuredClone(v.properties) : db.properties.map((p) => ({ id: p.id, visible: visible.has(p.id) }));
   for (const p of db.properties) if (!list.some((x) => x.id === p.id)) list.push({ id: p.id, visible: visible.has(p.id) });
