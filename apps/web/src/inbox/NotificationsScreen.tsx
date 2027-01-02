@@ -98,7 +98,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const [settings, setSettings] = useState<boolean | "beeper">(false);
   const beeper = useBeeper();
   const messages = useMemo(() => beeper?.threads.length && (view === "forYou" || (view === "all" && filter === ALL))
-    ? entries(beeper.threads, view, now) : [], [beeper, view, filter, now]);
+    ? entries(beeper.threads, view, now, snap?.tasks) : [], [beeper, view, filter, now, snap?.tasks]);
   useEffect(() => { if (beeper?.target) setSettings("beeper"); }, [beeper?.target]);
   const showMessage = (message: Message) => { if (focusMessage(message)) setSettings("beeper"); };
   const closeMessages = () => { focusMessage(); setSettings(false); };

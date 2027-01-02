@@ -5,13 +5,14 @@ import { inConversation, isCheckIn, isConversationTurn, resultLine, saysNothing,
 import { dayStart } from "@based/brain/home";
 import { BasedLinkRow } from "@based/ui/astryx";
 import { useBeeper, focusMessage } from "../messenger/session.js";
-import { entries, label, byline } from "../messenger/model.js";
+import { briefLine, label } from "../messenger/model.js";
+import { BRIEF_ROWS, todaysBrief } from "../messenger/today.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 
 /** Navigation only. Keep the current draft and never start another check-in on Home. */
-export function DailyBriefLink({ runs, nowMs, onNavigate }: {
-  runs: AgentSnapshot["runs"]; nowMs: number; onNavigate: (route: Route) => void;
+export function DailyBriefLink({ runs, tasks = [], nowMs, onNavigate }: {
+  runs: AgentSnapshot["runs"]; tasks?: AgentSnapshot["tasks"]; nowMs: number; onNavigate: (route: Route) => void;
 }) {
   let latest = dayStart(nowMs), summary = "";
   for (const { data } of runs) {
@@ -23,15 +24,16 @@ export function DailyBriefLink({ runs, nowMs, onNavigate }: {
     summary = data.result;
   }
   const session = useBeeper();
-  const updates = entries(session?.threads ?? [], "brief", nowMs).filter(({ thread, reason }) => reason || thread.at >= dayStart(nowMs));
+  const updates = todaysBrief(session?.threads ?? [], nowMs, tasks);
   const line = resultLine(summary);
   if (!line && !updates.length) return null;
   return <section className="home-briefing" aria-label="Daily briefing">
     {line && <BasedLinkRow label="Daily briefing" icon={<Icon name="chat" size={16} />}
       snippet={line} testID="daily-briefing-chat" onClick={() => onNavigate({ name: "chat", id: "main" })} />}
-    {updates.slice(0, 4).map(({ thread, message, reason }) => <BasedLinkRow key={JSON.stringify([message.accountID, message.chatID, message.id])}
-      label={label(thread.chat)} meta={reason ?? "Beeper"} icon={<Icon name="chat" size={16} />}
-      snippet={byline(message) + " · " + (message.text ?? "No text").slice(0, 160)}
-      onClick={() => { if (focusMessage(message)) onNavigate({ name: "notifications" }); }} />)}
+    {updates.slice(0, BRIEF_ROWS).map(row => <BasedLinkRow key={row.key}
+      label={label(row.thread.chat)} meta={row.reason ?? "Beeper"} icon={<Icon name="chat" size={16} />} snippet={briefLine(row)}
+      onClick={() => { if (focusMessage(row.message)) onNavigate({ name: "notifications" }); }} />)}
+    {updates.length > BRIEF_ROWS && <BasedLinkRow label={`${updates.length - BRIEF_ROWS} more from Beeper`} snippet="Open them in the inbox"
+      onClick={() => onNavigate({ name: "notifications" })} />}
   </section>;
 }

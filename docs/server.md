@@ -418,6 +418,16 @@ nimmt den Google-Client, den der Server für Gmail schon hat (`BASED_GMAIL_CLIEN
 keinen eigenen mitschickt; `GET /contacts/v1/sources/google/client` → `{configured}` sagt dem Formular, dass es nicht
 noch einmal danach fragen muss (`test/contacts-google-client.test.ts`). Tests: `test/contacts-sync.test.ts`,
 `packages/brain/test/contacts-sync.test.ts`, E2E `apps/web/e2e/phone-contacts.spec.ts`.
+
+## Behaltene Beeper-Chats (02.01.2027)
+
+Nur mit `BASED_BEEPER_TOKEN_FILE` und nur für Chats, bei denen der Besitzer „Keep up to date“ einschaltet
+([Ablauf und Grenzen](beeper.md#chats-auf-dem-host-behalten)). `POST /beeper/v1/read` und `POST /beeper/v1/kept`
+sind dem Besitzer vorbehalten, Mitglieder erhalten 403. Stand in `<db>.beeper` (AES-256-GCM), Schlüssel in
+`<db>.beeper.key`, beide Modus 600 und nicht im Sync-Protokoll. `deploy/backup.sh`, `deploy/update-server.sh` und
+`deploy/restore.sh` nehmen beide Dateien nicht mit: Nach einer Wiederherstellung die Chats neu auswählen.
+Code: `apps/server/src/beeper-kept.ts`, Test: `apps/server/test/beeper-kept.test.ts`.
+
 ## Based-Konto: Anmelden mit E-Mail und Passwort (21.12.2026)
 
 Statt das Haupt-Token (`BASED_TOKEN`) in jedes Gerät einzutragen, meldet sich der Besitzer mit einem Konto an. Das
