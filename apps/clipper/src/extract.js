@@ -9,7 +9,7 @@
  * `limit`: Obergrenze in Zeichen, `cut` sagt, ob etwas wegfiel.
  */
 export function extractPage({ kind, limit = Infinity } = {}) {
-  const SKIP = "script,style,noscript,template,nav,aside,button,input,select,textarea,svg,canvas,iframe,object,embed,video,audio,dialog,[hidden],[role='navigation']";
+  const SKIP = "script,style,noscript,template,nav,aside,button,input,select,textarea,svg,canvas,iframe,object,embed,video,audio,dialog,[hidden],[aria-hidden='true'],[role='navigation']";
   const BLOCKS = "address,article,aside,blockquote,details,dd,div,dl,dt,figcaption,figure,footer,form,h1,h2,h3,h4,h5,h6,header,hr,li,main,ol,p,pre,section,summary,table,ul";
   // Bilder stehen in Based als eigener Block.
   const HOLDS = BLOCKS + ",img";
@@ -17,31 +17,13 @@ export function extractPage({ kind, limit = Infinity } = {}) {
   const ZERO_WIDTH_SPACE = "\u200B";
   const tag = (n) => n.localName;
 
-  // Eindeutig Ausgeblendetes gehört nicht in den Clip: niemand hat es gelesen, und Agenten läsen es in Based mit.
-  // Bewusst nur, was nach CSS sicher nicht zu sehen ist. Lage, Deckkraft und Größe zählen nicht: jede Regel dafür hat auf
-  // echten Seiten sichtbaren Text gekostet, und der fehlt dann still. Im Zweifel bleibt Text stehen.
-  // `aria-hidden` ist zu sehen und wird nur nicht vorgelesen. Abgelöste Kopien (eine Auswahl) sind schon gefiltert.
-  const visibleStyle = (n) => getComputedStyle(n).visibility === "visible";
-  // Mit `::details-content` kann eine Seite den Inhalt auch zugeklappt zeigen.
-  const folded = (n) => n?.localName === "details" && !n.open && getComputedStyle(n, "::details-content").contentVisibility === "hidden";
-  /** Das übliche Muster „nur für Vorleser“: ein Kasten von einem Pixel, der alles darin abschneidet. */
-  const readAloudOnly = (n, style) => {
-    const escapes = (c) => ["absolute", "fixed"].includes(getComputedStyle(c).position) && !n.contains(c.offsetParent);
-    return ["absolute", "fixed"].includes(style.position) && style.overflowX === "hidden" && style.overflowY === "hidden"
-      && n.offsetWidth <= 1 && n.offsetHeight <= 1 && !Array.from(n.querySelectorAll("*")).some(escapes);
-  };
-  /** Mit allem darin unsichtbar. */
+  // Unsichtbares gehört nicht in den Clip: niemand hat es gelesen, und Agenten läsen es in Based mit.
   const invisible = (n) => {
     if (!n.isConnected) return false;
-    if (folded(n.parentElement) && n !== n.parentElement.querySelector(":scope > summary")) return true;
     const style = getComputedStyle(n);
-    if (style.display === "none") return true;
-    // In einem unsichtbaren Element kann ein sichtbares stehen.
-    if (style.visibility !== "visible" && !Array.from(n.querySelectorAll("*")).some(visibleStyle)) return true;
-    return readAloudOnly(n, style);
+    return style.display === "none" || style.visibility === "hidden";
   };
   const skipped = (n) => n.matches(SKIP) || invisible(n);
-  const shown = (text) => !text.isConnected || (visibleStyle(text.parentElement) && !folded(text.parentElement));
 
   const address = (value) => {
     if (!value) return undefined;
@@ -58,7 +40,6 @@ export function extractPage({ kind, limit = Infinity } = {}) {
   const lineStart = (s) => s.replace(/^(\p{N}+)([.)])(?=\s)/u, "$1\\$2").replace(/^(?=#{1,6}\s|>|[-+•](\s|-|$)|\||:::)/, "\\");
 
   const picture = (n) => {
-    if (n.isConnected && !visibleStyle(n)) return undefined;
     // Zählpixel kämen sonst bei jedem Öffnen der Seite in Based wieder beim Absender an.
     if ([n.getAttribute("width"), n.getAttribute("height"), n.naturalWidth].some((v) => String(v) === "1")) return undefined;
     const src = [n.currentSrc, n.getAttribute("src"), n.getAttribute("data-src")].map(address).find((a) => a && !a.startsWith("mailto:"));
@@ -77,14 +58,8 @@ export function extractPage({ kind, limit = Infinity } = {}) {
     const fence = "`".repeat(longest + 1), pad = code.startsWith("`") || code.endsWith("`") ? " " : "";
     return fence + pad + code + pad + fence;
   };
-  /** Der Text von Code, wie er dasteht, auch der von Schaltflächen darin. */
-  const plain = (n) => {
-    if (n.nodeType === 3) return shown(n) ? n.nodeValue : "";
-    if (n.nodeType !== 1 || invisible(n)) return "";
-    return tag(n) === "br" ? "\n" : Array.from(n.childNodes, plain).join("");
-  };
   const inline = (node, inLink = false) => {
-    if (node.nodeType === 3) return shown(node) ? escape(node.nodeValue.replace(/\s+/g, " ")) : "";
+    if (node.nodeType === 3) return escape(node.nodeValue.replace(/\s+/g, " "));
     if (node.nodeType !== 1 || skipped(node)) return "";
     const name = tag(node);
     if (name === "br") return "<br>";
@@ -93,7 +68,7 @@ export function extractPage({ kind, limit = Infinity } = {}) {
       return !p ? "" : inLink ? escape(p.alt) : `[${escape(p.alt || "Image")}](${p.src})`;
     }
     // In einem Link bliebe Code unmaskiert: „](“ darin setzte ein fremdes Linkziel ein.
-    if (name === "code" || name === "kbd") return inLink ? escape(plain(node).replace(/\s+/g, " ")) : codeSpan(plain(node));
+    if (name === "code" || name === "kbd") return inLink ? escape(node.textContent.replace(/\s+/g, " ")) : codeSpan(node.textContent);
     const href = name === "a" && !inLink ? address(node.getAttribute("href")) : undefined;
     const inner = Array.from(node.childNodes, (c) => inline(c, inLink || href !== undefined)).join("");
     if (name === "strong" || name === "b") return wrap(inner, "**");
@@ -104,6 +79,7 @@ export function extractPage({ kind, limit = Infinity } = {}) {
   };
   const tidy = (s) => s.replace(/ {2,}/g, " ").replace(/^(\s|<br>)+|(\s|<br>)+$/g, "");
 
+  const plain = (n) => (n.nodeType === 3 ? n.nodeValue : tag(n) === "br" ? "\n" : Array.from(n.childNodes, plain).join(""));
   const codeBlock = (node) => {
     const code = plain(node).replace(/\r\n?/g, "\n").replace(/\n$/, "");
     const named = /(?:^|\s)(?:language|lang)-([\w+#-]+)/.exec(`${node.className} ${node.querySelector("code")?.className || ""}`)?.[1]?.toLowerCase() || "";
@@ -191,26 +167,17 @@ export function extractPage({ kind, limit = Infinity } = {}) {
     return out;
   };
 
-  /** Was von `node` in der Auswahl liegt und zu sehen ist. */
-  const copyVisible = (node, range) => {
-    if (!range.intersectsNode(node)) return undefined;
-    if (node.nodeType === 3) {
-      const text = node.nodeValue.slice(node === range.startContainer ? range.startOffset : 0, node === range.endContainer ? range.endOffset : undefined);
-      return text && shown(node) ? document.createTextNode(text) : undefined;
-    }
-    if (node.nodeType !== 1 || invisible(node)) return undefined;
-    const copy = node.cloneNode(false);
-    copy.append(...Array.from(node.childNodes, (c) => copyVisible(c, range)).filter(Boolean));
-    return copy.hasChildNodes() || !node.hasChildNodes() ? copy : undefined;
-  };
-  /** Die Auswahl als Kopie, mit der Hülle aus Liste, Tabelle oder Code darum. */
+  /** Die Auswahl als Kopie, ohne das Unsichtbare und mit der Hülle aus Liste, Tabelle oder Code darum. */
   const copySelection = (selection) => {
     const root = document.createElement("div");
     for (let i = 0; i < selection.rangeCount; i++) {
       const range = selection.getRangeAt(i);
+      let part = range.cloneContents();
       let around = range.commonAncestorContainer;
-      let part = document.createDocumentFragment();
-      part.append(...(around.nodeType === 1 ? Array.from(around.childNodes) : [around]).map((n) => copyVisible(n, range)).filter(Boolean));
+      // Die Kopie hat keine berechneten Stile. Ihre Elemente stehen in derselben Folge wie die berührten der Seite.
+      const copies = Array.from(part.querySelectorAll("*"));
+      const live = around.nodeType === 1 ? Array.from(around.querySelectorAll("*")).filter((e) => range.intersectsNode(e)) : [];
+      if (live.length === copies.length) live.forEach((e, n) => { if (invisible(e)) copies[n].remove(); });
       if (around.nodeType !== 1) around = around.parentElement;
       for (; around && around !== document.body; around = around.parentElement) {
         if (!around.matches("a,strong,b,em,i,code,pre,ul,ol,li,table,thead,tbody,tr,td,th,h1,h2,h3,h4,h5,h6,blockquote")) break;
@@ -234,8 +201,7 @@ export function extractPage({ kind, limit = Infinity } = {}) {
   };
 
   const selection = window.getSelection();
-  const onPage = (e) => { for (let n = e; n && n !== document.body; n = n.parentElement) if (invisible(n)) return false; return true; };
-  const hasText = (e) => !!e && e.textContent.trim().length > 200 && onPage(e);
+  const hasText = (e) => !!e && e.textContent.trim().length > 200;
   const articles = document.querySelectorAll("article");
   const article = [articles.length === 1 ? articles[0] : undefined, document.querySelector("main,[role='main']")].find(hasText);
   const roots = {

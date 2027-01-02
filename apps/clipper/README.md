@@ -39,16 +39,16 @@ old connection stays until the new one works. Revoke the entry in Based to end a
 - Token and unsent clips, including their page text, are stored unencrypted in the extension's local storage. Scripts in
   web pages can't read it. A clip is removed once Based has answered. A token you enter is kept in memory until the
   connection works and is forgotten if you don't allow access to the server.
-- Page content is untrusted: text is escaped, text that is clearly hidden is left out, links are limited to http,
-  https and mailto, and HTML or Mermaid code is saved as plain code.
+- Page content is untrusted: text is escaped, links are limited to http, https and mailto, and HTML or Mermaid
+  code is saved as plain code. Hidden text of the page can end up in a clip (see Limits).
 
 ## Limits
 
 - Needs a Based server (Cloud or own). “This Mac” (stdio) has no token to enter.
 - Images stay links to the original site. Frames, canvas and PDF pages can't be clipped.
-- Only text that is clearly switched off is left out: `display: none`, `visibility: hidden`, collapsed sections and the usual
-  one-pixel boxes for screen readers. Text that is moved off the page, transparent, tiny or covered by something else can
-  end up in a clip.
+- Hidden text can end up in a clip. Elements with `display: none` or `visibility: hidden` are usually left out, but not
+  inside code and not in every selection. Collapsed sections, text for screen readers only, and text that is moved off
+  the page, transparent, tiny or covered are saved too. Elements marked `aria-hidden` are left out even if you can see them.
 - Clips are cut at 200,000 characters. The popup says so before and after saving, and the clip ends with a note.
 - If the connection breaks after Based created a page or row but before its answer arrived, trying again can add a
   second one. The Inbox is not affected.
@@ -58,4 +58,3 @@ old connection stays until the new one works. Revoke the entry in Based to end a
 - `pnpm exec vitest run --config vitest.all.config.ts apps/server/test/clipper.test.ts`
 - `pnpm exec vitest run --config vitest.all.config.ts apps/server/test/clipper-popup.test.ts`
 - `pnpm --filter @based/web exec playwright test clipper.spec --project=chromium` (real Chromium with the unpacked extension)
-- `pnpm --filter @based/web exec playwright test clipper-hidden` (hidden and visible text, Chromium and WebKit)
