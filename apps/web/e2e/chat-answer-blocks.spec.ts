@@ -2,9 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 // #841 und #850: Antwortblöcke (`based_v1`) im Chat. Sortierte Zeilen gleiten an ihren Platz, das Formular führt zum
-// ersten Fehler und behält nach dem Senden den Fokus.
-// Fotos (BASED_SCREENSHOTS=1, Chromium): test-results/screens/web-answer-block-<teil>-<breite>-<theme>.png.
-import { expect, test, type Page } from "@playwright/test";
+// ersten Fehler, zeigt ihn mit Name und Meldung und behält nach dem Senden den Fokus.
+// Fotos (BASED_SCREENSHOTS=1, Chromium): test-results/screens/web-answer-block-<teil>-<breite>-<theme>.png. `table` und
+// `bars` zeigen den Block allein. `form-first`, `form-choice` und `form-ready` zeigen das ganze Fenster, so wie der Ablauf
+// es hinterlässt: `locator.screenshot` rollt ein Element vorher selbst ins Bild und verdeckt damit, was gefehlt hat.
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 type Hooks = {
   __based: { client: { agents<T>(action: unknown): Promise<T> } };
@@ -165,7 +167,92 @@ const cutLabels = (page: Page) => page.locator(".answer-block button span").eval
   .filter((el) => el.offsetWidth > 1 && getComputedStyle(el).overflowX !== "visible"
     && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)).map((el) => el.textContent));
 
-for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000], [390, 844], [375, 812]] as const) {
+const sizes = [[1280, 820], [900, 600], [1728, 1000], [390, 844], [375, 812]] as const;
+const missing = "A response is required.";
+
+/**
+ * Was von Frage `at` gerade nicht zu sehen ist: jeder sichtbare Text und das Feld mit dem Fokus, gemessen am sichtbaren
+ * Teil des Verlaufs und an dem, was darüber liegt. `wanted` muss dabei sein. Liest nur und rollt nie. Leer: alles da.
+ */
+const unseen = (page: Page, at: number, ...wanted: string[]) => page.locator(".answer-block-form").evaluate((el, asked) => {
+  const question = el.children[asked.at]!, chat = el.closest(".chat-scroll")!.getBoundingClientRect();
+  const top = Math.max(chat.top, 0), bottom = Math.min(chat.bottom, innerHeight);
+  const parts: { name: string; box: DOMRect }[] = [];
+  const words = document.createTreeWalker(question, NodeFilter.SHOW_TEXT);
+  while (words.nextNode()) {
+    const text = words.currentNode as Text, range = document.createRange();
+    // Zeilen nur für Vorlesehilfen sind 1 px groß.
+    if (!text.data.trim() || text.parentElement!.offsetWidth <= 1) continue;
+    range.selectNodeContents(text);
+    parts.push({ name: text.data.trim(), box: range.getBoundingClientRect() });
+  }
+  const focused = document.activeElement;
+  if (focused && question.contains(focused)) parts.push({ name: "focus", box: focused.getBoundingClientRect() });
+
+  const found: Record<string, string> = {};
+  for (const name of [...asked.wanted, "focus"]) if (!parts.some((part) => part.name === name)) found[name] = "not there";
+  for (const { name, box } of parts) {
+    const above = Math.round(top - box.top), below = Math.round(box.bottom - bottom);
+    const x = (box.left + box.right) / 2, y = (box.top + box.bottom) / 2;
+    const points: [number, number][] = [[box.left + 1, y], [x, y], [box.right - 1, y], [x, box.top + 1], [x, box.bottom - 1]];
+    if (above > 0) found[name] = `${above} px above the visible part`;
+    else if (below > 0) found[name] = `${below} px below the visible part`;
+    else if (points.some((point) => !question.contains(document.elementFromPoint(...point)))) found[name] = "covered";
+  }
+  return found;
+}, { at, wanted });
+
+/** Rollt den Verlauf so, dass das erste Bedienelement von Frage `at` gerade noch ganz am oberen oder unteren Rand steht. */
+const standAt = (page: Page, at: number, edge: "top" | "bottom") => page.locator(".answer-block-form").evaluate((el, asked) => {
+  const scroller = el.closest(".chat-scroll")!, chat = scroller.getBoundingClientRect();
+  const control = el.children[asked.at]!.querySelector("input, button")!.getBoundingClientRect();
+  scroller.scrollTop += asked.edge === "top" ? control.top - chat.top - 1 : control.bottom - chat.bottom + 1;
+}, { at, edge });
+
+const notes = Array.from({ length: 40 }, (_, i) => `- Open point ${i + 1}`).join("\n");
+const teams = fence("Form | Next step\nSource | Project list\ntext | Project\nsingle | Priority | Low | High\nmultiple | Teams | Design | Engineering | Research | Support | Sales | Finance | Legal | People");
+
+for (const [width, height] of sizes) {
+  test(`a mistake comes into view with its name and message ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await answer(page, [notes, teams, notes].join("\n\n"));
+    // Ein Klick ohne Maus: Playwright würde den Knopf vorher selbst ins Bild rollen.
+    const press = () => page.getByRole("button", { name: "Copy reply" }).evaluate((el) => (el as HTMLElement).click());
+    const project = page.getByRole("textbox", { name: "Project" });
+
+    // Das Feld ist zu sehen, sein Name nicht mehr. Dafür rollt der Browser beim Fokussieren nicht.
+    await standAt(page, 0, "top");
+    expect(await unseen(page, 0, "Project")).toHaveProperty("Project");
+    await press();
+    await expect(project).toBeFocused();
+    await expect.soft.poll(() => unseen(page, 0, "Project", missing), { message: "name above the edge" }).toEqual({});
+
+    // Umgekehrt: Name und Feld stehen da, die Meldung liegt unter dem Rand. Der Fokus ist schon im Feld.
+    await standAt(page, 0, "bottom");
+    expect(await unseen(page, 0, "Project", missing)).toHaveProperty([missing]);
+    await press();
+    await expect.soft.poll(() => unseen(page, 0, "Project", missing), { message: "message below the edge" }).toEqual({});
+
+    await project.fill("Harbor");
+    await standAt(page, 1, "bottom");
+    expect(await unseen(page, 1, "Priority", missing)).toHaveProperty([missing]);
+    await press();
+    const priority = page.getByRole("group", { name: "Priority" }).getByRole("button");
+    await expect(priority).toBeFocused();
+    await expect.soft.poll(() => unseen(page, 1, "Priority", missing), { message: "single choice" }).toEqual({});
+
+    // Die größte erlaubte Auswahl: acht Antworten mit Name und Meldung.
+    await priority.click();
+    await page.getByRole("menuitem", { name: "High" }).click();
+    await standAt(page, 2, "bottom");
+    expect(await unseen(page, 2, "Teams", missing)).toHaveProperty([missing]);
+    await press();
+    await expect(page.getByRole("checkbox", { name: "Design" })).toBeFocused();
+    await expect.soft.poll(() => unseen(page, 2, "Teams", "Design", "People", missing), { message: "eight options" }).toEqual({});
+  });
+}
+
+for (const [width, height] of sizes) {
   for (const theme of ["light", "dark"]) {
     test(`answer block layout ${width} ${theme}`, async ({ page, browserName }) => {
       await page.setViewportSize({ width, height });
@@ -173,9 +260,9 @@ for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000], [390, 844]
       await answer(page, ["Four projects are open.", table, bars, form].join("\n\n"));
       const blocks = page.locator(".answer-block");
       await expect(blocks).toHaveCount(3);
-      const shot = async (part: string, at: number) => {
+      const shot = async (part: string, of: Page | Locator) => {
         if (browserName !== "chromium" || process.env.BASED_SCREENSHOTS !== "1") return;
-        await blocks.nth(at).screenshot({ path: `test-results/screens/web-answer-block-${part}-${width}-${theme}.png`, animations: "disabled" });
+        await of.screenshot({ path: `test-results/screens/web-answer-block-${part}-${width}-${theme}.png`, animations: "disabled" });
       };
       await page.getByRole("button", { name: "Sort by Days left", exact: true }).click();
 
@@ -191,25 +278,40 @@ for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000], [390, 844]
       });
       expect(starts).toHaveLength(3);
       for (const { head, value } of starts) expect(Math.abs(head - value), JSON.stringify(starts)).toBeLessThan(1.5);
-      await shot("table", 0);
-      await shot("bars", 1);
+      await shot("table", blocks.nth(0));
+      await shot("bars", blocks.nth(1));
 
       const copy = page.getByRole("button", { name: "Copy reply" });
       await copy.click();
       const project = blocks.nth(2).getByRole("textbox", { name: "Project" });
       await expect(project).toBeFocused();
-      await expect.poll(() => project.evaluate((el) => {
-        const { left, top, width: w, height: h } = el.getBoundingClientRect();
-        return !!el.closest('[role="group"]')?.contains(document.elementFromPoint(left + w / 2, top + h / 2));
-      })).toBe(true);
-      await shot("form", 2);
+      await expect.soft.poll(() => unseen(page, 0, "Project", missing), { message: "first mistake" }).toEqual({});
+      await shot("form-first", page);
 
       // Der Fehler einer Auswahl steht unter ihrem Knopf wie bei den Feldern, und der Knopf behält seine Höhe.
       const priority = blocks.nth(2).getByRole("group", { name: "Priority" });
-      const [choice, mistake, reply] = await Promise.all([priority.getByRole("button"), priority.getByText("A response is required."), copy].map((el) => el.boundingBox()));
-      expect(mistake!.y).toBeGreaterThanOrEqual(choice!.y + choice!.height - 1);
-      expect(Math.abs(choice!.height - reply!.height)).toBeLessThan(1);
+      const place = async () => {
+        const [choice, mistake, reply] = await Promise.all([priority.getByRole("button"), priority.getByText(missing), copy].map((el) => el.boundingBox()));
+        return { below: mistake!.y >= choice!.y + choice!.height - 1, sameHeight: Math.abs(choice!.height - reply!.height) < 1 };
+      };
+      await expect.poll(place).toEqual({ below: true, sameHeight: true });
       expect(await cutLabels(page)).toEqual([]);
+      await staysInWidth(page);
+
+      // Ein langes Formular passt nicht in ein Bild: der Stand, wenn es zur Auswahl führt, und der vor dem Kopieren.
+      await project.fill("Harbor");
+      await blocks.nth(2).getByRole("textbox", { name: "Hours" }).fill("12.5");
+      await blocks.nth(2).getByRole("textbox", { name: "Due" }).fill("2027-03-01");
+      await copy.click();
+      await expect(priority.getByRole("button")).toBeFocused();
+      await expect.soft.poll(() => unseen(page, 3, "Priority", missing), { message: "wrong choice" }).toEqual({});
+      await shot("form-choice", page);
+      await priority.getByRole("button").click();
+      await page.getByRole("menuitem", { name: "High" }).click();
+      await blocks.nth(2).getByRole("checkbox", { name: "Design" }).click();
+      await expect(blocks.nth(2).getByText(missing)).toHaveCount(0);
+      await copy.scrollIntoViewIfNeeded();
+      await shot("form-ready", page);
       await staysInWidth(page);
     });
   }
