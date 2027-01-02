@@ -32,9 +32,9 @@ export {
   savedSnapshot,
   savedTemplates,
   savePageTemplate,
-  SearchIndex,
   templateEntryCount,
   unlinkedMentions,
+  unlinkedMentionSteps,
   voiceNotePlace,
   voiceNoteTitleFor,
 } from "@based/core";
@@ -49,5 +49,6 @@ export { ChatHost } from "./chat.js";
 export { customersRequest, LINKS_DB_ID } from "./customers.js";
 export { DriveHost } from "./drive.js";
 export { localEmbedderLoader } from "./embedder.js";
+export { placeOf, quickFindHits, SearchIndexes } from "./searchIndexes.js";
 export { addWelcomeGuides } from "./welcomeGuides.js";
 export { dropWelcomeWhenJoining } from "./welcomePage.js";
