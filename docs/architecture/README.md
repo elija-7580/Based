@@ -92,3 +92,4 @@ Eine neue Funktion ist erst fertig, wenn man sie an ihrem Ort **und** mit ⌘K f
 - [Objekte und Verbindungen](object-relations.md) und [Ausführung auf Geräten](device-runtime.md) ergänzen die Implementierungsübersicht.
 - [ADRs](../adr/README.md) halten Entscheidungen und deren Status fest. Frühere Prüfberichte liegen in `docs/reviews/`.
 - [Zielstruktur](target-structure.md) und [Migrationsvorschlag](task-project-migration.md) enthalten auch geplante Schritte.
+- [Teams, Feldrechte, Verbindungen und Organisationswechsel](team-access-design.md) ist ein Entwurf mit offenen Entscheidungen.
