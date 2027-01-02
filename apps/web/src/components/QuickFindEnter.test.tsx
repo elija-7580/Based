@@ -258,6 +258,31 @@ it.each(["failure", "overdue"])("behält frühe Treffer bei %s der Volltextsuche
   } finally { await t.done(); vi.useRealTimers(); }
 });
 
+it("zählt Fehlschläge des Volltexts auch dann weiter, wenn frühe Treffer kommen", async () => {
+  const t = await progressive();
+  const retry = () => act(async () => { [...t.host.querySelectorAll("button")].find((b) => b.textContent === "Retry")!.click(); });
+  const advice = "Save any open work, then reload Based.";
+  try {
+    await t.send(0, [earlyPage], true);
+    await t.fail(1);
+    expect(t.text()).toContain("Couldn’t load all search results");
+    expect(t.text()).not.toContain(advice);
+    await retry();
+    await t.send(2, [earlyPage], true);
+    await t.fail(3);
+    expect(t.active()).toBe(earlyPage.title);
+    expect(t.text()).toContain(advice);
+    await retry();
+    await t.send(4, [earlyPage], true);
+    await t.send(5, [contentPage]);
+    expect(t.text()).not.toContain("Couldn’t load");
+    await t.inputText("something else");
+    await t.fail(6);
+    expect(t.text()).toContain("Couldn’t load all search results");
+    expect(t.text()).not.toContain(advice);
+  } finally { await t.done(); }
+});
+
 it("löst Kontakte auf und nutzt gelernte Treffer in beiden Antworten", async () => {
   recordPick(searchQuery, "page:row");
   const t = await progressive(true);

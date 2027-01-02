@@ -36,6 +36,7 @@ export type { QueryEngineOptions, QueryResult, RowGroup } from "./query/engine.j
 export { conversionLoss, formatDateValue, plainString, propertyConversion } from "./store/conversion.js";
 export type { ConversionPlan } from "./store/conversion.js";
 export { APPROX_RECENCY, EXTENDED_SCORES, SearchCorpus, SearchIndex, attachSearchIndex, blockExtraText, contentText, fold, nearWord, typoBudget, typoDistance, rowExtraText, handleSearchMessage, observeSearchDeltas, prepareSearchIndex, rowText, searchDeltaFrom, searchSnapshot, searchTitle, snippet, titleInitials } from "./search/search.js";
+export { countSearchFail, SEARCH_FAIL_GAP_MS, type SearchFails } from "./search/search-fails.js";
 export type { SearchDelta, SearchFilters, SearchHit, SearchIndexPreparation, SearchOptions, SearchRequest, SearchResponse, SearchSort, SearchSource } from "./search/search.js";
 export { importedCalloutIcon, convertCalloutIcon } from "./interop/notion-callout.js";
 export { HTMLNode, decodeEntities, parseHTML, pageIDFromLink, sanitizeURL, urlScheme } from "./interop/html.js";

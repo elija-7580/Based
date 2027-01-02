@@ -18,7 +18,7 @@ function open(records: WireRecord[]) {
   let lines: NativeLine[] = [], seq = 0;
   const page = new PageText({
     store, pageID: "P", page: () => ({ title: "Other", lead: { symbol: "doc.text" } }), slash: slashItemsFor(false).filter((i) => !i.linkDatabase && !i.inline), slashLead: () => ({ symbol: "circle" }),
-    mentions: async () => [], mentionLead: () => ({ symbol: "plus" }), open: () => undefined,
+    mentions: async () => ({ items: [], failed: false }), mentionLead: () => ({ symbol: "plus" }), open: () => undefined,
     send: (sent) => {
       const p = structuredClone(sent);
       got.push(p);
