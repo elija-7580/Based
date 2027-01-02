@@ -322,9 +322,11 @@ function Activity({ turn, meta, start, active, expanded, toggle, reconnecting }:
   const seen = activityOf(turn, active, reconnecting, meta);
   if (!seen) return null;
   const { phase, pending, label, done, canExpand, missed, retried } = seen;
-  const misses = [missed ? `${missed} didn’t work` : "", retried ? `${retried} retried` : ""].filter(Boolean).join(", ");
+  const misses = expanded ? "" : [missed ? `${missed} didn’t work` : "", retried ? `${retried} retried` : ""].filter(Boolean).join(", ");
   const target = pending || reconnecting ? "" : targetName(seen.target, title);
-  return <section className="chat-activity" data-testid="chat-activity">
+  // Steht der Zusatz allein neben dem Knopf, darf er unter den Text rücken (chat.css).
+  const note = misses && canExpand && !target && !active && !done;
+  return <section className="chat-activity" data-target={target ? "" : undefined} data-note={note ? "" : undefined} data-testid="chat-activity">
     {canExpand ? <BasedButton variant="ghost" label={label} icon={<Icon name={expanded ? "down" : "forward"} size={16} />}
       ariaLabel={(expanded ? "Hide" : "Show") + " details · " + label + (!active && target ? " " + target : "")} onClick={toggle} /> : <span className="chat-phase">{label}</span>}
     {target && <span className="chat-step-target" title={target}>{target}</span>}
@@ -332,7 +334,7 @@ function Activity({ turn, meta, start, active, expanded, toggle, reconnecting }:
       {/* Wartet er auf ein Ja, läuft keine Zeit für seine Arbeit. */}
       {start !== undefined && !pending && <Elapsed start={start} />}</>}
     {done && <span className="t-meta chat-activity-done" title={done}>{done}</span>}
-    {misses && !expanded ? <span className="t-meta chat-step-missed">{misses}</span> : null}
+    {misses && <span className="t-meta chat-step-missed">{misses}</span>}
     {active && !pending && <span className="chat-pending dot agent" aria-hidden="true" />}
   </section>;
 }

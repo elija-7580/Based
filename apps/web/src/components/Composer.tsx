@@ -353,7 +353,7 @@ function ComposerField({ client, pictures, pictureRecipient, recipientPending, p
         ) : (
           <input id={inputID} placeholder="Ask your notes, or tell Based what to do" />
         )}
-        <div className="composer-bar" role="group" aria-label="Message controls">
+        <div className="composer-bar" data-add={addMenu ? "" : undefined} role="group" aria-label="Message controls">
           {/* Ein Zeichen als Text-Knopf wurde bei 900 px auf „…“ gekürzt: das @ ist ein Icon, der Name „Mention“ (Tooltip). */}
           {addMenu && <ComposerAdd disabled={disabled} entries={gathered} />}
           <span className={addMenu ? "composer-tools composer-wide" : "composer-tools"}>
