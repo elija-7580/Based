@@ -369,7 +369,9 @@ Tests: `packages/core/test/notion-reimport-markdown.test.ts`, `notion-reimport-h
   bekommt den neuen Aufbau.
 - **Zeilen ohne Seite** erkennt der Import nach der Regel oben, nicht am Platz. Bekommt eine solche Zeile
   später ihre Seite, bleibt es dieselbe Zeile (`importSource`). Fehlt die Seite einer Zeile in einem Teil-Export, bleiben ihr
-  Inhalt, ihre Relationen und Dateien.
+  Inhalt, ihre Relationen und Dateien. Ändert sich in der Quelle ein Wert einer Zeile ohne Seite, beweist
+  nichts mehr, dass es dieselbe ist: Der neue Stand kommt als neue Zeile, die in Based unveränderte alte kommt bei vollständiger
+  Liste in den Papierkorb.
 - **Geändertes verschwindet nicht.** Fehlt eine in Based geänderte Seite oder Zeile in der Quelle, bleibt sie stehen und zählt in
   `keptLocalChanges`.
 - **Weggeräumt wird nur, was sicher weg ist** (`interop/reimport-clear.ts`, die eine Stelle dafür). Seiten und Datenbanken, die im
@@ -401,7 +403,10 @@ Tests: `packages/core/test/notion-reimport-markdown.test.ts`, `notion-reimport-h
   Spalte, die in der Ansicht ausgeblendet ist. Steht eine Zeile im Export in einer anderen Datenbank, zieht sie nur um, wenn
   deren Liste vollständig ist. Sonst bleibt sie samt Werten, wo sie in Based steht.
 - **Spaltentypen:** Errät der Import aus einer CSV einen anderen Typ als beim letzten Mal, folgt die Spalte nur, wenn kein Wert
-  und keine Einheit verloren geht („5 €“). Sonst behält sie ihren Typ oder wird Text.
+  und keine Einheit verloren geht („5 €“). Sonst behält sie ihren Typ oder wird Text. Hat jemand in Based nur das Zahlen- oder
+  Datumsformat geändert, bleibt der Typ, solange jeder Wert der Quelle hineinpasst. Sonst nimmt die Spalte sie auf, und der Bericht
+  nennt das aufgegebene Format. Einen in Based gewählten Typ lässt der Import stehen und nennt jeden Wert, der nicht ganz
+  hineinpasst (`reimport-number-format.test.ts`, GitHub #1066).
 - **Dateien** bekommen bei jedem Import eine neue Kennung. Beim Wiedererkennen einer Zeile zählen deshalb Name, Art und Größe.
 - **Grenze, angehängte CSV-Dateien:** Frühere Fassungen lasen sie im HTML-Export zusätzlich als lose Datenbanken. Diese bleiben stehen,
   die Datei kommt als Anhang dazu. Wer dort nichts geändert hat, kann die alten Datenbanken löschen.

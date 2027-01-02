@@ -360,7 +360,8 @@ Code: `packages/core/src/interop/reimport-merge.ts`, Tests: `packages/core/test/
 - **Based gewinnt:** Weicht ein Feld einer Spalte vom gemerkten Stand ab, bleibt es (Name, Typ, Formel, Relation, Optionen
   einzeln); die übrigen Felder folgen der Quelle. Eine geänderte Ansicht bleibt als Ganzes, ein Dashboard auch dann, wenn eines
   seiner Widgets geändert ist. Eigene Spalten, Optionen und Ansichten bleiben, gelöschte kommen nicht zurück, die eigene
-  Reihenfolge bleibt. `nextUniqueID` sinkt nie.
+  Reihenfolge bleibt. `nextUniqueID` sinkt nie. Ein eigenes Zahlen- oder Datumsformat ist keine Wahl des Typs: Wechselt die
+  Spalte in der Quelle den Typ und passt ein Wert nicht mehr hinein, folgt sie ihr oder wird Text (GitHub #1066).
 - **Vorlagen** sind Zeilen mit `props.isTemplate`, ihre Kennung ist die Seite in Notion. `defaultTemplateID` folgt der Quelle nur,
   solange sie dem gemerkten `default` entspricht. Nennt die Quelle keine Vorlagen (nicht lesbar, HTML, Markdown), bleiben Vorlagen,
   Standard und Merkfeld. Eine fehlende Vorlage wird nie entfernt. Kopien (Zeile aus Vorlage, Duplikat) tragen keine Import-Merkfelder.
