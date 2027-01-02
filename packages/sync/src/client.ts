@@ -31,6 +31,7 @@ import {
   WorkspaceStore,
   ZERO_STAMP,
 } from "@based/core";
+import { ArrivingPages } from "./arriving.js";
 import { GONE_KEY, GoneOnServer, type GoneItem } from "./gone-on-server.js";
 import { RequestLimits, withDeadline } from "./deadline.js";
 import { baseID, baseKey, type BlockBase, type ChangeEntry, type SqlitePersistence } from "./persistence.js";
@@ -441,19 +442,6 @@ const BASE_KEEP_MS = 24 * 3600_000;
 /** IDs der Blöcke ohne Elternteil, die auf einen vollständigen Stand warten, statt in den Papierkorb zu kommen (JSON). */
 const ORPHANS_WAITING_KEY = "sync.v2.orphansWaiting";
 /**
- * JSON `{ seq, at }`, solange ein Abgleich in mehreren Teilen läuft (auch über Abbruch und Neustart):
- * Stand des eigenen Change-Logs und Uhrzeit, als er begann. Eine Seite von danach hat ihren Text vielleicht noch nicht.
- */
-const ARRIVING_KEY = "sync.v2.arriving";
-/**
- * JSON `{ seq, at, ids }`: die Seiten und Zeilen, die schon hier waren, als der Abgleich mit diesem `seq` und `at` begann.
- * Eigener Wert, weil er groß werden kann und `ARRIVING_KEY` oft gelesen wird.
- */
-const ARRIVING_HERE_KEY = "sync.v2.arrivingHere";
-/** `createdAt` zählt Sekunden seit 2001. */
-const SWIFT_EPOCH = 978307200;
-
-/**
  * Zeilen, deren Relationen zusammengeführt wurden (JSON, Zeile → [Zeitpunkt, wie oft angeglichen]). Die Gegenseite kommt
  * vielleicht erst mit einem späteren Push des anderen Geräts: So lange wird nach jeder Runde noch einmal verglichen.
  */
@@ -665,6 +653,7 @@ export class SyncClient {
   private skippedTriedAt: number | undefined;
   /** Ein Serverwechsel wartet auf die Zustimmung des Nutzers; bis dahin sendet und holt diese Sitzung nichts. */
   serverChange: ServerChange | undefined;
+  private readonly arrivals: ArrivingPages;
 
   constructor(
     readonly store: WorkspaceStore,
@@ -677,6 +666,7 @@ export class SyncClient {
     this.limits = new RequestLimits(opts.requestLimitMs);
     this.deviceClock = store.clock.wallClock;
     this.gone = new GoneOnServer(store, persistence);
+    this.arrivals = new ArrivingPages(store, persistence);
   }
 
   /** Hier geändert, am Server vor über 90 Tagen gelöscht: wartet auf die Entscheidung des Nutzers. */
@@ -807,7 +797,7 @@ export class SyncClient {
         // So weit im Verlauf des Servers war dieses Gerät schon, auch wenn der Cursor weit davor steht: Läuft der Server
         // später mit einer Sicherung von vorher, fällt es auf.
         this.persistence.setMetas(this.seenHistory(reply.boot, reply.seq));
-        this.store.applyRemote(records, []);
+        this.arrivals.applying(records, () => this.store.applyRemote(records, []), page);
         if (page !== undefined && records.some((r) => r.kind === "block" && r.data.id === page)) {
           this.complete.add(page);
           this.opts.onArriving?.();
@@ -873,49 +863,17 @@ export class SyncClient {
    * nichts aussteht.
    */
   get arriving(): number | undefined {
-    return this.persistence.meta(ARRIVING_KEY) === undefined ? undefined : this.complete.size;
+    return this.arrivals.active ? this.complete.size : undefined;
   }
 
   /** Ab jetzt kommen Seiten an, deren Text noch aussteht. Gilt bis zum Ende des Abgleichs, auch über einen Neustart. */
   private textOutstanding(): void {
-    if (this.persistence.meta(ARRIVING_KEY) !== undefined) return;
-    const began = { seq: this.persistence.maxSeq(), at: Date.now() }, ids: string[] = [];
-    for (const b of this.store.skeletonBlocks()) if (b.type === "page") ids.push(b.id);
-    this.hereBefore = undefined;
-    this.persistence.setMetas({ [ARRIVING_HERE_KEY]: JSON.stringify({ ...began, ids }), [ARRIVING_KEY]: JSON.stringify(began) });
-    this.opts.onArriving?.();
+    if (this.arrivals.begin()) this.opts.onArriving?.();
   }
 
-  private hereBefore: { seq: number; at: number; ids: ReadonlySet<string> } | undefined;
-  /** Die Seiten, die zu Beginn dieses Abgleichs schon hier waren. `undefined`: Eine ältere Version hat ihn begonnen. */
-  private pagesBefore(seq: number, at: number): ReadonlySet<string> | undefined {
-    if (!this.hereBefore) {
-      try {
-        const v = JSON.parse(this.persistence.meta(ARRIVING_HERE_KEY) ?? "null") as { seq?: unknown; at?: unknown; ids?: unknown } | null;
-        this.hereBefore = { seq: Number(v?.seq), at: Number(v?.at), ids: new Set(Array.isArray(v?.ids) ? (v.ids as string[]) : []) };
-      } catch {
-        return undefined;
-      }
-    }
-    return this.hereBefore.seq === seq && this.hereBefore.at === at ? this.hereBefore.ids : undefined;
-  }
-
-  /** Die Seite kam mit der Gliederung oder einem frühen Teil, und von ihrem Text ist hier noch nichts. Eine leere Seite ist etwas anderes. */
+  /** Die Seite kam in diesem Abgleich neu an, und von ihrem Text ist hier noch nichts. Eine leere Seite ist etwas anderes. */
   textArriving(page: string): boolean {
-    const raw = this.persistence.meta(ARRIVING_KEY), b = this.store.blocks.get(page);
-    if (raw === undefined || !b || this.complete.has(page) || this.store.children("b:" + page).length > 0) return false;
-    let began: { seq?: unknown; at?: unknown } | null;
-    try {
-      began = JSON.parse(raw) as typeof began;
-    } catch {
-      return false;
-    }
-    const entry = this.persistence.change(keyOf("block", page));
-    // Schon vorher hier (`seq` allein reicht nicht: Es wandert mit jeder Änderung)
-    if (!entry || typeof began?.seq !== "number" || typeof began.at !== "number" || entry.seq <= began.seq) return false;
-    if (this.pagesBefore(began.seq, began.at)?.has(page)) return false;
-    // Oder seither auf diesem Gerät angelegt (nicht nur umbenannt)
-    return !(entry.local && (b.createdAt + SWIFT_EPOCH) * 1000 >= began.at);
+    return this.store.blocks.has(page) && !this.complete.has(page) && this.arrivals.waits(page) && this.store.children("b:" + page).length === 0;
   }
 
   /** Seiten, die der Server in dieser Sitzung ganz geschickt hat. */
@@ -1511,7 +1469,7 @@ export class SyncClient {
         const here = records;
         records = this.mergeIncoming(records, page);
         // Angekommenes wird als nicht-lokal geloggt und deshalb nie zurückgepusht.
-        this.store.applyRemote(records, removed, deletions.stamps);
+        this.arrivals.applying(records, () => this.store.applyRemote(records, removed, deletions.stamps));
         if (this.gone.size > 0) this.backOnServer(here);
         for (const c of orphanCandidates(this.store, here, removed)) candidates.push(c);
       }
@@ -1576,9 +1534,7 @@ export class SyncClient {
         await waitForEarly();
       }
     }
-    if (this.persistence.meta(ARRIVING_KEY) !== undefined) {
-      this.persistence.setMetas({ [ARRIVING_KEY]: undefined, [ARRIVING_HERE_KEY]: undefined });
-      this.hereBefore = undefined;
+    if (this.arrivals.end()) {
       this.complete.clear();
       this.opts.onArriving?.();
     }
