@@ -79,47 +79,51 @@ export function assess(plan: ValidPlan, ctx: SafetyContext): SafetyResult {
       continue;
     }
     let d = modeEffect(ctx.mode, categoryOf(a));
-    if (d === "propose") reasons.push(`${ctx.mode === "ask" ? "Ask mode" : ctx.mode === "plan" ? "Plan mode" : "Ask before edits"}: ${a.type.replace(/_/g, " ")}`);
+    // Gründe dieser Aktion; die der anderen Aktionen stehen schon in `reasons` und bleiben unberührt
+    const own: string[] = [];
+    let modeReason = d === "propose" ? `${ctx.mode === "ask" ? "Ask mode" : ctx.mode === "plan" ? "Plan mode" : "Ask before edits"}: ${a.type.replace(/_/g, " ")}` : undefined;
     if (a.type === "plan_graph") {
       // nie ohne Freigabe; ein kaputter Graph (sollte das Schema schon abweisen) ist blockiert
       const errors = validatePlan(graphNodes(a.nodes));
       if (errors.length) {
         d = "deny";
-        reasons.push(`plan “${a.title}” is not valid: ${errors[0]}`);
+        own.push(`plan “${a.title}” is not valid: ${errors[0]}`);
       } else {
         d = "propose";
-        reasons.push(`Plan “${a.title}” starts ${a.nodes.length} agents after your OK`);
+        own.push(`Plan “${a.title}” starts ${a.nodes.length} agents after your OK`);
       }
     }
     if (a.type === "trash_project") {
       d = "propose";
-      reasons.push("Deleting a project needs your OK");
+      own.push("Deleting a project needs your OK");
     }
     if (d !== "deny" && (a.type === "spawn_agent" || a.type === "plan_graph")) {
       const est = estimateOf(a, ctx.defaultEstimateEUR);
       if (ctx.perTaskEUR !== undefined && est > ctx.perTaskEUR) {
         d = "propose";
-        reasons.push(`≈ ${est.toFixed(2)} € is above the ${ctx.perTaskEUR.toFixed(2)} € limit per task`);
+        own.push(`≈ ${est.toFixed(2)} € is above the ${ctx.perTaskEUR.toFixed(2)} € limit per task`);
       }
       if (ctx.remainingEUR !== undefined && est > ctx.remainingEUR) {
         d = "propose";
-        reasons.push(`only ${Math.max(0, ctx.remainingEUR).toFixed(2)} € left of this month's budget`);
+        own.push(`only ${Math.max(0, ctx.remainingEUR).toFixed(2)} € left of this month's budget`);
       }
     }
     const rule = ctx.rules?.(a);
     if (rule) {
       if (rule.effect === "deny") {
         d = "deny";
-        reasons.push(`blocked by ${rule.reason}`);
+        own.push(`blocked by ${rule.reason}`);
       } else if (rule.effect === "ask" && d !== "deny") {
         d = "propose";
-        reasons.push(rule.reason);
-      } else if (rule.effect === "allow" && d === "propose" && !ctx.fixedMode && !ALWAYS_ASKS.has(a.type) && !(a.type === "spawn_agent" && reasons.some((r) => r.includes("€")))) {
+        own.push(rule.reason);
+      } else if (rule.effect === "allow" && d === "propose" && !ctx.fixedMode && !ALWAYS_ASKS.has(a.type) && !(a.type === "spawn_agent" && own.some((r) => r.includes("€")))) {
         // Erlaubt-Regel hebt die Modus-Frage auf, nie die Budgetgrenze
         d = "auto";
-        reasons.splice(reasons.findIndex((r) => r.startsWith("Ask")), 1);
+        modeReason = undefined;
       }
     }
+    if (modeReason !== undefined) reasons.push(modeReason);
+    reasons.push(...own);
     if (d !== "deny" && a.type !== "trash_project" && a.confidence < minConf && !question) {
       question = { actionID: a.id, text: `Not sure${a.reason ? ` (${a.reason})` : ""}. ${capitalize(describeAction(a))}?`, options: ["Yes, do it", "File as note"] };
     }

@@ -97,6 +97,22 @@ describe("Sicherheitsstufen", () => {
     expect(assess(spawn(0.1), { mode: "ask", perTaskEUR: 0.5, rules: rules(Permissions.from("allow based.spawn_agent")) }).next).toBe("executing");
   });
 
+  it("eine Erlaubt-Regel nimmt nur die Modus-Frage ihrer eigenen Aktion weg, die Gründe der anderen bleiben", () => {
+    const allow = (type: string) => (a: { type: string }) => (a.type === type ? { effect: "allow" as const, reason: "rule" } : undefined);
+    const spawn = { type: "spawn_agent", title: "R", instructions: "r", estimateEUR: 2 };
+    const page = { type: "create_page", title: "x" };
+    for (const mode of ["ask", "plan"] as const) {
+      const label = mode === "ask" ? "Ask mode" : "Plan mode";
+      const r = assess(plan([spawn, page]), { mode, perTaskEUR: 0.5, rules: allow("create_page") });
+      expect(r.decisions).toEqual({ a1: "propose", a2: "auto" });
+      expect(r.proposal).toEqual([`${label}: spawn agent`, "≈ 2.00 € is above the 0.50 € limit per task"]);
+    }
+    // Das Budget einer anderen Aktion hält eine erlaubte nicht auf, das eigene schon
+    const two = assess(plan([spawn, { ...spawn, estimateEUR: 0.1 }]), { mode: "ask", perTaskEUR: 0.5, rules: allow("spawn_agent") });
+    expect(two.decisions).toEqual({ a1: "propose", a2: "auto" });
+    expect(two.next).toBe("proposal");
+  });
+
   it("Regeln: deny blockiert (Vorschlag ohne die Aktion), ask fragt, unsicher → Rückfrage", () => {
     const p = plan([{ type: "create_page", title: "x" }, { type: "create_task", title: "y" }]);
     const r = assess(p, { mode: "free", rules: (a) => (a.type === "create_task" ? { effect: "deny", reason: "rule “deny based.create_task”" } : undefined) });

@@ -2,11 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Was abgeschaltet ist, startet nicht mehr, und nichts läuft mit fremden Rechten oder doppelt (25.12.2026, zweite
 // Meinung zu PR 370, Befunde 1, 3, 5, 6 und 7).
-import { MemoryPersistence, WorkspaceStore } from "@based/core";
+import { formGuest, makeBlock, makeRecordID, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
   AgentRunner, AgentStore, fromMs, getRecord, MAIN_AGENT_ID, removeRecord, SCHEDULE_TYPE, ScriptedEngine, toMs,
-  type AgentRunBackend, type ScheduleData,
+  type AgentRunBackend, type RunData, type ScheduleData,
 } from "../src/index.js";
 
 const MIN = 60_000;
@@ -191,6 +191,30 @@ it("ein verspätetes Ereignis startet keine Routine, die inzwischen nach der Uhr
   expect(s.agents.fireRoutine(r.id, cause)).toBeUndefined();
   s.agents.failRoutineDelivery(r.id, cause);
   expect(s.agents.runs()).toHaveLength(0);
+});
+
+it("ein nicht zugestelltes Ereignis hält denselben Lauf fest wie ein zugestelltes, auch nach Retry", () => {
+  const s = open();
+  const project = s.agents.createProject("Leads");
+  const row = (createdBy?: string) => {
+    const b = makeBlock({ id: makeRecordID(), type: "page", parent: "ws", sk: "a", text: [{ text: "Hello" }], createdBy }, 1);
+    s.store.transact("Form", (tx) => tx.put({ kind: "block", data: b }));
+    return b.id;
+  };
+  const r = s.agents.createSchedule("New answer", "", "Summarise.", { projectID: project.id, trigger: { kind: "event", event: "mail.received" } });
+  for (const [subjectID, foreign] of [[row(formGuest), true], [row(), undefined]] as const) {
+    const cause = { kind: "event" as const, event: "mail.received", subjectID };
+    const fired = s.agents.fireRoutine(r.id, { ...cause, key: "ok" + subjectID })!;
+    const before = new Set(s.agents.runs().map((x) => x.id));
+    s.agents.failRoutineDelivery(r.id, { ...cause, key: "failed" + subjectID });
+    const failed = s.agents.runs().find((x) => !before.has(x.id))!;
+    const shared = ({ kind, scheduleID, agentID, title, budgetEUR, projectID, instructions, conversation, role, foreign }: RunData) =>
+      ({ kind, scheduleID, agentID, title, budgetEUR, projectID, instructions, conversation, role, foreign });
+    expect(failed.data.status).toBe("failed");
+    expect(failed.data.foreign).toBe(foreign);
+    expect(shared(failed.data)).toEqual(shared(fired.data));
+    expect(s.agents.updateRun(failed.id, { retry: true, status: "queued" })!.data.foreign).toBe(foreign);
+  }
 });
 
 describe("dieselbe Routine läuft nie zweimal gleichzeitig", () => {
