@@ -17,4 +17,5 @@ export {
   clampTableRect, clearTableCells, colorTableCells, copyTableCells, deleteTableColumns, deleteTableRows, duplicateTableColumns, duplicateTableRows, formatTableCells, insertTableColumns, insertTableRows,
   inlineHTML, moveTableColumns, moveTableRows, parseCellText, parseTableCells, pasteTableCells, setTableCellRuns, setTableHeader, setTableWidths, TABLE_CLIPBOARD_MIME, TABLE_COLUMN_MIN, TABLE_PASTE_MAX, tableCells, type TableRect,
 } from "./table-edit.js";
+export { turnTableIntoDatabase } from "./table-database.js";
 export { copyFlat, editFlat, FLAT_BREAK, FLAT_OBJECT, flatBeside, flatDoomed, flatPage, flatRange, flatRanges, flatRoots, flatText, isFlatText, isMeetingPart, type FlatEdit, type FlatLine, type FlatMeetingPart, type FlatMeetings } from "./flat.js";

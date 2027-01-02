@@ -61,7 +61,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 |---|---|---|---|
 | [#642](https://github.com/elija-7580/Based/issues/642) „Verlinkt von“ an jedem Objekt zeigen | [Backlinks.tsx](../../apps/web/src/components/Backlinks.tsx) | Teilnachweis | Rückverweise auch für Aufgaben, Personen, Mails und Dateien prüfen. |
 | [#657](https://github.com/elija-7580/Based/issues/657) Formelblock mit LaTeX | [history-katex.spec.ts](../../apps/web/e2e/history-katex.spec.ts) | Geschlossen | Block- und Inline-Gleichungen sind im Editor verfügbar. Die Offline-Prüfung mit KaTeX einschließlich Bearbeitung bestand am 31.12. in Chromium und WebKit. (apps/web/e2e/history-katex.spec.ts:73) |
-| [#677](https://github.com/elija-7580/Based/issues/677) Einfache Tabelle in eine Datenbank umwandeln | [simple-table.spec.ts](../../apps/web/e2e/simple-table.spec.ts) | Zielablauf unbelegt | Tabelle mit leeren Zellen umwandeln und Inhalt vor und nach Undo vergleichen. |
+| [#677](https://github.com/elija-7580/Based/issues/677) Einfache Tabelle in eine Datenbank umwandeln | [simple-table.spec.ts](../../apps/web/e2e/simple-table.spec.ts) | Umgesetzt | „Turn into database“ im Blockmenü. Kopfzeile, Formatierung, Links, Erwähnungen, leere Zellen, doppelte Namen und Undo am 1.1.2027 im Kern sowie in Chromium und WebKit geprüft. Mac und iPhone am Gerät offen. |
 
 ## Zusammenarbeit
 
