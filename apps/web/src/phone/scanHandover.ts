@@ -3,7 +3,8 @@
 //
 // „Give to main agent“ für ein Foto oder ein PDF der schnellen Notiz (Issue #1026). Der Entwurf gehört nur diesem Blatt:
 // Was in Home oder im Gespräch angefangen ist, bleibt, wie es ist. Gesendet wird erst mit dem Knopf, und nur an das Ziel,
-// das dabeistand. Hat es sich geändert, geht ohne neue Zusage nichts hinaus, auch nicht beim nächsten Versuch.
+// das dabeistand. Hat es sich geändert, geht ohne neue Zusage nichts hinaus, auch nicht beim nächsten Versuch. Modell und
+// Konto reisen mit: Der Auftrag läuft mit genau diesen oder entsteht nicht. Von einem Foto geht nur eine neu gezeichnete Kopie mit.
 import { useRef, useState, useSyncExternalStore } from "react";
 import { derivedID } from "@based/core";
 import { sendAgentPictures } from "../chat/agentPictures.js";
@@ -18,13 +19,15 @@ const CHANGED = "The destination changed. Check where it goes, then confirm it."
 const MOVED = "The workspace changed. Cancel, then start again from the note.";
 const READ_ONLY = "This workspace is read-only right now. Nothing was sent.";
 const FAILED = "Couldn’t send this. Try again.";
+const NO_MODEL = "Based can’t tell which model would read this. Choose a model for the main agent first.";
+const UNCLEAN = "Couldn’t make a copy of this photo without its location and other hidden details. Nothing was sent. Try a PNG or JPEG.";
 
 /** Woraus der Entwurf kommt: `draft` ist die Notiz, die noch im Blatt steht, `saved` eine, die schon in der Inbox liegt. */
 type Origin = "draft" | "saved";
 interface Opening { message: string; /** Seiten, auf denen kein Text steht. */ note?: string | undefined; /** Kennung der Notiz. Sie überlebt einen Neustart, und mit ihr die Kennung der Nachricht. */ scope: string; origin: Origin }
 interface Open extends Opening {
   turn: number; file: File; /** So stand die Nachricht beim Öffnen da. */ first: string; /** Das Ziel, dem zugestimmt ist. */ target: HandoverTarget;
-  /** Nur bei einem Foto. Nie der Bildentwurf des Gesprächs. */ pictures?: PictureDraft; smaller?: boolean; sending?: boolean; failed?: string | undefined;
+  /** Nur bei einem Foto. Nie der Bildentwurf des Gesprächs. */ pictures?: PictureDraft; smaller?: boolean; /** Keine Kopie ohne verborgene Angaben. Dann geht auch das Original nicht mit. */ unclean?: boolean; sending?: boolean; failed?: string | undefined;
 }
 export interface Handover {
   name: string; size: number; photo?: boolean; /** Statt des Fotos geht eine kleinere Kopie mit. */ smaller?: boolean; note?: string; message: string; /** Genau der Text, der ankommt. */ text: string | undefined;
@@ -51,7 +54,7 @@ export function useScanHandover(client: StoreClient | null | undefined, writable
   const account = useAccountName(to?.account);
 
   /** Hängt die Datei für genau dieses Ziel an. Was für ein früheres noch gelesen wird, kommt danach nirgends mehr an. */
-  const attach = (is: Omit<Open, "turn" | "pictures" | "smaller">) => {
+  const attach = (is: Omit<Open, "turn" | "pictures" | "smaller" | "unclean">) => {
     const turn = ++turns.current;
     documents.clear();
     if (!isPhoto(is.file)) { change({ ...is, turn }); void documents.add(is.file, is.target.key); return; }
@@ -60,6 +63,7 @@ export function useScanHandover(client: StoreClient | null | undefined, writable
     void photoForMessage(is.file).then((photo) => {
       const still = latest.current;
       if (still?.turn !== turn) return;
+      if (!photo) { change({ ...still, unclean: true }); return; }
       if (photo.smaller) change({ ...still, smaller: true });
       void pictures.addFiles([photo.file], is.target.pictures.key);
     });
@@ -84,7 +88,7 @@ export function useScanHandover(client: StoreClient | null | undefined, writable
     attach({ file, first, message, note, scope, origin, target });
   };
 
-  const give = async (is: Open, of: StoreClient): Promise<boolean> => {
+  const give = async (is: Open, of: StoreClient, { selection }: HandoverTarget): Promise<boolean> => {
     if (is.pictures) {
       if (is.pictures.snapshot().images.length !== 1) return false;
       const id = derivedID("note-picture-turn-v1", is.scope, is.file.name, String(is.file.size), is.message.trim());
@@ -92,7 +96,7 @@ export function useScanHandover(client: StoreClient | null | undefined, writable
       return true;
     }
     return await documents.send(is.message, is.target.key, async (body) => {
-      await sendMainTurn(of, body, undefined, derivedID("note-main-turn-v1", is.scope, body));
+      await sendMainTurn(of, body, undefined, derivedID("note-main-turn-v1", is.scope, body), selection);
       return true;
     }) === true;
   };
@@ -102,10 +106,10 @@ export function useScanHandover(client: StoreClient | null | undefined, writable
     if (!client || !is || is.sending) return false;
     // Nicht nach der Anzeige entscheiden: Sie kann einen Schritt hinterher sein.
     const live = handoverTarget(client);
-    if (!writable || client !== is.target.workspace || live.key !== is.target.key || (is.pictures && live.refused)) { change({ ...is }); return false; }
+    if (!writable || client !== is.target.workspace || live.key !== is.target.key || (is.pictures ? live.refused : !live.selection)) { change({ ...is }); return false; }
     change({ ...is, sending: true, failed: undefined });
     let sent = false, failed: string | undefined;
-    try { sent = await give(is, client); }
+    try { sent = await give(is, client, live); }
     catch (e) { failed = e instanceof Error ? e.message : FAILED; }
     const still = latest.current;
     if (still?.turn === is.turn) change({ ...still, sending: false, failed });
@@ -116,11 +120,11 @@ export function useScanHandover(client: StoreClient | null | undefined, writable
   const photo = !!now.pictures, sending = !!now.sending;
   const attached = photo ? undefined : paper.files[0];
   const moved = client !== now.target.workspace, other = !moved && !!to && to.key !== now.target.key;
-  const reading = photo ? shot.busy || (!shot.images.length && !shot.problems?.length) : paper.busy && !paper.sending;
+  const reading = photo ? !now.unclean && (shot.busy || (!shot.images.length && !shot.problems?.length)) : paper.busy && !paper.sending;
   const blocked = !writable ? READ_ONLY : moved ? MOVED : other ? CHANGED : undefined;
-  const unfit = photo ? to?.refused ?? shot.problems?.[0]?.reason : paper.error;
-  const error = sending ? undefined : blocked ?? now.failed ?? unfit;
   const shownTo = to ?? now.target;
+  const unfit = photo ? (now.unclean ? UNCLEAN : to?.refused ?? shot.problems?.[0]?.reason) : paper.error ?? (shownTo.selection ? undefined : NO_MODEL);
+  const error = sending ? undefined : blocked ?? now.failed ?? unfit;
   return {
     origin: now.origin, open, drop, edit, confirm, send,
     view: {

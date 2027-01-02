@@ -5,7 +5,7 @@
 // Ein Scan oder Foto von der Ankunft bis zum Main Agent (Issue #1026). Alle Belege sind erfunden; gelesen wird mit einem
 // Ersatz für PDF.js, diktiert, gesendet und gesichert an Ersatz. Kamera, Mikrofon und Erkennung prüft nur ein echtes Gerät.
 import { fakeDrafts } from "../shell/draftsOnDevice.fake.js";
-import { MAIN_AGENT_ID, MAIN_CONVERSATION } from "@based/brain";
+import { MAIN_AGENT_ID, MAIN_CONVERSATION, type ConfirmedSelection } from "@based/brain";
 import { derivedID } from "@based/core";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -17,7 +17,7 @@ import { QUICK_NOTE } from "./phoneEvents.js";
 const disk = vi.hoisted(() => ({ slot: undefined as { file: File; mark: string | undefined } | undefined }));
 const pdf = vi.hoisted(() => ({ read: vi.fn() }));
 const saveCapture = vi.hoisted(() => vi.fn());
-const to = vi.hoisted(() => ({ key: "one", model: "anthropic/one", account: undefined as string | undefined, refused: undefined as string | undefined }));
+const to = vi.hoisted(() => ({ key: "one", model: "anthropic/one" as string | undefined, account: undefined as string | undefined, refused: undefined as string | undefined }));
 /** Ersatz für den Bildweg des Gesprächs und für das Diktat der Hülle. */
 const pictures = vi.hoisted(() => vi.fn()), spell = vi.hoisted(() => vi.fn());
 const agents = vi.hoisted(() => vi.fn());
@@ -30,6 +30,7 @@ vi.mock("../chat/agentPictures.js", () => ({ sendAgentPictures: pictures }));
 vi.mock("../mobile/nativeDictation.js", () => ({ useNativeDictation: () => spell }));
 vi.mock("./handoverTarget.js", () => {
   const handoverTarget = (workspace: object) => ({ key: to.key, stamp: "stamp-" + to.key, workspace, model: to.model, account: to.account, place: "This device",
+    selection: to.model ? { model: to.model, ...(to.account ? { account: to.account } : {}), main: {} } : undefined,
     pictures: { key: to.key, target: { model: to.model } }, refused: to.refused });
   return { handoverTarget, useHandoverTarget: (workspace: object, open: boolean) => (open ? handoverTarget(workspace) : undefined), useAccountName: (account?: string) => account };
 });
@@ -55,7 +56,7 @@ const SEND = { label: "Send" }, WAITS = { label: "Send", disabled: true };
 const sendable = () => vi.waitFor(() => expect(sent?.save).toEqual(SEND));
 const settle = () => new Promise((done) => setTimeout(done, 0));
 const saved = (call: number) => saveCapture.mock.calls[call]![1] as { id: string; text: string; file: File };
-const said = () => agents.mock.calls.map((c) => c[0] as { op: string; id: string; text: string; foreign?: boolean }).filter((c) => c.op === "say");
+const said = () => agents.mock.calls.map((c) => c[0] as { op: string; id: string; text: string; foreign?: boolean; selection?: ConfirmedSelection }).filter((c) => c.op === "say");
 
 const draw = (writable = true) => flushSync(() => root!.render(<PhoneCapture inbox={false} openRecording={false} writable={writable} notifications={[]} openPage={() => {}} openInbox={() => {}} />));
 async function open() {
@@ -87,6 +88,14 @@ async function photo(name = "Tafel.png", type = "image/png") {
   expect(await say("take", "attach", name, type, size, 0, PNG)).toEqual({ done: true });
   await vi.waitFor(() => expect(item("file")?.label).toBe(name));
 }
+/** Was der Ersatz für die Zeichenfläche liefert: Kennung einer PNG-Datei und „clean copy“. */
+const CLEAN = "iVBORw0KGgpjbGVhbiBjb3B5";
+/** jsdom kann keine Bilder zeichnen. Was wirklich in der Kopie steht, prüft e2e/phone-native-photo.spec.ts im Browser. */
+function camera() {
+  vi.stubGlobal("createImageBitmap", vi.fn(async () => ({ width: 40, height: 30, close: () => {} })));
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ fillRect: () => {}, drawImage: () => {} } as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done, type) => { done(new Blob([Uint8Array.from(atob(CLEAN), (c) => c.charCodeAt(0))], { type: type ?? "" })); });
+}
 /** Öffnet den gemeinsamen Entwurf und wartet, bis er gesendet werden kann. */
 async function give() {
   await vi.waitFor(() => expect(item("give")).toBeDefined());
@@ -104,18 +113,19 @@ beforeEach(() => {
   disk.slot = undefined;
   Object.assign(to, { key: "one", model: "anthropic/one", account: undefined, refused: undefined });
   at.client = client;
+  camera();
   pictures.mockReset().mockResolvedValue(undefined);
   spell.mockReset().mockReturnValue(undefined);
   // jsdom liest Dateien je nach Fassung nicht selbst. Der Inhalt ist hier gleichgültig, gelesen wird mit dem Ersatz.
   Object.defineProperty(Blob.prototype, "arrayBuffer", { configurable: true, value: async () => new ArrayBuffer(4) });
   pdf.read.mockReset().mockResolvedValue({ pages: PAGES, pageCount: 2 });
   saveCapture.mockReset().mockImplementation(async (_: unknown, note: { source: string; id: string }) => derivedID("capture-page-v1", note.source, note.id));
-  agents.mockReset().mockImplementation(async (ask: { op: string; id: string; text: string; foreign?: boolean }) => (ask.op !== "say" ? undefined
-    : { id: ask.id, data: { kind: "chat", conversation: MAIN_CONVERSATION, agentID: MAIN_AGENT_ID, foreign: ask.foreign, instructions: ask.text.trim() } }));
+  agents.mockReset().mockImplementation(async (ask: { op: string; id: string; text: string; foreign?: boolean; selection?: ConfirmedSelection }) => (ask.op !== "say" ? undefined
+    : { id: ask.id, data: { kind: "chat", conversation: MAIN_CONVERSATION, agentID: MAIN_AGENT_ID, foreign: ask.foreign, instructions: ask.text.trim(), model: ask.selection?.model, account: ask.selection?.account } }));
   shell.basedShell = { screens: true };
   shell.webkit = { messageHandlers: { basedBars: { postMessage: (m: { part?: string; model?: NativeForm | null }) => { if (m.part === "form") sent = m.model ?? undefined; return Promise.resolve(); } } } };
 });
-afterEach(() => { if (root) flushSync(() => root!.unmount()); root = undefined; });
+afterEach(() => { if (root) flushSync(() => root!.unmount()); root = undefined; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it("benennt einen Scan nach seinem Text und sichert ihn mit der Notiz", async () => {
   await start();
@@ -216,7 +226,7 @@ it("zeigt vor dem Senden, was ankommt, und sendet genau einmal", async () => {
   expect(saveCapture, "und der Scan liegt in der Inbox").toHaveBeenCalledTimes(1);
   expect(saved(0).file.name).toBe(NAMED + ".pdf");
   expect(said()).toHaveLength(1);
-  expect(said()[0]).toMatchObject({ foreign: true, text: expect.stringContaining("Rechnung 7319") });
+  expect(said()[0]).toMatchObject({ foreign: true, text: expect.stringContaining("Rechnung 7319"), selection: { model: "anthropic/one", main: {} } });
 });
 
 it("gibt nach einem Wechsel des Ziels nichts hinaus, bevor dem gezeigten Ziel zugestimmt ist", async () => {
@@ -239,6 +249,47 @@ it("gibt nach einem Wechsel des Ziels nichts hinaus, bevor dem gezeigten Ziel zu
   await say("save");
   await shows("quick-note-saved");
   expect(said()).toHaveLength(1);
+  expect(said()[0]!.selection, "der Auftrag läuft mit dem, was dabeistand").toEqual({ model: "openai/two", account: "Work", main: {} });
+});
+
+it("sendet einen Scan nicht, solange hier niemand sagen kann, welches Modell ihn läse", async () => {
+  to.model = undefined;
+  await start();
+  await scan();
+  await vi.waitFor(() => expect(item("give")).toBeDefined());
+  await say("press", "give");
+  await shows("quick-note-handover");
+  await vi.waitFor(() => expect(sent?.error).toBe("Based can’t tell which model would read this. Choose a model for the main agent first."));
+  expect(sent!.save).toEqual(WAITS);
+  await say("save");
+  await settle();
+  expect(said()).toHaveLength(0);
+  expect(saveCapture).not.toHaveBeenCalled();
+});
+
+it("behält alles, wenn das Modell erst beim Übergeben ein anderes ist", async () => {
+  await start();
+  await say("set", "text", "Für Projekt Atlas prüfen");
+  await scan();
+  await give();
+  agents.mockRejectedValueOnce(new Error("The main agent’s model or account changed. Check where this goes, then confirm it."));
+  await say("save");
+  await vi.waitFor(() => expect(sent?.error).toContain("model or account changed"));
+  expect(sent!.id).toMatch(/^quick-note-handover/);
+  expect(item("message")?.value).toBe("Für Projekt Atlas prüfen");
+  expect(saveCapture).not.toHaveBeenCalled();
+});
+
+it("meldet einen Auftrag, der schon mit einem früheren Modell angekommen ist, statt ihn als gesendet zu zeigen", async () => {
+  await start();
+  await scan();
+  await give();
+  agents.mockImplementationOnce(async (ask: { id: string; text: string; foreign?: boolean }) =>
+    ({ id: ask.id, data: { kind: "chat", conversation: MAIN_CONVERSATION, agentID: MAIN_AGENT_ID, foreign: ask.foreign, instructions: ask.text.trim(), model: "anthropic/old" } }));
+  await say("save");
+  await vi.waitFor(() => expect(sent?.error).toContain("already reached the main agent with an earlier model or account"));
+  expect(said()).toHaveLength(1);
+  expect(saveCapture).not.toHaveBeenCalled();
 });
 
 it("wechselt das Ziel zwischen Anzeige und Zusage noch einmal, gilt die Zusage nicht", async () => {
@@ -366,12 +417,13 @@ it("macht aus Foto und Diktat einen Entwurf und sendet ihn erst mit dem Knopf, g
   await shows("quick-note-saved");
   expect(pictures).toHaveBeenCalledTimes(1);
   const [draft, message, target, context, delivery] = posted(0);
-  expect(draft.snapshot().images).toEqual([{ mimeType: "image/png", data: PNG }]);
+  expect(draft.snapshot().images, "die Kopie, nicht die Datei der Kamera").toEqual([{ mimeType: "image/png", data: CLEAN }]);
   expect([message, target.key, context]).toEqual(["Tafel aus Atlas, bitte ordnen", "one", undefined]);
   expect(delivery).toMatchObject({ id: expect.any(String), handOff: true });
   expect(draft, "nicht der Bildentwurf des Gesprächs").not.toBe(chat);
   expect(chat.snapshot()).toBe(before);
   expect([saved(0).text, saved(0).file.name]).toEqual(["Tafel aus Atlas, bitte ordnen", "Tafel.png"]);
+  expect(saved(0).file.size, "in der Notiz bleibt das Original").toBe(atob(PNG).length);
   expect(item("given")?.label).toBe("Sent to the main agent");
   expect(item("give")).toBeUndefined();
   expect(agents).not.toHaveBeenCalled();
@@ -390,18 +442,22 @@ it("sagt, wenn dort keine Bilder ankommen, und sendet nicht", async () => {
   expect(pictures).not.toHaveBeenCalled();
 });
 
-it("ein Bild, das sich hier nicht lesen lässt, wird nicht gesendet, aber gesichert", async () => {
+it.each([["IMG_0001.heic", "image/heic"], ["IMG_0002.jpg", "image/jpeg"]])("ein Foto ohne saubere Kopie wird nicht gesendet, auch nicht das Original, aber gesichert: %s", async (name, type) => {
+  vi.mocked(createImageBitmap).mockRejectedValue(new Error("cannot decode"));
   await start();
-  await photo("IMG_0001.heic", "image/heic");
+  await photo(name, type);
   await say("press", "give");
   await shows("quick-note-handover");
-  await vi.waitFor(() => expect(sent?.error).toBe("Unsupported picture type. Choose PNG or JPEG."));
+  await vi.waitFor(() => expect(sent?.error).toBe("Couldn’t make a copy of this photo without its location and other hidden details. Nothing was sent. Try a PNG or JPEG."));
   expect(sent!.save).toEqual(WAITS);
+  await say("save");
+  await settle();
+  expect(saveCapture).not.toHaveBeenCalled();
   await say("close");
   await shows("quick-note");
   await say("save");
   await shows("quick-note-saved");
-  expect(saved(0).file.name).toBe("IMG_0001.heic");
+  expect([saved(0).file.name, saved(0).file.size]).toEqual([name, atob(PNG).length]);
   expect(pictures).not.toHaveBeenCalled();
 });
 

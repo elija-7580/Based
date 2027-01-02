@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { hasAttachedDocument, MAIN_AGENT_ID, MAIN_CONVERSATION, type Rec, type RunData } from "@based/brain";
+import { hasAttachedDocument, MAIN_AGENT_ID, MAIN_CONVERSATION, type ConfirmedSelection, type Rec, type RunData } from "@based/brain";
 import { pastedSecret } from "@based/brain/secrets";
 import { derivedID } from "@based/core";
 import { brainSettings } from "../brain/settings.js";
@@ -12,7 +12,8 @@ type Delivery = { id: string; sending?: Promise<Run> };
 // Keep unresolved IDs within this workspace client without retaining failed drafts or context text.
 const attempts = new WeakMap<Client, Map<string, Delivery>>();
 function deliver(client: Client, target: readonly unknown[], send: (id: string) => Promise<Run>, matches: (data: RunData) => boolean, known?: string) {
-  const key = derivedID("chat-delivery", JSON.stringify(target));
+  // Equal words under different known IDs are different messages, and neither is an attempt at an ordinary one.
+  const key = derivedID("chat-delivery", JSON.stringify(known ? ["known", known, ...target] : target));
   let pending = attempts.get(client);
   if (!pending) attempts.set(client, pending = new Map());
   const entry: Delivery = pending.get(key) ?? { id: known ?? crypto.randomUUID() };
@@ -47,14 +48,21 @@ export async function sendProjectTurn(client: Client, id: string, text: string, 
 
 export { DOCUMENT_MARK } from "@based/brain";
 
+const sameSelection = (data: RunData, { model, account }: ConfirmedSelection) => (data.modelRef ?? data.model) === model && data.account === account;
+
 /** One persistent conversation across Home, the panel and full chat. Call after checking pasted credentials.
- * `known`: an ID the caller can derive again, so a retry after a restart finds the message instead of sending it twice. */
-export function sendMainTurn(client: Client, text: string, context?: string, known?: string): Promise<Run> {
+ * `known`: an ID the caller can derive again, so a retry after a restart finds the message instead of sending it twice.
+ * `selection`: the model and account somebody agreed to. The message runs with exactly these or is not accepted. */
+export async function sendMainTurn(client: Client, text: string, context?: string, known?: string, selection?: ConfirmedSelection): Promise<Run> {
   const foreign = hasAttachedDocument(text);
   const keep = !foreign && brainSettings().getState().memories.decide !== false;
   const system = context?.trim().slice(0, 4000) || undefined;
-  return deliver(client, ["main", context, keep, text.trim()],
-    id => client.agents<Run>({ op: "say", text, id, ...(foreign ? { foreign: true } : {}), ...(context ? { context } : {}), ...(keep ? { keepDecisions: true } : {}) }),
+  const run = await deliver(client, ["main", context, keep, text.trim()],
+    id => client.agents<Run>({ op: "say", text, id, ...(foreign ? { foreign: true } : {}), ...(context ? { context } : {}), ...(keep ? { keepDecisions: true } : {}), ...(selection ? { selection } : {}) }),
     data => data.kind === "chat" && data.conversation === MAIN_CONVERSATION && data.agentID === MAIN_AGENT_ID
       && (!foreign || data.foreign === true) && !data.pictureCount && data.instructions === text.trim() && data.system === system && !!data.keepDecisions === keep, known);
+  // An earlier attempt may have arrived before the choice changed. Never send a second copy, and never pretend it went to the new one.
+  if (selection && !sameSelection(run.data, selection))
+    throw new Error("This message already reached the main agent with an earlier model or account. Check the conversation before sending it again.");
+  return run;
 }

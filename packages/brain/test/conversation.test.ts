@@ -67,6 +67,35 @@ describe("Gespräch mit dem Hauptagenten", () => {
     expect(t.requests).toHaveLength(3);
   });
 
+  it("führt eine bestätigte Nachricht mit genau dem Modell und Konto aus, auch wenn sich danach etwas ändert", async () => {
+    const t = setup(() => [{ text: "OK" }]);
+    const account = "11111111-1111-4111-8111-111111111111", selection = { model: "chatgpt/example@high", account };
+    // Ohne eigene Wahl am Main Agent gilt das Standardmodell des Geräts. Der Store kennt es nicht, die Zusage nennt es.
+    const standard = t.agents.say("One", { selection: { model: "anthropic/example", main: {} } });
+    t.agents.saveMain(d => { d.model = selection.model; d.account = account; });
+    const own = t.agents.say("Two", { selection: { ...selection, main: { ...selection } } });
+    t.agents.saveMain(d => { d.model = "local/next"; delete d.account; });
+    await t.idle();
+    expect(t.selections.get(standard.id)).toEqual(["anthropic/example", undefined]);
+    expect(t.selections.get(own.id)).toEqual([selection.model, account]);
+    expect(t.agents.main()).toMatchObject({ model: "local/next" });
+  });
+
+  it("nimmt eine Zusage nicht an, die nicht mehr oder nie galt, und kennt eine angekommene Nachricht trotzdem wieder", () => {
+    const t = setup(() => [{ text: "OK" }]);
+    const account = "11111111-1111-4111-8111-111111111111", main = { model: "chatgpt/example", account };
+    t.agents.saveMain(d => { Object.assign(d, main); });
+    const first = t.agents.say("One", { selection: { ...main, main } });
+    for (const was of [{}, { model: main.model }, { ...main, model: "chatgpt/other" }, { ...main, account: "22222222-2222-4222-8222-222222222222" }])
+      expect(() => t.agents.say("Two", { selection: { ...main, main: was } })).toThrow("model or account changed");
+    expect(() => t.agents.say("Two", { selection: { model: "example", main } })).toThrow("Choose a model");
+    expect(() => t.agents.say("Two", { selection: { model: "anthropic/example", account, main } })).toThrow("Choose an account");
+    expect(() => t.agents.say("Two", { selection: { ...main, account: "work", main } })).toThrow("Choose an account");
+    t.agents.saveMain(d => { d.model = "local/next"; delete d.account; });
+    expect(t.agents.say("One", { id: first.id, selection: { ...main, main } }).data).toMatchObject(main);
+    expect(t.agents.runs().map(r => r.id)).toEqual([first.id]);
+  });
+
   it("jede Nachricht ist ein Lauf; die nächste kennt, was davor gesagt wurde", async () => {
     const t = setup((p) => [{ text: p === "My dog is called Pixel." ? "Nice name." : "Pixel." }]);
     const one = t.agents.say("  My dog is called Pixel. ");

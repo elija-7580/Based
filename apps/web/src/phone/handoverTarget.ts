@@ -4,6 +4,7 @@
 // Wohin „Give to main agent“ gerade ginge (Issue #1026): Workspace, Anmeldung, Modell, Konto und wo es läuft. Ändert sich
 // eines davon, hat `key` einen anderen Wert, und die Zusage für das alte Ziel gilt nicht mehr (scanHandover.ts).
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { takesAccount, type ConfirmedSelection } from "@based/brain";
 import { derivedID } from "@based/core";
 import { aiConfig } from "../chat/aiConfig.js";
 import { pictureTarget, pictureUnavailable } from "../chat/agentPictures.js";
@@ -17,6 +18,7 @@ export interface HandoverTarget {
   key: string;
   /** Kurzform von `key` ohne lesbaren Inhalt: So nennt der Knopf, welchem Ziel zugestimmt wurde. */ stamp: string;
   workspace: object; model: string | undefined; account: string | undefined; /** „This device“ oder der Server. */ place: string;
+  /** Modell und Konto, die der Auftrag mitnimmt. Fehlt, wenn hier niemand sagen kann, welches Modell ihn läse. */ selection: ConfirmedSelection | undefined;
   /** Empfänger für den Bildweg des Gesprächs. */ pictures: ReturnType<typeof pictureTarget>;
   /** Warum dort gerade keine Bilder ankommen. */ refused: string | undefined;
 }
@@ -30,8 +32,9 @@ export function handoverTarget(client: StoreClient): HandoverTarget {
   const model = (remote ? pictures.target.model : choice?.ref ?? agents?.main?.model) || undefined;
   const account = choice?.account ?? agents?.main?.account;
   const place = remote ? serverLabel(server.url) : "This device";
+  const selection = model?.includes("/") ? { model, ...(account && takesAccount(model) ? { account } : {}), main: { model: agents?.main?.model, account: agents?.main?.account } } : undefined;
   const key = JSON.stringify([attachmentLogin(client), pictures.key, model, account, choice?.source, choice?.program?.source, place]);
-  return { key, stamp: derivedID("handover-target-v1", key), workspace: client, model, account, place, pictures, refused: pictureUnavailable(pictures) };
+  return { key, stamp: derivedID("handover-target-v1", key), workspace: client, model, account, place, selection, pictures, refused: pictureUnavailable(pictures) };
 }
 
 const both = (client: StoreClient) => { const { key, refused } = handoverTarget(client); return JSON.stringify([key, refused]); };

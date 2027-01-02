@@ -239,3 +239,78 @@ it("keeps a known ID, so the same message after a restart does not run twice", a
     expect((await client().agents<AgentSnapshot>({ op: "snapshot" })).runs).toHaveLength(1);
   } finally { host.dispose(); }
 });
+
+/** A phone on a bad line. `cut`: whether a message is lost before it is written, or only its receipt afterwards. */
+function phone() {
+  const host = new AgentHost(new WorkspaceStore({ node: "phone", persistence: new MemoryPersistence() }));
+  const line: { cut?: "before" | "after" | undefined; says: number } = { says: 0 };
+  const client = { agents: async <T>(a: AgentAction) => {
+    const flaky = a.op === "say" || a.op === "run";
+    if (flaky && line.cut === "before") throw new Error("offline");
+    if (a.op === "say") line.says += 1;
+    const result = await host.handle(a);
+    if (flaky && line.cut === "after") throw new Error("offline");
+    return result as T;
+  } };
+  const runs = async () => (await host.handle({ op: "snapshot" }) as AgentSnapshot).runs;
+  return { host, line, client, runs };
+}
+const RECEIPT = "Receipt 42 from Example Ltd";
+
+it("keeps two notes with the same words and an equal chat message apart when they are sent at once", async () => {
+  const { host, line, client, runs } = phone(), one = crypto.randomUUID(), two = crypto.randomUUID();
+  const note = (id: string) => sendMainTurn(client, RECEIPT, undefined, id);
+  try {
+    const [chat, first, second, again, sameChat] = await Promise.all([sendMainTurn(client, RECEIPT), note(one), note(two), note(one), sendMainTurn(client, RECEIPT)]);
+    expect([first.id, second.id, again.id]).toEqual([one, two, one]);
+    expect([one, two]).not.toContain(chat.id);
+    expect(sameChat.id).toBe(chat.id);
+    expect(line.says).toBe(3);
+    expect((await runs()).map(r => r.id).sort()).toEqual([one, two, chat.id].sort());
+  } finally { host.dispose(); }
+});
+
+it.each(["before", "after"] as const)("retries notes and an equal chat message under their own IDs when the line drops %s the write", async cut => {
+  const { host, line, client, runs } = phone(), one = crypto.randomUUID(), two = crypto.randomUUID();
+  const all = () => [sendMainTurn(client, RECEIPT), ...[one, two].map(id => sendMainTurn(client, RECEIPT, undefined, id))];
+  try {
+    line.cut = cut;
+    await Promise.all(all().map(sending => expect(sending).rejects.toThrow("offline")));
+    const arrived = (await runs()).map(r => r.id).sort();
+    expect(arrived).toHaveLength(cut === "after" ? 3 : 0);
+    line.cut = undefined;
+    const sent = (await Promise.all([...all(), ...all()])).map(r => r.id);
+    expect(sent.slice(1, 3)).toEqual([one, two]);
+    expect(sent.slice(3)).toEqual(sent.slice(0, 3));
+    expect(new Set(sent).size).toBe(3);
+    const saved = (await runs()).map(r => r.id).sort();
+    expect(saved).toEqual(sent.slice(0, 3).sort());
+    if (cut === "after") expect(saved).toEqual(arrived);
+  } finally { host.dispose(); }
+});
+
+it("runs a message with the model somebody agreed to, and says so when an earlier attempt went to another", async () => {
+  const { host, line, client, runs } = phone(), known = crypto.randomUUID();
+  const send = (model: string) => sendMainTurn(client, RECEIPT, undefined, known, { model, main: {} });
+  try {
+    line.cut = "after";
+    await expect(send("anthropic/one")).rejects.toThrow("offline");
+    line.cut = undefined;
+    await expect(send("anthropic/two")).rejects.toThrow("already reached the main agent with an earlier model or account");
+    expect((await send("anthropic/one")).data.model).toBe("anthropic/one");
+    expect((await runs()).map(r => [r.id, r.data.model])).toEqual([[known, "anthropic/one"]]);
+  } finally { host.dispose(); }
+});
+
+it("sends nothing once the main agent has another model than at the time of the agreement", async () => {
+  const { host, client, runs } = phone(), known = crypto.randomUUID();
+  const send = (main: { model?: string }) => sendMainTurn(client, RECEIPT, undefined, known, { model: "anthropic/one", main });
+  try {
+    await client.agents({ op: "saveMain", patch: { model: "anthropic/two" } });
+    await expect(send({})).rejects.toThrow("model or account changed");
+    await expect(send({ model: "anthropic/one" })).rejects.toThrow("model or account changed");
+    expect(await runs()).toHaveLength(0);
+    expect((await send({ model: "anthropic/two" })).data.model).toBe("anthropic/one");
+    expect(await runs()).toHaveLength(1);
+  } finally { host.dispose(); }
+});

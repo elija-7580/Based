@@ -66,7 +66,7 @@ function handoverForm(h: Handover, v: NoteView): NativeForm {
     ...(h.edited ? { dirty: true as const } : {}), ...(h.sending ? { busy: true as const } : {}), ...(error ? { error } : {}),
     sections: [
       { id: "message", items: [{ kind: "text", id: "message", label: "Message", placeholder: h.photo ? "Describe the attached images." : "Summarize the attached text.", value: h.message, long: true, ...(v.busyVoice ? {} : { dictate: true as const }) }] },
-      { id: "gets", title: "What the main agent gets", note: h.photo ? "The photo is sent with your message. The original stays in your note." : "Only the text is sent, not the pages themselves. The PDF stays in your note.", items: [
+      { id: "gets", title: "What the main agent gets", note: h.photo ? "A copy of the photo is sent with your message, without its location or other hidden details. The original stays in your note." : "Only the text is sent, not the pages themselves. The PDF stays in your note.", items: [
         { kind: "info", id: "document", label: h.name, value: formatBytes(h.size), symbol: h.photo ? "photo" : "doc.text" },
         ...(h.smaller ? [quiet("smaller", "A smaller copy is sent.")] : []),
         ...(h.note ? [{ kind: "words" as const, id: "missing", label: h.note, tone: "danger" as const }] : []),

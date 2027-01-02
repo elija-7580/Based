@@ -109,7 +109,7 @@ it("zeigt Foto und Nachricht als einen Entwurf und sagt, was davon ankommt", () 
   const both = { panel: "handover" as const, handover: { ...shown, message: "Whiteboard from Atlas" } };
   expect(items(both).find((i) => i.id === "message")).toMatchObject({ value: "Whiteboard from Atlas", dictate: true });
   expect(items(both).find((i) => i.id === "document")).toMatchObject({ label: "Tafel.jpg", symbol: "photo" });
-  expect(form(both).sections.find((x) => x.id === "gets")?.note).toBe("The photo is sent with your message. The original stays in your note.");
+  expect(form(both).sections.find((x) => x.id === "gets")?.note).toBe("A copy of the photo is sent with your message, without its location or other hidden details. The original stays in your note.");
   expect(ids(both)).not.toContain("smaller");
   expect(items({ ...both, handover: { ...shown, smaller: true } }).find((i) => i.id === "smaller")?.label).toBe("A smaller copy is sent.");
   expect(items({ ...both, handover: { ...shown, reading: true, ready: false } }).find((i) => i.id === "reading")?.label).toBe("Preparing the photo…");

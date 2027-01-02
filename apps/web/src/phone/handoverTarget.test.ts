@@ -59,6 +59,29 @@ it("ein anderes Konto oder ein anderer Weg zum selben Modell ist ein anderes Zie
   expect(handoverTarget(workspace({ model: "anthropic/one", account: "home" })).account).toBe("home");
 });
 
+it("gibt dem Auftrag das gezeigte Modell und Konto mit und was am Main Agent selbst eingestellt ist", () => {
+  const bare = workspace();
+  expect(handoverTarget(bare).selection).toEqual({ model: "anthropic/one", main: {} });
+  standard = choice("claude/plan", { account: "work" });
+  expect(handoverTarget(bare).selection).toEqual({ model: "claude/plan", account: "work", main: {} });
+  const own = { model: "chatgpt/own", account: "home" };
+  expect(handoverTarget(workspace(own)).selection).toEqual({ ...own, main: own });
+  // Ein Konto, das noch aus der Zeit mit einem Abo am Main Agent steht, gehört nicht zu diesem Modell.
+  const left = { model: "anthropic/one", account: "home" };
+  expect(handoverTarget(workspace(left)).selection).toEqual({ model: "anthropic/one", main: left });
+  server = HOME; runs = true; serverModel = "openai/server";
+  expect(handoverTarget(bare).selection).toEqual({ model: "openai/server", main: {} });
+});
+
+it("sagt nichts zu, wenn hier niemand das Modell kennt", () => {
+  standard = undefined;
+  expect(handoverTarget(workspace()).selection).toBeUndefined();
+  standard = choice("auto");
+  expect(handoverTarget(workspace()).selection).toBeUndefined();
+  server = HOME; runs = true;
+  expect(handoverTarget(workspace()).selection).toBeUndefined();
+});
+
 it("ein anderer Workspace ist auch mit demselben Modell ein anderes Ziel", () => {
   const one = workspace({ model: "anthropic/one" }), two = workspace({ model: "anthropic/one" });
   expect(handoverTarget(one).workspace).toBe(one);
