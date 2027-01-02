@@ -64,9 +64,10 @@ export const acpKind = (input: JSONValue | undefined): string | undefined => {
   return typeof kind === "string" ? kind : undefined;
 };
 
+export const COMMAND_LABEL = "Run command";
 /** Wie der Schritt für Menschen heißt. Ein Shell-Befehl heißt „Run command“, der Befehl selbst ist das Ziel. */
 export function stepLabel(name: string, input?: JSONValue): string {
-  if (isCommand({ toolName: name, input: input ?? null })) return "Run command";
+  if (isCommand({ toolName: name, input: input ?? null })) return COMMAND_LABEL;
   const { tool } = toolOf(name, input);
   if (tool) return LABELS[tool] ?? humanize(tool);
   const title = name.trim();

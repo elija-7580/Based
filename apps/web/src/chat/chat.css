@@ -332,6 +332,13 @@ html[data-phone] .ai-settings .ai-actions button { min-height: var(--phone-hit);
 }
 .chat-activity > * { flex: none; }
 .chat-activity > button { flex: 0 1 auto; min-width: 0; max-width: 100%; color: var(--muted); }
+/* Passt der Zusatz („1 retried“) nicht daneben, steht er nah unter dem Text, statt ihn zu kürzen. In einer Zeile heben sich die Ränder auf. */
+.chat-activity:has(> button + .chat-step-missed) {
+  --chat-activity-text: calc(var(--space-3) + var(--space-4) + var(--space-2));
+  flex-wrap: wrap; row-gap: 0; padding-block: var(--space-1);
+  > button { margin-block: calc(-1 * var(--space-1)); margin-inline-end: calc(-1 * var(--chat-activity-text)); }
+  > .chat-step-missed { margin-inline-start: var(--chat-activity-text); }
+}
 /* Neben einem langen Namen bleibt stehen, was getan wurde; gekürzt wird der Name. */
 .chat-activity:has(> .chat-step-target) > button { flex: none; max-width: 70%; }
 .chat-activity :is(.chat-step-target, .chat-activity-done) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

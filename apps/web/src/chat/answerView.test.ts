@@ -23,9 +23,9 @@ describe("Die Zeile über einer Antwort", () => {
     expect(seen([tool("search", "soil", "running")], { active: true })!.done).toBeUndefined();
   });
 
-  it("meldet einen nachgeholten Fehlschlag nicht, einen offenen schon", () => {
-    expect(seen([command("Count notes", "failed"), command("Count notes")])!.missed).toBe(0);
-    expect(seen([command("Count notes", "failed"), command("List notes")])!.missed).toBe(1);
+  it("unterscheidet einen nachgeholten Fehlschlag von einem offenen", () => {
+    expect(seen([command("Count notes", "failed"), command("Count notes")])).toMatchObject({ missed: 0, retried: 1 });
+    expect(seen([command("Count notes", "failed"), command("List notes")])).toMatchObject({ missed: 1, retried: 0 });
   });
 
   it("bleibt bei reinen Änderungen und beim Nachdenken ohne Zählung", () => {

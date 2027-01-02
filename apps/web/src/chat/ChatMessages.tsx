@@ -321,7 +321,8 @@ function Activity({ turn, meta, start, active, expanded, toggle, reconnecting }:
   const title = useContext(StepTitles);
   const seen = activityOf(turn, active, reconnecting, meta);
   if (!seen) return null;
-  const { phase, pending, label, done, canExpand, missed } = seen;
+  const { phase, pending, label, done, canExpand, missed, retried } = seen;
+  const misses = [missed ? `${missed} didn’t work` : "", retried ? `${retried} retried` : ""].filter(Boolean).join(", ");
   const target = pending || reconnecting ? "" : targetName(seen.target, title);
   return <section className="chat-activity" data-testid="chat-activity">
     {canExpand ? <BasedButton variant="ghost" label={label} icon={<Icon name={expanded ? "down" : "forward"} size={16} />}
@@ -331,7 +332,7 @@ function Activity({ turn, meta, start, active, expanded, toggle, reconnecting }:
       {/* Wartet er auf ein Ja, läuft keine Zeit für seine Arbeit. */}
       {start !== undefined && !pending && <Elapsed start={start} />}</>}
     {done && <span className="t-meta chat-activity-done" title={done}>{done}</span>}
-    {missed && !expanded ? <span className="t-meta chat-step-missed">{missed} didn’t work</span> : null}
+    {misses && !expanded ? <span className="t-meta chat-step-missed">{misses}</span> : null}
     {active && !pending && <span className="chat-pending dot agent" aria-hidden="true" />}
   </section>;
 }

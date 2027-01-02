@@ -45,9 +45,10 @@ const RECEIPT: Record<BasedApprovalChoice, string> = { allow: "Allowed", always:
 
 // Offene Freigaben in der Reihenfolge, in der sie erschienen, mit Wunsch und Knöpfen; die erste, von der man
 // eins davon sieht, hat die Tasten. Entschieden wird im Moment der Taste: Im Verlauf eines Chats kann eine Freigabe weggerollt sein, und
-// Y oder D trifft nie etwas, das man gerade nicht sieht. Kein IntersectionObserver: In WebKit zeichnete seine späte
+// Y oder D trifft nie etwas, das man gerade nicht sieht. Stehen Einzelheiten zwischen Wunsch und Knöpfen, zählen nur die Knöpfe:
+// Wer erst den Satz sieht, kennt noch nicht, was er erlaubt (2. 1. 2027). Kein IntersectionObserver: In WebKit zeichnete seine späte
 // Meldung die Freigabe neu, während sie noch wuchs, und der Verlauf blieb nicht am Ende stehen (26.12.2026).
-let open: { id: string; parts: readonly (HTMLElement | null)[] }[] = [];
+let open: { id: string; wish: HTMLElement | null; buttons: HTMLElement | null }[] = [];
 let shown: string | undefined;
 const listeners = new Set<() => void>();
 
@@ -63,7 +64,8 @@ export function inSight(el: HTMLElement | null): boolean {
   }
   return true;
 }
-const holder = () => open.find((o) => o.parts.some(inSight))?.id;
+const answerable = ({ wish, buttons }: (typeof open)[number]) => inSight(buttons) || (!wish?.closest("[data-details]") && inSight(wish));
+const holder = () => open.find(answerable)?.id;
 /** Welche Freigabe die Kappen zeigt. Steht keine im Bild, keine. */
 const refresh = () => { const next = holder(); if (next === shown) return; shown = next; listeners.forEach((l) => l()); };
 let queued = 0;
@@ -73,7 +75,7 @@ const watch = (on: boolean) => {
   document[turn]("scroll", later, { capture: true, passive: true });
   window[turn]("resize", later);
 };
-const enter = (id: string, ...parts: (HTMLElement | null)[]) => { if (!open.length) watch(true); open = [...open, { id, parts }]; refresh(); };
+const enter = (id: string, wish: HTMLElement | null, buttons: HTMLElement | null) => { if (!open.length) watch(true); open = [...open, { id, wish, buttons }]; refresh(); };
 const leave = (id: string) => { open = open.filter((o) => o.id !== id); if (!open.length) watch(false); refresh(); };
 const store = {
   subscribe: (l: () => void) => { listeners.add(l); return () => listeners.delete(l); },
@@ -129,7 +131,7 @@ export function approvalKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey
 
 export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny", action, checked = true, hold = false, details, testID }: BasedApprovalProps) {
   const id = useId();
-  const hasAction = !!action;
+  const hasAction = !!action, hasDetails = !!details;
   const root = useRef<HTMLDivElement>(null), wish = useRef<HTMLSpanElement>(null), buttons = useRef<HTMLSpanElement>(null);
   const [done, setDone] = useState<BasedApprovalChoice>();
   const [busy, setBusy] = useState(false);
@@ -143,6 +145,8 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
     enter(id, wish.current, buttons.current);
     return () => leave(id);
   }, [id, done, hasAction]);
+  // Einzelheiten können nachkommen (Telefonliste): Die Reihenfolge bleibt, nur wer die Tasten hat, entscheidet sich neu.
+  useLayoutEffect(refresh, [hasDetails]);
 
   const answer = (c: BasedApprovalChoice) => {
     if (busy || done || hold || (!free && c !== "deny")) return;

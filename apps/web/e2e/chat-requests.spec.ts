@@ -220,8 +220,9 @@ test("Befehle: eine Zeile, ruhig, die Rohausgabe erst auf Wunsch", async ({ page
   await ask(page, [...WORK, { text: "I found 9 empty notes." }]);
   const step = answer(page).getByTestId("tool-card").first();
   await expect(answer(page).getByTestId("tool-card"), "#690: eingeklappt ist es eine Zeile").toHaveCount(0);
-  // Der zweite Versuch zum selben Zweck gelang: Eingeklappt ist das kein Fehler mehr, aufgeklappt steht er an seiner Zeile.
+  // Der zweite Versuch zum selben Zweck gelang: Eingeklappt ist das kein Fehler mehr, aber auch nicht verschwiegen.
   await expect(answer(page).getByTestId("chat-activity")).toContainText("3 commands");
+  await expect(answer(page).getByTestId("chat-activity")).toContainText("1 retried");
   await expect(answer(page).getByTestId("chat-activity")).not.toContainText("didn’t work");
   await answer(page).getByRole("button", { name: /^Show details/ }).click();
   await expect(answer(page).getByTestId("tool-card")).toHaveCount(1);
@@ -243,6 +244,23 @@ test("Ein Befehl, den kein späterer Versuch nachholt, bleibt eingeklappt als Fe
   await ask(page, [...WORK.slice(0, -2), { text: "I could not check the notes." }]);
   await expect(answer(page).getByTestId("chat-activity")).toContainText("2 commands");
   await expect(answer(page).getByTestId("chat-activity")).toContainText("1 didn’t work");
+});
+
+test("Am Telefon kürzt „1 retried“ nicht, was getan wurde, sondern steht darunter", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await open(page);
+  const look = [1, 2, 3].flatMap((i) => [
+    ...call(`r${i}`, "mcp__based__read_page", { kind: "other", rawInput: { page_id: `p${i}` } }, "ok"),
+    ...call(`s${i}`, "mcp__based__search", { kind: "other", rawInput: { query: `q${i}` } }, "ok"),
+  ]);
+  await ask(page, [...look, ...WORK, { text: "Everything fits the week." }]);
+  const line = answer(page).getByTestId("chat-activity");
+  const phrase = line.getByText("Read 3 pages, 3 searches, 3 commands", { exact: true });
+  await expect(phrase).toBeVisible();
+  expect(await phrase.evaluate((el) => el.scrollWidth - el.clientWidth), "nichts abgeschnitten").toBeLessThanOrEqual(0);
+  const [text, note] = [await phrase.boundingBox(), await line.getByText("1 retried", { exact: true }).boundingBox()];
+  expect(note!.y, "eigene Zeile").toBeGreaterThanOrEqual(text!.y + text!.height);
+  expect(Math.abs(note!.x - text!.x), "an der Kante des Textes").toBeLessThanOrEqual(1);
 });
 
 const LONG_TITLE = "Watering plan for the raised beds behind the greenhouse including the rainwater tank maintenance contract";

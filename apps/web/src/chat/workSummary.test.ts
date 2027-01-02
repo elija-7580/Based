@@ -28,7 +28,7 @@ describe("Was eine Antwort getan hat, in einem Satz", () => {
   it("zählt nur Erledigtes: Laufendes, Wartendes und Änderungen stehen als eigene Zeile da", () => {
     const work = [tool("read_page", "a"), tool("read_page", "b", { status: "running" }), tool("create_page", "New"), tool("search", "x", { status: "waiting" }), tool("list_pages", "", { status: "failed" })];
     expect(workSummary(work).phrase).toBe("Read 1 page");
-    expect(workSummary([tool("create_page", "New")])).toEqual({ phrase: "", missed: 0 });
+    expect(workSummary([tool("create_page", "New")])).toEqual({ phrase: "", missed: 0, retried: 0 });
   });
 
   it("nennt eine einzelne Sache beim Namen", () => {
@@ -38,7 +38,12 @@ describe("Was eine Antwort getan hat, in einem Satz", () => {
   });
 
   it("zeigt nie einen rohen Befehl als Zusammenfassung", () => {
-    expect(workSummary([command(undefined, "done", "/bin/bash -lc 'rm -rf build'")])).toEqual({ phrase: "1 command", missed: 0 });
+    expect(workSummary([command(undefined, "done", "/bin/bash -lc 'rm -rf build'")])).toEqual({ phrase: "1 command", missed: 0, retried: 0 });
+  });
+
+  it("lässt keinen Fehlschlag verschwinden, auch wenn ein anderer Befehl denselben Zweck nennt", () => {
+    expect(workSummary([command("Sync project", "failed", "git push"), command("Sync project", "done", "true")])).toMatchObject({ missed: 0, retried: 1 });
+    expect(workSummary([command("A", "failed"), command("B", "failed"), command("A")])).toMatchObject({ missed: 1, retried: 1 });
   });
 
   it("meldet nur, was offen blieb: Ein zweiter Versuch, der klappte, zählt nicht als Fehler", () => {

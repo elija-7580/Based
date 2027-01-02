@@ -7,7 +7,7 @@ import { ApprovalDetails } from "../home/ApprovalDetails.js";
 import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
 import { ShowBrowser } from "./AgentBrowserPanel.js";
 import type { PendingApproval } from "./controller.js";
-import { acpKind, approvalDetail, basedTool, isCommand } from "./steps.js";
+import { acpKind, approvalDetail, basedTool, COMMAND_LABEL, isCommand } from "./steps.js";
 
 export const PREVIEW_UNCHECKED = "Could not check what this would change.";
 
@@ -28,7 +28,9 @@ export function StepApproval({ part, label, target, approval, onAnswer }: {
   const mail = useMailEnvelope(basedTool(name), input);
   // Agenten vom Server melden nur eine Zeile, nicht die Mail; ihre Mail fragt der Server im Eingang selbst noch einmal.
   const sends = mail.needed && !acpKind(input);
-  const command = isCommand(part) || name.trim() === wanted;
+  const command = isCommand(part) || acpKind(input) === "execute" || name.trim() === wanted;
+  // Ein Agent kann einen Schritt als Lesen ankündigen und dann einen Befehl zur Freigabe schicken: Dann steht „Command“ sichtbar darüber.
+  const named = !command || label === COMMAND_LABEL;
   // Ließ sich die Änderung nicht vorausberechnen, steht der Aufruf selbst da.
   const shown = approval.preview ?? wanted ?? (approval.unchecked ? JSON.stringify(input, null, 2) : undefined);
   const action = label.toLowerCase();
@@ -40,7 +42,7 @@ export function StepApproval({ part, label, target, approval, onAnswer }: {
         {sends ? <ApprovalDetails input={input} envelope={mail.envelope} mail />
           : approval.checking && !wanted ? <p className="t-desc" role="status">Checking what would change…</p>
           : shown && repeatsTitle(shown, target) ? null
-          : <ChangePreview text={shown} title={approval.preview ? undefined : command ? "Command" : "Details"} bare />}
+          : <ChangePreview text={shown} title={approval.preview ? undefined : command ? "Command" : "Details"} bare={named} />}
         {!sends && approval.unchecked ? <p className="t-desc chat-tool-note" role="status">{PREVIEW_UNCHECKED}</p> : null}
         {sends && mail.failed ? <p className="t-desc chat-tool-note" role="alert">{MAIL_UNCHECKED}</p> : null}
         <ShowBrowser tool={name} input={input} name="Based" />

@@ -72,10 +72,10 @@ export function activityOf(turn: ChatTurnBuilder, active: boolean, reconnecting:
   const phase = reconnecting ? "Waiting for your server" : pending ? "Needs approval" : working ? stepLabel(working.toolName, working.input)
     : turn.parts.at(-1)?.kind === "text" ? "Writing" : turn.isThinking || turn.parts.at(-1)?.kind === "thinking" ? "Thinking" : "Working";
   if (!active && !steps.length && !thinking) return undefined;
-  const { phrase, single, missed } = workSummary(steps);
+  const { phrase, single, missed, retried } = workSummary(steps);
   return {
-    /** Woran er arbeitet oder gearbeitet hat, und wie viele Befehle offen scheiterten: Ihre Zeilen sind eingeklappt. */
-    target: active ? working ? stepTarget(working) : "" : single?.target ?? "", missed,
+    /** Woran er arbeitet oder gearbeitet hat, und wie viele Befehle offen scheiterten oder erst später klappten: Ihre Zeilen sind eingeklappt. */
+    target: active ? working ? stepTarget(working) : "" : single?.target ?? "", missed, retried,
     phase, pending, label: active ? phase : single?.label ?? (phrase || (thinking && !steps.length ? "Thought" : "Details")),
     /** Was bis jetzt erledigt ist, neben dem laufenden Schritt. */
     done: active && phrase ? phrase : undefined,

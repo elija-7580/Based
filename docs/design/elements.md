@@ -1327,8 +1327,9 @@ Seit 2. 1. 2027 steht jede Sache auch hier einmal:
 - **Die zugeklappte Zeile sagt, was getan wurde**, nicht wie viele Schritte es waren („Read 3 pages, 2 searches, 5 commands“,
   `chat/workSummary.ts`). Dieselbe Seite zweimal gelesen zählt einmal; ging alles um eine Sache, heißt sie beim Namen („Read page
   Garden week“). Solange Based arbeitet, steht das Erledigte gedämpft neben dem laufenden Schritt.
-- **„N didn’t work“** zählt dort nur Befehle, die kein späterer Versuch zum selben Zweck nachgeholt hat. Aufgeklappt steht jeder
-  Fehlversuch an seiner Zeile.
+- **„N didn’t work“** zählt dort nur Befehle, die kein späterer Versuch zum selben Zweck nachgeholt hat; nachgeholte heißen „N retried“.
+  Den Zweck nennt der Agent selbst, deshalb verschwindet kein Fehlschlag ganz. Aufgeklappt steht jeder an seiner Zeile.
+  Passt der Zusatz nicht neben den Text, steht er darunter, an der Kante des Textes.
 - **Eine Zeile aus mehreren Schritten nennt ihre Ziele** („Read page · Garden week, Watering plan“). Modell und Verbrauch stehen
   aufgeklappt einmal am Ende der Antwort, nicht vor dem ersten Schritt.
 - **Am Telefon steht der Name unter der Handlung**, sobald daneben „Open“ und „Undo“ stehen (sonst blieben davon zwei Buchstaben). Die
@@ -1365,7 +1366,7 @@ zurücknehmen lässt, stehen zusammen: Frage, eine Zeile je Seite mit `BasedChec
 „Allow all 9“. Ohne Haken bleibt eine Rückfrage offen, die Knöpfe nennen dann die Zahl („Allow 8“). Sie haben keine Tasten, damit ein
 Y nicht viele Seiten trifft. **Ein Klick gilt nur dem, was gerade zu sehen und angehakt ist:** Ab sieben Seiten steht statt der
 Antworten zuerst „Show all 9 to decide“; ändern sich die offenen Rückfragen, nimmt eine Sekunde lang nichts eine Antwort an (Doppelklick);
-ein Haken verfällt, wenn sich seine Rückfrage ändert; Y und D gelten nur einer Freigabe, von der man den Wunsch oder die Knöpfe sieht. Wer fragt, steht
+ein Haken verfällt, wenn sich seine Rückfrage ändert; Y und D gelten nur einer Freigabe, von der man den Wunsch oder die Knöpfe sieht; stehen Einzelheiten dazwischen, müssen es die Knöpfe sein. Wer fragt, steht
 immer da, bei Einzelnem auch, was das Erlauben auslöst. Endgültig löschen, senden und teilen gibt es nur einzeln. Titel und Ziel kommen aus dem Record, nie aus
 dem Text des Agenten, und die Antwort gilt nur der Fassung, die zu sehen war (`revision`). Danach steht je Ergebnis eine Zeile
 („Allowed“, „Denied“, „Didn’t work“). Dieselbe Rückfrage steht nur unter der letzten Antwort, die sie nennt.

@@ -246,7 +246,7 @@ Tickets · [#586](https://github.com/elija-7580/Based/issues/586) · [#587](http
 
 ## Chat und Anhänge
 
-Entwicklungsbranch · Im Chat ersetzt eine Freigabe ihre Schrittzeile und nennt den Namen einmal, darunter Inhalt, Deny und Allow. Die zugeklappte Zeile sagt, was getan wurde („Read 3 pages, 2 searches“), und zählt nur Befehle als gescheitert, die kein späterer Versuch nachholt. Die iPhone-App übernimmt den Text der Zeile, am Gerät nicht geprüft; Android bleibt unverändert. [Code](../../apps/web/src/chat/StepApproval.tsx) · [Prüfung](../../apps/web/e2e/chat-requests.spec.ts)
+Entwicklungsbranch · Im Chat ersetzt eine Freigabe ihre Schrittzeile und nennt den Namen einmal, darunter Inhalt, Deny und Allow. Die zugeklappte Zeile sagt, was getan wurde („Read 3 pages, 2 searches“), und zählt nur Befehle als gescheitert, die kein späterer Versuch nachholt (sonst „1 retried“). Die iPhone-App übernimmt den Text der Zeile, am Gerät nicht geprüft; Android bleibt unverändert. [Code](../../apps/web/src/chat/StepApproval.tsx) · [Prüfung](../../apps/web/e2e/chat-requests.spec.ts)
 
 Entwicklungsbranch · Ist das Chatfeld höchstens 28rem breit, stehen „Mention…“, „Attach files…“, „Schedule…“ und „Project…“ unter „+“, der Entwurf bleibt dabei stehen. Gilt für Seitenleiste und Telefon im Browser. Home, Projektseite und das Gespräch mit dem Hauptagenten behalten einzelne Knöpfe, die nativen Apps ihre eigenen Leisten. [Code](../../apps/web/src/components/ComposerAdd.tsx) · [Prüfung](../../apps/web/e2e/composer-context.spec.ts)
 

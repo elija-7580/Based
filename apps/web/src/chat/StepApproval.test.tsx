@@ -49,6 +49,20 @@ describe("Eine Freigabe im Gespräch", () => {
     await done();
   });
 
+  it("schreibt „Command“ darüber, wenn ein anders benannter Schritt einen Befehl freigeben lässt", async () => {
+    const done = await ask("Read", part("Read package.json", "package.json", { kind: "read" }), { call: { id: "1", name: "rm -rf build", arguments: { kind: "execute" } } });
+    expect(host.querySelector("h3")?.textContent).toBe("Command");
+    expect(host.querySelector("[data-testid=request-preview]")?.textContent).toContain("rm -rf build");
+    await done();
+  });
+
+  it("lässt die Überschrift weg, wenn die Frage den Befehl schon so nennt", async () => {
+    const done = await ask("Run command", part("rm -rf build", "rm -rf build", { kind: "execute" }), {});
+    expect(host.querySelector("h3")).toBeNull();
+    expect(host.querySelector("[data-testid=request-preview]")?.getAttribute("aria-label")).toBe("Command");
+    await done();
+  });
+
   it("verschweigt nie, was verschwindet oder woanders hinkommt", () => {
     expect(repeatsTitle("+ page: “A”", "A")).toBe(true);
     for (const preview of ["− page: “A”", "− page: “A” (to trash)", "+ page: “A” — on “B”", "~ page: “B” → “A”", "+ page: “A”\nAlso changes: 1 database.", "+ page: “Other”"]) expect(repeatsTitle(preview, "A"), preview).toBe(false);

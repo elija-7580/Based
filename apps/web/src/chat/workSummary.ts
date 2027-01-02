@@ -29,6 +29,8 @@ export interface WorkSummary {
   single?: { label: string; target: string };
   /** Gescheiterte Befehle, die kein späterer Versuch zum selben Zweck nachgeholt hat. */
   missed: number;
+  /** Gescheiterte, die einer nachholte. Den Zweck schreibt der Agent selbst: Ganz verschwinden darf ein Fehlschlag nie. */
+  retried: number;
 }
 
 const ended = (p: ChatPart) => p.status === "done" || p.status === "failed";
@@ -46,7 +48,8 @@ function kindOf(part: ChatPart): Kind {
 
 export function workSummary(steps: readonly ChatPart[]): WorkSummary {
   const work = steps.filter((p) => p.kind === "tool" && !p.undo && !p.provisional && (isCommand(p) ? ended(p) : p.status === "done" && isReadStep(p)));
-  const missed = work.filter((p, i) => p.status === "failed" && !work.slice(i + 1).some((later) => later.status === "done" && isCommand(later) && stepTarget(later) === stepTarget(p))).length;
+  const failed = work.filter((p) => p.status === "failed").length;
+  const retried = work.filter((p, i) => p.status === "failed" && work.slice(i + 1).some((later) => later.status === "done" && isCommand(later) && stepTarget(later) === stepTarget(p))).length;
   let reads = 0;
   const phrases = KINDS.flatMap(({ kind, one, many, read }) => {
     const own = work.filter((p) => kindOf(p) === kind);
@@ -58,5 +61,5 @@ export function workSummary(steps: readonly ChatPart[]): WorkSummary {
   const first = work[0], target = first ? stepTarget(first) : "";
   const named = !!target && !(isCommand(first!) && target === first!.toolName.trim());
   const same = named && work.every((p) => stepTarget(p) === target && stepLabel(p.toolName, p.input) === stepLabel(first!.toolName, first!.input));
-  return { phrase: phrases.join(", "), missed, ...(same ? { single: { label: stepLabel(first!.toolName, first!.input), target } } : {}) };
+  return { phrase: phrases.join(", "), missed: failed - retried, retried, ...(same ? { single: { label: stepLabel(first!.toolName, first!.input), target } } : {}) };
 }
