@@ -81,3 +81,16 @@ it("keeps policy blocks distinct from decisions by a person", async () => {
     { blocked: true, label: "create page" }, { blocked: false, label: "create page" },
   ] });
 });
+
+it("passes on a run only when the server names a well-formed one", async () => {
+  const values = { rule: "repeated_denial", first: 12, last: 18, count: 2, tool: "create_page" };
+  answer(200, { status: "ok", notices: [
+    { ...values, id: "a", runID: "3b0f7c1e-run" },
+    { ...values, id: "b" },
+    { ...values, id: "c", runID: "../settings" },
+    { ...values, id: "d", runID: 7 },
+  ] });
+  const details = (await readNotices(server))!.details;
+  expect(details.map(item => item.runID)).toEqual(["3b0f7c1e-run", undefined, undefined, undefined]);
+  expect(details.slice(1).some(item => "runID" in item)).toBe(false);
+});

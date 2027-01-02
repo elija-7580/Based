@@ -161,6 +161,24 @@ test("Protokoll: lesen, filtern, ältere laden, exportieren, und was sonst sein 
   await answer("real");
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(list).toContainText("Exported this log as JSON");
+
+  // Wiederholt abgelehnte Anfragen (#855): Nur ein freigegebener Lauf lässt sich öffnen. Gibt es ihn nicht mehr, sagt die Ansicht das.
+  await page.evaluate(() => {
+    const real = window.fetch, last = Date.now() - 60_000;
+    const notice = { rule: "repeated_denial", count: 3, first: last - 300_000, last };
+    const notices = [{ ...notice, id: "a", tool: "create_page", runID: "run-e2e" }, { ...notice, id: "b", tool: "delete_page" }];
+    window.fetch = async (input, init) => new URL(input instanceof Request ? input.url : String(input), location.href).pathname === "/audit/v1/notices"
+      ? new Response(JSON.stringify({ status: "ok", notices }), { headers: { "Content-Type": "application/json" } })
+      : real(input, init);
+  });
+  await page.goto("/#prefs-sync");
+  await log.click();
+  await expect(page.getByTestId("settings-page")).toContainText("create page · 3 requests declined");
+  await expect(page.getByTestId("settings-page")).toContainText("delete page · 3 requests declined");
+  await expect(page.getByRole("button", { name: "Open run" })).toHaveCount(1);
+  await shots(page, "notices", browserName);
+  await page.getByRole("button", { name: "Open run: create page" }).click();
+  await expect(page.getByText("This agent run no longer exists")).toBeVisible();
 });
 
 test.describe("in der iPhone-App", () => {

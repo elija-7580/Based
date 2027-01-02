@@ -13,9 +13,13 @@ import { Group, Lines, Note, Row } from "./parts.js";
 import type { SettingsSectionProps } from "./registry.js";
 
 const message = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+const NOTHING_CHECKED: NoticeSummary = { signIns: 0, refusals: 0, locks: 0, partial: true, urgent: [], details: [] };
 const when = (at: number) => new Date(at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
 
-function Notices({ url, token }: { url: string; token: string }) {
+interface NoticesProps { url: string; token: string; onOpenRun: (id: string) => void }
+
+// Eigene Anfrage, unabhängig von Filter und Liste: Ein Hinweis verschwindet nicht, weil Einträge noch laden (#854).
+function Notices({ url, token, onOpenRun }: NoticesProps) {
   const [summary, setSummary] = useState<NoticeSummary>();
   useEffect(() => {
     let closed = false, running = false;
@@ -26,7 +30,8 @@ function Notices({ url, token }: { url: string; token: string }) {
         const next = await readNotices({ url, token });
         if (!closed) setSummary(next);
       } catch {
-        if (!closed) setSummary({ signIns: 0, refusals: 0, locks: 0, partial: true, urgent: [], details: [] });
+        // Nur ein kurzer Ausfall. Entzogener Zugriff kommt oben als leere Antwort und räumt alles weg.
+        if (!closed) setSummary(old => old ? { ...old, partial: true } : NOTHING_CHECKED);
       } finally { running = false; }
     };
     void refresh();
@@ -39,7 +44,9 @@ function Notices({ url, token }: { url: string; token: string }) {
     {summary.locks > 0 && <Row label="Server access temporarily blocked" hint={`Groups in the last 24 hours: ${summary.locks}. Review sign-ins below.`} />}
     {summary.signIns > 0 && <Row label="Successful sign-in after repeated failures" hint={`Groups in the last 24 hours: ${summary.signIns}. Review sign-ins below.`} />}
     {summary.refusals > 0 && <Row label="Repeated agent requests declined" hint={`Groups in the last 24 hours: ${summary.refusals}. Review agent activity below.`} />}
-    {summary.details.map(item => <Row key={item.id} label={`${item.label} · ${item.count} requests ${item.blocked ? "blocked by rules" : "declined"}`} hint={`${when(item.first)} – ${when(item.last)}`} />)}
+    {summary.details.map(item => <Row key={item.id} label={`${item.label} · ${item.count} requests ${item.blocked ? "blocked by rules" : "declined"}`} hint={`${when(item.first)} – ${when(item.last)}`}>
+      {item.runID ? <BasedButton label="Open run" ariaLabel={`Open run: ${item.label}`} variant="ghost" onClick={() => onOpenRun(item.runID!)} /> : null}
+    </Row>)}
     {summary.partial && <Note>Some recent activity could not be checked.</Note>}
   </div>;
 }
@@ -50,7 +57,7 @@ export function ActivityLogSection(props: SettingsSectionProps) {
   return <ActivityBody key={JSON.stringify([server?.url, server?.token])} {...props} />;
 }
 
-function ActivityBody({ state }: SettingsSectionProps) {
+function ActivityBody({ state, navigate }: SettingsSectionProps) {
   const server = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const [category, setCategory] = useState("");
   const [entries, setEntries] = useState<ActivityEntry[]>();
@@ -94,7 +101,7 @@ function ActivityBody({ state }: SettingsSectionProps) {
   if (access === "missing") return <BasedEmpty testID="activity-missing" title="This server keeps no activity log yet" description="Update the server to start one." />;
 
   return <Group>
-    {url && token && entries && <Notices url={url} token={token} />}
+    {url && token ? <Notices url={url} token={token} onOpenRun={id => navigate({ name: "agent", id })} /> : null}
     <Row label="What happened on this server" hint="Holds no page contents, passwords or codes.">
       <BasedPicker label="Show" options={ACTIVITY_FILTERS} value={category} defaultValue="" onChange={(id) => { setEntries(undefined); setMore(false); setCategory(id); }} testID="activity-filter" />
       <span data-testid="activity-export"><BasedMenu label="Export" align="end" items={[

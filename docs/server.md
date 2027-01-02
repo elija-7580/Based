@@ -755,11 +755,19 @@ Bei Ausfall der Auswertung bleiben Anmeldung und Werkzeugentscheidungen unverän
   Menschliche Ablehnungen und bestätigte Regelsperren des Serveragenten bilden getrennte Gruppen.
   Gespeichert wird ein Fingerabdruck der Anfragekennung mit Lauf und Werkzeug, ohne Eingabe oder Ergebnis.
   Mehrfache Zustellung derselben Kennung zählt einmal. Alte Zeilen ohne Fingerabdruck lassen sich nur
-  anhand ihrer Protokollnummer unterscheiden. Ohne bestätigten Zusammenhang bleiben Unteraufträge getrennt.
+  anhand ihrer Protokollnummer unterscheiden.
+- **Unteraufträge.** Sie zählen zum obersten Lauf, wenn der Speicher denselben Auftrag belegt (Teil eines Squads,
+  gleiche Aufgabe oder Aufgabenzeile) und Projekt, Gerät, Konto und Rechte übereinstimmen. Verglichen werden die
+  heutigen Rechte, das Protokoll hält die früheren nicht fest. Ein übergeordneter Lauf allein genügt nicht:
+  Nachfragen, Chats und Anfragen von außen bleiben eigene Aufträge.
+- **Link zum Lauf.** `runID` steht nur dabei, solange der Lauf im Workspace vorhanden ist. Der Link öffnet ihn und
+  startet oder erlaubt nichts.
 
 Die Auswertung erzeugt keine Workspace-Records. Das offene Protokoll fragt alle 45 Sekunden neu ab.
 Bei aktivierten Desktop-Hinweisen und erteilter Systemberechtigung prüft ein Hintergrundfenster alle
 40 Sekunden auf neue dringende Anmeldehinweise. Die erste Abfrage nach dem Verbinden bleibt still.
+Scheitert eine Abfrage, gilt der letzte Stand bis zu zwei Minuten weiter. Was in dieser Zeit dazukommt, wird danach
+gemeldet. Abmelden, entzogene Rechte, Serverwechsel und fehlendes Netz verwerfen den Stand sofort.
 Ein gemeinsamer Browser-Speicher hält für höchstens 48 Stunden bis zu 2.048 opake Hinweiskennungen vor.
 Ohne Web Locks und lokalen Speicher bleibt die Anzeige auf das Protokoll beschränkt. Vor dem Anzeigen
 und Öffnen fragt die App die aktuelle Berechtigung erneut ab.
