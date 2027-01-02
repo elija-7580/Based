@@ -7,7 +7,7 @@
 // hat dieselbe ID, nichts entsteht doppelt. Jede Methode schreibt in höchstens einer Transaktion, ohne Undo-Schritt.
 import { constant, from } from "../agents/brief.js";
 import type { WorkspaceStore } from "@based/core";
-import { derivedID, isGeneratedVoiceTitle, isTrashed, makeRecordID, plainText } from "@based/core";
+import { derivedID, isGeneratedVoiceTitle, isTrashed, makeRecordID, plainText, WORKSPACE_TASKS_DATABASE_ID } from "@based/core";
 import { PAGE_COMMENT_TYPE, type PageCommentData } from "../agents/pageComments.js";
 import { COMMENT_TYPE, type CommentData } from "../agents/taskComments.js";
 import type { CalendarEvent } from "../calendar/ics.js";
@@ -15,8 +15,9 @@ import { dueItems } from "../home/due.js";
 import { dataOf, fromMs, getRecord, MAIN_AGENT_ID, putRecord, recOf, removeRecord, RUN_TYPE, toMs, updateRecord, type Rec, type RunData } from "../agents/records.js";
 import type { AgentStore } from "../agents/store.js";
 import { agentName as agentNameOf } from "../agents/squads.js";
+import { followReminders, type FollowReminder } from "../memory/commitments.js";
 import {
-  inboxCategory, dueNotifications, dueNotifyWindow, eventNotifications, commentNotifications, mentionNotifications, NOTIFICATION_BODY_MAX, NOTIFICATION_RETENTION_MS, NOTIFICATION_TYPE, runNotifications, STANDING_KINDS, taskNotifications,
+  inboxCategory, dueNotifications, dueNotifyWindow, DUE_NOTIFY_MAX, eventNotifications, commentNotifications, followUpNotifications, mentionNotifications, NOTIFICATION_BODY_MAX, NOTIFICATION_RETENTION_MS, NOTIFICATION_TYPE, runNotifications, STANDING_KINDS, taskNotifications,
   type InboxCategory, type NotificationData, type NotificationDraft,
 } from "./notifications.js";
 import {
@@ -32,6 +33,20 @@ export function agentMuted(n: Pick<NotificationData, "kind" | "actor">, mutedAge
   if (!mutedAgents.size || !QUIET_KINDS.has(n.kind) || n.actor?.kind !== "agent") return false;
   return mutedAgents.has(n.actor.id ?? MAIN_AGENT_ID);
 }
+
+/** Das Nachfassen meldet sich nur, wenn die Aufgabe nicht schon als fällig im Eingang steht oder dort abgehakt wurde, als es fällig war. */
+function newFollowUps(reminders: readonly FollowReminder[], rowDue: readonly NotificationDraft[], have: ReadonlyMap<string, Rec<NotificationData>>, fromMsIncl: number): NotificationDraft[] {
+  const dueOf = new Map(rowDue.map((d) => [d.data.target?.id, d.id]));
+  const covered = (r: FollowReminder): boolean => {
+    const id = dueOf.get(r.taskRowID);
+    if (!id) return false;
+    const n = have.get(id)?.data;
+    return !n || n.state !== "done" || (!n.resolved && toMs(n.doneAt ?? n.at) >= r.dueMs);
+  };
+  const fresh = reminders.filter((r) => r.due && r.dueMs >= fromMsIncl && !covered(r)).slice(0, DUE_NOTIFY_MAX);
+  return followUpNotifications(fresh, WORKSPACE_TASKS_DATABASE_ID);
+}
+
 /** Feste ID je Workspace: zwei Geräte legen denselben Record an, Sync führt zusammen. */
 export const INBOX_PREFS_ID = "00000000-0000-4000-8000-0000001b0c57";
 
@@ -188,10 +203,14 @@ export class InboxStore {
     const window = dueNotifyWindow(now);
     const due = dueItems(this.store, window.fromMs, window.toMs, 200);
 
+    const rowDue = dueNotifications(due, now);
+    // Nur die Person, der der Workspace gehört, kennt den Stand ihrer Nachfassen. Andere lassen die Einträge stehen.
+    const reminders = followReminders(this.store, now);
+
     const drafts: NotificationDraft[] = [
       ...runNotifications({ runs, agentName, routineName: (id) => schedules.find((s) => s.id === id)?.name || undefined }, now),
       ...taskNotifications(tasks),
-      ...dueNotifications(due, now),
+      ...rowDue,
       ...mentionNotifications(replies.map((c) => ({
         id: c.id, rowID: c.data.rowID, author: c.data.author, runID: c.data.runID!, at: c.createdAt, body: c.data.body,
         authorName: c.data.author.startsWith("squad:") ? this.agents.squads().find((q) => q.id === c.data.author.slice(6))?.name ?? "Removed squad" : agentName(c.data.author.replace(/^agent:/, "")),
@@ -204,11 +223,13 @@ export class InboxStore {
       }), now),
       ...(extra.events ? eventNotifications(extra.events, now) : []),
     ];
-    const wanted = new Set(drafts.map((d) => d.id));
     const have = new Map(notifications.map((n) => [n.id, n]));
-    const create = drafts.filter((d) => !have.has(d.id) && !this.store.blocks.has(d.id) && !muted.has(inboxCategory(d.data.kind)) && !agentMuted(d.data, quiet));
+    // Ein gezeigtes Nachfassen bleibt auch in den Ruhezeiten stehen, bis Antwort, Pause, neue Zeit oder Ende es erledigen.
+    const waiting = followUpNotifications(reminders ?? [], WORKSPACE_TASKS_DATABASE_ID);
+    const wanted = new Set([...drafts, ...waiting].map((d) => d.id));
+    const create = [...drafts, ...newFollowUps(reminders ?? [], rowDue, have, window.fromMs)].filter((d) => !have.has(d.id) && !this.store.blocks.has(d.id) && !muted.has(inboxCategory(d.data.kind)) && !agentMuted(d.data, quiet));
     const resolve = notifications.filter((n) => n.data.state !== "done" && (
-      (STANDING_KINDS.has(n.data.kind) && !wanted.has(n.id)) || (n.data.until !== undefined && n.data.until < nowSwift)
+      (STANDING_KINDS.has(n.data.kind) && !wanted.has(n.id) && (n.data.followUpDueMs === undefined || reminders !== undefined)) || (n.data.until !== undefined && n.data.until < nowSwift)
     ));
     const oldN = notifications.filter((n) => n.data.state === "done" && toMs(n.data.doneAt ?? n.data.at) < now - NOTIFICATION_RETENTION_MS).slice(0, SWEEP_MAX);
 

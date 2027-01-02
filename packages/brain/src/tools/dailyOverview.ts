@@ -11,7 +11,8 @@ import { HOME_FINISHED_MAX, HOME_FINISHED_MS, homeList, type HomeItem } from "..
 import { homeModel } from "../home/model.js";
 import { personalPriorities, taskSourceLink, type TaskSource } from "../home/priorities.js";
 import { briefingChanges, workspaceSources, type BriefingAccess, type BriefingCursor, type BriefingSource } from "../home/sources.js";
-import { commitmentLines, commitmentStates } from "../memory/commitments.js";
+import { commitmentLines, commitmentStates, followReminders, reminderLines } from "../memory/commitments.js";
+import { unclear } from "../memory/commitmentScope.js";
 
 const short = (s: string) => JSON.stringify(s.length > 160 ? s.slice(0, 159) + "…" : s);
 const localDate = (ms: number) => {
@@ -107,9 +108,15 @@ export function dailyOverview(store: WorkspaceStore, nowMs: number, options: Dai
     out.push([short(s.label ?? s.source), stamp(s.fromMs) + " to " + stamp(s.toMs), "last fetched " + stamp(fetched),
       "last shown " + stamp(last?.shownMs), ...(s.gap ? ["Gap " + short(s.gap)] : [])].join(" · "));
   }
-  const decisions = access.mail || access.conversation ? commitmentStates(store, sources, nowMs) : [];
-  out.push(...commitmentLines(decisions));
-  const shownRows = new Set(decisions.filter(s => s.conflict || s.followUp?.status === "due" || s.followUp?.status === "unknown").map(s => s.taskRowID));
+  const messages = !!(access.mail || access.conversation);
+  const decisions = messages ? commitmentStates(store, sources, nowMs) : [];
+  const reminders = messages ? [] : (followReminders(store, nowMs) ?? []).filter(r => r.due);
+  out.push(...commitmentLines(decisions), ...reminderLines(reminders));
+  // A task whose own date has come too appears once, in the line above.
+  const shownRows = new Set([
+    ...decisions.filter(s => s.conflict || s.followUp?.status === "due" || s.followUp?.status === "unknown").map(s => s.taskRowID),
+    ...reminders.map(r => r.taskRowID),
+  ]);
   for (const group of list.groups) {
     const more = group.cut?.length || (group.id === "open" && open.length > HOME_OPEN_LIMIT);
     const remaining = group.items.filter(it => !it.due || !shownRows.has(it.due.rowID));
@@ -152,7 +159,8 @@ export function dailyOverview(store: WorkspaceStore, nowMs: number, options: Dai
     out.push("## " + (source.source === "agent" ? "Finished" : short(source.label ?? source.source)) + " (" + updates.length + ")");
     for (const i of updates) {
       out.push("- " + [i.atMs && stamp(i.atMs), i.folder && short(i.folder), i.direction, short(i.title),
-        i.detail && short(i.detail), i.taskRowID && "row id: " + i.taskRowID, JSON.stringify(i.href)].filter(Boolean).join(" · "));
+        i.detail && short(i.detail), i.taskRowID && "row id: " + i.taskRowID,
+        unclear(i) && "linked to several people, projects or tasks, ask which one applies", JSON.stringify(i.href)].filter(Boolean).join(" · "));
     }
   }
   if (!list.items.length && !changes.some(s => s.items.length)) out.push("No matching tasks or agent activity in this view.");

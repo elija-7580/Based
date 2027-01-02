@@ -190,9 +190,11 @@ Entwicklungsbranch · Beim Erstellen einer Aufgabe Fälligkeit und Priorität se
 
 Bei teilweise angenommenem Direktversand nennen die Webansicht und das Mailwerkzeug die vom Mailserver abgelehnten Adressen. Bereits angenommene Empfänger sollen keine zweite Mail erhalten. Der Entwurf wird geschlossen, eine verknüpfte Aufgabe bleibt offen. Die Annahme durch den Mailserver bestätigt noch keine Zustellung ins Postfach. [Test](../../apps/server/test/mail-routes.test.ts)
 
+Entwicklungsbranch · Nachfassen im Hauptgespräch mit Kontakt, Zweck, Wartefrist und auf Wunsch Deal, Ausgangsnachricht, Kanal und Vorlage. Entwürfe bearbeiten, verwerfen oder verschieben. Nur ein bestätigter Versand startet die nächste Frist. Fehlt der Zugriff auf einen Kanal, bleibt der Antwortstatus unbekannt. Unter Personen und Deals gibt es dafür noch keinen Einstieg. [Code](../../packages/brain/src/memory/followUp.ts) · [Prüfung](../../packages/brain/test/follow-up.test.ts) · [Kontozuordnung](../../packages/brain/test/mail-identity.test.ts)
+
 Konten einrichten, Nachrichten durchsuchen, markieren, beantworten, planen und nachverfolgen. Einladungen verarbeiten und Versand freigeben.
 
-Einstieg und Belege · [mail](../../apps/web/src/mail) · [mail.spec.ts](../../apps/web/e2e/mail.spec.ts) · [mail-delivery.spec.ts](../../apps/web/e2e/mail-delivery.spec.ts) · [mail-marks.spec.ts](../../apps/web/e2e/mail-marks.spec.ts) · [mail-followup.spec.ts](../../apps/web/e2e/mail-followup.spec.ts) · [mail-invite.spec.ts](../../apps/web/e2e/mail-invite.spec.ts) · [mail-approval-everywhere.spec.ts](../../apps/web/e2e/mail-approval-everywhere.spec.ts)
+Einstieg und Belege · [mail](../../apps/web/src/mail) · [mail.spec.ts](../../apps/web/e2e/mail.spec.ts) · [mail-delivery.spec.ts](../../apps/web/e2e/mail-delivery.spec.ts) · [mail-marks.spec.ts](../../apps/web/e2e/mail-marks.spec.ts) · [mail-followup.spec.ts](../../apps/web/e2e/mail-followup.spec.ts) · [mail-invite.spec.ts](../../apps/web/e2e/mail-invite.spec.ts) · [mail-approval-everywhere.spec.ts](../../apps/web/e2e/mail-approval-everywhere.spec.ts) · [follow-up-inbox.test.ts](../../packages/brain/test/follow-up-inbox.test.ts)
 
 Tickets · [#601](https://github.com/elija-7580/Based/issues/601) · [#630](https://github.com/elija-7580/Based/issues/630) · [#787](https://github.com/elija-7580/Based/issues/787) · [#835](https://github.com/elija-7580/Based/issues/835) · [#843](https://github.com/elija-7580/Based/issues/843)
 
@@ -267,6 +269,8 @@ Einstieg und Belege · [chat](../../apps/web/src/chat) · [chat-continuity.spec.
 Tickets · [#679](https://github.com/elija-7580/Based/issues/679) · [#684](https://github.com/elija-7580/Based/issues/684) · [#690](https://github.com/elija-7580/Based/issues/690) · [#691](https://github.com/elija-7580/Based/issues/691) · [#703](https://github.com/elija-7580/Based/issues/703) · [#704](https://github.com/elija-7580/Based/issues/704) · [#708](https://github.com/elija-7580/Based/issues/708) · [#716](https://github.com/elija-7580/Based/issues/716) · [#811](https://github.com/elija-7580/Based/issues/811) · [#820](https://github.com/elija-7580/Based/issues/820) · [#826](https://github.com/elija-7580/Based/issues/826) · [#841](https://github.com/elija-7580/Based/issues/841) · [#938](https://github.com/elija-7580/Based/issues/938) · [#996](https://github.com/elija-7580/Based/issues/996)
 
 ## Briefing
+
+Entwicklungsbranch · Widersprüchliche Fristen stehen mit allen Belegen nebeneinander. Mehrdeutige Personen, Projekte oder Aufgaben werden markiert, je Nachricht erscheint eine Rückfrage. Gespeicherte Entscheidungen mit gleicher Überschrift und anderem Inhalt tragen im Gespräch, im Abruf und über MCP denselben Hinweis. [Code](../../packages/brain/src/memory/commitments.ts) · [Fristen](../../packages/brain/test/commitment-scope.test.ts) · [Gedächtnis](../../packages/brain/test/memory-rivals.test.ts)
 
 Freiwillige Check-ins werten Aufgaben, Termine, Nachrichten und Ergebnisse aus. Der Mail-Eingang des Agenten kann separat Aufträge annehmen.
 

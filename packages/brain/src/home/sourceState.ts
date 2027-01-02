@@ -3,6 +3,13 @@
 
 import { derivedID } from "@based/core";
 
+/** Several linked records of one type. Keep every possibility instead of guessing or dropping the message. */
+export interface BriefingCandidates {
+  taskRowID?: string[];
+  contactID?: string[];
+  projectID?: string[];
+}
+
 export interface BriefingItem {
   id: string;
   title: string;
@@ -18,6 +25,10 @@ export interface BriefingItem {
   reply?: "answer" | "auto" | "ambiguous" | "other";
   quoted?: boolean;
   periodID?: string;
+  /** Only types with at least two possible records. The matching single ID stays empty. */
+  candidates?: BriefingCandidates;
+  /** Opaque hash of the sender address, never the address itself. */
+  senderID?: string;
   folder?: string;
   /** A source revision, never an access token or URL. */
   revision?: string;

@@ -25,6 +25,11 @@ it("names the deadline decision or follow-up action without exposing identifiers
   expect(approvalText("manage_commitment", { op: "resolve", choice: "accept", key: "secret" })).toBe("Wants to move the task to the proposed deadline");
   expect(approvalText("manage_commitment", { op: "follow", due: "2027-01-05T11:00:00+01:00" })).toMatch(/^Wants to schedule a follow-up for .+/);
   expect(approvalText("manage_commitment", { op: "undo" })).toBe("Wants to undo the last deadline decision");
+  expect(approvalText("manage_commitment", { op: "resolve", choice: "accept", day: "2027-01-05" })).toBe("Wants to move the task to the proposed deadline 2027-01-05");
+  expect(approvalText("manage_commitment", { op: "resolve", choice: "accept", day: "secret" })).toBe("Wants to move the task to the proposed deadline");
+  expect(approvalText("manage_commitment", { op: "edit", key: "secret", text: "private" })).toBe("Wants to save your draft without sending it");
+  expect(approvalText("manage_commitment", { op: "details", purpose: "private" })).toBe("Wants to change the details of the follow-up");
+  expect(approvalText("manage_commitment", { op: "not_reply", key: "secret" })).toBe("Wants to note that these messages are not the reply");
 });
 
 it("distinguishes local inspection, a single press and temporary browser actions", () => {

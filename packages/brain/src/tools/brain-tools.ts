@@ -3,6 +3,7 @@
 // Agent Brain (BSD-541): Abruf mit Relationen, Profil, Skills, Tatsachen merken. Alles liegt in gewöhnlichen Seiten.
 import { isPageLike, isTrashed, plainText, putMarkdownBlocks, sortKeys } from "@based/core";
 import { DEVLOG_TITLE, LOG_KINDS, PAGE_LINK } from "../agentbrain/store.js";
+import { competingMemories } from "../memory/decisions.js";
 import { MEMORY_KINDS, looksSensitive } from "../memory/suggestions.js";
 import { Recall } from "../recall/recall.js";
 import { needStr, obj, offsetSchema, optNum, optStr, pageID, str, ToolError, type Args, type ToolDef } from "./base.js";
@@ -103,9 +104,12 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
           const about = optStr(a, "about");
           if (about !== undefined) ctx.page(about);
           const offset = optNum(a, "offset", 0), limit = optNum(a, "limit", 20);
-          const active = brain.activeMemories().filter((m) => (!a.agent_id || a.agent_id === m.by) && (!a.type || a.type === m.kind) && (!about || m.about?.includes(about)));
+          const readable = brain.activeMemories(), rivals = competingMemories(readable);
+          const active = readable.filter((m) => (!a.agent_id || a.agent_id === m.by) && (!a.type || a.type === m.kind) && (!about || m.about?.includes(about)));
           const memories = active.slice(offset, offset + limit).map((m) => ({
             id: m.id, fact: m.title, type: m.kind, ...(m.by ? { agent_id: m.by } : {}), about: m.about ?? [], has_detail: !!m.body.trim(),
+            // Same heading, different fact: the client has to ask which case applies.
+            ...(rivals.has(m.id) ? { check_scope_with: rivals.get(m.id)!.map((r) => r.id) } : {}),
           }));
           return JSON.stringify({ memories, total: active.length, nextOffset: offset + limit < active.length ? offset + limit : null });
         }
@@ -113,8 +117,9 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
         // Die Vorlage („## Role“ …) ohne eigenen Text ist kein Profil.
         const raw = brain.about().trim();
         const about = raw.split("\n").some((l) => l.trim() && !/^#{1,6}\s/.test(l.trim())) ? raw : "";
-        const prefs = brain.activeMemories().filter((m) => m.kind === "Decision" || m.kind === "Profile" || m.kind === "Preference").sort((a, b) => Number(b.own === true) - Number(a.own === true)).slice(0, 25);
-        const out = [about ? `# About me\n${about}` : "", prefs.length ? `# Profile and preferences\n${prefs.map((m) => `- ${m.title} (${m.kind}; id: ${m.id})`).join("\n")}` : ""].filter(Boolean).join("\n\n");
+        const readable = brain.activeMemories(), rivals = competingMemories(readable);
+        const prefs = readable.filter((m) => m.kind === "Decision" || m.kind === "Profile" || m.kind === "Preference").sort((a, b) => Number(b.own === true) - Number(a.own === true)).slice(0, 25);
+        const out = [about ? `# About me\n${about}` : "", prefs.length ? `# Profile and preferences\n${prefs.map((m) => `- ${m.title} (${m.kind}; id: ${m.id})${rivals.has(m.id) ? " Check the scope, saved with different facts." : ""}`).join("\n")}` : ""].filter(Boolean).join("\n\n");
         return out || "Nothing saved about the user yet.";
       },
     },

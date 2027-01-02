@@ -48,8 +48,9 @@ function conversations(store: WorkspaceStore, runs: ReturnType<AgentStore["runs"
       if (task?.type === "task" && store.blocks.has(task.id) && !isTrashed(store, task.id)) refs.add(task.id);
     }
     if (!refs.size) return;
-    const taskRowID = refs.size === 1 ? [...refs][0] : undefined;
-    source.items.push(commitmentEvidence({ id, href, atMs, title, direction: "out", ...(taskRowID ? { taskRowID } : {}) }));
+    const ids = [...refs].sort();
+    source.items.push(commitmentEvidence({ id, href, atMs, title, direction: "out",
+      ...(ids.length === 1 ? { taskRowID: ids[0]! } : { candidates: { taskRowID: ids } }) }));
   };
   // Only user messages. Private prompts, tool calls and answers to requests are not messages from a person.
   for (const { id, data: d } of runs) {

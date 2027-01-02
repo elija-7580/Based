@@ -7,6 +7,7 @@
 // und ihren wichtigsten Nachbarn (nur Titel), dann Seiten, die mehrere Treffer verbinden.
 import { isPageLike, isTrashed, pageLocation, titleOf, type SearchIndex, type WorkspaceStore } from "@based/core";
 import type { AgentBrain } from "../agentbrain/store.js";
+import { competingMemories, scopeWarning } from "../memory/decisions.js";
 import type { MemoryRecord } from "../memory/suggestions.js";
 import type { TextEmbedder } from "../semantic/index.js";
 import { contentWords } from "../semantic/text.js";
@@ -64,6 +65,8 @@ export interface RecallMemory extends MemoryRecord {
   score: number;
   /** Titel der Seiten, um die es geht. */
   aboutTitles: string[];
+  /** Other decisions under the same heading which say something else and may be read here. */
+  rivals?: MemoryRecord[];
 }
 
 export interface RecallConnected {
@@ -245,6 +248,7 @@ export class Recall {
     const final = [...score].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
 
     const memoryHits: RecallMemory[] = [];
+    let competing: Map<string, MemoryRecord[]> | undefined;
     const pages: RecallItem[] = [];
     const cutoff = q ? (final[0]?.[1] ?? 0) * SHOW_FRACTION : 0;
     for (const [id, s] of final) {
@@ -253,7 +257,11 @@ export class Recall {
         if (memoryHits.length >= 8) continue;
         const m = this.brain.memory(id);
         if (!m) continue; // während der Suche nach Bedeutung gelöscht
-        memoryHits.push({ ...m, score: s, aboutTitles: (m.about ?? []).filter((a) => this.live(a)).map((a) => titleOf(this.store, a) || "Untitled") });
+        const rivals = (competing ??= competingMemories(this.brain.activeMemories())).get(id);
+        memoryHits.push({
+          ...m, score: s, aboutTitles: (m.about ?? []).filter((a) => this.live(a)).map((a) => titleOf(this.store, a) || "Untitled"),
+          ...(rivals ? { rivals } : {}),
+        });
         continue;
       }
       if (ids && id === ids.about) continue; // „About me“ liefert `about_me`
@@ -286,6 +294,8 @@ export class Recall {
       for (const m of r.memories) {
         const body = m.body.split("\n").filter((l) => l.trim() && !/^(About|Source|Replaces):/.test(l.trim())).join(" ");
         out.push(`- ${m.title} (${m.kind}${m.aboutTitles.length ? `; about: ${m.aboutTitles.join(", ")}` : ""}; id: ${m.id})${body && body !== m.title ? `\n  ${flat(body, 300)}` : ""}`);
+        const warning = scopeWarning(m.rivals);
+        if (warning) out.push("  " + warning);
       }
     }
     if (r.pages.length) {

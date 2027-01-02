@@ -8,6 +8,7 @@ import type { ToolSpec } from "../messages.js";
 import { EmbeddingCache, relatedByMeaning, rerankByMeaning, type LocalSemanticIndex, type SemanticHit, type TextEmbedder } from "../semantic/index.js";
 import { E5_CALIBRATION } from "../recall/recall.js";
 import { MemoryVectors, type MemoryVectorStore } from "../memory/vectors.js";
+import { competingMemories, scopeWarning } from "../memory/decisions.js";
 import type { MemoryRecord } from "../memory/suggestions.js";
 import type { AgentBrain } from "./store.js";
 import { formNote } from "../formText.js";
@@ -175,7 +176,9 @@ export class BrainTools {
 
   private memoryResult(memories: MemoryRecord[]): ToolResult {
     const about = this.brain.about().trim();
-    const out = [about ? `# About the user\n${about}` : "", memories.length ? "# Memories\n" + memories.slice(0, MEMORY_LIMIT).map(m => `## ${m.title} (${m.kind})\n${m.body}`).join("\n") : ""].filter(Boolean).join("\n\n");
+    const rivals = memories.length ? competingMemories(this.brain.activeMemories()) : undefined;
+    const entry = (m: MemoryRecord) => [`## ${m.title} (${m.kind})`, m.body, scopeWarning(rivals?.get(m.id))].filter((line, i) => i < 2 || line).join("\n");
+    const out = [about ? `# About the user\n${about}` : "", memories.length ? "# Memories\n" + memories.slice(0, MEMORY_LIMIT).map(entry).join("\n") : ""].filter(Boolean).join("\n\n");
     return { text: out || "Nothing saved about the user yet.", isError: false };
   }
 
