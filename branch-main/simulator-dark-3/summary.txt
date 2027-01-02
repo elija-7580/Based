@@ -1,0 +1,50 @@
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testLargest]' started.
+Test Case '-[BasedUITests.BasedUITests testLargest]' skipped (16.921 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testPasteInTitle]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:418: error: -[BasedUITests.BasedUITests testPasteInTitle] : XCTAssertEqual failed: ("Trip home") is not equal to ("Trip to the sea and home")
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:420: error: -[BasedUITests.BasedUITests testPasteInTitle] : XCTAssertEqual failed: ("") is not equal to ("Trip home") - Undo took back something else
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:425: error: -[BasedUITests.BasedUITests testPasteInTitle] : XCTAssertEqual failed: ("Trip home") is not equal to ("Trip to the sea and home") - Redo leads somewhere else
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:427: error: -[BasedUITests.BasedUITests testPasteInTitle] : XCTAssertEqual failed: ("Trip homethen ") is not equal to ("Trip to the sea and then home") - The cursor is not behind what was pasted
+Test Case '-[BasedUITests.BasedUITests testPasteInTitle]' failed (245.209 seconds).
+Test Suite 'BasedUITests' failed at 2027-01-02 08:02:00.935.
+Test Suite 'BasedUITests.xctest' failed at 2027-01-02 08:02:00.937.
+Test Suite 'Selected tests' failed at 2027-01-02 08:02:00.938.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testWalk]' started.
+Test Case '-[BasedUITests.BasedUITests testWalk]' passed (375.994 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testRow]' started.
+Test Case '-[BasedUITests.BasedUITests testRow]' passed (156.419 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testCalendarTapThenSwipe]' started.
+Test Case '-[BasedUITests.BasedUITests testCalendarTapThenSwipe]' passed (86.352 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testMail]' started.
+Test Case '-[BasedUITests.BasedUITests testMail]' passed (268.621 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testDictation]' started.
+Test Case '-[BasedUITests.BasedUITests testDictation]' passed (110.139 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTapToWrite]' started.
+Test Case '-[BasedUITests.BasedUITests testTapToWrite]' passed (91.168 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testLanes]' started.
+Test Case '-[BasedUITests.BasedUITests testLanes]' passed (188.229 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testFormTwice]' started.
+Test Case '-[BasedUITests.BasedUITests testFormTwice]' passed (209.290 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testGraph]' started.
+Test Case '-[BasedUITests.BasedUITests testGraph]' passed (170.628 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testStill]' started.
+Test Case '-[BasedUITests.BasedUITests testStill]' passed (160.128 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' started.
+Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' passed (112.446 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' started.
+Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' passed (113.907 seconds).
+** TEST EXECUTE SUCCEEDED **

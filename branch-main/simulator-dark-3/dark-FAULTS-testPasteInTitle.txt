@@ -1,0 +1,18 @@
+Timestamp               Ty Process[PID:TID]
+2027-01-02 07:55:18.257 F  Based[15393:c045] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.748266 seconds
+2027-01-02 07:55:18.856 F  Based[15393:c045] [com.apple.WebKit:Process] WebContent process (0x1120e40c0) took 1.919556 seconds to launch
+2027-01-02 07:55:19.049 F  Based[15393:c045] [com.apple.WebKit:Process] GPU process (0x1121281e0) took 2.021306 seconds to launch
+2027-01-02 07:55:28.773 F  Based[15393:c045] [com.apple.WebKit:Process] WebContent process (0x1120e4c40) took 4.714813 seconds to launch
+2027-01-02 07:58:16.810 F  Based[21467:101d4] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.616277 seconds
+2027-01-02 07:58:17.329 F  Based[21467:101d4] [com.apple.WebKit:Process] GPU process (0x1121281e0) took 1.901517 seconds to launch
+2027-01-02 07:58:17.334 F  Based[21467:101d4] [com.apple.WebKit:Process] WebContent process (0x1120e00c0) took 1.990250 seconds to launch
+2027-01-02 07:58:25.152 F  Based[21467:101d4] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2027-01-02 07:58:30.512 F  Based[21467:101d4] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2027-01-02 07:58:38.129 F  Based[21467:101d4] [com.friedrich-ulrich.based.next:touch] Touch began at 360,824 after 0 moves on UIButton native-create
+2027-01-02 07:58:38.179 F  Based[21467:101d4] [com.friedrich-ulrich.based.next:touch] Touch ended at 360,824 after 0 moves on UIButton native-create
+2027-01-02 07:58:42.226 F  Based[21467:101d4] [com.friedrich-ulrich.based.next:touch] Touch began at 269,809 after 0 moves on UIStackView
+2027-01-02 07:58:50.977 F  Based[21467:101d4] [com.friedrich-ulrich.based.next:touch] Touch began at 21,187 after 0 moves on UIView
+2027-01-02 07:58:51.045 F  Based[21467:101d4] [com.friedrich-ulrich.based.next:touch] Touch ended at 21,187 after 0 moves on UIView
+2027-01-02 07:59:31.298 F  Based[21467:101d4] (libsystem_trace.dylib) QUARANTINED DUE TO HIGH LOGGING VOLUME
+2027-01-02 08:01:56.440 F  Based[21467:101d4] [com.friedrich-ulrich.based.next:touch] Touch began at 25,124 after 0 moves on UIView
+2027-01-02 08:01:56.495 F  Based[21467:101d4] [com.friedrich-ulrich.based.next:touch] Touch ended at 25,124 after 0 moves on UIView
