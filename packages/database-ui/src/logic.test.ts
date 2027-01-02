@@ -446,6 +446,7 @@ describe("Zahlen in Diagrammen", () => {
     expect(labels("percent", 0.1234567890123, 0.1234567890124)).toEqual(["12.34567890123%", "12.34567890124%"]);
     expect(labels("percent", 0.07, 0.0700001)).toEqual(["7%", "7.00001%"]);
     expect(labels("euro", -1e-21, 0, 1e-21).sort()).toEqual(["-€1E-21", "€0.00", "€1E-21"]);
+    expect(labels("euro", -1e-21, 0.001).sort()).toEqual(["-€1E-21", "€0.001"]);
     expect(labels("percent", 1e307, 1e308).sort()).toEqual(["1E309%", "1E310%"]);
   });
 
@@ -457,13 +458,16 @@ describe("Zahlen in Diagrammen", () => {
     expect(labels(undefined, 1234, 1234.00000000001, 1235).sort()).toEqual(["1,234", "1,234.00000000001", "1,235"]);
   });
 
-  it("nennt eine Zahl nicht so, wie ein Text daneben schon heißt", () => {
-    const source = { ...db, properties: db.properties.map(p => p.id === "f" ? { ...p, numberFormat: "yen", formula: 'if(prop("Points") == 5, "¥1.1", prop("Points"))' } : p) };
-    const rows = [1.1, 1.2, 5].map((n, i) => row(String(i), { n: pv("number", n) }));
-    const labels = make({ ...chart, xPropertyID: "f" }, source, rows).points.map(p => p.label);
-    expect(labels).toContain("¥1.1");
-    expect(labels).toContain("¥1.2");
-    expect(new Set(labels).size).toBe(3);
+  it("setzt einen Text in Anführungszeichen, der wie eine Zahl daneben aussieht", () => {
+    const labels = (numberFormat: string, text: string, ...ns: number[]) => {
+      const formula = `if(prop("Points") == 5, "${text}", prop("Points"))`;
+      const source = { ...db, properties: db.properties.map(p => p.id === "f" ? { ...p, numberFormat, formula } : p) };
+      return make({ ...chart, xPropertyID: "f" }, source, numbers(...ns, 5)).points.map(p => p.label).sort();
+    };
+    expect(labels("yen", "¥1.1", 1.1, 1.2)).toEqual(["¥1.1", "¥1.2", "“¥1.1”"]);
+    expect(labels("yen", "¥1", 1.1)).toEqual(["¥1", "“¥1”"]);
+    expect(labels("euro", "€1E-21", 0, 1e-21)).toEqual(["“€1E-21”", "€0.00", "€1E-21"]);
+    expect(labels("yen", "later", 1.1)).toEqual(["later", "¥1"]);
   });
 
   it("bewahrt das ausdrücklich gewählte Format auf beiden Achsen", () => {

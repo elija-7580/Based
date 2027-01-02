@@ -46,13 +46,14 @@ const withoutNegativeZero = (text: string) => (/^-\D*0(\.0+)?\D*$/.test(text) ? 
 
 const numberOf = (p: ChartPoint) => Number(p.key.slice(2));
 
-/** Ab hier schreibt auch JavaScript eine Zahl mit Exponent statt mit allen Nullen. */
+/** Darunter und ab hier schreibt auch JavaScript eine Zahl mit Exponent statt mit allen Nullen. */
+const PLAIN_FROM = 1e-6;
 const EXPONENT_FROM = 1e21;
 
 /** Der ungerundete Wert einer Gruppe in der Einheit ihres Formats. */
 function exactLabel(n: number, format: string | undefined, grouped: boolean, exponent: boolean): string {
   const [, unit = "", zero = "0"] = /^(\D*)([\d.]+)/.exec(formatNumber(0, format)) ?? [];
-  const short = exponent || Math.abs(n) >= EXPONENT_FROM;
+  const short = exponent || Math.abs(n) >= EXPONENT_FROM || (n !== 0 && Math.abs(n) < PLAIN_FROM);
   // Hundertfach rechnet erst die Formatierung: Selbst malgenommen verlöre eine lange Zahl Stellen oder würde unendlich.
   return withoutNegativeZero((n < 0 ? "-" : "") + unit + Math.abs(n).toLocaleString("en-US", {
     style: format === "percent" ? "percent" : "decimal", useGrouping: grouped, maximumFractionDigits: 20,
@@ -68,18 +69,20 @@ function repeated(points: readonly ChartPoint[]): Set<string> {
 }
 
 /**
- * Hießen zwei Gruppen gerundet gleich, nennen beide ihren genauen Wert in derselben Einheit: „-¥0.4“ und „¥0“, nicht zweimal
- * „¥0“. Reichen die Nachkommastellen nicht oder heißt ein Text daneben schon so, steht der Wert mit Exponent da.
+ * Hießen zwei Zahlen gerundet gleich, nennen beide ihren genauen Wert in derselben Einheit: „-¥0.4“ und „¥0“, nicht zweimal
+ * „¥0“. Reichen die Nachkommastellen nicht, steht der Wert mit Exponent da. Ein Text einer Formel, der wie eine Zahl daneben
+ * aussieht, steht in Anführungszeichen.
  */
 function distinctLabels(points: ChartPoint[], format: string | undefined): ChartPoint[] {
-  const rounded = repeated(points.filter(isNumber));
-  if (!rounded.size) return points;
   const grouped = format ? format !== "number" : points.some((p) => isNumber(p) && !YEAR.test(p.label));
-  const unclear = (p: ChartPoint) => isNumber(p) && rounded.has(p.label);
-  const exact = points.map((p) => (unclear(p) ? { ...p, label: exactLabel(numberOf(p), format, grouped, false) } : p));
-  const still = repeated(exact);
-  // Null ist schon genau und bleibt, wie sie ist.
-  return exact.map((p, i) => (unclear(points[i]!) && still.has(p.label) && numberOf(p) !== 0 ? { ...p, label: exactLabel(numberOf(p), format, grouped, true) } : p));
+  const named = [false, true].reduce((current, exponent) => {
+    const twice = repeated(current.filter(isNumber));
+    if (!twice.size) return current;
+    // Null ist schon genau und bleibt, wie sie ist.
+    return current.map((p) => (isNumber(p) && twice.has(p.label) && numberOf(p) !== 0 ? { ...p, label: exactLabel(numberOf(p), format, grouped, exponent) } : p));
+  }, points);
+  const numbers = new Set(named.filter(isNumber).map((p) => p.label));
+  return named.map((p) => (!isNumber(p) && numbers.has(p.label) ? { ...p, label: `“${p.label}”` } : p));
 }
 
 export function chartData(engine: QueryEngine, rows: Block[], db: Database, view: DatabaseView): ChartData {
