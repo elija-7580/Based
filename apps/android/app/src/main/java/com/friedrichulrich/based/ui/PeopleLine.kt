@@ -7,12 +7,17 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.delete
 import androidx.compose.foundation.text.input.insert
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import com.friedrichulrich.based.model.Apart
 import com.friedrichulrich.based.model.leftOf
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Android doesn't tell about the delete key in an empty field. So there is always a sign without width in it, and when that
  *  goes, the last address goes. */
@@ -89,23 +94,31 @@ class PeopleLine(private val typed: () -> String, private val change: (String) -
     /** Asks the workspace for `person`, or for the words themselves, and takes them out of the field once they are an address. Null when
      *  nothing is left to ask. `writes`: the hand is still in this field.
      *  Only behind the gate, where field and sheet say the same. */
-    suspend fun ask(due: Due, person: String? = null, writes: () -> Boolean, set: suspend (String) -> Boolean): Boolean? {
+    suspend fun ask(due: Due, person: String? = null, writes: () -> Boolean, undo: suspend () -> Unit, set: suspend (String) -> Boolean): Boolean? {
         try {
             val words = due.words.let { if (person == null) it.trim(*Apart) else it }
             // Whoever has gone on writing the same word means all of it.
             val own = if (words.isEmpty() || leftOf(text, words) != text) words else if (person == null) text.trim(*Apart) else words
             if (person == null && own.isEmpty()) { if (text.isNotEmpty() && text.trim(*Apart).isEmpty()) cut(text.length); return null }
-            val fits = set(person ?: own)
+            // The check itself adds the mark. Finish the exchange even if the sheet leaves during the reply.
+            val fits = withContext(NonCancellable) { set(person ?: own) }
             sync()
             if (!fits) {
                 if (text != own && text.trim(*Apart) == own) strip(own)
                 return false
             }
+            // Undo can bypass wrote, also during the pause. A new word in place of ours stays intact.
+            fun withdrawn() = own.isNotEmpty() && leftOf(text, own) == text
             // Taking it out starts the keyboard anew, and letters on their way get lost. Whoever still types has time.
-            try { while (writes() && leftOf(text, own).isNotEmpty()) { val now = text; delay(REST); if (text == now) break } }
+            val withdrawnAfterCheck: Boolean
+            try { while (!withdrawn() && writes() && leftOf(text, own).isNotEmpty()) { val now = text; delay(REST); if (text == now) break } }
             // Also when the sheet goes meanwhile: the workspace has the address already.
-            finally { take(own) }
-            return true
+            finally {
+                sync()
+                withdrawnAfterCheck = withdrawn()
+                if (withdrawnAfterCheck) withContext(NonCancellable) { undo() } else take(own)
+            }
+            return if (withdrawnAfterCheck) null else true
         } finally { waiting -= due }
     }
 
@@ -131,8 +144,38 @@ class PeopleLine(private val typed: () -> String, private val change: (String) -
  *  what stands in the field. */
 class PeopleGate {
     val mutex = Mutex()
+    // Compose publishes the new recipient list before answering. Only the difference belongs to
+    // this check: a paste may contain several addresses, some already there (also under another name).
+    private var checking by mutableStateOf<Set<String>?>(null)
+    private var unwanted by mutableStateOf(emptySet<String>())
+    fun visible(id: String) = checking?.contains(id) != false && id !in unwanted
+
+    suspend fun settled(remove: suspend (String) -> Boolean) = withLock { removeWithdrawn(remove) }
+    private suspend fun removeWithdrawn(remove: suspend (String) -> Boolean): Boolean {
+        for (id in unwanted) {
+            if (!remove(id)) return false
+            unwanted -= id
+        }
+        return true
+    }
+
+    suspend fun check(line: PeopleLine, due: PeopleLine.Due, person: String?, writes: () -> Boolean, marks: () -> Set<String>, set: suspend (String, Boolean) -> Boolean): Boolean? {
+        try {
+            var added = emptySet<String>()
+            return line.ask(due, person, writes, undo = {
+                unwanted = added
+                removeWithdrawn { set(it, false) }
+            }) { words ->
+                if (!removeWithdrawn { set(it, false) }) return@ask false
+                val before = marks()
+                checking = before
+                set(words, true).also { if (it) added = marks() - before }
+            }
+        } finally { checking = null }
+    }
+
     /** The line on the screen, as long as it is there. */
     var line: PeopleLine? = null
     fun sync() { line?.sync() }
-    suspend inline fun withLock(act: () -> Unit) = mutex.withLock { sync(); act() }
+    suspend inline fun <T> withLock(act: () -> T) = mutex.withLock { sync(); act() }
 }
