@@ -88,6 +88,10 @@ export const SKELETON_SQL =
   `CASE WHEN json_valid(${JSON_TEXT}) AND (json_extract(${JSON_TEXT}, '$.type') IN (${SKELETON_TYPES.map((t) => `'${t}'`).join(", ")})` +
   ` OR json_extract(${JSON_TEXT}, '$.trashedAt') IS NOT NULL) THEN 1 END`;
 const CLOCK_MAX_KEY = "clock.max";
+/** Bis wohin das Log nach Löschungen durchgesehen ist und ihr neuester Stempel (`deletionFloor`). Abgeleitet, darf fehlen. */
+const DELETIONS_SEEN_KEY = "clock.deletions";
+/** Erst nach so vielen neuen Einträgen lohnt es sich, den Merkzettel neu zu schreiben. */
+const DELETIONS_SEEN_STEP = 1000;
 /** `meta`-Schlüssel je Record (`baseID`): Ausgangsstände (`bases`). Ältere Versionen lesen sie nicht. */
 const BASE_PREFIX = "sync.base.";
 const BASE_END = "sync.base/"; // „/“ folgt im Zeichensatz auf „.“
@@ -826,10 +830,48 @@ export class SqlitePersistence implements Persistence {
     return decodeStamp(asText(row?.deleted_stamp));
   }
 
+  /**
+   * Das Log wächst mit jeder Löschung, und jeder Start braucht diesen Stempel (440 000 Löschungen: die Hälfte der
+   * Rechenzeit beim Öffnen). Darum wird nur gelesen, was seit dem letzten Merken dazukam: Neue und ersetzte Einträge
+   * bekommen eine höhere `seq` (AUTOINCREMENT vergibt keine zweimal), nur `correctTombstone` ändert einen an Ort und
+   * Stelle und verwirft darum den Merkzettel. Fehlt ein Eintrag, ist der Stempel höchstens zu neu; der Uhr schadet das nicht.
+   */
   deletionFloor(maxMillis: number): Stamp | undefined {
+    return this.guard("read tombstones", () => {
+      const limit = Math.floor(maxMillis), upTo = this.maxSeq(), seen = this.deletionsSeen(limit, upTo);
+      let found = this.newestDeletion(seen.seq, Number.MAX_SAFE_INTEGER);
+      // Ein Stempel aus der Zukunft zählt heute nicht, später schon: dann hier nichts merken.
+      const ahead = found !== undefined && found.millis > limit;
+      if (ahead) found = this.newestDeletion(seen.seq, limit);
+      const newest = found && (!seen.stamp || compareStamps(found, seen.stamp) > 0) ? found : seen.stamp;
+      if (!ahead && upTo - seen.seq > DELETIONS_SEEN_STEP) {
+        try {
+          setMeta(this.db, DELETIONS_SEEN_KEY, JSON.stringify({ seq: upTo, ...(newest ? { stamp: encodeStamp(newest) } : {}) }));
+        } catch {
+          // nicht beschreibbar: beim nächsten Öffnen wieder suchen
+        }
+      }
+      return newest;
+    });
+  }
+
+  private newestDeletion(afterSeq: number, maxMillis: number): Stamp | undefined {
     const at = (field: string) => `json_extract(deleted_stamp, '$.${field}')`;
-    return this.guard("read tombstones", () => decodeStamp(asText(first(this.db,
-      `SELECT deleted_stamp FROM changes WHERE deleted = 1 AND CASE WHEN json_valid(deleted_stamp) THEN ${at("millis")} <= ? END ORDER BY ${at("millis")} DESC, ${at("counter")} DESC LIMIT 1`, [Math.floor(maxMillis)])?.deleted_stamp)));
+    return decodeStamp(asText(first(this.db,
+      `SELECT deleted_stamp FROM changes WHERE seq > ? AND deleted = 1 AND CASE WHEN json_valid(deleted_stamp) THEN ${at("millis")} <= ? END ORDER BY ${at("millis")} DESC, ${at("counter")} DESC LIMIT 1`, [afterSeq, maxMillis])?.deleted_stamp));
+  }
+
+  /** Der Merkzettel, wenn er zu dieser Datei und Uhrzeit passt, sonst der Anfang des Logs. */
+  private deletionsSeen(maxMillis: number, maxSeq: number): { seq: number; stamp?: Stamp | undefined } {
+    try {
+      const saved = JSON.parse(this.meta(DELETIONS_SEEN_KEY) ?? "null") as { seq?: unknown; stamp?: string } | null;
+      const seq = saved?.seq, stamp = decodeStamp(saved?.stamp);
+      const fits = saved?.stamp === undefined || (stamp !== undefined && stamp.millis <= maxMillis);
+      if (typeof seq === "number" && Number.isSafeInteger(seq) && seq >= 0 && seq <= maxSeq && fits) return { seq, stamp };
+    } catch {
+      // unlesbar: von vorn
+    }
+    return { seq: 0 };
   }
 
   raiseTombstones(stamps: ReadonlyMap<RecordKeyString, Stamp>, unknown: boolean): void {
@@ -872,6 +914,8 @@ export class SqlitePersistence implements Persistence {
    */
   correctTombstone(key: RecordKeyString, seq: number, stamp: Stamp): void {
     const i = key.indexOf(":");
+    // Zuerst: Der gemerkte Stempel kann der falsche sein, den diese Berichtigung ersetzt.
+    if (this.meta(DELETIONS_SEEN_KEY) !== undefined) this.setMeta(DELETIONS_SEEN_KEY, undefined);
     this.guard("write", () => this.db.run("UPDATE changes SET deleted_stamp = ? WHERE kind = ? AND id = ? AND seq = ? AND deleted = 1", [encodeStamp(stamp), key.slice(0, i), key.slice(i + 1), seq]));
   }
 

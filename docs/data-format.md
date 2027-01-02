@@ -541,6 +541,13 @@ der lokalen Datei: `{ seq, at }`, der Stand des Change-Logs und die Uhrzeit (ms)
 nach einem Neustart, welche leere Seite nur noch keinen Text hat. Der Wert gehört dem Gerät und geht nicht in den Sync;
 ältere Versionen lesen ihn nicht. Kein Record und keine Tabelle ändert sich, keine Migration.
 
+### 02.01.2027 · Neuester Stempel aller Löschungen
+
+Der `meta`-Wert `clock.deletions` der lokalen Datei hält fest, bis wohin das Change-Log nach Löschungen durchgesehen ist
+und welcher Stempel dort der neueste war: `{ seq, stamp? }`. Der Start liest dann nur neuere Einträge. Der Wert ist aus
+`changes` abgeleitet, gehört der Datei und geht nicht in den Sync. Fehlt er, ist er unlesbar oder passt er nicht zum Log,
+sucht der Start von vorn. Ältere Versionen lesen ihn nicht. Kein Record und keine Tabelle ändert sich, keine Migration.
+
 ### Benannte Abo-Konten · 26.12.2026
 
 Die optionale Kennung `account` in der Coding-Sitzung bezeichnet ein lokales Konto. Ohne Kennung gelten die bisherigen Ordner. Namen und Verbindungszustand stehen nur in der privaten Datei `~/.based-agent-accounts/accounts.json` (v1), die erst bei Änderungen entsteht. Die Anmeldung bleibt im jeweiligen Programm. Weder Workspace-Datei noch Exportformat ändern sich.
