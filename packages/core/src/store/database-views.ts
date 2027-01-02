@@ -37,15 +37,19 @@ export function createLinkedView(store: WorkspaceStore, databaseID: string, pare
 
 // MARK: Optionen
 
-/** Neue Option (Farbe zyklisch); gibt es den Namen schon, dessen ID. */
-export function addOption(store: WorkspaceStore, databaseID: string, propertyID: string, name: string, color?: string, statusGroup?: string): string | undefined {
+/**
+ * Neue Option (Farbe zyklisch); gibt es den Namen schon, dessen ID. `id` legt die Kennung fest, damit dieselbe
+ * Option auf zwei Geräten nur einmal entsteht; ist sie hier schon vergeben (Option umbenannt), zählt eine neue.
+ */
+export function addOption(store: WorkspaceStore, databaseID: string, propertyID: string, name: string, color?: string, statusGroup?: string, id?: string): string | undefined {
   const p = store.databases.get(databaseID)?.properties.find((x) => x.id === propertyID);
   const trimmed = name.trim();
   if (!p || !trimmed) return undefined;
   const existing = p.options?.find((o) => o.name.toLocaleLowerCase() === trimmed.toLocaleLowerCase());
   if (existing) return existing.id;
   const palette = TEXT_COLORS.filter((c) => c !== "default");
-  const option: SelectOption = { id: newID(), name: trimmed, color: color ?? palette[(p.options?.length ?? 0) % palette.length]! };
+  const optionID = id !== undefined && !p.options?.some((o) => o.id === id) ? id : newID();
+  const option: SelectOption = { id: optionID, name: trimmed, color: color ?? palette[(p.options?.length ?? 0) % palette.length]! };
   updateProperty(store, databaseID, propertyID, (s) => {
     s.options = [...(s.options ?? []), option];
     if (s.type === "status" && s.statusGroups?.length) {

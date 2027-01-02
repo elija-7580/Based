@@ -2,13 +2,15 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Vertrieb über Tagesgrenzen, Projektübergabe auf zwei Geräten und Kundenzuordnung beim Deal-Import (#732, #734, #735).
-import { MemoryPersistence, WORKSPACE_TASKS_DATABASE_ID, WorkspaceStore, dbops } from "@based/core";
+import { MemoryPersistence, WORKSPACE_TASKS_DATABASE_ID, WorkspaceStore, addOption, dbops, ensureWorkspaceTasks, updateOption } from "@based/core";
 import { describe, expect, it } from "vitest";
 import { AgentStore } from "../src/agents/store.js";
+import { createTask, projectOptionID } from "../src/agents/taskCreate.js";
 import {
   P, createCompany, createPipeline, customersRequest, deals, fromMs, linkedItems, salesSummary, saveDeal, transferDeals, type DealFilter, type TransferDeal,
 } from "../src/crm/index.js";
 import { objectLinks } from "../src/domain/links.js";
+import { projectTasks, unlinkProjectOption } from "../src/domain/projects.js";
 
 const DAY = 86_400_000;
 const fresh = (node = "t") => new WorkspaceStore({ node, persistence: new MemoryPersistence() });
@@ -51,7 +53,7 @@ describe("Kalendertage im Vertrieb", () => {
 
   it("ein Datum ohne Uhrzeit zählt als sein Kalendertag, auch wenn es in einer anderen Zeitzone entstand", () => {
     const store = fresh();
-    const { pipelineID, add } = pipeline(store);
+    const { add } = pipeline(store);
     const rowID = add({ amount: 100 });
     // Mitternacht in Auckland: als Zeitpunkt noch der 28. Februar, gemeint ist der 1. März.
     const start = fromMs(Date.UTC(2027, 1, 28, 11));
@@ -117,6 +119,54 @@ describe("Projekt aus einem gewonnenen Deal", () => {
     // Ein später Versuch nach dem Abgleich legt nichts Neues an.
     expect(await handoff(a, "Third try")).toBe(id);
     expect(a.children("d:" + WORKSPACE_TASKS_DATABASE_ID)).toHaveLength(taskCount);
+  });
+});
+
+// Zwei Geräte am echten Abgleich: apps/server/test/deal-member-handoff.test.ts
+describe("Option „Project“ der Folgeaufgabe", () => {
+  const TRACKER = WORKSPACE_TASKS_DATABASE_ID;
+  const property = (store: WorkspaceStore) => store.databases.get(TRACKER)!.properties.find((p) => p.type === "select" && p.name === "Project")!;
+  const options = (store: WorkspaceStore) => (property(store).options ?? []).map(({ id, name }) => ({ id, name }));
+  const rename = (store: WorkspaceStore, optionID: string, name: string) => updateOption(store, TRACKER, property(store).id, optionID, (o) => { o.name = name; });
+  const handoff = (store: WorkspaceStore, name: string) =>
+    customersRequest(store, { op: "handoffDeal", rowID: pipeline(store).add({ title: "Website", outcome: "Won" }), name, kickoffDay: "2027-03-15" }) as Promise<string>;
+
+  it("bekommt eine Kennung aus Tracker und Projekt", async () => {
+    const store = fresh();
+    const id = await handoff(store, "Launch");
+    expect(options(store)).toEqual([{ id: projectOptionID(TRACKER, id), name: "Launch" }]);
+    expect(projectTasks(store, id)).toMatchObject({ linked: [{ optionID: projectOptionID(TRACKER, id), via: "explicit" }], open: 1 });
+  });
+
+  it("eine vorhandene gleichnamige Option behält ihre Kennung und wird benutzt", async () => {
+    const store = fresh();
+    ensureWorkspaceTasks(store);
+    const existing = addOption(store, TRACKER, property(store).id, "Launch")!;
+    const id = await handoff(store, "launch");
+    expect(options(store)).toEqual([{ id: existing, name: "Launch" }]);
+    expect(projectTasks(store, id)).toMatchObject({ linked: [{ optionID: existing }], open: 1 });
+  });
+
+  it("eine umbenannte Option bleibt die des Projekts", async () => {
+    const store = fresh();
+    const id = await handoff(store, "Launch");
+    const optionID = projectOptionID(TRACKER, id);
+    rename(store, optionID, "Launch 2027");
+    expect(createTask(store, { title: "Kickoff", projectID: id }).ok).toBe(true);
+    expect(options(store)).toEqual([{ id: optionID, name: "Launch 2027" }]);
+    expect(projectTasks(store, id)!.open).toBe(2);
+  });
+
+  it("eine umbenannte und gelöste Option wird nicht wieder übernommen", async () => {
+    const store = fresh();
+    const id = await handoff(store, "Launch");
+    const first = projectOptionID(TRACKER, id);
+    rename(store, first, "Something else");
+    unlinkProjectOption(store, id, { databaseID: TRACKER, optionID: first });
+    createTask(store, { title: "Kickoff", projectID: id });
+    expect(options(store)).toEqual([{ id: first, name: "Something else" }, { id: expect.any(String), name: "Launch" }]);
+    expect(new Set(options(store).map((o) => o.id)).size).toBe(2);
+    expect(projectTasks(store, id)!.tasks.map((t) => t.title)).toEqual(["Kickoff"]);
   });
 });
 

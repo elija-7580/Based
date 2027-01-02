@@ -8,9 +8,10 @@
 // „Not started“ (setzt `addRow`), Fälligkeit als Kalendertag, Projekt als Option „Project“ (mit dem Agenten-Projekt
 // verbunden, projects.ts), der Rest des Textes als Absätze in der Aufgabe.
 //
-// Datenformat: keine neue Form. Zeile, Datumswert (mit `day`, BSD-578) und Auswahl-Option gab es schon.
+// Datenformat: keine neue Form. Zeile, Datumswert (mit `day`, BSD-578) und Auswahl-Option gab es schon. Eine neu
+// angelegte Option „Project“ hat seit 2. 1. 2027 eine Kennung aus Datenbank und Projekt; bestehende behalten ihre.
 import {
-  addOption, addRow, containingPage, databaseOfRow, ensureWorkspaceTasks, isTrashed, makeBlock, makeRecordID, plainText, pv, setValue, sortKeys, valueCase, values,
+  addOption, addRow, containingPage, databaseOfRow, derivedID, ensureWorkspaceTasks, isTrashed, makeBlock, makeRecordID, plainText, pv, setValue, sortKeys, valueCase, values,
   type Database, type WorkspaceStore,
 } from "@based/core";
 import { linkObjects } from "../domain/links.js";
@@ -88,10 +89,15 @@ export function createTask(store: WorkspaceStore, input: NewTaskInput): NewTaskR
   return { ok: true, rowID, databaseID: db.id, created: true };
 }
 
+/** Kennung, unter der `setProjectOption` die Option eines Projekts in einem Tracker neu anlegt. */
+export const projectOptionID = (databaseID: string, projectID: string): string => derivedID("tasks-project-option-v1", databaseID, projectID);
+
 /**
  * Option „Project“ der Aufgabe auf das Agenten-Projekt setzen: die Option des Projekts in diesem Tracker (ausdrücklich
  * verbunden oder über den eindeutigen Namen, `resolveProjectLinks`), sonst eine gleichnamige oder neue. Weil hier
  * ohnehin geschrieben wird, entsteht dabei auch die ausdrückliche Verbindung (danach hält sie ein Umbenennen aus).
+ * Eine neue Option bekommt eine abgeleitete Kennung: Legen zwei Geräte ohne Verbindung dieselbe an (derselbe Deal
+ * wird übergeben), führt der Abgleich sie zu einer zusammen, auch wenn das Projekt auf beiden anders heißt.
  */
 export function setProjectOption(store: WorkspaceStore, db: Database, rowID: string, project: Rec<ProjectData>) {
   const prop = db.properties.find((p) => p.type === "select" && /^(project|projekt)$/i.test(p.name.trim()));
@@ -100,7 +106,7 @@ export function setProjectOption(store: WorkspaceStore, db: Database, rowID: str
   let optionID = own?.optionID;
   if (own?.via !== "explicit") {
     const name = plainText(project.name).trim() || "Project";
-    optionID ??= prop.options?.find((o) => o.name.trim().toLowerCase() === name.toLowerCase())?.id ?? addOption(store, db.id, prop.id, name);
+    optionID ??= prop.options?.find((o) => o.name.trim().toLowerCase() === name.toLowerCase())?.id ?? addOption(store, db.id, prop.id, name, undefined, undefined, projectOptionID(db.id, project.id));
     if (!optionID) return;
     try { linkProjectOption(store, project.id, { databaseID: db.id, optionID }); } catch { /* gehört einem anderen Projekt: nur die Option setzen */ }
   }
