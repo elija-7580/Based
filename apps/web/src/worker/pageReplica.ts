@@ -8,7 +8,7 @@ import type { StoreClient } from "./client.js";
 import { APART_TAKE_MS, type ApartEdit, type PageRecords, type Request } from "./protocol.js";
 import { recentPages } from "../shell/storage.js";
 import { withEdit } from "./apart.js";
-import { EditRefused, stampOf } from "./unsavedEdits.js";
+import { EditSetAside, REFUSED, stampOf, type Aside } from "./unsavedEdits.js";
 
 /** Speicher der Replik: lädt die Records der Seite, schreibt nichts (der Worker speichert). */
 class ReplicaPersistence implements Persistence {
@@ -40,8 +40,11 @@ export class PageReplica {
   private confirmed = new Map<RecordKeyString, WireRecord | undefined>();
   /** Hier gelöscht: der Ausgangsstand davor. Kommt es zurück, kann der Worker es noch oder wieder haben, mit fremden Änderungen. */
   private removed = new Map<RecordKeyString, WireRecord>();
-  /** Abgelehnt und nirgends sonst gesichert: Hier steht die einzige Fassung. Sie bleibt, bis eine spätere gespeichert ist. */
-  private kept = new Set<RecordKeyString>();
+  /**
+   * Hier kann mehr stehen, als sich aus dem letzten Stand des Workers ablesen lässt: nach ⌘Z, Neuem, Bearbeitungen über
+   * mehrere Records und allem, dessen Ergebnis noch nicht zurückkam. Bis er den Record schickt, wird nichts beiseitegelegt.
+   */
+  private unsure = new Set<RecordKeyString>();
   private unobserve: () => void;
   /** Letzter Fehler beim Speichern (z. B. schreibgeschützt). */
   lastError: string | undefined;
@@ -59,6 +62,8 @@ export class PageReplica {
       const deletions: RecordKeyString[] = [];
       // BSD-30: nur was wirklich geschrieben wurde (nicht die bloß benachrichtigte Datenbank einer Property)
       const sent = c.notified?.length ? c.keys.filter((k) => !c.notified!.includes(k)) : c.keys;
+      const [only] = sent, plain = sent.length === 1 && c.origin === "local" && !this.applying && only!.startsWith("block:")
+        && this.store.record(only!) !== undefined && this.baseline.has(only!) && !this.inflight.has(only!) && !this.unsure.has(only!);
       for (const key of sent) {
         const r = this.store.record(key);
         // BSD-604: ohne structuredClone – Records im Store werden nie an Ort und Stelle geändert, und postMessage
@@ -82,28 +87,29 @@ export class PageReplica {
       const mine = new Map(upserts.map((r) => [recordKey(r), r] as const));
       for (const [key, r] of mine) this.baseline.set(key, r);
       for (const key of deletions) this.baseline.delete(key);
-      const req: Request = { type: "applyLocal", pageID: this.pageID, upserts, deletions, window: this.window };
+      const req: Request = { type: "applyLocal", pageID: this.pageID, upserts, deletions };
       const discards = discardedRow(this.store);
       if (discards) req.discards = discards;
       if (this.applying) req.apart = this.applying;
       if (expected.length && c.origin !== "derived") req.expected = expected;
       if (restored.length && c.origin !== "derived") req.restored = restored;
-      if (c.origin === "undo") req.stepped = true;
       if (c.origin === "derived") req.derived = true;
       if (c.origin !== "derived" && this.store.liveText.size > 0) {
         const texts = upserts.flatMap((r) => (r.kind === "block" ? [r.data.id] : [])), live = texts.filter((id) => this.isLive(id));
         const soon = texts.filter((id) => !live.includes(id) && this.isLive(id, true));
         if (live.length > 0) req.live = live;
         if (soon.length > 0) {
-          req.soon = soon;
+          Object.assign(req, { soon, window: this.window });
           for (const id of soon) this.soon.add(id);
         }
       }
+      if (plain && !req.discards && !req.live && !req.soon) req.aside = this.window;
+      else for (const key of sent) this.unsure.add(key);
       Object.assign(req, this.nowBound());
       this.client.request(req).then(
         () => {
           this.lastError = undefined;
-          for (const key of sent) { this.confirmed.set(key, mine.get(key)); if (!req.derived) this.kept.delete(key); }
+          for (const key of sent) { this.confirmed.set(key, mine.get(key)); this.unsure.add(key); }
           done();
           // Keep storage off the typing path. Agent handoffs and derived repairs are not personal edits.
           const now = Date.now();
@@ -117,20 +123,24 @@ export class PageReplica {
           // Nicht angenommen: die nächste Änderung geht wieder vom letzten gemeinsamen Stand aus. Sonst beriefe sie sich
           // auf eine Fassung, die es nur hier gibt, und bliebe für immer ungespeichert. Das gilt auch für neue Blöcke
           // (für sie gibt es keinen gemeinsamen Stand) und für mehrere abgelehnte Änderungen hintereinander (C18-3).
-          // Ein Widerspruch: Der gespeicherte Stand kommt gleich. Was bis dahin entsteht, zählt ab dem, was hier zu sehen ist,
-          // sonst steckte der Widerspruch auch darin.
-          const stays = !(e instanceof EditRefused) || e.kept;
-          if (e instanceof EditRefused) for (const key of sent) { if (e.kept && mine.has(key)) this.kept.add(key); else this.kept.delete(key); }
-          if (stays) for (const key of sent) {
+          for (const key of sent) {
             if (this.baseline.get(key) !== mine.get(key)) continue;
             const last = this.confirmed.get(key);
             if (last) this.baseline.set(key, last);
             else this.baseline.delete(key);
           }
           done();
+          if (e instanceof EditSetAside) this.giveUp(e.aside, upserts[0]!);
         },
       );
     });
+  }
+
+  /** Der Worker hat `refused` beiseitegelegt. Steht hier noch genau das, zeigt das Fenster den gespeicherten Stand. Sonst bleibt alles. */
+  private giveUp({ title, record }: Aside, refused: WireRecord) {
+    const key = recordKey(record), same = !this.inflight.has(key) && WorkspaceStore.sameContent(this.store.record(key), refused);
+    if (same) this.receive([record], [], [key]);
+    this.client.showNotice(same ? `Changed in another window. Your version is on the page “${title}”.` : REFUSED);
   }
 
   private isLive(id: string, soon = false): boolean {
@@ -184,17 +194,18 @@ export class PageReplica {
   receive(upserts: WireRecord[], deletions: RecordKeyString[], corrected?: readonly RecordKeyString[]) {
     const take = upserts.filter((r) => {
       const key = recordKey(r);
-      if (!this.inflight.has(key) && !this.kept.has(key)) return true;
+      if (!this.inflight.has(key)) return true;
       // eigenes Echo: nur den Stempel übernehmen, wenn der Inhalt schon stimmt; sonst kommt unsere neuere Fassung noch
       return WorkspaceStore.sameContent(this.store.record(key), r);
     });
-    const del = deletions.filter((k) => !this.inflight.has(k) && !this.kept.has(k));
+    const del = deletions.filter((k) => !this.inflight.has(k));
     for (const r of take) {
       const key = recordKey(r), here = this.store.record(key);
       // Ist die Fassung hier neuer, nimmt der Store diese nicht an. Dann bleibt auch der Ausgangsstand: Sonst nähme die
       // nächste Änderung zurück, was hier nie zu sehen war.
       if (here && !corrected?.includes(key) && compareStamps(stampOf(here) ?? ZERO_STAMP, stampOf(r) ?? ZERO_STAMP) > 0) continue;
       this.baseline.set(key, r);
+      this.unsure.delete(key);
     }
     for (const key of del) this.baseline.delete(key);
     if (take.length || del.length) this.store.applyRemote(take, del, undefined, corrected && new Set(corrected));

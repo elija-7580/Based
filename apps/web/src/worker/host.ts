@@ -67,7 +67,6 @@ import {
   type StoreChange,
   type WireRecord,
   mergeBlockEdit,
-  derivedID,
   singleRelations,
   mergeConcurrentBlock,
   WorkspaceStore,
@@ -107,9 +106,9 @@ import type { BrainHost } from "./brain.js";
 import type { domain, localModels } from "@based/brain";
 import { nextMessage } from "./nextMessage.js";
 import { type ImportedAssets, BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, type MeetingListItem, type StoreInfo } from "./protocol.js";
-import { keepCopy, keptAlready, stillValid, written, type Copy } from "./unsaved.js";
-import { EditRefused, stampKey } from "./unsavedEdits.js";
-import type { UnsavedEdit } from "./unsavedEdits.js";
+import { keepCopy, stillValid } from "./unsaved.js";
+import { EditSetAside, REFUSED, type UnsavedEdit } from "./unsavedEdits.js";
+import { setAside } from "./aside.js";
 import { ApartText, type SavedEdit, sameText, withEdit } from "./apart.js";
 import { diskFull, plainError } from "./diskFull.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords, TemplateSource } from "./protocol.js";
@@ -233,8 +232,6 @@ const comesEmpty = (row: Block | undefined) => row?.type === "page" && !row.prop
 
 /** So viele gelöschte Records merkt sich der Worker, falls ein Fenster sie zurückholt. */
 const DELETED_KEPT = 2000;
-/** Nur die jüngsten Einträge behalten. */
-const bounded = (m: Map<string, unknown>, most = DELETED_KEPT) => { for (const key of m.keys()) { if (m.size <= most) return; m.delete(key); } };
 
 export class StoreHost {
   ws: OpenedWorkspace | undefined;
@@ -382,7 +379,7 @@ export class StoreHost {
   /** Eine Anfrage der UI. Antworten gehen als `reply` mit derselben ID zurück. */
   async handle(msg: RequestMessage): Promise<void> {
     const reply = (result: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: true, result });
-    const fail = (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: plainError(e), ...(e instanceof EditRefused ? { refused: true, kept: e.kept } : {}) });
+    const fail = (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: plainError(e), ...(e instanceof EditSetAside ? { aside: e.aside } : {}) });
     // Antwort außerhalb der Schlange: Warten auf Dateien, Netz oder ein Modell hält keine andere Anfrage auf.
     const later = (result: Promise<unknown>) => void result.then(reply, fail).then(() => { if (!this.stopped) this.flush(); });
     // Lange Arbeit: Was in eine Zeitscheibe passt, ist sofort beantwortet; der Rest läuft in Stücken neben den Anfragen.
@@ -2180,13 +2177,16 @@ export class StoreHost {
   private deleted = new Map<RecordKeyString, WireRecord>();
   private lastKnown(key: RecordKeyString) { return this.store.record(key) ?? this.deleted.get(key); }
 
+  /** Je Fenster und Record die Seite mit dem, was dort abgelehnt wurde (aside.ts). */
+  private readonly asides = new Map<string, string>();
+
   private writeNow(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
-    msg = this.onKept(this.takenOver(msg));
+    msg = this.takenOver(msg);
     const back = new Set(msg.restored?.map(recordKey));
     if (msg.restored) msg = { ...msg, expected: [...(msg.expected ?? []), ...msg.restored.filter((r) => this.lastKnown(recordKey(r)))] };
     // Validate the entire edit before committing any of its records.
     const merged = new Map<RecordKeyString, WireRecord>();
-    const conflict = msg.expected?.find(before => {
+    const conflict = msg.expected?.some(before => {
       const key = recordKey(before), now = back.has(key) ? this.lastKnown(key) : this.store.record(key);
       if (WorkspaceStore.sameContent(now, before)) return false;
       // Ein anderes Fenster (oder der Sync) war schneller: beide Änderungen behalten, wo sie sich nicht überschneiden
@@ -2196,10 +2196,12 @@ export class StoreHost {
       return !both;
     });
     if (conflict) {
-      const no = this.refuse(msg, recordKey(conflict));
-      if (!no) return false;
-      this.opts.post({ type: "notice", message: no.message });
-      throw no;
+      // Was ein Gast auf oberster Ebene anlegt, nimmt der Server nicht an: Für ihn gibt es keine eigene Seite.
+      const safe = msg.aside !== undefined && this.ws?.persistent && !this.store.userID?.startsWith("g-");
+      const aside = safe ? setAside(this.store, this.asides, msg.aside!, msg.expected?.[0], msg.upserts[0]) : undefined;
+      if (aside) throw new EditSetAside(aside);
+      this.opts.post({ type: "notice", message: REFUSED });
+      throw new Error(REFUSED);
     }
     if (!msg.lww && !msg.derived) {
       // Neuer als der Stand hier, sonst nähme kein Fenster (und beim Abgleich kein Gerät) das Ergebnis an: Zusammengeführtes
@@ -2227,8 +2229,7 @@ export class StoreHost {
       if (this.store.isReadOnly) return false;
       for (const r of upserts) this.deleted.delete(recordKey(r));
       for (const r of last) this.deleted.set(recordKey(r), r);
-      bounded(this.deleted);
-      for (const r of this.inWindow.size ? msg.upserts : []) this.inWindow.delete(`${msg.window}|${recordKey(r)}`);
+      for (const key of this.deleted.keys()) { if (this.deleted.size <= DELETED_KEPT) break; this.deleted.delete(key); }
       return true;
     }
     this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.derived ? this.withApart(this.onlyText(msg.pageID, msg.upserts)) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true, msg.live);
@@ -2236,65 +2237,13 @@ export class StoreHost {
     return !this.store.isReadOnly;
   }
 
-  /** Abgelehnt und nur noch im Fenster (`Fenster|Record`): dessen Fassung und der Ausgangsstand davor. */
-  private readonly inWindow = new Map<string, { ours: WireRecord; before: WireRecord }>();
-  /** Kopien der Fenster, je abgelehntem Record und fremdem Stand. Wer weitertippt, bekommt eine, nicht eine je Zeichen. */
-  private readonly copies = new Map<string, Copy>();
-
-  /** Was danach schon unterwegs war, beruft sich auf die Fassung im Fenster. Gespeichert wurde sie nie: Es zählt ab dem Stand davor. */
-  private onKept(msg: Extract<RequestMessage, { type: "applyLocal" }>): Extract<RequestMessage, { type: "applyLocal" }> {
-    if (!this.inWindow.size || !msg.expected || msg.window === undefined) return msg;
-    return { ...msg, expected: msg.expected.map((r) => { const k = this.inWindow.get(`${msg.window}|${recordKey(r)}`); return k && WorkspaceStore.sameContent(k.ours, r) ? k.before : r; }) };
-  }
-
-  /**
-   * Widerspruch: Von der Bearbeitung gilt nichts, was es hier schon gibt. Geschriebenes kommt auf eine eigene Seite, ganz
-   * Neues bleibt an seinem Platz, und das Fenster bekommt den gespeicherten Stand. Lässt sich nicht alles so sichern,
-   * geschieht nichts, und das Fenster behält seine Fassung. `undefined`: Die Datei nimmt gerade nichts an.
-   */
-  private refuse(msg: Extract<RequestMessage, { type: "applyLocal" }>, first: RecordKeyString): EditRefused | undefined {
-    const store = this.store, base = new Map(msg.expected?.map((r) => [recordKey(r), r] as const));
-    let fresh = msg.upserts.filter((r) => !base.has(recordKey(r)) && !store.record(recordKey(r)));
-    const owner = (r: WireRecord) => r.kind === "block" ? r.data.parent : r.kind === "database" ? `b:${r.data.blockID}` : "databaseID" in r.data ? `d:${r.data.databaseID as string}` : "w";
-    for (let size = -1; size !== fresh.length;) {
-      size = fresh.length;
-      const ids = new Set(fresh.map((r) => `${r.kind === "database" ? "d" : "b"}:${r.data.id}`));
-      fresh = fresh.filter((r) => { const o = owner(r); return o === "w" || ids.has(o) || (o.startsWith("d:") ? store.databases : store.blocks).has(o.slice(2)); });
-    }
-    const placed = new Set(fresh), rest = msg.upserts.filter((r) => !placed.has(r)), name = (key: RecordKeyString) => `${msg.window}|${key}`;
-    if (rest.some((r) => !written(store, r, base.get(recordKey(r))).whole)) {
-      for (const r of rest) { const before = base.get(recordKey(r)); if (before) this.inWindow.set(name(recordKey(r)), { ours: r, before }); }
-      bounded(this.inWindow);
-      return new EditRefused("Changed in another window. This edit wasn’t saved. Copy your changes before reopening.", true);
-    }
-    // Neues zuerst: Eine Relation darauf steht sonst ohne Namen in der Kopie.
-    if (fresh.length) this.applyLocal(fresh, [], false, msg.live);
-    const lines = msg.stepped ? [] : rest.flatMap((r) => written(store, r, base.get(recordKey(r))).lines.map((l) => ({ ...l, stamp: stampKey(r.data.stamp as Stamp | undefined) })));
-    const key = `${msg.window ?? msg.id}|${first}|${stampKey((store.record(first)?.data.stamp ?? store.persistence?.tombstone(first)) as Stamp | undefined)}`;
-    const copy = keepCopy(store, lines, this.copies.get(key));
-    if (store.isReadOnly) return undefined;
-    if (copy) { this.copies.set(key, copy); bounded(this.copies); }
-    for (const r of rest) this.inWindow.delete(name(recordKey(r)));
-    if (this.openPages.has(msg.pageID)) for (const k of [...msg.upserts.map(recordKey), ...msg.deletions]) this.notePageChange(msg.pageID, k, true);
-    this.scheduleFlush();
-    return new EditRefused(copy ? `Changed in another window. ${this.onPage(copy.title)}` : "Changed in another window. This edit wasn’t saved.");
-  }
-
-  /** Was ein Gast auf oberster Ebene anlegt, nimmt der Server nicht an. */
-  private onPage(title: string) {
-    return `Your version is on the page “${title}”${this.store.userID?.startsWith("g-") ? ", only in this browser. Copy it before you reload" : ""}.`;
-  }
-
   /** Beim Schließen noch unterwegs gewesen (unsaved.ts): Was sich inzwischen widerspricht, liegt danach auf einer eigenen Seite. */
   private replay(edit: UnsavedEdit, millis?: number): boolean {
     const store = this.store, at = millis === undefined ? undefined : { millis, counter: 0, node: this.store.clock.node }, { upserts, deletions, lost } = stillValid(store, edit);
     if (lost.length > 0) {
-      // Dieselbe Bearbeitung zweimal ergibt dieselbe Seite, und was schon auf einer liegt, kommt nicht auf eine zweite.
-      const id = derivedID("unsaved-copy", ...edit.seen), at = lost.map((l) => keptAlready(store, l, edit.seen)), left = lost.filter((_, i) => !at[i]);
-      const known = store.blocks.has(id) || store.persistence?.tombstone(`block:${id}` as RecordKeyString), there = at.find((p) => p && store.blocks.has(p));
-      const copy = known ? undefined : left.length ? keepCopy(store, left.map((l) => ({ ...l, stamp: "" })), undefined, id) : there ? { title: plainText(store.blocks.get(there)!.text) } : undefined;
+      const copy = keepCopy(store, edit, lost);
       if (store.isReadOnly) return false;
-      if (copy) this.opts.post({ type: "notice", message: `Text you typed before closing changed somewhere else in the meantime. ${this.onPage(copy.title)}` });
+      if (copy) this.opts.post({ type: "notice", message: `Text you typed before closing changed somewhere else in the meantime. Your version is on the page “${copy.title}”.` });
     }
     if (upserts.length + deletions.length > 0) this.applyLocal(upserts, deletions, false, [], at);
     return !store.isReadOnly;
@@ -2310,7 +2259,7 @@ export class StoreHost {
         if (!(msg.type === "liveTextSent" ? this.noteSent(msg) : this.edit(msg))) return all;
         answer = { type: "reply", id: msg.id, ok: true, result: true };
       } catch (e) {
-        answer = { type: "reply", id: msg.id, ok: false, error: plainError(e), ...(e instanceof EditRefused ? { refused: true, kept: e.kept } : {}) };
+        answer = { type: "reply", id: msg.id, ok: false, error: plainError(e), ...(e instanceof EditSetAside ? { aside: e.aside } : {}) };
         all = false;
       }
       this.held.shift();

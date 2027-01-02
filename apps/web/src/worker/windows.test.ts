@@ -13,8 +13,8 @@ import "./features.js"; // schon übersetzt, bevor ein Test läuft
 import { StoreHost } from "./host.js";
 import type { PageReplica } from "./pageReplica.js";
 import type { Event, RequestMessage } from "./protocol.js";
-import { keepCopy } from "./unsaved.js";
 
+const COPY_IT = "Changed in another window. This edit wasn’t saved. Copy your changes before reopening.";
 const hosts: StoreHost[] = [];
 afterEach(() => hosts.splice(0).forEach((h) => h.stop()));
 
@@ -23,31 +23,38 @@ const turn = () => new Promise<void>((done) => setImmediate(done));
 const num = (n: number): PropertyValue => ({ number: { _0: n } }) as PropertyValue;
 const idsIn = (v: PropertyValue | undefined): string[] => (v as { relation?: { _0: string[] } } | undefined)?.relation?._0 ?? [];
 
-interface Typed { record: string; stored?: boolean; window: number; request: number; field: string; value: string; ok?: boolean; told?: boolean; over?: boolean }
-/** Die Eingaben einer Nachricht, wie eine Kopie sie nennt: Titel und Texte, die Spalten S und W, Tabellenzellen. Ein geleertes Feld hat den Wert "". */
-function inputs(upserts: readonly WireRecord[], expected: readonly WireRecord[]): { record: string; field: string; value: string }[] {
-  const names: Record<string, string> = { S: "Amount", W0: "W0", W1: "W1", W2: "W2" };
-  const fields = (r: WireRecord | undefined): Map<string, string> => {
-    const b = r?.kind === "block" ? r.data : undefined, out = new Map([["", plainText(b?.text)]]);
-    for (const [k, name] of Object.entries(names)) out.set(k, cells1(b, k) === undefined ? "" : `${name}: ${cells1(b, k)}`);
-    b?.props?.cells?.forEach((c, i) => out.set(`/${i}`, plainText(c)));
-    return out;
-  };
-  return upserts.flatMap((r) => {
-    const before = fields(expected.find((x) => recordKey(x) === recordKey(r)));
-    return [...fields(r)].flatMap(([k, value]) => (value === (before.get(k) ?? "") ? [] : [{ record: r.data.id, field: `${r.data.id}${k}`, value }]));
-  });
+/** Alles, was jemand in diesem Fenster lesen kann, je Feld: Texte, Werte, Eigenschaften, und dass es den Block gibt. */
+function contents(blocks: Iterable<Block>): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const b of blocks) {
+    out.set(`${b.id}`, "there");
+    out.set(`${b.id} text`, plainText(b.text));
+    for (const [k, v] of Object.entries(b.values ?? {})) out.set(`${b.id} ${k}`, JSON.stringify(idsIn(v).length ? [...idsIn(v)].sort() : v));
+    for (const [k, v] of Object.entries(b.props ?? {})) if (k === "cells") (v as string[]).forEach((c, i) => out.set(`${b.id} /${i}`, plainText(c))); else out.set(`${b.id} .${k}`, JSON.stringify(v));
+  }
+  return out;
 }
-const cells1 = (b: Block | undefined, k: string) => (b?.values?.[k] as { number?: { _0: number } } | undefined)?.number?._0;
+/** So steht ein Inhalt aus `contents` auf einer Seite: Zahlen und Texte einer Spalte hinter deren Namen. */
+const shownOn = (lines: string[], value: string) => { const n = (/^\{"number":\{"_0":(.*)\}\}$/.exec(value) ?? [])[1]; return lines.some((l) => (n === undefined ? l === value : l.endsWith(`: ${n}`))); };
 
 async function setup(count: number) {
   const windows = Array.from({ length: count }, () => ({ up: [] as RequestMessage[], down: [] as Event[], hear: new Set<(e: { data: Event }) => void>() }));
   const sent = new Map<number, string[]>();
-  /** Was die Fenster eingegeben haben, je Feld, und was daraus wurde. `over`: Danach hat dasselbe Fenster es ersetzt, bevor es von der Ablehnung wusste. */
-  const typed: Typed[] = [];
+  /** Wann ein Inhalt zuletzt im Worker stand, und wann ein Fenster ihn zuletzt selbst eingegeben oder zurückgeholt hat. */
+  const stored = new Map<string, number>(), entered = new Map<string, number>();
+  let clock = 0;
+  /** Was jedes Fenster je Feld zuletzt selbst eingegeben hat. Geleert oder gelöscht zählt nicht. */
+  const latest = new Map<string, { window: number; field: string; value: string }>();
+  const safe = (i: number, k: string, v: string) => (stored.get(`${k}=${v}`) ?? -1) >= (entered.get(`${i}/${k}=${v}`) ?? 0);
+  /** Was ein Fenster aufgegeben oder versprochen hat, ohne dass es nach der Eingabe gespeichert war oder auf der genannten Seite steht. */
+  const broken: string[] = [];
   /** Mit Hinweis abgelehnt: `Fenster/Record`, nur Geschriebenes. Ein abgelehntes Löschen nimmt niemandem etwas weg. */
   const refused = new Set<string>();
+  /** Abgelehntes Löschen: In diesem Fenster fehlt die Zeile, sonst steht sie überall. */
+  const kept = new Set<string>(), dropping = new Map<number, string[]>();
   const notices: string[] = [];
+  /** Ablehnungen, zu denen das Fenster noch nichts gesagt hat. */
+  const untold = new Set<number>();
   const db = openNodeDatabase(":memory:");
   const workspace = openWorkspace(db, { node: "AAAAAAAA" });
   const host = new StoreHost({
@@ -56,8 +63,9 @@ async function setup(count: number) {
       if (c.type === "notice") notices.push(c.message);
       if (c.type !== "reply") { for (const w of windows) w.down.push(c); return; }
       const from = Math.floor(c.id / APART);
+      if (!c.ok) for (const key of dropping.get(c.id) ?? []) kept.add(`${from}/${key}`);
       if (!c.ok) for (const key of sent.get(c.id) ?? []) refused.add(`${from}/${key}`);
-      for (const x of typed) if (x.request === c.id) x.ok = c.ok;
+      if (!c.ok && c.aside) untold.add(c.id);
       windows[from]?.down.push({ ...c, id: c.id % APART });
     },
     open: async () => ({ ...workspace, persistent: true }),
@@ -65,33 +73,47 @@ async function setup(count: number) {
   });
   hosts.push(host);
   /** Die nächste Nachricht eines Fensters kommt im Worker an. */
-  const up = async (i: number) => { const m = windows[i]!.up.shift(); if (m) await host.handle(m);
-    // Angenommen heißt gespeichert. Titel zweier Fenster können zusammengeführt sein: Dann stehen die Zeichen in dieser Reihenfolge darin.
-    const has = (b: Block) => new Map(inputs([{ kind: "block", data: b }], []).map((f) => [f.field, f.value]));
-    for (const x of typed) if (m && x.request === m.id && x.ok) {
-      const now = [...has((host as unknown as { store: WorkspaceStore }).store.blocks.get(x.record)!)].find(([f]) => f === x.field)?.[1] ?? "";
-      let at = 0;
-      for (const c of now) if (c === x.value[at]) at++;
-      x.stored = now === x.value || (x.field === x.record && at === x.value.length);
-    }
-    await turn(); };
+  const up = async (i: number) => { const m = windows[i]!.up.shift(); if (m) await host.handle(m); await turn(); remember(); };
+  const remember = () => { clock++; for (const [k, v] of contents((host as unknown as { store: WorkspaceStore }).store.blocks.values())) stored.set(`${k}=${v}`, clock); };
   /** Die nächste Nachricht des Workers kommt im Fenster an. */
-  const down = async (i: number) => { const e = windows[i]!.down.shift(); if (e?.type === "reply") for (const x of typed) if (x.request === e.id + i * APART) x.told = true; if (e) windows[i]!.hear.forEach((f) => f({ data: e })); await turn(); };
+  const down = async (i: number) => {
+    const e = windows[i]!.down.shift(), aside = e?.type === "reply" && !e.ok && e.aside, before = aside ? contents(pages[i]!.store.blocks.values()) : undefined, told = notices.length;
+    if (e) windows[i]!.hear.forEach((f) => f({ data: e }));
+    await turn();
+    if (!before || !aside) return;
+    untold.delete((e as { id: number }).id + i * APART);
+    const now = contents(pages[i]!.store.blocks.values()), lines = linesOn(aside.title), gone = [...before].filter(([k, v]) => v !== "" && now.get(k) !== v && !safe(i, k, v) && !shownOn(lines, v));
+    if (notices.length !== told + 1) broken.push(`Fenster ${i} sagt nichts`);
+    for (const [k, v] of gone) broken.push(`Fenster ${i} verliert ${k}=${v}`);
+    // Ein Versprechen ohne Verlust ist auch falsch, wenn auf der Seite fehlt, was das Fenster weiter zeigt.
+    if (notices.at(-1)!.includes("Your version")) for (const [k, v] of before) if (v !== "" && k.startsWith(aside.record.data.id) && !safe(i, k, v) && !shownOn(lines, v)) broken.push(`Fenster ${i} verspricht ${k}=${v}`);
+  };
+  /** Eingaben, die weder gespeichert wurden noch in ihrem Fenster oder auf einer Seite stehen. Zusammengeführte Texte und Relationen zählen nicht. */
+  const gone = () => {
+    const shown = pages.map((p) => contents(p.store.blocks.values())), saved = copies((host as unknown as { store: WorkspaceStore }).store).flat();
+    return [...latest.values()].filter(({ window: i, field: k, value: v }) => v !== "" && !k.endsWith(" text") && !v.startsWith("[") && !safe(i, k, v) && shown[i]!.get(k) !== v && !shownOn(saved, v));
+  };
+  const linesOn = (title: string) => { const w = (host as unknown as { store: WorkspaceStore }).store; return [...w.blocks.values()].filter((b) => plainText(b.text) === title).flatMap((b) => w.children("b:" + b.id).map((id) => plainText(w.blocks.get(id)?.text))); };
   const settle = async () => { while (windows.some((w) => w.up.length + w.down.length)) for (let i = 0; i < count; i++) { await up(i); while (windows[i]!.down.length) await down(i); } };
   const wait = async <T>(p: Promise<T>): Promise<T> => { let over = false; void p.finally(() => { over = true; }); while (!over) { await settle(); await turn(); } return p; };
   const clients = windows.map((w, i) => new StoreClient({
     postMessage: (m) => {
       if (m.type === "applyLocal") {
         sent.set(m.id + i * APART, m.upserts.map(recordKey));
-        const fields = inputs(m.upserts, [...(m.expected ?? []), ...(m.restored ?? [])]);
-        for (const x of typed) if (x.window === i && !x.told && fields.some((f) => f.field === x.field)) x.over = true;
-        if (!m.stepped) for (const f of fields) if (f.value) typed.push({ ...f, window: i, request: m.id + i * APART });
+        dropping.set(m.id + i * APART, m.deletions);
+        const blocks = (rs: WireRecord[] = []) => contents(rs.flatMap((r) => (r.kind === "block" ? [r.data] : []))), before = blocks(m.expected);
+        clock++;
+        const after = blocks(m.upserts);
+        for (const k of before.keys()) if (!after.has(k)) latest.delete(`${i}/${k}`);
+        for (const [k, v] of after) if (before.get(k) !== v) { entered.set(`${i}/${k}=${v}`, clock); latest.set(`${i}/${k}`, { window: i, field: k, value: v }); }
       }
       w.up.push(structuredClone({ ...m, id: m.id + i * APART }));
     },
     addEventListener: (_t, f) => { w.hear.add(f); },
     removeEventListener: (_t, f) => { w.hear.delete(f); },
   }));
+  for (const c of clients) { const show = c.showNotice.bind(c); c.showNotice = (message) => { notices.push(message); show(message); }; }
+  const pages: PageReplica[] = [];
   await wait(clients[0]!.init({}));
   const worker = (host as unknown as { store: WorkspaceStore }).store;
   const { databaseID, properties } = createTaskTracker(worker, { parent: "w", title: "Tasks", undoable: false });
@@ -99,11 +121,11 @@ async function setup(count: number) {
   worker.transact("Columns", (tx) => { const d = worker.databases.get(databaseID)!; tx.put({ kind: "database", data: { ...d, properties: [...d.properties, { id: "S", name: "Amount", type: "number" }, { id: "C", name: "Count", type: "number" }, { id: "N", name: "Notes", type: "text" }, ...["W0", "W1", "W2"].map((id) => ({ id, name: id, type: "number" }))] } } as WireRecord); }, { undoable: false });
   const parents = ["Parent", "Other"].map((title) => addRow(worker, databaseID, { title })!);
   const tasks = ["One", "Two", "Three"].map((title) => addRow(worker, databaseID, { title })!);
-  const page = worker.databases.get(databaseID)!.blockID, pages: PageReplica[] = [];
+  const page = worker.databases.get(databaseID)!.blockID;
   for (const c of clients) pages.push(await wait(c.openPage(page)));
   const stores = pages.map((p) => p.store);
   await settle();
-  return { worker, persistence: workspace.persistence, stores, parents, tasks, databaseID, parent: properties.parent, refused, typed, notices, db, clients, up, down, settle, wait, f1Refused: () => pages[1]!.lastError !== undefined, /** Das Fenster ist weg, was noch unterwegs war auch. */ drop: (i: number) => { windows[i]!.up = []; windows[i]!.down = []; windows[i]!.hear.clear(); } };
+  return { worker, persistence: workspace.persistence, stores, parents, tasks, databaseID, parent: properties.parent, refused, kept, broken, untold, gone, notices, db, clients, up, down, settle, wait, f1Saved: (id: string) => !(pages[1] as unknown as { inflight: Map<string, number> }).inflight.has(`block:${id}`), f1Refused: () => pages[1]!.lastError !== undefined, /** Das Fenster ist weg, was noch unterwegs war auch. */ drop: (i: number) => { windows[i]!.up = []; windows[i]!.down = []; windows[i]!.hear.clear(); } };
 }
 
 const put = (s: WorkspaceStore, id: string, column: string, n: number) => s.transact("t", (tx) => { const b = s.blocks.get(id)!; tx.put({ kind: "block", data: { ...b, values: { ...b.values, [column]: num(n) } } as Block }); });
@@ -204,21 +226,29 @@ describe("Nach einem Widerspruch in einer Zelle", () => {
     expect(t.shows("S", "C")).toEqual(all(3, [5, 1]));
   });
 
-  it.each([["bevor der neue Stand da ist", false], ["danach", true]])("überschreibt ⌘Z den fremden Wert nicht (%s), und die Kopie behält das Getippte", async (_, settled) => {
+  it.each([["bevor der neue Stand da ist", false], ["danach", true]])("überschreibt ⌘Z den fremden Wert nicht (%s)", async (_, settled) => {
     const t = await refusedCell();
     if (settled) await t.settle();
     t.f1.undo();
     await t.settle();
-    expect(t.shows("S")).toEqual(all(3, [5]));
-    expect(copies(t.worker)).toEqual([["Amount: 6"]]);
+    expect(cells(t.worker, t.row, "S")).toEqual([5]);
+    if (settled) expect([t.shows("S"), named(t)]).toEqual([all(3, [5]), ["Amount: 6"]]);
+    else expect(new Set(t.notices)).toEqual(new Set([COPY_IT]));
   });
 
-  it("steht beim Weitertippen am selben Wert nur die letzte Fassung auf der Seite", async () => {
+  it("Weitertippen, bevor die Ablehnung da ist: Das Fenster behält es, und die nächste Eingabe bringt alles auf die Seite", async () => {
     const t = await refusedCell();
     put(t.f1, t.row, "S", 67);
     await t.settle();
-    expect(t.shows("S")).toEqual(all(3, [5]));
-    expect(copies(t.worker)).toEqual([["Amount: 67"]]);
+    expect([cells(t.worker, t.row, "S"), cells(t.f1, t.row, "S")]).toEqual([[5], [67]]);
+    expect(new Set(t.notices)).toEqual(new Set([COPY_IT]));
+    put(t.stores[0]!, t.row, "D", 1); // der Worker schickt den Record wieder: Ab da steht im Fenster, was er hat
+    await t.settle();
+    put(t.stores[0]!, t.row, "S", 8);
+    put(t.f1, t.row, "S", 678);
+    await t.settle();
+    expect(t.shows("S")).toEqual(all(3, [8]));
+    expect(named(t)).toContain("Amount: 678");
   });
 
   it("war der Speicher voll, gilt danach dasselbe", async () => {
@@ -230,21 +260,6 @@ describe("Nach einem Widerspruch in einer Zelle", () => {
     await vi.waitFor(async () => { await t.settle(); expect(t.shows("S", "C")).toEqual(all(3, [6, 1])); }, 6000);
     expect(copies(t.worker)).toEqual([["Amount: 5"]]);
   }, 10_000);
-
-  it("wird beim Neuladen nachgeholt, was noch unterwegs war; der fremde Wert bleibt", async () => {
-    const t = await refusedCell(), kept = new Map<string, string>();
-    const storage = { get length() { return kept.size; }, key: (i: number) => [...kept.keys()][i] ?? null, getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
-    put(t.f1, t.row, "C", 1);
-    await t.up(0);
-    put(t.stores[0]!, t.row, "D", 9);
-    await t.up(0);
-    t.clients[1]!.journalUnsaved(storage);
-    t.drop(1);
-    await t.wait(t.clients[0]!.replayJournal(storage));
-    await t.settle();
-    expect(cells(t.worker, t.row, "S", "C", "D")).toEqual([5, 1, 9]);
-    expect(copies(t.worker)).toEqual([["Amount: 6"]]);
-  });
 });
 
 /** Ein zweites Gerät am selben Server wie der Worker. `sync` gleicht erst das andere Gerät ab, dann dieses. */
@@ -376,25 +391,15 @@ describe("Jede abgelehnte Eingabe bleibt erhalten", () => {
     expect(new Set(t.notices).size).toBe(2);
   });
 
-  it("zwei Geräte lehnen gegen denselben Stand ab: Nach dem Abgleich sind beide Seiten da", async () => {
-    const t = await setup(2), d = await devices(t), row = t.parents[0]!;
-    const line = { id: `${row}:S`, text: "Amount: 8" };
-    put(t.stores[0]!, row, "S", 5);
-    put(t.stores[1]!, row, "S", 6);
-    await t.settle();
-    // Dieselbe Zelle, am anderen Gerät abgelehnt: eigener Stempel, eigene Seite.
-    keepCopy(d.b, [{ ...line, stamp: "1:0:BBBBBBBB" }]);
-    await d.sync(3);
-    expect([t.worker, d.b, d.server].map((s) => copies(s).flat().sort())).toEqual(all(3, ["Amount: 6", "Amount: 8"]));
-  });
-
   it("was jemand auf der Seite geändert hat, überschreibt die nächste Ablehnung nicht", async () => {
     const t = await refusedCell();
     await t.up(0);
     await t.up(1);
+    await t.settle();
     const page = [...t.worker.blocks.values()].find((b) => plainText(b.text).startsWith("Recovered: "))!;
     t.worker.setText(t.worker.children("b:" + page.id)[0]!, "My notes");
     t.worker.setText(page.id, "Recovered: mine");
+    put(t.stores[0]!, t.row, "S", 9);
     put(t.f1, t.row, "S", 7);
     await t.settle();
     expect(copies(t.worker)).toEqual([["My notes", "Amount: 7"]]);
@@ -405,11 +410,39 @@ describe("Jede abgelehnte Eingabe bleibt erhalten", () => {
     const t = await refusedCell();
     await t.up(0);
     await t.up(1);
+    await t.settle();
     const page = [...t.worker.blocks.values()].find((b) => plainText(b.text).startsWith("Recovered: "))!;
     trashPages(t.worker, [page.id]);
+    put(t.stores[0]!, t.row, "S", 9);
     put(t.f1, t.row, "S", 7);
     await t.settle();
     expect(named(t)).toEqual(["Amount: 7"]);
+  });
+
+  it("ein zweites Gerät ändert die Seite, und das ist noch nicht abgeglichen: Die nächste Ablehnung nimmt die Änderung nicht zurück", async () => {
+    const t = await refusedCell(), d = await devices(t);
+    await t.settle();
+    await d.sync(2);
+    const line = [...d.b.blocks.values()].find((b) => plainText(b.text) === "Amount: 6" && b.type === "text")!;
+    d.b.setText(line.id, "Edited there");
+    put(t.stores[0]!, t.row, "S", 9);
+    put(t.f1, t.row, "S", 7);
+    await t.settle();
+    await d.sync(3);
+    expect([t.worker, d.b, d.server].map((s) => copies(s))).toEqual(all(3, [["Edited there", "Amount: 7"]]));
+  });
+
+  it("zwei Fenster geben abwechselnd in dieselbe Zelle ein: höchstens eine Seite je Fenster, und nichts fehlt", async () => {
+    const t = await setup(2), row = t.parents[0]!;
+    for (let n = 1; n <= 12; n += 2) {
+      put(t.stores[0]!, row, "S", n);
+      put(t.stores[1]!, row, "S", n + 1);
+      if (n % 4 === 1) await t.up(1);
+      await t.settle();
+    }
+    expect(copies(t.worker)).toHaveLength(2);
+    expect(copies(t.worker).flat()).toHaveLength(6);
+    expect([t.broken, [...t.untold]]).toEqual([[], []]);
   });
 
   it("zwei Fenster tippen in verschiedene Zellen derselben Tabellenzeile: beides bleibt", async () => {
@@ -443,11 +476,11 @@ describe("Jede abgelehnte Eingabe bleibt erhalten", () => {
     ["Häkchen neben Text", (s: WorkspaceStore, i: number) => s.transact("t", (tx) => tx.update("TEXT", (b) => { b.text = `v${i}`; if (i) b.props = { ...b.props, checked: true }; })), (s: WorkspaceStore) => [plainText(s.blocks.get("TEXT")?.text), s.blocks.get("TEXT")?.props?.checked], ["v1", true]],
     ["Ansicht", (s: WorkspaceStore, i: number) => { const v = [...s.views.values()][0]!; s.transact("t", (tx) => tx.put({ kind: "view", data: { ...v, name: `v${i}` } })); }, (s: WorkspaceStore) => [...s.views.values()][0]!.name, "v1"],
     ["Datenbanktitel", (s: WorkspaceStore, i: number) => { const d = [...s.databases.values()][0]!; s.transact("t", (tx) => tx.put({ kind: "database", data: { ...d, title: `v${i}` } })); }, (s: WorkspaceStore) => [...s.databases.values()][0]!.title, "v1"],
-  ] as [string, (s: WorkspaceStore, i: number) => void, (s: WorkspaceStore) => unknown, unknown][])("%s lässt sich nicht als Text sichern: bleibt im Fenster, auch wenn danach noch etwas ankommt", async (_, edit, shown, kept) => {
+  ] as [string, (s: WorkspaceStore, i: number) => void, (s: WorkspaceStore) => unknown, unknown][])("%s lässt sich nicht als Text sichern: bleibt im Fenster", async (_, edit, shown, kept) => {
     const t = await onPage(3), before = JSON.stringify(shown(t.worker));
-    edit(t.stores[1]!, 1);
-    await later();
     edit(t.stores[0]!, 0);
+    await later();
+    edit(t.stores[1]!, 1);
     t.stores[1]!.setText(t.tasks[0]!, "Elsewhere");
     await t.up(0);
     await t.settle();
@@ -455,84 +488,131 @@ describe("Jede abgelehnte Eingabe bleibt erhalten", () => {
     expect(shown(t.stores[1]!)).toEqual(kept);
     expect(shown(t.stores[2]!)).toEqual(shown(t.worker));
     expect(t.notices).toEqual(["Changed in another window. This edit wasn’t saved. Copy your changes before reopening."]);
-    await later();
-    setProps(t.stores[0]!, "TEXT", { color: "red" } as Block["props"]);
-    await t.settle();
-    expect(shown(t.stores[1]!)).toEqual(kept);
     expect(plainText(t.worker.blocks.get(t.tasks[0]!)?.text)).toBe("Elsewhere");
   });
 
-  it("bleibt eine Datei im Fenster, überlebt sie auch eine Eingabe, die schon unterwegs war", async () => {
-    const t = await onPage(2), f1 = t.stores[1]!;
-    setProps(t.stores[0]!, "TEXT", asset(0));
-    setProps(f1, "TEXT", asset(1));
-    f1.setText("TEXT", "more");
-    await t.settle();
-    expect(f1.blocks.get("TEXT")).toMatchObject({ text: "more", props: asset(1) });
-    expect(t.worker.blocks.get("TEXT")).toMatchObject({ text: "start", props: asset(0) });
-    f1.transact("t", (tx) => tx.update("TEXT", (b) => { b.props = { ...b.props, ...asset(0) }; }));
-    await t.settle();
-    expect([t.worker, ...t.stores].map((s) => [s.blocks.get("TEXT")?.text, s.blocks.get("TEXT")?.props?.asset])).toEqual(all(3, ["more", asset(0).asset]));
-  });
-
-  it("bleibt eine Datei im Fenster, auch wenn danach Echtzeit-Text aus demselben Block gespeichert wird", async () => {
-    const t = await onPage(2), f1 = t.stores[1]!;
-    setProps(t.stores[0]!, "TEXT", asset(0));
-    setProps(f1, "TEXT", asset(1));
-    await t.settle();
-    f1.transact("Live", (tx) => tx.update("TEXT", (b) => { b.text = "live"; }), { derived: true });
-    await t.settle();
-    await later();
-    setProps(t.stores[0]!, "TEXT", { color: "red" } as Block["props"]);
-    await t.settle();
-    expect(f1.blocks.get("TEXT")?.props?.asset).toEqual(asset(1).asset);
-    expect(t.worker.blocks.get("TEXT")).toMatchObject({ text: "live", props: asset(0) });
-  });
-
-  it("wiederholt ⇧⌘Z eine Eingabe und wird abgelehnt, liegt sie auf der Seite", async () => {
+  it("eine zweite Eingabe derselben Zelle, deren erste schon gespeichert war, liegt auf der Seite, auch wenn sie dasselbe sagt wie früher", async () => {
     const t = await setup(2), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore], row = t.parents[0]!;
-    put(f1, row, "S", 6);
-    f1.undo();
+    put(f1, row, "S", 1);
     await t.settle();
-    put(f0, row, "S", 5);
-    f1.redo();
+    put(f1, row, "S", 2);
     await t.settle();
-    expect(named(t)).toEqual(["Amount: 6"]);
+    put(f0, row, "S", 9);
+    put(f1, row, "S", 1);
+    await t.settle();
+    expect(named(t)).toEqual(["Amount: 1"]);
+    expect(t.broken).toEqual([]);
   });
 
-  it("abgelehnt, und das Fenster lädt neu, bevor es davon weiß: eine Seite, nicht zwei", async () => {
-    const t = await refusedCell(), kept = new Map<string, string>();
-    const storage = { get length() { return kept.size; }, key: (i: number) => [...kept.keys()][i] ?? null, getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
-    await t.up(0);
-    await t.up(1);
-    t.clients[1]!.journalUnsaved(storage);
-    t.drop(1);
-    await t.wait(t.clients[0]!.replayJournal(storage));
+  it("ein Feld geleert, das andere geändert: Das Leeren stünde nicht auf der Seite, also bleibt alles im Fenster", async () => {
+    const t = await onPage(2), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore];
+    t.worker.setText("TEXT", "start");
+    f0.transact("t", (tx) => tx.update("TEXT", (b) => { b.text = "theirs"; b.props = { caption: "theirs" }; }));
+    f1.transact("t", (tx) => tx.update("TEXT", (b) => { b.text = ""; b.props = { caption: "mine" }; }));
     await t.settle();
-    expect(copies(t.worker)).toEqual([["Amount: 6"]]);
-    expect(t.notices.at(-1)).toContain("“Recovered: Amount: 6”");
+    expect([plainText(f1.blocks.get("TEXT")?.text), f1.blocks.get("TEXT")?.props?.caption]).toEqual(["", "mine"]);
+    expect(t.notices).toEqual([COPY_IT]);
   });
 
-  it("nachgeholt nach dem Neuladen: auch eine Tabellenzelle geht nicht verloren", async () => {
-    const t = await onPage(2), kept = new Map<string, string>();
-    const storage = { get length() { return kept.size; }, key: (i: number) => [...kept.keys()][i] ?? null, getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
-    setCell(t.stores[1]!, "ROW", 1, "right");
-    await later();
-    setCell(t.stores[0]!, "ROW", 0, "left");
-    await t.up(0);
-    t.clients[1]!.journalUnsaved(storage);
-    t.drop(1);
-    await t.wait(t.clients[0]!.replayJournal(storage));
-    await t.settle();
-    expect(t.worker.blocks.get("ROW")?.props?.cells).toEqual(["left", ""]);
-    expect(named(t)).toEqual(["right"]);
-  });
-
-  it("einem Gast verspricht der Hinweis nicht, dass die Seite das Neuladen übersteht", async () => {
+  it("für einen Gast und ohne dauerhaften Speicher gibt es keine eigene Seite: alles bleibt im Fenster", async () => {
     const t = await refusedCell();
     t.worker.userID = "g-1";
     await t.settle();
-    expect(t.notices).toEqual(["Changed in another window. Your version is on the page “Recovered: Amount: 6”, only in this browser. Copy it before you reload."]);
+    expect(cells(t.f1, t.row, "S")).toEqual([6]);
+    expect([t.notices, copies(t.worker)]).toEqual([[COPY_IT], []]);
+  });
+});
+
+const PICTURE = { id: "X", type: "image", props: { asset: { id: "A", name: "photo.png" } } } as unknown as Partial<Block>;
+const PARAGRAPH = { id: "X", type: "text", text: "keep me" } as Partial<Block>;
+
+describe("Was nicht nachweislich ganz auf der Seite steht, bleibt im Fenster, und der Hinweis rät zum Kopieren", () => {
+  it.each([["Absatz", PARAGRAPH], ["Bild", PICTURE]])("⌘Z holt einen gelöschten Block zurück und wird abgelehnt (%s)", async (_, extra) => {
+    const t = await onPage(2, [extra]), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore], before = f1.blocks.get("X")!;
+    f1.transact("Replace", (tx) => { tx.update("TEXT", (b) => { b.text = "new"; }); tx.remove("block:X"); });
+    await t.settle();
+    f0.setText("TEXT", "first");
+    f1.undo();
+    await t.settle();
+    expect(f1.blocks.get("X")).toMatchObject({ type: before.type, ...(before.text === undefined ? {} : { text: before.text }), ...(before.props ? { props: before.props } : {}) });
+    expect(plainText(t.worker.blocks.get("TEXT")?.text)).toBe("first");
+    expect(t.notices).toEqual([COPY_IT]);
+  });
+
+  it.each([["Absatz", PARAGRAPH], ["Bild", PICTURE]])("⇧⌘Z fügt einen Block wieder ein und wird abgelehnt (%s)", async (_, extra) => {
+    const t = await onPage(2), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore], at = f1.now();
+    f1.transact("Insert", (tx) => { tx.update("TEXT", (b) => { b.text = "new"; }); tx.put({ kind: "block", data: { parent: f1.blocks.get("TEXT")!.parent, sk: "zz", createdAt: at, updatedAt: at, ...extra } as Block }); });
+    f1.undo();
+    await t.settle();
+    f0.setText("TEXT", "first");
+    f1.redo();
+    await t.settle();
+    expect(f1.blocks.get("X")).toMatchObject(extra);
+    expect(t.notices).toEqual([COPY_IT]);
+  });
+
+  it("⌘Z an einer einzelnen Zelle wird abgelehnt", async () => {
+    const t = await setup(2), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore], row = t.parents[0]!;
+    put(f1, row, "S", 1);
+    await t.settle();
+    put(f1, row, "S", 6);
+    await t.settle();
+    put(f0, row, "S", 5);
+    f1.undo();
+    await t.settle();
+    expect([t.worker, f1].map((s) => cells(s, row, "S"))).toEqual([[5], [1]]);
+    expect([t.notices, copies(t.worker)]).toEqual([[COPY_IT], []]);
+  });
+
+  it("zusammengeführt gespeichert, und das Fenster weiß es noch nicht: Die nächste, abgelehnte Eingabe setzt es nicht zurück", async () => {
+    const t = await setup(2), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore], row = t.parents[0]!;
+    f0.transact("t", (tx) => tx.update(row, (b) => { b.text = "Parent, theirs"; b.values = { ...b.values, S: num(5) }; }));
+    await t.up(0);
+    f1.setText(row, "mine, Parent");
+    await t.up(1);
+    while (f1.blocks.get(row)!.text === "mine, Parent" && !t.f1Saved(row)) await t.down(1);
+    put(f1, row, "S", 6);
+    await t.up(1);
+    expect(plainText(t.worker.blocks.get(row)?.text)).toBe("mine, Parent, theirs");
+    await t.settle();
+    expect([t.notices, copies(t.worker)]).toEqual([[COPY_IT], []]);
+  });
+
+  it("eine neue Zeile neben einer abgelehnten Datei, eine weitere Zelle ist schon unterwegs: Die nächste Eingabe speichert sie", async () => {
+    const t = await onPage(2), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore], at = f1.now();
+    const file = (i: number) => ({ asset: { id: `A${i}`, name: `f${i}.png` } }) as unknown as Block["props"];
+    setProps(f0, "TEXT", file(0));
+    f1.transact("Paste", (tx) => {
+      tx.update("TEXT", (b) => { b.props = { ...b.props, ...file(1) }; });
+      tx.put({ kind: "block", data: { id: "NEW", type: "page", parent: `d:${t.databaseID}`, sk: "zz", text: "Fresh", values: { N: { text: { _0: "note" } }, S: num(3) }, createdAt: at, updatedAt: at } as unknown as Block });
+    });
+    put(f1, "NEW", "C", 4);
+    await t.settle();
+    expect(f1.blocks.get("NEW")).toMatchObject({ text: "Fresh", values: { N: { text: { _0: "note" } }, S: num(3), C: num(4) } });
+    expect(f1.blocks.get("TEXT")?.props).toMatchObject(file(1)!);
+    expect(new Set(t.notices)).toEqual(new Set([COPY_IT]));
+    put(f1, "NEW", "W0", 5);
+    await t.settle();
+    for (const s of [t.worker, ...t.stores]) expect(s.blocks.get("NEW")).toMatchObject({ text: "Fresh", values: { N: { text: { _0: "note" } }, S: num(3), C: num(4), W0: num(5) } });
+  });
+
+  it("ein Absatz kommt in einen neuen Umschalter und wird abgelehnt: Gespeichert ist danach kein leerer Umschalter", async () => {
+    const t = await onPage(2), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore], at = f1.now(), parent = f1.blocks.get("TEXT")!.parent;
+    f0.setText("TEXT", "theirs");
+    f1.transact("Wrap", (tx) => { tx.put({ kind: "block", data: { id: "TOGGLE", type: "toggle", parent, sk: "zz", text: "Title", createdAt: at, updatedAt: at } as Block }); tx.update("TEXT", (b) => { b.parent = "b:TOGGLE"; b.text = "mine"; }); });
+    await t.settle();
+    expect(t.worker.blocks.has("TOGGLE")).toBe(false);
+    expect([f1.blocks.get("TOGGLE")?.text, f1.blocks.get("TEXT")?.text]).toEqual(["Title", "mine"]);
+    expect(t.notices).toEqual([COPY_IT]);
+  });
+
+  it("nur das erste von mehreren Zeichen wird abgelehnt: kein Versprechen für das ganze Wort", async () => {
+    const t = await onPage(2), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore];
+    f0.setText("TEXT", "other words");
+    for (const text of ["v", "ve", "ver", "vers"]) f1.setText("TEXT", text);
+    await t.settle();
+    expect(t.notices.length).toBeGreaterThan(0);
+    expect(t.notices.filter((n) => n !== COPY_IT)).toEqual([]);
   });
 });
 
@@ -546,15 +626,29 @@ const random = (seed: number) => () => {
 const sorted = (v: object | undefined) => Object.entries(v ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, idsIn(x as PropertyValue).length ? [...idsIn(x as PropertyValue)].sort() : x]);
 const RUNS = Number(process.env.BASED_WINDOW_RUNS ?? 40), STEPS = 40;
 
-it.each([["Felder und Relationen", false, false], ["dazu Rückgängig und Wiederholen", true, false], ["dazu dieselbe Zelle in allen Fenstern", true, true], ["dazu Löschen und gleich zurückholen", true, false, "gleich"], ["alles zusammen", true, true, "gleich"], ["dazu Löschen und später zurückholen", false, false, "später"]] as [string, boolean, boolean, string?][])("drei Fenster durcheinander, %s: Nichts geht still verloren, und alle zeigen dasselbe", async (_, undoing, sameCell, restoring) => {
-  const bad: string[] = [];
-  let refusedRuns = 0, oneSided = 0;
+/** Eine Bearbeitung über mehrere Blöcke: ersetzen und löschen, einfügen, oder eine Datei samt neuer Zeile. */
+function severalBlocks(s: WorkspaceStore, databaseID: string, kind: number, tag: string, n: number) {
+  const at = s.now(), parent = s.blocks.get("TEXT")!.parent, extra = [...s.blocks.values()].filter((b) => b.parent === parent && b.id.startsWith("P"));
+  const add = (b: Partial<Block>) => ({ kind: "block", data: { createdAt: at, updatedAt: at, ...b } as Block }) as WireRecord;
+  s.transact("Several", (tx) => {
+    if (kind < 0.35 && extra.length) { tx.update("TEXT", (b) => { b.text = `text ${tag}`; }); tx.remove(`block:${extra[n % extra.length]!.id}`); }
+    else if (kind < 0.7) { tx.update("TEXT", (b) => { b.text = `text ${tag}`; }); tx.put(add({ id: `P${tag}`, type: "text", parent, sk: `zz${n}`, text: `paragraph ${tag}` })); }
+    else {
+      tx.update("TEXT", (b) => { b.props = { ...b.props, asset: { id: `A${tag}`, name: `${tag}.png` } } as unknown as Block["props"]; });
+      tx.put(add({ id: `R${tag}`, type: "page", parent: `d:${databaseID}`, sk: `zz${n}`, text: `row ${tag}`, values: { N: { text: { _0: `note ${tag}` } } as PropertyValue, C: num(1000 + n) } }));
+    }
+  });
+}
+
+it.each([["Felder und Relationen", {}], ["dazu Rückgängig und Wiederholen", { undoing: true }], ["dazu dieselbe Zelle in allen Fenstern", { undoing: true, sameCell: true }], ["dazu Löschen und gleich zurückholen", { undoing: true, restoring: "gleich" }], ["dazu mehrere Blöcke, neue Zeilen und Dateien", { undoing: true, sameCell: true, several: true }], ["alles zusammen", { undoing: true, sameCell: true, several: true, restoring: "gleich" }], ["Löschen und später zurückholen", { restoring: "später" }]] as [string, { undoing?: boolean; sameCell?: boolean; several?: boolean; restoring?: string }][])("drei Fenster durcheinander, %s: Kein Fenster gibt etwas auf, das nicht gespeichert ist oder auf der genannten Seite steht", async (_, mode) => {
+  const { undoing, sameCell, several, restoring } = mode, bad: string[] = [];
+  let refusedRuns = 0, oneSided = 0, promises = 0, stuck = 0, goneAfterNotice = 0;
   for (let seed = 1; seed <= RUNS; seed++) {
-    const t = await onPage(3), next = random(seed), pick = <T>(xs: readonly T[]): T => xs[Math.floor(next() * xs.length)]!;
+    const t = await onPage(3, several ? [{ id: "P0", type: "text", text: "paragraph 0" }, { id: "P1", type: "text", text: "paragraph 1" }] : []), next = random(seed), pick = <T>(xs: readonly T[]): T => xs[Math.floor(next() * xs.length)]!;
     const rows = [...t.parents, ...t.tasks];
     const back: (() => void)[] = [], shown = new Map<string, unknown>(), has = (s: WorkspaceStore) => rows.filter((r) => s.blocks.has(r));
     for (let n = 1; n <= STEPS; n++) {
-      const i = Math.floor(next() * 3), s = t.stores[i]!, what = next();
+      const i = Math.floor(next() * 3), s = t.stores[i]!, what = next(), tag = `${i}-${n}`;
       for (const r of has(s)) shown.set(`${i}/${r}`, cells(s, r, `W${i}`)[0]);
       if (restoring && what > 0.94) {
         const row = pick(rows);
@@ -565,10 +659,12 @@ it.each([["Felder und Relationen", false, false], ["dazu Rückgängig und Wieder
         else back.push(() => s.undoStep(step));
       } else if (restoring === "später" && back.length && what > 0.9) back.shift()!();
       else if (restoring && !(t.parents.some((r) => s.blocks.has(r)) && t.tasks.some((r) => s.blocks.has(r)))) await t.down(i);
-      // Alles, was sich Fenster teilen: Titel, und die beiden Zellen einer einfachen Tabelle. Jeder Wert kommt nur einmal vor.
-      else if (sameCell && what < 0.03) s.setText(pick(has(s)), String.fromCharCode(97 + i) + n + String.fromCharCode(97 + i));
-      else if (sameCell && what < 0.07) setCell(s, "ROW", next() < 0.5 ? 0 : 1, `cell ${i}/${n}`);
-      else if (what < 0.25) put(s, pick(restoring ? has(s) : rows), sameCell && what < 0.13 ? "S" : `W${i}`, n);
+      // Was sich Fenster teilen. Jeder Wert kommt nur einmal vor.
+      else if (sameCell && what < 0.03) s.setText(pick(has(s)), `title ${tag}`);
+      else if (sameCell && what < 0.07) setCell(s, "ROW", next() < 0.5 ? 0 : 1, `cell ${tag}`);
+      else if (several && what < 0.14) severalBlocks(s, t.databaseID, next(), tag, n);
+      else if (several && what < 0.16) put(s, pick([...s.blocks.values()].filter((b) => b.id.startsWith("R") && b.type === "page" && b.parent === `d:${t.databaseID}`).map((b) => b.id).concat(has(s))), "S", n);
+      else if (what < 0.25) put(s, pick(restoring ? has(s) : rows), sameCell && what < 0.19 ? "S" : `W${i}`, n);
       else if (what < 0.4) setRelation(s, pick(restoring ? t.tasks.filter((r) => s.blocks.has(r)) : t.tasks), t.parent, next() < 0.25 ? [] : [pick(restoring ? t.parents.filter((r) => s.blocks.has(r)) : t.parents)]);
       else if (what < 0.5 && undoing) { if (next() < 0.7) s.undo(); else s.redo(); }
       else if (what < 0.75) await t.up(i);
@@ -582,20 +678,23 @@ it.each([["Felder und Relationen", false, false], ["dazu Rückgängig und Wieder
     // Hatte das Fenster die Zeile gerade gelöscht und sie steht am Ende doch (abgelehnt oder woanders zurückgeholt), gilt der Wert davor.
     const own = last.map((xs, i) => xs.map((x, at) => (there[i]!.has(rows[at]!) || t.worker.blocks.has(rows[at]!) ? x : undefined)));
     const all = [t.worker, ...t.stores];
-    // Was in den eigenen Spalten steht, muss überall ankommen. Hat ein anderes Fenster die Zeile inzwischen gelöscht, wird
-    // es abgelehnt: Dann muss es auf der eigenen Seite stehen.
-    const saved = new Set(named(t));
-    // Jede abgelehnte Eingabe liegt auf einer Seite, die ein Hinweis nennt, oder steht noch in ihrem Fenster.
-    const gone = t.typed.filter((x) => x.stored === false || x.ok === false && !x.over && !saved.has(x.value) && !inputs([...t.stores[x.window]!.blocks.values()].map((data) => ({ kind: "block", data }) as WireRecord), []).some((f) => f.field === x.field && f.value === x.value));
-    const lost = t.stores.some((_s, i) => all.some((x) => rows.some((r, at) => cells(x, r, `W${i}`)[0] !== own[i]![at] && !(t.refused.has(`${i}/block:${r}`) && saved.has(`W${i}: ${own[i]![at]}`)))));
-    const apart = t.stores.some((s) => rows.some((r) => JSON.stringify(sorted(s.blocks.get(r)?.values)) !== JSON.stringify(sorted(t.worker.blocks.get(r)?.values))));
+    // Mit Hinweis abgelehnt: Diese Zeile darf in diesem Fenster anders stehen. Alles Übrige muss trotzdem stimmen.
+    const told = (i: number, r: string) => t.refused.has(`${i}/block:${r}`) || (!t.stores[i]!.blocks.has(r) && t.kept.has(`${i}/block:${r}`));
+    const lost = t.stores.some((_s, i) => all.some((x, n) => rows.some((r, at) => !told(i, r) && !(n > 0 && told(n - 1, r)) && cells(x, r, `W${i}`)[0] !== own[i]![at])));
+    const differs = (s: WorkspaceStore, r: string) => JSON.stringify(sorted(s.blocks.get(r)?.values)) !== JSON.stringify(sorted(t.worker.blocks.get(r)?.values));
+    const apart = t.stores.some((s, i) => rows.some((r) => !told(i, r) && differs(s, r)));
+    const gone = t.gone(), silent = gone.filter((x) => !t.refused.has(`${x.window}/block:${x.field.split(" ")[0]}`));
     if (t.refused.size) refusedRuns++;
-    if (lost || apart || gone.length) bad.push(`${seed}:${lost ? " verloren" : ""}${apart ? " verschieden" : ""}${gone.map((x) => ` weg ${x.value}`).join("")}`);
+    promises += t.notices.filter((n) => n.includes("Your version")).length;
+    stuck += t.stores.reduce((n, s) => n + rows.filter((r) => differs(s, r)).length, 0);
+    goneAfterNotice += gone.length - silent.length;
+    if (lost || apart || silent.length || t.broken.length || t.untold.size) bad.push(`${seed}:${lost ? " verloren" : ""}${apart ? " verschieden" : ""}${t.untold.size ? " ohne Hinweis" : ""}${silent.map((x) => ` still weg ${x.window}/${x.field}=${x.value}`).join("")} ${t.broken.join("; ")}`);
     // Nur gezählt: Ein Fenster kennt manchmal erst eine Seite einer Relation und schreibt dann auch nur diese (#984).
     const links = (r: string) => Object.values(t.worker.blocks.get(r)?.values ?? {}).flatMap(idsIn);
     if (rows.some((r) => links(r).some((to) => !links(to).includes(r)))) oneSided++;
     hosts.splice(0).forEach((h) => h.stop());
   }
-  if (process.env.BASED_WINDOW_RUNS) process.stderr.write(`FUZZ ${JSON.stringify({ undoing, sameCell, restoring, runs: RUNS, refusedRuns, oneSided, bad: bad.length, first: bad.slice(0, 15) })}\n`);
+  // `stuck`: Zeilen, die am Ende in einem Fenster anders stehen als gespeichert. `goneAfterNotice`: abgelehnt, und danach kam im Fenster etwas Neueres an.
+  if (process.env.BASED_WINDOW_RUNS) process.stderr.write(`FUZZ ${JSON.stringify({ ...mode, runs: RUNS, refusedRuns, oneSided, promises, stuck, goneAfterNotice, bad: bad.length, first: bad.slice(0, 8) })}\n`);
   expect(bad).toEqual([]);
 }, 120_000);
