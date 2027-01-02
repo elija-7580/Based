@@ -13,6 +13,7 @@ gespeichert ist (docs/data-format.md: nur additiv, kein Workspace-weites Umschre
 | Tracker-Aufgabe | Zeile einer Datenbank mit `props.tracker: "tasks"` am Datenbank-Block | Block-ID der Zeile | Personen-Feld: „me“, Name, `agent:<id>`, `squad:<id>` | Läufe mit `taskRowID` |
 | Request (Auftrag an den Hauptagenten) | `agentTask` (task.ts), Zustandsmaschine received … done | Record-ID | immer der Hauptagent | Lauf `kind: "main"` mit `taskID` |
 | Workflow-Schritt | kein eigener Record; `props.taskWorkflow` am Tracker-Block | – | Handler des Schritts | Lauf mit `assignee: "workflow:<status>:<wert>"` und `taskRowID` |
+| Vorbereitung („Prepare it“) | kein eigener Record; die Zeile bleibt, wie sie ist | – | Main Agent | Lauf mit `assignee: "prepare:<wert>"` und `taskRowID` |
 | @Erwähnung | `taskComment` mit `rowID` | Kommentar-ID | erwähnter Agent/Squad | Lauf mit `assignee: "comment:<wert>"` und `taskRowID`; Antwort als Kommentar mit abgeleiteter ID |
 | „Assign task“ im Bereich Agents | kein eigener Record | Lauf-ID | Agent oder Squad | der Lauf selbst, Nachfragen mit `parentID` |
 | Rückfrage/Freigabe | Lauf `kind: "request"`, `status: "needsYou"`, `approval` | Lauf-ID | Mensch | – (das ist eine Entscheidung, keine Aufgabe; siehe inbox-contract.md) |

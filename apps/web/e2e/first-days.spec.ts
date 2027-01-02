@@ -281,17 +281,26 @@ test("scheitert der Lauf, steht das da und der Weg zu ihm; der nächste Tag blei
   } finally { await close(); }
 });
 
-test("fragt der Agent zurück, steht die Frage darüber und der Schritt gilt nicht als getan", async ({ playwright, browserName, baseURL }) => {
+test("arbeitet schon ein Agent oder fragt er zurück, sagt der Schritt das und gilt nicht als getan", async ({ playwright, browserName, baseURL }) => {
   const { page, close } = await fresh(playwright, browserName, baseURL!);
   try {
     await plan(page);
-    // Als hätte „Prepare it“ diesen Lauf gestartet: Daran, dass er nur vorbereitet, erkennt ihn der Schritt.
-    await page.evaluate(async (row) => {
-      await (globalThis as unknown as Globals).__based.client.agents({ op: "createRun", data: {
-        kind: "subagent", status: "needsYou", agentID: "00000000-0000-4000-8000-0000000a6e17", title: "Write the agenda", instructions: "Write the agenda", taskRowID: row, assignee: "prepare:00000000-0000-4000-8000-0000000a6e17",
-        approval: { callID: "c1", name: "create_page", arguments: { title: "Agenda" }, input: "{\"title\":\"Agenda\"}" },
-      } });
-    }, await taskID(page));
+    const row = await taskID(page);
+    // `assignee` sagt, ob der Lauf nur vorbereitet; daran erkennt ihn der Schritt.
+    const ask = (assignee: string) => page.evaluate(async ([taskRowID, by]) => ((await (globalThis as unknown as Globals).__based.client.agents({ op: "createRun", data: {
+      kind: "subagent", status: "needsYou", agentID: "00000000-0000-4000-8000-0000000a6e17", title: "Write the agenda", instructions: "Write the agenda", taskRowID, assignee: by,
+      approval: { callID: "c1", name: "create_page", arguments: { title: "Agenda" }, input: "{\"title\":\"Agenda\"}" },
+    } })) as { id: string }).id, [row, assignee] as const);
+    // Ein gewöhnlicher Auftrag an der Aufgabe: kein zweiter daneben, der Schritt führt zu dem, der läuft
+    const other = await ask("agent:00000000-0000-4000-8000-0000000a6e17");
+    await expect(step(page, "prepare")).toContainText("An agent is already working on this task.");
+    await expect(step(page, "prepare").getByRole("button")).toHaveText(["Open run"]);
+    expect(await doneSteps(page)).toEqual(["setup", "plan"]);
+    await shots(page, "10-busy");
+    await page.evaluate((id) => (globalThis as unknown as Globals).__based.client.agents({ op: "updateRun", id, patch: { status: "cancelled" } }), other);
+    await expect(step(page, "prepare")).not.toContainText("already working");
+
+    await ask("prepare:agent:00000000-0000-4000-8000-0000000a6e17");
     await expect(step(page, "prepare")).toContainText("Waiting for your answer under Needs you");
     expect(await doneSteps(page)).toEqual(["setup", "plan"]);
     await expect(step(page, "prepare").getByRole("button")).toHaveCount(0);
