@@ -40,7 +40,7 @@ const claudeRule = (r: PermissionRule) => (r.pattern === undefined ? r.tool : `$
  */
 export function containedRefusal(agent: AgentDefinition): string | undefined {
   return agent.id === "claude" ? undefined
-    : `${agent.name} can't run work that another account asked for, because Based can't switch off its access to this computer. Use the Claude plan or an API key for it.`;
+    : `${agent.name} can't run work another account took part in, because Based can't switch off its access to this computer. Use the Claude plan or an API key for it.`;
 }
 
 /** Falls die CLI eines dieser Werkzeuge trotzdem anfragt: ablehnen, auch wenn jemand zustimmen würde. */

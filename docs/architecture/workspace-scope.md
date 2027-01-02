@@ -69,8 +69,11 @@ Besitzer sie neu an. Eine ausdrückliche Delegation einzelner Verbindungen gibt 
 
 ## Geprüfte Zugriffsmatrix
 
-Der [Routentest](../../apps/server/test/access-matrix.test.ts) ruft jede Serverroute mit jeder Art von Zugang auf. Eine
-neue Route fällt auf, bis ihre Freigabe entschieden ist. Der [Inhaltstest](../../apps/server/test/scope-isolation.test.ts)
+Der [Routentest](../../apps/server/test/access-matrix.test.ts) ruft die Besitzer-Routen seines Testservers mit jeder Art
+von Zugang auf, auch `/coding` und `/backups`. Öffentliche und geteilte Routen hält er als Liste fest, damit eine neue
+auffällt. Für `/collab` und das Terminal prüft er die Anmeldung am WebSocket. Nicht erfasst sind Routen, die erst mit
+weiteren Optionen entstehen: Sandbox, Ordner-Sync, Transkription, Modellserver, Geräte und lokale Brücke. Gleiches gilt
+für CardDAV mit eigener Anmeldung. Der [Inhaltstest](../../apps/server/test/scope-isolation.test.ts)
 prüft zwei Organisationen mit gleichnamigen Seiten, zwei Mitgliedern, Gast und Link.
 
 | Zugang | Inhalte | Verwaltung, Läufe, Suche, Export, MCP | Verbindungen des Besitzers |
@@ -78,7 +81,8 @@ prüft zwei Organisationen mit gleichnamigen Seiten, zwei Mitgliedern, Gast und 
 | Besitzer | alles | ja | ja |
 | Admin | alles | ja, ohne Konto des Besitzers und andere Admins | nein |
 | Mitglied, Gast, Link | freigegebene Seiten nach Rolle | nein | nein |
-| Verbundene App | über MCP nach ihren Befehlen | nur MCP | nein |
+| Verbundene App des Besitzers | über MCP nach ihren Befehlen | nur MCP | über MCP nach ihren Befehlen, etwa Mail |
+| Verbundene App eines anderen Kontos | über MCP nach ihren Befehlen | nur MCP | nein |
 
 Löschmarken im Sync tragen nur Art und Kennung. Sie räumen Geräte nach einem Entzug auf.
 
