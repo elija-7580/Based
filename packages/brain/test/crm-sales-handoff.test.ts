@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Vertrieb über Tagesgrenzen, Projektübergabe auf zwei Geräten und Kundenzuordnung beim Deal-Import (#732, #734, #735).
-import { MemoryPersistence, WORKSPACE_TASKS_DATABASE_ID, WorkspaceStore, addOption, dbops, ensureWorkspaceTasks, updateOption } from "@based/core";
+import { MemoryPersistence, WORKSPACE_TASKS_DATABASE_ID, WorkspaceStore, addOption, dbops, derivedID, ensureWorkspaceTasks, updateOption } from "@based/core";
 import { describe, expect, it } from "vitest";
+import { PROJECT_TYPE, updateRecord, type ProjectData } from "../src/agents/records.js";
 import { AgentStore } from "../src/agents/store.js";
 import { createTask, projectOptionID } from "../src/agents/taskCreate.js";
 import {
@@ -128,8 +129,20 @@ describe("Option „Project“ der Folgeaufgabe", () => {
   const property = (store: WorkspaceStore) => store.databases.get(TRACKER)!.properties.find((p) => p.type === "select" && p.name === "Project")!;
   const options = (store: WorkspaceStore) => (property(store).options ?? []).map(({ id, name }) => ({ id, name }));
   const rename = (store: WorkspaceStore, optionID: string, name: string) => updateOption(store, TRACKER, property(store).id, optionID, (o) => { o.name = name; });
-  const handoff = (store: WorkspaceStore, name: string) =>
-    customersRequest(store, { op: "handoffDeal", rowID: pipeline(store).add({ title: "Website", outcome: "Won" }), name, kickoffDay: "2027-03-15" }) as Promise<string>;
+  const give = (store: WorkspaceStore, rowID: string, name: string) =>
+    customersRequest(store, { op: "handoffDeal", rowID, name, kickoffDay: "2027-03-15" }) as Promise<string>;
+  const handoff = (store: WorkspaceStore, name: string) => give(store, pipeline(store).add({ title: "Website", outcome: "Won" }), name);
+  const twoDeals = (store: WorkspaceStore) => {
+    const { add } = pipeline(store);
+    return { first: add({ title: "Website", outcome: "Won" }), second: add({ title: "Website", outcome: "Won" }) };
+  };
+  /** Optionen, die niemandem gehören, auch mehrere gleichen Namens (`addOption` gäbe die vorhandene zurück). */
+  const addFree = (store: WorkspaceStore, names: string[]) => dbops.updateProperty(store, TRACKER, property(store).id, (p) => {
+    p.options = [...(p.options ?? []), ...names.map((name) => ({ id: crypto.randomUUID(), name, color: "default" }))];
+  });
+  const taskIDs = (store: WorkspaceStore, projectID: string) => projectTasks(store, projectID)!.tasks.map((t) => t.id);
+  const kickoffID = (rowID: string) => derivedID("crm-kickoff-v1", rowID);
+  const records = (store: WorkspaceStore) => structuredClone(store.allRecords());
 
   it("bekommt eine Kennung aus Tracker und Projekt", async () => {
     const store = fresh();
@@ -167,6 +180,97 @@ describe("Option „Project“ der Folgeaufgabe", () => {
     expect(options(store)).toEqual([{ id: first, name: "Something else" }, { id: expect.any(String), name: "Launch" }]);
     expect(new Set(options(store).map((o) => o.id)).size).toBe(2);
     expect(projectTasks(store, id)!.tasks.map((t) => t.title)).toEqual(["Kickoff"]);
+  });
+
+  it.each([
+    { name: "Website", other: "Website", own: "Website 2" },
+    { name: "Website", other: "WEBSITE", own: "WEBSITE 2" },
+    { name: "website", other: "  Website ", own: "Website 2" },
+  ])("zwei Deals mit den Projektnamen „$name“ und „$other“ behalten je eine eigene Option und Aufgabe", async ({ name, other, own }) => {
+    const store = fresh();
+    const deal = twoDeals(store);
+    const first = await give(store, deal.first, name);
+    const second = await give(store, deal.second, other);
+
+    expect(second).not.toBe(first);
+    expect(options(store)).toEqual([{ id: projectOptionID(TRACKER, first), name }, { id: projectOptionID(TRACKER, second), name: own }]);
+    for (const [id, rowID] of [[first, deal.first], [second, deal.second]] as const) {
+      expect(projectTasks(store, id)!.linked).toMatchObject([{ databaseID: TRACKER, optionID: projectOptionID(TRACKER, id), via: "explicit" }]);
+      expect(taskIDs(store, id)).toEqual([kickoffID(rowID)]);
+    }
+
+    // Noch einmal übergeben ändert keinen Record, und die nächste Aufgabe findet die eigene Option wieder.
+    const before = records(store);
+    expect([await give(store, deal.first, name), await give(store, deal.second, other)]).toEqual([first, second]);
+    expect(records(store)).toEqual(before);
+    expect(createTask(store, { title: "Kickoff", projectID: second }).ok).toBe(true);
+    expect(options(store)).toHaveLength(2);
+    expect([taskIDs(store, first).length, taskIDs(store, second).length]).toEqual([1, 2]);
+  });
+
+  it("zwei freie Optionen gleichen Namens bleiben frei", async () => {
+    const store = fresh();
+    ensureWorkspaceTasks(store);
+    addFree(store, ["Website", "website"]);
+    const free = options(store);
+    const id = await handoff(store, "Website");
+    expect(options(store)).toEqual([...free, { id: projectOptionID(TRACKER, id), name: "Website 2" }]);
+    expect(projectTasks(store, id)).toMatchObject({ linked: [{ optionID: projectOptionID(TRACKER, id), via: "explicit" }], open: 1 });
+  });
+
+  it("eine freie Option bleibt frei, wenn sie auch zu einem anderen Projekt passt", async () => {
+    const store = fresh();
+    ensureWorkspaceTasks(store);
+    addFree(store, ["Website"]);
+    const free = options(store);
+    const other = new AgentStore(store).createProject("website");
+    const id = await handoff(store, "Website");
+    expect(options(store)).toEqual([...free, { id: projectOptionID(TRACKER, id), name: "Website 2" }]);
+    expect(projectTasks(store, id)!.open).toBe(1);
+    expect(projectTasks(store, other.id)).toMatchObject({ linked: [], tasks: [] });
+  });
+
+  // So sieht es aus, wenn zwei Geräte ohne Verbindung dieselbe freie Option verbunden haben.
+  it("eine Option, die schon zwei Projekte tragen, bekommt keine neue Aufgabe", () => {
+    const store = fresh();
+    ensureWorkspaceTasks(store);
+    addFree(store, ["Website"]);
+    const shared = options(store)[0]!;
+    const agents = new AgentStore(store);
+    const first = agents.createProject("Website").id, second = agents.createProject("Relaunch").id;
+    store.transact("Link", (tx) => {
+      for (const id of [first, second]) updateRecord<ProjectData>(tx, PROJECT_TYPE, id, (d) => { d.trackerOptions = [{ databaseID: TRACKER, optionID: shared.id }]; });
+    });
+    for (const title of ["Kickoff", "Review"]) expect(createTask(store, { title, projectID: first }).ok).toBe(true);
+    expect(options(store)).toEqual([shared, { id: projectOptionID(TRACKER, first), name: "Website 2" }]);
+    expect(projectTasks(store, first)!.tasks.map((t) => t.title).sort()).toEqual(["Kickoff", "Review"]);
+    expect(projectTasks(store, second)!.tasks).toEqual([]);
+  });
+
+  it("die Option eines Projekts im Papierkorb gehört ihm nach dem Zurückholen noch", async () => {
+    const store = fresh();
+    const deal = twoDeals(store), agents = new AgentStore(store);
+    const first = await give(store, deal.first, "Website");
+    agents.trashProject(first);
+    const second = await give(store, deal.second, "Website");
+    agents.restoreProject(first);
+    expect(options(store)).toEqual([{ id: projectOptionID(TRACKER, first), name: "Website" }, { id: projectOptionID(TRACKER, second), name: "Website 2" }]);
+    expect(taskIDs(store, first)).toEqual([kickoffID(deal.first)]);
+    expect(taskIDs(store, second)).toEqual([kickoffID(deal.second)]);
+  });
+
+  it("ohne sichere Option bricht die Übergabe ganz ab; mit anderem Namen gelingt sie", async () => {
+    const store = fresh();
+    const deal = twoDeals(store);
+    const first = await give(store, deal.first, "Website");
+    addFree(store, Array.from({ length: 98 }, (_, i) => `Website ${i + 2}`));
+    const before = records(store);
+    await expect(give(store, deal.second, "Website")).rejects.toThrow("Choose a different project name and try again.");
+    expect(records(store)).toEqual(before);
+
+    const second = await give(store, deal.second, "Website relaunch");
+    expect(taskIDs(store, first)).toEqual([kickoffID(deal.first)]);
+    expect(taskIDs(store, second)).toEqual([kickoffID(deal.second)]);
   });
 });
 

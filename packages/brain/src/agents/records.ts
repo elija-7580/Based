@@ -373,6 +373,13 @@ export function dataOf<T>(b: Block | undefined, type: string): T | undefined {
   return v !== null && typeof v === "object" && (v as { v?: unknown }).v === 1 ? (v as T) : undefined;
 }
 
+/** Daten eines Records im Papierkorb (`trashedAt` gesetzt); `undefined`: er liegt dort nicht. */
+export function trashedData<T>(b: Block | undefined, type: string): T | undefined {
+  if (b?.trashedAt === undefined) return undefined;
+  const { trashedAt: _at, ...rest } = b;
+  return dataOf<T>(rest as Block, type);
+}
+
 export const recOf = <T>(b: Block, data: T): Rec<T> => ({ id: b.id, name: plainText(b.text), data, createdAt: b.createdAt, updatedAt: b.updatedAt });
 
 /** Alle Records eines Typs (unter „w“), neueste zuerst. */

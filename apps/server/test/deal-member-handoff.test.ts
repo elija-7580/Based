@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Vom Vertrieb ins Projekt am echten Server (#732): zwei Geräte übergeben denselben Deal ohne Verbindung, und der
-// ganze Weg von einer Anfrage über ein zweites Mitglied bis zum abgeschlossenen Projekt im Archiv. Alle Daten sind
-// erfunden. Die Übergabe selbst: packages/brain/test/crm-sales-handoff.test.ts, Rechte: scope-isolation.test.ts
+// Vom Vertrieb ins Projekt am echten Server (#732): zwei Geräte übergeben denselben Deal oder zwei Deals gleichnamiger
+// Projekte ohne Verbindung, und der ganze Weg von einer Anfrage über ein zweites Mitglied bis zum abgeschlossenen
+// Projekt im Archiv. Alle Daten sind erfunden. Die Übergabe selbst: packages/brain/test/crm-sales-handoff.test.ts,
+// Rechte: scope-isolation.test.ts
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { AgentStore, domain } from "@based/brain";
@@ -110,6 +111,38 @@ it.each([
 
   const seq = t.app.sync.persistence.maxSeq();
   for (const d of [a, b]) expect(await handoff(d.store, rowID, "Once more")).toBe(projectID);
+  await t.settle(a, b);
+  expect(t.app.sync.persistence.maxSeq()).toBe(seq);
+});
+
+it("zwei Geräte übergeben ohne Verbindung verschiedene Deals gleichnamiger Projekte: jedes behält Option und Aufgabe", async () => {
+  const t = await setup();
+  const dealA = wonDeal(t.store, createCompany(t.store, { name: "Lunora", domain: "lunora.example" }).id).rowID;
+  const dealB = wonDeal(t.store, createCompany(t.store, { name: "Solvane", domain: "solvane.example" }).id).rowID;
+  ensureWorkspaceTasks(t.store);
+  const a = await t.device("AAAA0001"), b = await t.device("BBBB0002");
+
+  const handed = [
+    { rowID: dealA, name: "Website", projectID: await handoff(a.store, dealA, "Website") },
+    { rowID: dealB, name: "WEBSITE", projectID: await handoff(b.store, dealB, "WEBSITE") },
+  ];
+  await t.settle(a, b);
+
+  const optionID = (projectID: string) => derivedID("tasks-project-option-v1", TRACKER, projectID);
+  for (const store of [t.store, a.store, b.store]) {
+    const options = projectOptions(store);
+    expect(options).toHaveLength(2);
+    expect(options).toEqual(expect.arrayContaining(handed.map(({ projectID, name }) => ({ id: optionID(projectID), name }))));
+    for (const { projectID, rowID } of handed) {
+      const work = domain.projectTasks(store, projectID)!;
+      expect(work).toMatchObject({ linked: [{ databaseID: TRACKER, optionID: optionID(projectID), via: "explicit" }], open: 1, done: 0 });
+      expect(work.tasks.map((x) => x.id)).toEqual([derivedID("crm-kickoff-v1", rowID)]);
+    }
+  }
+
+  // Jedes Gerät wiederholt auch die Übergabe des anderen: nichts Neues.
+  const seq = t.app.sync.persistence.maxSeq();
+  for (const d of [a, b]) for (const { projectID, rowID, name } of handed) expect(await handoff(d.store, rowID, name)).toBe(projectID);
   await t.settle(a, b);
   expect(t.app.sync.persistence.maxSeq()).toBe(seq);
 });

@@ -9,11 +9,13 @@
 // (TaskRowAgents), die Aufgabe geht auf „In progress“.
 //
 // Projekt: Die Aufgabe bekommt die Option „Project“ des Trackers, die zum Agenten-Projekt gehört. Gibt es keine, wird
-// eine gleichnamige freie Option genommen oder angelegt und ausdrücklich verbunden (`trackerOptions`, projects.ts).
+// die eindeutige freie Option seines Namens genommen oder eine eigene angelegt und ausdrücklich verbunden
+// (`trackerOptions`, projects.ts). Geht beides nicht, wird die Zuweisung abgelehnt.
 // Datenformat: keine neue Form – Zeile, Personen-Wert, Auswahl-Option und Lauf gab es schon.
 import { EMPTY, fixed, joined, said } from "./brief.js";
 import { agentPerson, hasPageTitle, isTrashed, objectLink, personRef, pv, setValue, squadPerson, valueCase, type Database, type PropertyValue, type WorkspaceStore } from "@based/core";
 import { linkObjects } from "../domain/links.js";
+import { chooseProjectOption } from "../domain/projects.js";
 import { objectRefOf } from "../domain/relations.js";
 import { AssignLookup, assignTask, type AssignTaskRejection } from "./taskAssignment.js";
 import { rowAgents, statusGroup, statusProperty, TASK_ROW_TEXT_MAX, taskRowBrief, taskRowDatabase } from "./taskRows.js";
@@ -36,7 +38,7 @@ export interface DelegateInput {
 export type DelegateResult =
   /** `back`: was diese Zuweisung an der Zeile geändert hat, für `undoAssign`. */
   | { status: "assigned" | "duplicate"; rowID: string; run: Rec<RunData>; back?: AssignBack }
-  | { status: "rejected"; reason: AssignTaskRejection | "empty" | "no-tracker" | "unknown-project" | "project-conflict" | "invalid-source"; message: string };
+  | { status: "rejected"; reason: AssignTaskRejection | "empty" | "no-tracker" | "unknown-project" | "project-option" | "project-conflict" | "invalid-source"; message: string };
 
 /** Was eine Zuweisung an der Aufgabe geändert hat: der ergänzte Zuständige und der weitergestellte Status. */
 export interface AssignBack {
@@ -103,7 +105,11 @@ function assign(store: WorkspaceStore, agents: AgentStore, input: DelegateInput)
   const row = store.blocks.get(rowID);
   const db = taskRowDatabase(store, row);
   if (!row || !db) return { status: "rejected", reason: "not-a-task", message: "This task no longer exists." };
-  if (project) setProjectOption(store, db, rowID, project);
+  if (project) {
+    const option = chooseProjectOption(store, db, project);
+    if (option && "message" in option) return { status: "rejected", reason: "project-option", message: option.message };
+    setProjectOption(store, db, rowID, project, option);
+  }
   const value = "agentID" in input.to ? agentPerson(input.to.agentID) : squadPerson(input.to.squadID);
   // A literal person field would let a legacy server recreate this assignment without
   // its pin when row and run arrive in separate sync batches. Use the explicit run.

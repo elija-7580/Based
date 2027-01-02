@@ -8,11 +8,11 @@
 //   geht mit in den Papierkorb   Projektseite samt Unterseiten, offene Anfragen an den Hauptagenten, Plan-Entwürfe
 //   bleibt                       Aufgaben in Tasks, beendete Läufe, Kontext-Seiten
 //   hält an                      Läufe, die noch nicht fertig sind, und Routinen (nach dem Zurückholen weiter pausiert)
-import { deleteForever, isTrashed, restorePages, type Block, type WorkspaceStore } from "@based/core";
+import { deleteForever, isTrashed, restorePages, type WorkspaceStore } from "@based/core";
 import { projectTasks } from "../domain/projects.js";
 import { PLAN_TYPE, type AgentPlanData } from "./graph.js";
 import {
-  dataOf, getRecord, isRunFinished, listRecords, PROJECT_TYPE, recOf, removeRecord, RUN_TYPE, SCHEDULE_TYPE, updateRecord,
+  getRecord, isRunFinished, listRecords, PROJECT_TYPE, recOf, removeRecord, RUN_TYPE, SCHEDULE_TYPE, trashedData, updateRecord,
   type ProjectData, type Rec, type RunData, type ScheduleData,
 } from "./records.js";
 import { TASK_TYPE, type TaskData } from "./task.js";
@@ -109,12 +109,6 @@ export function moveProjectToTrash(store: WorkspaceStore, id: string, except?: s
     for (const s of projectRoutines(store, id)) updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, s.id, (d) => { d.enabled = false; });
   });
 }
-
-const trashedData = <T>(b: Block | undefined, type: string): T | undefined => {
-  if (b?.trashedAt === undefined) return undefined;
-  const { trashedAt: _at, ...rest } = b;
-  return dataOf<T>(rest as Block, type);
-};
 
 export function trashedProjects(store: WorkspaceStore): TrashedProject[] {
   const out: TrashedProject[] = [];

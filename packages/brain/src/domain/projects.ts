@@ -18,9 +18,10 @@
 // eindeutig der des Projekts ist (genau ein Agenten-Projekt und genau eine Option mit diesem normalisierten Namen, die
 // Option gehört keinem anderen ausdrücklich). Alle Leser hier gehen darüber. Gespeichert wird dadurch nichts; die
 // ausdrückliche Verbindung entsteht weiter nur dort, wo ohnehin geschrieben wird (taskCreate.ts) oder der Mensch bei
-// mehreren Kandidaten wählt (`linkProjectOption`). Ein mehrdeutiger Name wird nie zusammengeführt.
+// mehreren Kandidaten wählt (`linkProjectOption`). Ein mehrdeutiger Name wird nie zusammengeführt. Welche Option eine
+// neue Aufgabe bekommt, entscheidet `chooseProjectOption`: nie eine, die einem anderen Projekt gehören könnte.
 import { plainText, localDay, rowsOf, valueCase, type Database, type PropertySchema, type WorkspaceStore } from "@based/core";
-import { getRecord, listRecordsOf, PROJECT_TYPE, RUN_TYPE, SCHEDULE_TYPE, toMs, updateRecord, type ProjectData, type Rec, type RunData, type ScheduleData } from "../agents/records.js";
+import { getRecord, listRecordsOf, PROJECT_TYPE, RUN_TYPE, SCHEDULE_TYPE, toMs, trashedData, updateRecord, type ProjectData, type Rec, type RunData, type ScheduleData } from "../agents/records.js";
 import { TASK_TYPE, type TaskData } from "../agents/task.js";
 import { PLAN_TYPE, type AgentPlanData } from "../agents/graph.js";
 import { dueRule } from "../home/due.js";
@@ -56,7 +57,8 @@ export interface ProjectView {
 
 const norm = (s: string) => s.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 
-const projectProperty = (db: Database): PropertySchema | undefined => db.properties.find((p) => p.type === "select" && /^(project|projekt)$/i.test(p.name.trim()));
+/** Feld „Project“ eines Trackers. */
+export const projectProperty = (db: Database): PropertySchema | undefined => db.properties.find((p) => p.type === "select" && /^(project|projekt)$/i.test(p.name.trim()));
 
 /** Verbundene Optionen eines Agenten-Projekts (nur gültig geformte Einträge). */
 export function trackerLinks(d: ProjectData): TrackerOptionLink[] {
@@ -351,6 +353,60 @@ export function linkProjectOption(store: WorkspaceStore, projectID: string, link
     d.trackerOptions = [...trackerLinks(d), { databaseID: link.databaseID, optionID: link.optionID }];
   }), { undoable: true });
   return true;
+}
+
+/** So viele Optionen „Website“, „Website 2“ … legt Based in einem Feld an; danach wählt der Mensch einen anderen Namen. */
+const MAX_SAME_NAME = 99;
+
+/** Option „Project“ für eine Aufgabe: eine vorhandene, eine neue mit diesem Namen oder eine Rückfrage statt des Schreibens. */
+export type ProjectOptionChoice = { optionID: string } | { name: string } | { message: string };
+
+/** Optionen, die ein Projekt im Papierkorb ausdrücklich trägt. Es kommt beim Zurückholen mit ihnen wieder. */
+function trashedOptionKeys(store: WorkspaceStore): ReadonlySet<string> {
+  return new Set([...store.rootIDs(PROJECT_TYPE)].flatMap((id) => {
+    const d = trashedData<ProjectData>(store.blocks.get(id), PROJECT_TYPE);
+    return d ? trackerLinks(d).map((l) => optKey(l.databaseID, l.optionID)) : [];
+  }));
+}
+
+/** Freier Name für eine eigene Option: der des Projekts, sonst mit Nummer. Namen anderer Projekte bleiben diesen. */
+function freeOptionName(property: PropertySchema, name: string, others: readonly string[]): string | undefined {
+  const taken = new Set((property.options ?? []).map((o) => norm(o.name)));
+  if (!taken.has(norm(name))) return name;
+  const reserved = new Set([...taken, ...others.map(norm)]);
+  for (let n = 2; n <= MAX_SAME_NAME; n++) if (!reserved.has(norm(`${name} ${n}`))) return `${name} ${n}`;
+  return undefined;
+}
+
+/**
+ * Welche Option „Project“ eine Aufgabe dieses Projekts in diesem Tracker bekommt. Liest nur. Der Reihe nach:
+ *
+ *   1. die Option, die ausdrücklich nur zu diesem Projekt gehört, sonst die über den eindeutigen Namen;
+ *   2. die einzige freie Option seines Namens, wenn kein zweites Projekt so heißt;
+ *   3. eine eigene neue, mit Nummer, wenn der Name im Feld schon vergeben ist („Website 2“).
+ *
+ * Eine Option, die einem anderen Projekt gehört (auch einem im Papierkorb), mehreren oder mehrdeutig heißt, wird nie
+ * genommen und nie umbenannt: `projectTasks` würde die Aufgabe sonst dem falschen Projekt zeigen. `undefined`: die
+ * Datenbank ist kein Tracker oder hat kein Feld „Project“.
+ */
+export function chooseProjectOption(store: WorkspaceStore, db: Database, project: Rec<ProjectData>): ProjectOptionChoice | undefined {
+  const property = projectProperty(db);
+  if (!property || !taskTrackers(store).some((t) => t.id === db.id)) return undefined;
+  const projects = listRecordsOf(store, [PROJECT_TYPE])[PROJECT_TYPE] as Rec<ProjectData>[];
+  const links = resolveProjectLinks(store, projects);
+  const trashed = trashedOptionKeys(store);
+  const free = (l: TrackerOptionLink) => !trashed.has(optKey(l.databaseID, l.optionID));
+  const own = links.optionsOf(project.id).find((l) => l.databaseID === db.id && links.projectOf(db.id, l.optionID) === project.id && (l.via === "explicit" || free(l)));
+  if (own) return { optionID: own.optionID };
+
+  const others = projects.filter((p) => p.id !== project.id).map((p) => p.name);
+  const [candidate, ...more] = links.candidatesOf(project.id);
+  const unambiguous = !more.length && !others.some((name) => norm(name) === norm(project.name));
+  if (candidate && unambiguous && candidate.databaseID === db.id && free(candidate)) return { optionID: candidate.optionID };
+
+  const base = project.name.trim() || "Project";
+  const name = freeOptionName(property, base, others);
+  return name ? { name } : { message: `Tasks already has too many projects called “${base}”. Choose a different project name and try again.` };
 }
 
 /** Verbindung wieder lösen (Undo-fähig). `false`: war nicht verbunden. */

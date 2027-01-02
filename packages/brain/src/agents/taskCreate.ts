@@ -6,17 +6,18 @@
 // auf Home stand davon nichts. Jetzt entsteht überall eine Zeile im Tracker des Bereichs „Tasks“ (feste Kennung):
 // Home (Hauptagent), „Assign task“, „Create linked task…“ und die Aufgabe aus einem Gespräch. Felder: Titel, Status
 // „Not started“ (setzt `addRow`), Fälligkeit als Kalendertag, Projekt als Option „Project“ (mit dem Agenten-Projekt
-// verbunden, projects.ts), der Rest des Textes als Absätze in der Aufgabe.
+// verbunden, projects.ts), der Rest des Textes als Absätze in der Aufgabe. Gibt es keine Option, die sicher zum Projekt
+// gehört, und lässt sich keine eigene anlegen, entsteht auch keine Aufgabe.
 //
 // Datenformat: keine neue Form. Zeile, Datumswert (mit `day`, BSD-578) und Auswahl-Option gab es schon. Eine neu
 // angelegte Option „Project“ hat seit 2. 1. 2027 eine Kennung aus Datenbank und Projekt; bestehende behalten ihre.
 import {
   addOption, addRow, containingPage, databaseOfRow, derivedID, ensureWorkspaceTasks, isTrashed, makeBlock, makeRecordID, plainText, pv, setValue, sortKeys, valueCase, values,
-  type Database, type WorkspaceStore,
+  type Database, type PropertySchema, type WorkspaceStore,
 } from "@based/core";
 import { linkObjects } from "../domain/links.js";
 import { doneValue, dueRule } from "../home/due.js";
-import { linkProjectOption, resolveProjectLinks } from "../domain/projects.js";
+import { chooseProjectOption, linkProjectOption, projectProperty, type ProjectOptionChoice } from "../domain/projects.js";
 import { githubIssueRowID } from "./githubIssueRowID.js";
 import { getRecord, PROJECT_TYPE, type ProjectData, type Rec } from "./records.js";
 
@@ -37,7 +38,7 @@ export interface NewTaskInput {
 
 export type NewTaskResult =
   | { ok: true; rowID: string; databaseID: string; created: boolean }
-  | { ok: false; reason: "empty" | "no-tracker" | "read-only" | "unknown-project"; message: string };
+  | { ok: false; reason: "empty" | "no-tracker" | "read-only" | "unknown-project" | "project-option"; message: string };
 
 /** Tracker des Bereichs „Tasks“, in den geschrieben werden kann (nicht im Papierkorb, nicht gesperrt). */
 export function writableTracker(store: WorkspaceStore): { databaseID: string; blockID: string } | { message: string } {
@@ -68,6 +69,8 @@ export function createTask(store: WorkspaceStore, input: NewTaskInput): NewTaskR
   const option = priority?.options?.find(o => o.name === input.priority);
   if (input.priority && !option) return { ok: false, reason: "no-tracker", message: "Choose an available priority or leave it blank." };
   if (input.due && !dueProperty) return { ok: false, reason: "no-tracker", message: "Check the due date and the Tasks date field." };
+  const projectOption = project ? chooseProjectOption(store, db, project) : undefined;
+  if (projectOption && "message" in projectOption) return { ok: false, reason: "project-option", message: projectOption.message };
   const rowID = store.atomic("New task", () => {
     const id = addRow(store, db.id, {
       title, ...(input.id !== undefined ? { id: input.id } : {}),
@@ -82,7 +85,7 @@ export function createTask(store: WorkspaceStore, input: NewTaskInput): NewTaskR
       const keys = sortKeys(store, "b:" + id, { kind: "end" }, lines.length);
       store.transact("Task notes", (tx) => lines.forEach((text, i) => tx.put({ kind: "block", data: makeBlock({ id: makeRecordID(), type: "text", parent: "b:" + id, sk: keys[i]!, text }, store.now()) })));
     }
-    if (project) setProjectOption(store, db, id, project);
+    if (project) setProjectOption(store, db, id, project, projectOption);
     return id;
   });
   if (!rowID) return { ok: false, reason: "no-tracker", message: "The Tasks area isn't set up on this device yet." };
@@ -92,25 +95,35 @@ export function createTask(store: WorkspaceStore, input: NewTaskInput): NewTaskR
 /** Kennung, unter der `setProjectOption` die Option eines Projekts in einem Tracker neu anlegt. */
 export const projectOptionID = (databaseID: string, projectID: string): string => derivedID("tasks-project-option-v1", databaseID, projectID);
 
+/** Neue Option „Project“ mit diesem Namen. Bricht ab, wenn es den Namen doch schon gibt: die Option gehört nicht sicher dazu. */
+function addProjectOption(store: WorkspaceStore, db: Database, property: PropertySchema, projectID: string, name: string): string {
+  const before = new Set(property.options?.map((o) => o.id));
+  const optionID = addOption(store, db.id, property.id, name, undefined, undefined, projectOptionID(db.id, projectID));
+  if (!optionID || before.has(optionID)) throw new Error(`Couldn’t add “${name}” to the Project field. Choose a different project name and try again.`);
+  return optionID;
+}
+
 /**
- * Option „Project“ der Aufgabe auf das Agenten-Projekt setzen: die Option des Projekts in diesem Tracker (ausdrücklich
- * verbunden oder über den eindeutigen Namen, `resolveProjectLinks`), sonst eine gleichnamige oder neue. Weil hier
+ * Option „Project“ der Aufgabe auf das Agenten-Projekt setzen, so wie `chooseProjectOption` entschieden hat. Weil hier
  * ohnehin geschrieben wird, entsteht dabei auch die ausdrückliche Verbindung (danach hält sie ein Umbenennen aus).
+ * Lässt sie sich nicht anlegen, bricht der ganze Vorgang ab; eine Option ohne Verbindung bleibt nie stehen.
  * Eine neue Option bekommt eine abgeleitete Kennung: Legen zwei Geräte ohne Verbindung dieselbe an (derselbe Deal
  * wird übergeben), führt der Abgleich sie zu einer zusammen, auch wenn das Projekt auf beiden anders heißt.
+ *
+ * Ohne `choice` ist die Datenbank kein Tracker (persönliche Freigabe für einen Agenten, taskRows.ts): Ihre Optionen
+ * gehören keinem Projekt, der Name steht dort wie bisher nur als Beschriftung.
  */
-export function setProjectOption(store: WorkspaceStore, db: Database, rowID: string, project: Rec<ProjectData>) {
-  const prop = db.properties.find((p) => p.type === "select" && /^(project|projekt)$/i.test(p.name.trim()));
-  if (!prop) return;
-  const own = resolveProjectLinks(store).optionsOf(project.id).find((l) => l.databaseID === db.id && prop.options?.some((o) => o.id === l.optionID));
-  let optionID = own?.optionID;
-  if (own?.via !== "explicit") {
-    const name = plainText(project.name).trim() || "Project";
-    optionID ??= prop.options?.find((o) => o.name.trim().toLowerCase() === name.toLowerCase())?.id ?? addOption(store, db.id, prop.id, name, undefined, undefined, projectOptionID(db.id, project.id));
-    if (!optionID) return;
-    try { linkProjectOption(store, project.id, { databaseID: db.id, optionID }); } catch { /* gehört einem anderen Projekt: nur die Option setzen */ }
+export function setProjectOption(store: WorkspaceStore, db: Database, rowID: string, project: Rec<ProjectData>, choice: Exclude<ProjectOptionChoice, { message: string }> | undefined): void {
+  const property = projectProperty(db);
+  if (!property) return;
+  if (!choice) {
+    const label = addOption(store, db.id, property.id, project.name.trim() || "Project", undefined, undefined, projectOptionID(db.id, project.id));
+    if (label) setValue(store, rowID, property.id, pv("select", label));
+    return;
   }
-  setValue(store, rowID, prop.id, pv("select", optionID));
+  const optionID = "optionID" in choice ? choice.optionID : addProjectOption(store, db, property, project.id, choice.name);
+  linkProjectOption(store, project.id, { databaseID: db.id, optionID });
+  setValue(store, rowID, property.id, pv("select", optionID));
 }
 
 /** Kästchen in einer Seite abhaken (Home, „e“). Ein gewöhnlicher, rückgängig machbarer Edit; `false`: nichts zu tun. */
