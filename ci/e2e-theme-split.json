@@ -330,6 +330,9 @@
  "sidebar-nav.spec.ts": [
   "Hülle: Leiste und Calendar in drei Größen ({theme})"
  ],
+ "simple-table.spec.ts": [
+  "Blockmenü: „Turn into database“ behält jeden Inhalt, ein ⌘Z holt die Tabelle zurück ({theme})"
+ ],
  "split.spec.ts": [
   "Geteilte Ansicht in drei Größen ({theme}): nichts ragt hinaus; im kleinen Fenster weicht die Seitenleiste"
  ],

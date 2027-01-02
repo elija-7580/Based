@@ -4,7 +4,7 @@
 
 [Funktionskatalog](README.md) · [Prüfprotokoll](pflege.md) · [Heute offen auf GitHub](https://github.com/elija-7580/Based/issues?q=is%3Aissue%20is%3Aopen)
 
-[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **188 offen, 16 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
+[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **189 offen, 16 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
 
 ## Reihenfolge
 
@@ -47,7 +47,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 
 | Issue | Prüfpfad | Stand | Nächster Schritt oder Ergebnis |
 |---|---|---|---|
-| [#563](https://github.com/elija-7580/Based/issues/563) Web-Clipper: Webseiten mit einem Klick in Based speichern | [editor-bookmark.spec.ts](../../apps/web/e2e/editor-bookmark.spec.ts) | Zielablauf unbelegt | Auswahl, Titel und Quelladresse aus einem echten Browser weiterreichen. |
+| [#563](https://github.com/elija-7580/Based/issues/563) Web-Clipper: Webseiten mit einem Klick in Based speichern | [clipper.spec.ts](../../apps/web/e2e/clipper.spec.ts) | Teilstand | Erweiterung für Chrome vorhanden: Auswahl, Artikel oder ganze Seite in Eingang, Seite oder Datenbank, am 01.01. in Chromium gegen einen lokalen Server bestanden. Offen sind die echte Tastenkombination und die Zugriffsfrage des Browsers, ein Lauf in Safari (nur die Umwandlung ist geprüft) und die Veröffentlichung in den Stores. |
 | [#591](https://github.com/elija-7580/Based/issues/591) Bitten um Zugänge aus Hintergrundläufen im Eingang zeigen | [requests-list.test.ts](../../packages/brain/test/requests-list.test.ts) | Teilnachweis | Eine Hintergrundanfrage aus den Einstellungen in den Eingang übernehmen und auflösen. |
 | [#597](https://github.com/elija-7580/Based/issues/597) Agents: Anfragen direkt in der Zeile entscheiden | [home-assign-approve.spec.ts](../../apps/web/e2e/home-assign-approve.spec.ts) | Teilnachweis | Anfrage in Agents direkt entscheiden und Verschwinden in der Inbox bestätigen. |
 | [#658](https://github.com/elija-7580/Based/issues/658) Smart Inbox: Fotos, Scans und Notizen automatisch einordnen | [capture-filing.test.ts](../../apps/server/test/capture-filing.test.ts) | Teilnachweis | Foto, Scan und Text mit falscher Zuordnung einreichen und manuell berichtigen. |
@@ -61,7 +61,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 |---|---|---|---|
 | [#642](https://github.com/elija-7580/Based/issues/642) „Verlinkt von“ an jedem Objekt zeigen | [Backlinks.tsx](../../apps/web/src/components/Backlinks.tsx) | Teilnachweis | Rückverweise auch für Aufgaben, Personen, Mails und Dateien prüfen. |
 | [#657](https://github.com/elija-7580/Based/issues/657) Formelblock mit LaTeX | [history-katex.spec.ts](../../apps/web/e2e/history-katex.spec.ts) | Geschlossen | Block- und Inline-Gleichungen sind im Editor verfügbar. Die Offline-Prüfung mit KaTeX einschließlich Bearbeitung bestand am 31.12. in Chromium und WebKit. (apps/web/e2e/history-katex.spec.ts:73) |
-| [#677](https://github.com/elija-7580/Based/issues/677) Einfache Tabelle in eine Datenbank umwandeln | [simple-table.spec.ts](../../apps/web/e2e/simple-table.spec.ts) | Zielablauf unbelegt | Tabelle mit leeren Zellen umwandeln und Inhalt vor und nach Undo vergleichen. |
+| [#677](https://github.com/elija-7580/Based/issues/677) Einfache Tabelle in eine Datenbank umwandeln | [simple-table.spec.ts](../../apps/web/e2e/simple-table.spec.ts) | Umgesetzt | „Turn into database“ im Blockmenü. Kopfzeile, Formatierung, Links, Erwähnungen, leere Zellen, doppelte Namen und Undo am 1.1.2027 im Kern sowie in Chromium und WebKit geprüft. Mac und iPhone am Gerät offen. |
 
 ## Zusammenarbeit
 
@@ -121,6 +121,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 
 | Issue | Prüfpfad | Stand | Nächster Schritt oder Ergebnis |
 |---|---|---|---|
+| [#899](https://github.com/elija-7580/Based/issues/899) Notion-Datenbankvorlagen übernehmen | [notion-templates.test.ts](../../packages/core/test/notion-templates.test.ts) | Praxisnachweis offen | Mit einem echten Notion-Workspace prüfen: Vorlagen, Standard, Bericht und erneuter Import. |
 | [#622](https://github.com/elija-7580/Based/issues/622) Notion-Workspace vollständig übernehmen | [notion-hybrid.spec.ts](../../apps/web/e2e/notion-hybrid.spec.ts) | Praxisnachweis offen | Vollständigen Beispielimport mit Ansichten, Dateien und Relationen vergleichen. |
 | [#648](https://github.com/elija-7580/Based/issues/648) Seiten nach GitHub oder WordPress veröffentlichen | [sharing.md](../../docs/sharing.md) | Zielablauf unbelegt | Vorschau und bestätigte Veröffentlichung je Ziel getrennt planen. |
 
