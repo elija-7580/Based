@@ -7,7 +7,7 @@ import type { ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addProperty, createDatabase, MemoryPersistence, pv, setGroupBy, setRelation, setSubItems, setValue, subItemsOf, plainText, WorkspaceStore } from "@based/core";
+import { addProperty, createDatabase, createTaskTracker, deleteProperty, MemoryPersistence, pv, setGroupBy, setRelation, setSubItems, setValue, subItemsOf, plainText, updateView, visiblePropertyIDs, WorkspaceStore } from "@based/core";
 import { BasedApproval, resetApprovalKeys } from "@based/ui/astryx";
 import { DatabaseView } from "./DatabaseView.js";
 
@@ -202,5 +202,30 @@ describe("Unterzeilen in der Tabelle", () => {
     expect(answers).toEqual([]);
     act(() => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "d", bubbles: true, cancelable: true })); });
     expect(answers).toEqual(["deny"]);
+  });
+
+  it("Aufgaben mit alter Spaltenreihenfolge: „Show Parent item“ blendet die Spalte ein, ein Undo nimmt es zurück", () => {
+    let t = 1000;
+    const store = new WorkspaceStore({ persistence: new MemoryPersistence([]), node: "test", now: () => (t += 60) });
+    const { databaseID, viewID, properties } = createTaskTracker(store, { parent: "w", workspace: true });
+    // Alter Bestand: „Assignee“ steht gespeichert hinten, das Gerät zeigt die Spalte an dritter Stelle.
+    updateView(store, viewID, (v) => { v.properties!.splice(5, 0, ...v.properties!.splice(2, 1)); });
+    const layout = `based.taskLayout.${viewID}.${store.views.get(viewID)!.createdAt}`;
+    localStorage.setItem(layout, "assignee");
+    for (const id of [properties.parent, properties.subtasks]) deleteProperty(store, databaseID, id);
+    setSubItems(store, viewID, true);
+    const db = () => store.databases.get(databaseID)!, before = visiblePropertyIDs(store.views.get(viewID)!, db());
+    const { parent } = subItemsOf(db(), store.views.get(viewID)!)!;
+    act(() => root.render(<DatabaseView store={store} databaseID={databaseID} viewID={viewID} noun={["task", "tasks"]} />));
+    const heads = () => [...host.querySelectorAll(".dbui-th-btn")].map((el) => el.textContent);
+    expect(heads().indexOf("Assignee")).toBeLessThan(heads().indexOf("Priority")); // die gezeigte Reihenfolge weicht von der gespeicherten ab
+    click(button("View settings"));
+    click([...document.querySelectorAll("[role=menuitem]")].find((b) => b.textContent?.startsWith("Properties")));
+    click(button("Show Parent item"));
+    expect(visiblePropertyIDs(store.views.get(viewID)!, db())).toContain(parent.id);
+    expect(heads()).toContain("Parent item");
+    act(() => store.undo());
+    expect(visiblePropertyIDs(store.views.get(viewID)!, db())).toEqual(before);
+    localStorage.removeItem(layout);
   });
 });

@@ -100,6 +100,25 @@ describe("Unterzeilen", () => {
     expect(visiblePropertyIDs(m.s.views.get(table)!, m.db())).toEqual(expect.arrayContaining([copy, parent.id]));
   });
 
+  it("eine Hälfte gelöscht oder auf eine andere Datenbank gerichtet: übrig bleibt eine gewöhnliche Spalte, die Tabellen zeigen; Undo blendet das Paar wieder aus", () => {
+    const other = (m: ReturnType<typeof make>) => createDatabase(m.s, { parent: "w", title: "Hotels", sampleRows: 0 }).databaseID;
+    const ways: [string, (m: ReturnType<typeof make>, parent: string, children: string) => string][] = [
+      ["Parent item gelöscht", (m, parent, children) => { deleteProperty(m.s, m.databaseID, parent); return children; }],
+      ["Sub-items gelöscht", (m, parent, children) => { deleteProperty(m.s, m.databaseID, children); return parent; }],
+      ["umgestellt", (m, parent) => { const target = other(m); dbops.setRelationTarget(m.s, m.databaseID, parent, target); return parent; }],
+    ];
+    for (const [way, act] of ways) {
+      const m = make();
+      setSubItems(m.s, m.view().id, true);
+      const { parent, children } = subItemsOf(m.db(), m.view())!;
+      const left = act(m, parent.id, children.id);
+      expect([way, visiblePropertyIDs(m.view(), m.db()).includes(left)]).toEqual([way, true]);
+      expect(m.db().properties.filter((p) => "hideByDefault" in p)).toEqual([]);
+      m.s.undo();
+      expect(visiblePropertyIDs(m.view(), m.db()).filter((id) => id === parent.id || id === children.id)).toEqual([]);
+    }
+  });
+
   it("Ausschalten lässt Spalten und Werte stehen, erneutes Einschalten nimmt dasselbe Paar, auch in einer anderen Ansicht", () => {
     const m = make();
     setSubItems(m.s, m.view().id, true);

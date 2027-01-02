@@ -48,7 +48,8 @@ function PropertiesSection({ view }: { view: DatabaseView }) {
   const toggle = (id: string, on: boolean) => {
     if (!adapted) return setPropertyVisible(store, view.id, id, on);
     updateView(store, view.id, next => {
-      next.properties = columns.map(p => p.id === id ? { ...p, visible: on } : p);
+      // Eine neue Spalte steht noch nicht in der gespeicherten Liste und kommt dann hinten dazu.
+      next.properties = columns.some(p => p.id === id) ? columns.map(p => p.id === id ? { ...p, visible: on } : p) : [...columns, { id, visible: on }];
     }, on ? "Show property" : "Hide property");
   };
   const titleID = db.properties.find((p) => p.type === "title")?.id;

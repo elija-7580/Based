@@ -1292,10 +1292,12 @@ function detachMirror(store: WorkspaceStore, tx: Tx, databaseID: string, propert
   const rel = store.databases.get(databaseID)?.properties.find((p) => p.id === propertyID)?.relation;
   const mirror = rel?.syncedPropertyID;
   if (!rel || !mirror) return;
-  updProp(tx, store, databaseID, propertyID, (p) => { if (p.relation) delete p.relation.syncedPropertyID; });
+  // Ohne Gegenseite ist die Spalte eine gewöhnliche Relation: Tabellen zeigen sie wieder von selbst.
+  const release = (p: PropertySchema) => { if (p.relation) delete p.relation.syncedPropertyID; delete p.hideByDefault; };
+  updProp(tx, store, databaseID, propertyID, release);
   const target = store.databases.get(rel.databaseID);
   if (target?.properties.find((p) => p.id === mirror)?.relation?.syncedPropertyID !== propertyID) return;
-  updProp(tx, store, target.id, mirror, (p) => { if (p.relation) delete p.relation.syncedPropertyID; });
+  updProp(tx, store, target.id, mirror, release);
 }
 
 function disableRollups(store: WorkspaceStore, tx: Tx, databaseID: string, relationPropertyID: string) {
