@@ -7,9 +7,9 @@
 // Mehr Fälle: `SEEDS=300 npx vitest run notion-identity-random`; ein einzelner: `FIRST=17 SEEDS=1`.
 import { describe, expect, it } from "vitest";
 import { makeBlock, MemoryPersistence, plainText, WorkspaceStore, type Block, type DatabaseView, type PropertyValue } from "../src/index.js";
-import { bodyOf, isAlive, keyOf, liveRows, textInside, valuesText, worldMarkdown, type World, type WorldRow, type WorldTable } from "./fixtures/notion-world.js";
+import { bodyOf, isAlive, keyOf, liveRows, textInside, valuesText, worldHTML, worldMarkdown, type World, type WorldRow, type WorldTable } from "./fixtures/notion-world.js";
 import { Dice } from "./fixtures/dice.js";
-import { loadMarkdown as load, type Tree } from "./fixtures/notion-zip.js";
+import { loadHTML as load, type Tree } from "./fixtures/notion-zip.js";
 
 const SEEDS = Number(process.env.SEEDS ?? 40), FIRST = Number(process.env.FIRST ?? 1), STEPS = 5;
 
@@ -129,8 +129,11 @@ class Case {
 }
 
 type Export = (c: Case) => Tree;
-const markdown: Export = (c) => worldMarkdown(c.world);
-const FORMATS: [string, Export][] = [["Markdown", markdown]];
+const markdown: Export = (c) => worldMarkdown(c.world), html: Export = (c) => worldHTML(c.world);
+const FORMATS: [string, Export][] = [
+  ["Markdown", markdown], ["HTML", html], ["HTML mit gefilterter Ansicht", (c) => worldHTML(c.world, { shown: (r) => r.k % 2 === 0 })],
+  ["Markdown und HTML gemischt", (c) => (c.dice.chance(0.5) ? markdown(c) : worldHTML(c.world, { shown: (r) => r.k % 3 !== 0 }))],
+];
 
 /** Erste Abweichung eines Falls. */
 function run(seed: number, format: Export, plainCase: boolean): string | undefined {

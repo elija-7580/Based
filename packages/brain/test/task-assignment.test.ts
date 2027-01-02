@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Gemeinsamer Befehl für die Zuweisung einer Tracker-Aufgabe an Agent oder Squad (Elija 12.12.2026): doppelte
 // Zuweisung, erneute Verarbeitung nach Neustart, ungültige Zuständige, Aufgabe ≠ Ausführung.
+import { fixed, idText } from "../src/index.js";
 import { addProperty, addRow, agentPerson, createDatabase, createTaskTracker, MemoryPersistence, pv, setValue, squadPerson, valueCase, WorkspaceStore, type CreatedTaskTracker } from "@based/core";
 import { describe, expect, it } from "vitest";
 import * as brain from "../src/index.js";
@@ -26,7 +27,7 @@ function setup() {
 
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const taskRuns = (agents: AgentStore, row: string) => agents.runs().filter((r) => r.data.taskRowID === row);
-const cmd = (rowID: string, assignee: string, source: TaskAssignmentSource = { kind: "field" }): AssignTaskCommand => ({ type: "assignTask", rowID, assignee, source, brief: () => "Do it." });
+const cmd = (rowID: string, assignee: string, source: TaskAssignmentSource = { kind: "field" }): AssignTaskCommand => ({ type: "assignTask", rowID, assignee, source, brief: () => fixed`Do it.` });
 const snapshot = (store: WorkspaceStore, id: string) => JSON.stringify(store.blocks.get(id));
 const opt = (store: WorkspaceStore, c: CreatedTaskTracker, name: string) => store.databases.get(c.databaseID)!.properties.find((p) => p.id === c.properties.status)!.options!.find((o) => o.name === name)!.id;
 const statusOf = (store: WorkspaceStore, c: CreatedTaskTracker, row: string) => {
@@ -48,7 +49,7 @@ describe("assignTask: Aufgabe und Ausführung bleiben getrennt", () => {
     const row = task(s, "Compare calendar APIs");
     await tick();
     const before = snapshot(s.store, row);
-    const r = assignTask(s.store, s.agents, { ...cmd(row, agentPerson(a.id)), brief: ({ row: b, db }) => `${b.id} in ${db.id}` });
+    const r = assignTask(s.store, s.agents, { ...cmd(row, agentPerson(a.id)), brief: ({ row: b, db }) => fixed`${idText(b.id)} in ${idText(db.id)}` });
     expect(r.status).toBe("assigned");
     if (r.status !== "assigned") return;
     expect(r.run.data).toMatchObject({ kind: "subagent", status: "queued", agentID: a.id, taskRowID: row, assignee: agentPerson(a.id), instructions: `${row} in ${s.tracker.databaseID}` });

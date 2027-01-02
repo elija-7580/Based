@@ -2,6 +2,7 @@
 // Block; ADR 0002: unbekannte Felder bleiben erhalten). Gleiches Muster wie Chats (transcript.ts):
 //   { type: <Typ>, parent: "w", text: <Name/Titel>, props: { <feld>: Daten } }
 // Zeiten in Swift-Sekunden (seit 2001), wie alle Zeiten im Store.
+import type { TextOrigins } from "./brief.js";
 import { keyOf, makeBlock, plainText, sortKeys, type Block, type JSONValue, type Tx, type WorkspaceStore } from "@based/core";
 import type { PermissionMode } from "../engine.js";
 import type { CostBasis } from "../pricing.js";
@@ -111,6 +112,8 @@ export interface RunData {
   result?: string;
   /** Squads (11.12.2026): Rolle und Anweisungen des Agenten bzw. der Leitung für diesen Lauf – zum Zeitpunkt der Zuweisung festgehalten. */
   system?: string;
+  /** Aus welchen Records `instructions` und `system` stammen (brief.ts). Fehlt bei älteren Läufen. */
+  textOrigins?: { instructions?: TextOrigins; system?: TextOrigins };
   /** Squad, in dessen Auftrag der Lauf arbeitet (Lauf der Leitung und die weitergegebenen Läufe). */
   squadID?: string;
   /** Created by delegate_task. A follow-up can share the parent and squad without belonging to that answer. */

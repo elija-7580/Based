@@ -337,7 +337,7 @@ describe("Unteragenten", () => {
     const routines: unknown[][] = [];
     const verdicts = async (trigger?: Record<string, unknown>, read = "mail_read") => {
       const seen: unknown[] = [];
-      const run = agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "Reads", instructions: "Read", ...(trigger ? { trigger } : {}) } as Parameters<typeof agents.createRun>[0]);
+      const run = agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "Reads", instructions: "Read", ...(trigger ? { trigger } : {}) });
       const runner = new AgentRunner({
         backend: backend(agents, store), owner: "tab-" + run.id,
         engine: ({ policy }) => {

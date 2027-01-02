@@ -69,8 +69,8 @@ export function teamspaceID(files: ImportFiles, dir: string): string | undefined
  * erwähnten Seite (`titleOf`), oder der genannte, wenn er etwas sagt.
  */
 export function plainMentions(text: string, titleOf: (path: string) => string | undefined): string {
-  if (!text.includes(".md)")) return text;
-  return text.replace(/(\bUntitled)? ?\(((?:[^\s()]|\([^\s()]*\))*%20[0-9a-f]{32}\.md)\)/gi, (_all, nameless: string | undefined, path: string) => (nameless === undefined ? "" : titleOf(path) ?? nameless));
+  if (!/\.(?:md|html)\)/i.test(text)) return text;
+  return text.replace(/(\bUntitled)? ?\(((?:[^\s()]|\([^\s()]*\))*%20[0-9a-f]{32}\.(?:md|html))\)/gi, (_all, nameless: string | undefined, path: string) => (nameless === undefined ? "" : titleOf(path) ?? nameless));
 }
 
 export interface FileToken { path?: string; name?: string; url?: string }

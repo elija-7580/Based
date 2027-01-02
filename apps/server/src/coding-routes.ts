@@ -1,7 +1,7 @@
 // BSD-223 Teil 2: Coding-Agent-Sitzungen über den Server (nur Owner). Die Logik liegt in `@based/brain`
 // (`CodingSessions`); hier nur HTTP. Ereignisse und Freigabe-Inbox per Long-Poll (wie /sync/pull), damit jedes Gerät
 // mitlesen und Freigaben beantworten kann. Aus, solange der Server ohne `--coding-root` startet.
-import { validChatImages, agentStatus, CodingError, isComputeLevel, rankFiles, unapprovedKeys, type CodexLogin, type CodingSessions } from "@based/brain";
+import { validChatImages, agentStatus, CodingError, isComputeLevel, rankFiles, unapprovedKeys, type CodexLogin, type CodingSessions, type SessionRun } from "@based/brain";
 import { claudeLoggedIn, codexLoginState, listSessionFiles, probeTools, readCliTranscript, scanCliSessions, testAgent, which } from "@based/brain/acp-node";
 import type { WorkspaceStore } from "@based/core";
 import { stat } from "node:fs/promises";
@@ -69,7 +69,23 @@ function waitParam(url: URL, max: number): number {
   return Number.isFinite(raw) && raw > 0 ? Math.min(raw, max) : 0;
 }
 
-export function registerCodingRoutes(router: Router, coding: CodingSessions, log: Logger, longPollMs = CODING_LONG_POLL_MS, host?: CodingHost, store?: WorkspaceStore) {
+/** Was ein Lauf darf, für den eine App eine Sitzung öffnet (run-access.ts). `refused`: er beginnt hier nicht, mit Grund. `unknown`: dieser Server hat ihn nicht. */
+export type SessionRights = (run: string) => { refused: string; unknown?: true } | { personal: boolean; computes: boolean };
+
+/**
+ * Der Lauf aus der Anfrage. Die App kann ihn nur weiter einschränken, nie freigeben. Gehört er einem anderen Server
+ * (`elsewhere`, etwa beim lokalen Server eines Macs), gilt, was die App von dort weiß.
+ */
+function sessionRun(input: unknown, rights: SessionRights | undefined): { run?: SessionRun; contained?: true } {
+  if (input === undefined) return {};
+  const { id, personal, computes, elsewhere } = (typeof input === "object" && input ? input : {}) as Partial<Record<keyof SessionRun, unknown>>;
+  if (typeof id !== "string" || !id) throw new CodingError("run needs an id", 400);
+  const given = rights?.(id), known = given && !("refused" in given) ? given : undefined;
+  if (given && "refused" in given && !(given.unknown && elsewhere === true)) throw new CodingError(given.refused, 403);
+  return { run: { id, personal: personal !== false && known?.personal !== false }, ...(computes === false || known?.computes === false ? { contained: true } : {}) };
+}
+
+export function registerCodingRoutes(router: Router, coding: CodingSessions, log: Logger, longPollMs = CODING_LONG_POLL_MS, host?: CodingHost, store?: WorkspaceStore, rights?: SessionRights) {
   const profiles=host && registerAccounts(router,coding,host);
   registerSessionGit(router,coding);
   const stopChecks = profiles && host && registerPrograms(router, coding, host, profiles.root);
@@ -91,7 +107,8 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
     const effort = isComputeLevel(b.effort) ? b.effort : undefined;
     const purpose = b.purpose === "chat" ? "chat" as const : undefined;
     const handoffFrom = str(b.handoffFrom);
-    const create = () => coding.create({ agentId, cwd, carryTranscript: b.carryTranscript === true, account: str(b.account), mode: str(b.mode), resume: str(b.resume), handoffFrom, effort, model: str(b.model), thinking: str(b.thinking), purpose, ...(purpose && b.connections === "chat" ? { connections: "chat" as const } : {}), ...(purpose ? {} : { work: workOf(b.work) }) });
+    const limits = sessionRun(b.run, rights);
+    const create = () => coding.create({ ...limits, agentId, cwd, carryTranscript: b.carryTranscript === true, account: str(b.account), mode: str(b.mode), resume: str(b.resume), handoffFrom, effort, model: str(b.model), thinking: str(b.thinking), purpose, ...(purpose && b.connections === "chat" ? { connections: "chat" as const } : {}), ...(purpose ? {} : { work: workOf(b.work) }) });
     const view = await (resets && handoffFrom ? resets.handoff(handoffFrom, create) : create());
     log.info("coding session", { agent: agentId, state: view.state, handoff: view.handoffFrom !== undefined });
     return json(view, view.state === "failed" ? 502 : 201);

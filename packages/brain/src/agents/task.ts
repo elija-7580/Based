@@ -91,6 +91,8 @@ export interface TaskData {
     closeRequestedFor?: number;
     /** Assignment to the verified account on the workspace connection at last sync. */
     assignedToAccount?: boolean;
+    /** GitHub login of who wrote it (additive). Missing on issues from before. */
+    author?: string;
     /** Label names on GitHub (22. 12. 2026, additive). Untrusted text; at most 20. */
     labels?: string[];
     /** Pull requests that reference this issue, newest first, at most 10 (additive). */

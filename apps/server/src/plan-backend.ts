@@ -7,6 +7,7 @@
 // der Anmeldung ihres Besitzers. Kein Code von dort übernommen.
 import { statSync } from "node:fs";
 import { isAbsolute } from "node:path";
+import type { RunRights } from "./run-access.js";
 import { AgentStore, getRecord, PROJECT_TYPE, type AgentEngineRequest, type ProjectData } from "@based/brain";
 import { chatgptStatus, claudePlanStatus, CodingError, toolCatalog, type ChatGPTStatus, type ClaudePlanStatus, type CodexChatBackend, type CodexLogin, type CodingSessions } from "@based/brain";
 import { desktopChannel, type WorkspaceStore } from "@based/core";
@@ -95,7 +96,13 @@ export async function claudePlanOf(coding: CodingSessions, host: CodingHost, wai
 /** `CodexChatBackend` direkt über die Sitzungen dieses Prozesses (was die App über /coding per HTTP tut). */
 export function localPlanBackend(
   coding: CodingSessions, host: CodingHost, store: WorkspaceStore, req: AgentEngineRequest, projectID: string | undefined,
+  /**
+   * Was der Lauf darf (run-access.ts). Ohne persönliche Verbindungen startet die CLI auch ohne ihre eigenen. Bestimmt ein
+   * anderes Konto mit, bekommt sie außerdem keine Befehle, Dateien und Projektordner dieses Rechners.
+   */
+  rights?: RunRights | undefined,
 ): CodexChatBackend & { claude(): Promise<ClaudePlanStatus> } {
+  const contained = () => !!req.runID && rights?.computes(req.runID) === false;
   // The account check can finish long after the run was selected. Re-read its binding at session creation.
   const sessionFolder = (fallback: string) => {
     if (req.runID) {
@@ -107,7 +114,7 @@ export function localPlanBackend(
         throw new CodingError("The project folder changed after assignment. Check the folder and send a new request.", 409);
       }
     }
-    if (projectID === undefined && !req.project) return fallback;
+    if (contained() || (projectID === undefined && !req.project)) return fallback;
     const project = projectID ? getRecord<ProjectData>(store, PROJECT_TYPE, projectID)?.data : undefined;
     if (!req.runID || !project || project.status !== "active" || project.codeFolder !== req.project?.codeFolder) {
       throw new CodingError("The project is unavailable or its folder has changed. Check the project and retry.", 409);
@@ -127,14 +134,20 @@ export function localPlanBackend(
     if (!v) throw new CodingError("session not found", 404);
     return v;
   };
+  // Ändert ein anderes Konto den Lauf, während die CLI startet, geht kein Auftrag mehr an die offene Sitzung.
+  let closed = false;
+  const stillOwn = (id: string) => {
+    if (contained() && !closed) throw new CodingError("Someone else changed this task while it was starting. Start it again.", 409);
+    return id;
+  };
   return {
     chatgpt: () => chatgptStatusOf(coding, host),
     claude: () => claudePlanOf(coding, host),
     accountStatus: id=>accountStatus(coding,id),
-    create: async (i) => coding.create({ account: i.account, agentId: i.agent, cwd: sessionFolder(i.cwd), mode: i.mode, effort: i.effort, model: i.model, thinking: i.thinking, purpose: i.purpose, connections: i.connections }),
+    create: async (i) => coding.create({ ...(contained() ? { contained: closed = true } : {}), ...(req.runID && rights?.personal(req.runID) === false ? { run: { id: req.runID, personal: false } } : {}), account: i.account, agentId: i.agent, cwd: sessionFolder(i.cwd), mode: i.mode, effort: i.effort, model: i.model, thinking: i.thinking, purpose: i.purpose, connections: i.connections }),
     session: async (id) => need(id),
-    prompt: async (id, prompt) => coding.prompt(id, prompt),
-    promptImages: async (id, prompt, images) => coding.prompt(id, prompt, [], images),
+    prompt: async (id, prompt) => coding.prompt(stillOwn(id), prompt),
+    promptImages: async (id, prompt, images) => coding.prompt(stillOwn(id), prompt, [], images),
     events: (id, since, waitMs, signal) => coding.events(id, since, waitMs, signal),
     inbox: (since, waitMs, signal) => coding.pendingPermissions(since, waitMs, signal),
     answer: async (itemId, optionId) => { coding.answer(itemId, optionId); },

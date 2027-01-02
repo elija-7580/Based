@@ -26,6 +26,12 @@ export * from "./meeting.js";
 export { cleanTranscript, dropEcho, dropHallucinations, isSilenceGuess, isStockLine, isSubtitleCredit } from "./transcript-clean.js";
 export * from "./agents/index.js";
 export * from "./agents/briefing.js";
+export * from "./agents/brief.js";
+export * from "./agents/runBrief.js";
+export * from "./agents/teamBrief.js";
+export * from "./agents/withheld.js";
+export * from "./agents/namedSources.js";
+export { fromOpen, shownView } from "./agents/openView.js";
 export * from "./memory/commitments.js";
 export * from "./inbox/index.js";
 // 12.12.2026: gemeinsame Befehle und Leseschnittstellen (docs/architecture/domain-commands.md), als Namensraum, weil
