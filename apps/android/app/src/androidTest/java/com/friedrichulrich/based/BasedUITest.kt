@@ -118,8 +118,8 @@ class BasedUITest {
         press("native-search", "the search")
         type(words)
         pause(1.0)
-        // The field says the same words and stands above what it found.
-        val field = wait(id("search-field"))?.visibleBounds?.bottom ?: 0
+        // The field and the filters, one of them "Mail", may say the same words. Both stand above what it found.
+        val field = (wait(id("search-chips"), 3) ?: wait(id("search-field")))?.visibleBounds?.bottom ?: 0
         var hit: UiObject2? = null
         for (i in 0..20) { fresh(); hit = device.findObjects(By.textStartsWith(name)).firstOrNull { runCatching { it.visibleCenter.y > field }.getOrDefault(false) }; if (hit != null) break; pause(0.3) }
         tap(hit, name)

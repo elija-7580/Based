@@ -157,7 +157,7 @@ fun SearchScreen(shell: Shell) {
     val search = store.search ?: return
     ScreenList(shell, "search", null) {
         if (search.chips.isNotEmpty()) item("chips") {
-            LazyRow(contentPadding = PaddingValues(horizontal = Margin), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 14.dp)) {
+            LazyRow(contentPadding = PaddingValues(horizontal = Margin), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 14.dp).semantics { testTag = "search-chips" }) {
                 items(search.chips, { it.id }) { chip -> Chip(chip.label, chip.on == true) { store.haptics.play(Haptics.Kind.Selection); store.act(Part.search, "chip", chip.id) } }
             }
         }
