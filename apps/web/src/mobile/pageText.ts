@@ -10,7 +10,7 @@
 // von dort über ihren Block in die Seite übersetzt. Das Feld übernimmt einen Stand erst, wenn er alles enthält, was es selbst geschickt hat (`ack`).
 import { blockCommands as cmd, importedCalloutIcon, plainText, type Block, type EditorFocus, type RichText, type WorkspaceStore } from "@based/core";
 import { phoneTable } from "@based/database-ui/phone-table";
-import { ASSET_URL_PREFIX, filterSlash, isEmojiIcon, placeMention, type MentionItem, type SlashItem } from "@based/editor";
+import { ASSET_URL_PREFIX, filterSlash, isEmojiIcon, placeMention, type MentionItem, type MentionResult, type SlashItem } from "@based/editor";
 import type { NativeLead } from "./nativeScreens.js";
 import { follow, livePage, PageShadow, type LivePage, type LiveSpan } from "./pageShadow.js";
 import { editTable, PageTables, type NativeCellPlace, type TableEdit, type TablePatch } from "./pageTable.js";
@@ -86,6 +86,9 @@ export function nativeRuns(text: RichText | undefined): NativeRun[] {
 /** Was das Feld in dieser Zeile zeigt. */
 const lineText = (l: NativeLine) => (l.thing ? cmd.FLAT_OBJECT : (l.runs ?? []).map((r) => r.t).join(""));
 
+/** Zeile, die nach einer gescheiterten Seitensuche noch einmal sucht. */
+const SEARCH_AGAIN = "search-again";
+
 /** Kennung eines Vorschlags: was er einfügt, nicht an welcher Stelle der Liste er steht. */
 function suggestionID(items: readonly (SlashItem | MentionItem)[], at: number): string {
   const key = (item: SlashItem | MentionItem) => ("group" in item ? "slash:" + item.label : item.kind === "date" ? "date:" + item.label : item.kind === "new" ? "new:" + item.title : item.kind === "object" ? item.ref.link : "page:" + item.ref.id);
@@ -101,7 +104,7 @@ export interface PageTextHost {
   page(id: string): { title: string; lead: NativeLead };
   slash: readonly SlashItem[];
   slashLead(item: SlashItem): NativeLead;
-  mentions(query: string): Promise<MentionItem[]>;
+  mentions(query: string): Promise<MentionResult>;
   mentionLead(item: MentionItem): NativeLead;
   open(pageID: string): void;
   /** Blöcke ohne eigenen Text (NativeThings.tsx). */
@@ -112,7 +115,7 @@ export interface PageTextHost {
   stuck?(on: boolean): void;
 }
 
-interface Asking { trigger: "/" | "@"; id: string; at: number; query: string; /** Der Block, als zuletzt darin geschrieben wurde. */ text: string; items: (SlashItem | MentionItem)[]; /** Die Suche, auf die sie antworten. */ found: string }
+interface Asking { trigger: "/" | "@"; id: string; at: number; query: string; /** Der Block, als zuletzt darin geschrieben wurde. */ text: string; items: (SlashItem | MentionItem)[]; /** Die Suche, auf die sie antworten. */ found: string; /** Die Seitensuche hat nicht geantwortet. */ failed?: boolean }
 /** Was ein Stand geändert hat, rückwärts: Ab `at` wurden aus den Zeilen `was` so viele wie `count`. */
 interface Step { rev: number; at: number; count: number; was: readonly NativeLine[] }
 interface Held { block: Block; depth: number; mark: string; box: string; boxColor: string; title: string; line: NativeLine }
@@ -480,7 +483,11 @@ export class PageText {
     }
     const now = this.asking;
     if (now?.trigger === "/") { now.items = filterSlash(this.host.slash, now.query); now.found = now.query; }
-    else if (now) void this.host.mentions(now.query).then((items) => { if (this.asking === now) { now.items = items; now.found = now.query; this.later(); } },
+    else if (now) this.seek(now);
+  }
+
+  private seek(now: Asking): void {
+    void this.host.mentions(now.query).then(({ items, failed }) => { if (this.asking === now) { now.items = items; now.failed = failed; now.found = now.query; this.later(); } },
       // Gescheitert: Was zu anderen Wörtern gehörte, bleibt nicht stehen, denn wählen lässt es sich nicht mehr.
       () => { if (this.asking === now && now.found !== now.query) { now.items = []; this.later(); } });
   }
@@ -495,6 +502,7 @@ export class PageText {
       const detail = item.kind === "page" ? item.ref.path : item.kind === "object" ? item.ref.detail ?? item.ref.noun : undefined;
       return { id, title, ...(detail ? { detail } : {}), lead: host.mentionLead(item) };
     });
+    if (asking?.failed) rows.push({ id: SEARCH_AGAIN, title: "Couldn’t search pages", detail: "Tap to try again", lead: { symbol: "exclamationmark.triangle" } });
     if (JSON.stringify(rows) === JSON.stringify(this.rows)) return undefined;
     this.rows = rows;
     return rows;
@@ -503,6 +511,7 @@ export class PageText {
   private pick(row: string): EditorFocus | undefined {
     // Der Tipp gilt der Zeile, die dastand. Gibt es sie in der neuesten Liste nicht mehr, geschieht nichts.
     const now = this.asking, item = now?.items.find((_, i, all) => suggestionID(all, i) === row);
+    if (now?.failed && row === SEARCH_AGAIN) { this.seek(now); return undefined; }
     // Noch steht die Antwort auf andere Wörter da („New page “Ann”“ bei „@Anna“): Sie gilt diesen nicht, die richtige kommt gleich.
     if (!now || !item || now.found !== now.query) return undefined;
     this.asking = undefined;
