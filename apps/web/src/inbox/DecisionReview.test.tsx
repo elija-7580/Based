@@ -5,10 +5,13 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentSnapshot } from "@based/brain";
+import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import { AreaViewContext } from "../shell/areaView.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { NotificationsScreen } from "./NotificationsScreen.js";
-import { ALL_PROJECTS, decisionDeck } from "./decisionDeck.js";
+import { ALL_PROJECTS, decisionDeck, projectNames } from "./decisionDeck.js";
+import { inboxLines } from "./model.js";
+import { inboxSections } from "./nativeInboxList.js";
 import { pendingReviews } from "./approval.js";
 
 const runtime = vi.hoisted(() => ({ answer: vi.fn(), approve: vi.fn(), ui: { approvals: [] } }));
@@ -207,4 +210,41 @@ test("a cancelled touch cannot become a confirmation even on the same card", () 
   for (const type of ["pointerdown", "pointercancel"]) confirm.dispatchEvent(new MouseEvent(type, { bubbles: true }));
   expect(confirm.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }))).toBe(false);
   expect(runtime.answer).not.toHaveBeenCalled();
+});
+
+test("every native row names its own project, also while all projects are shown", () => {
+  delete snap.tasks[1]!.data.projectID;
+  const rows = (project: string) => {
+    const { cards } = decisionDeck(snap, project);
+    return inboxSections(inboxLines(cards.map(c => c.row), 200), 200, new Map(), projectNames(cards)).flatMap(s => s.rows);
+  };
+  const named = new Map(rows(ALL_PROJECTS).map(r => [r.of.head.id, r.project]));
+  expect(named.size).toBe(12);
+  expect([named.get("nt0"), named.get("nt2"), named.get("nt3")]).toEqual(["Project 0", "Project 2", "Project 0"]);
+  expect(named.get("nt1")).toBeUndefined();
+  expect(rows("project:p2").map(r => r.project)).toEqual(["Project 2", "Project 2", "Project 2", "Project 2"]);
+  // Other views have no deck. Their rows stay as they were.
+  const plain = inboxSections(inboxLines(decisionDeck(snap, ALL_PROJECTS).cards.map(c => c.row), 200), 200, new Map());
+  expect(plain.flatMap(s => s.rows).some(r => "project" in r)).toBe(false);
+});
+
+test("the iPhone app gets the project of each decision, and its filter narrows the rows without answering", async () => {
+  interface Part { title: string; filter?: string; sections: { rows: { id: string; title: string; project?: string }[] }[] }
+  const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens?: { act(part: string, name: string, ...values: unknown[]): unknown } };
+  let sent: Part | null | undefined;
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === PHONE_LAYOUT_QUERY, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  shell.basedShell = { screens: true };
+  shell.webkit = { messageHandlers: { basedBars: { postMessage: async (m: { part?: string; model?: Part | null }) => { if (m.part === "inbox") sent = m.model; } } } };
+  const rows = () => (sent?.sections ?? []).flatMap(s => s.rows);
+  try {
+    render();
+    await vi.waitFor(() => expect(rows()).toHaveLength(12));
+    expect(new Set(rows().map(r => r.project))).toEqual(new Set(["Project 0", "Project 1", "Project 2"]));
+    flushSync(() => { shell.basedScreens!.act("inbox", "filter", "project:p1"); });
+    await vi.waitFor(() => expect(rows()).toHaveLength(4));
+    expect(sent!.filter).toBe("project:p1");
+    expect(rows().every(r => r.project === "Project 1")).toBe(true);
+    expect(runtime.answer).not.toHaveBeenCalled();
+    expect(runtime.approve).not.toHaveBeenCalled();
+  } finally { flushSync(() => root.render(null)); delete shell.basedShell; delete shell.webkit; }
 });

@@ -70,10 +70,9 @@ struct InboxScreen: View {
             Button("Back to list") { review = nil }
             if let index = cursor.index(in: ids) {
                 let row = cards[index]
+                let read = InboxReviewCard(id: row.id, project: row.project, title: row.title, detail: row.detail)
                 VStack(alignment: .leading, spacing: 8) {
-                    if let project = inbox.filters?.first(where: { $0.id == inbox.filter }) {
-                        Text(project.label).font(.subheadline).foregroundStyle(Palette.quiet)
-                    }
+                    if let project = row.project { Text(project).font(.subheadline).foregroundStyle(Palette.quiet) }
                     Text(row.title).font(.headline)
                     if let detail = row.detail { Text(detail) }
                     Text("\(index + 1) of \(cards.count)").font(.footnote).foregroundStyle(Palette.quiet)
@@ -84,7 +83,7 @@ struct InboxScreen: View {
                           store.inbox?.sections.contains(where: { store.rows($0.rows).contains(row) }) == true else { return }
                     store.tap(.inbox, row)
                 }
-                .id(row.id)
+                .id(InboxReviewButton(place: .details, read: read))
                 if cards.count > 1 {
                     HStack {
                         Button("Previous") { review = InboxReviewPosition(ids, ids[(index + ids.count - 1) % ids.count]) }
@@ -92,7 +91,7 @@ struct InboxScreen: View {
                         Button("Skip") { review = InboxReviewPosition(ids, ids[(index + 1) % ids.count]) }
                     }
                     .buttonStyle(.borderless)
-                    .id(row.id + "-navigation")
+                    .id(InboxReviewButton(place: .navigation, read: read))
                 }
             } else {
                 Text("No more decisions in this list.")
@@ -124,6 +123,17 @@ struct InboxScreen: View {
 }
 
 #endif
+
+/// What one reads before deciding.
+struct InboxReviewCard: Hashable { let id: String; let project: String?; let title: String; let detail: String? }
+
+/// A button belongs to the words above it. When they change, also under the same id, it is a new button: a finger still held on
+/// the old one has lost it and decides nothing.
+struct InboxReviewButton: Hashable {
+    enum Place { case details, navigation }
+    let place: Place
+    let read: InboxReviewCard
+}
 
 /// Keep the question under the finger when a higher-priority one arrives. After a reply prefer
 /// the original successor, even if several other devices finished their questions in between.
