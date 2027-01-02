@@ -15,7 +15,8 @@ import { useSnapshot } from "../shell/useSnapshot.js";
 import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, drivePath, driveTrashed, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
 import { BasedButton, BasedConfirm, BasedInlineName, BasedEmpty, BasedToolbar, BasedField, BasedIconButton, BasedPicker, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type MouseEvent, useContext } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type MouseEvent, useContext } from "react";
+import { part } from "../shell/part.js";
 import { flushSync } from "react-dom";
 import { useListPreference } from "../shell/batchSelection.js";
 import { ActivePane } from "../shell/areaSidebar.js";
@@ -42,8 +43,8 @@ import { showMessage } from "../shell/prompts.js";
 import { offerUndo } from "../shell/pageUndo.js";
 import { sharedObjectActions } from "../shell/objects.js";
 
-const CloudBrowser = lazy(() => import("./CloudBrowser.js").then((m) => ({ default: m.CloudBrowser })));
-const FileView = lazy(() => import("./FileView.js").then((m) => ({ default: m.FileView })));
+const CloudBrowser = part(() => import("./CloudBrowser.js").then((m) => m.CloudBrowser));
+const FileView = part(() => import("./FileView.js").then((m) => m.FileView));
 
 const DRAG_TYPE = "application/x-based-drive";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));

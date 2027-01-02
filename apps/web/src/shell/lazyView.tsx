@@ -4,30 +4,8 @@
 // Bereiche als eigene Chunks, nach dem Start in Ruhe vorgeladen. `React.lazy` allein reicht dafür nicht: auch ein schon
 // geladener Chunk hält beim ersten Zeichnen einmal an, und React zeigt dann mindestens 300 ms die leere Ladefläche.
 // `lazyView` zeichnet einen vorgeladenen Bereich sofort.
-import { lazy, useState, type ComponentType } from "react";
-
-export interface LazyView<P> {
-  (props: P): React.JSX.Element;
-  /** Chunk laden, ohne zu zeichnen. Scheitert es (offline), bleibt es still: beim Öffnen lädt der Bereich selbst. */
-  preload(): Promise<void>;
-}
-
-export function lazyView<P extends object>(load: () => Promise<ComponentType<P>>): LazyView<P> {
-  let ready: ComponentType<P> | undefined;
-  const get = async () => (ready = await load());
-  // `lazy` merkt sich auch einen Fehler für immer: nach einem gescheiterten Laden steht für den nächsten Versuch ein neues bereit.
-  const make = (): ComponentType<P> => lazy(async () => {
-    try { return { default: await get() as ComponentType<object> }; } catch (e) { Later = make(); throw e; }
-  }) as unknown as ComponentType<P>;
-  let Later = make();
-  function View(props: P) {
-    // Einmal je Einhängen entschieden: wird der Chunk erst danach fertig, bleibt die gezeichnete Ansicht dieselbe.
-    const [Screen] = useState<ComponentType<P>>(() => ready ?? Later);
-    return <Screen {...props} />;
-  }
-  View.preload = () => (ready ? Promise.resolve() : get().then(() => undefined, () => undefined));
-  return View;
-}
+// Der Kern steht in lateView.tsx, samt der Regel, wann ein gescheiterter Bereich neu lädt.
+export { lateView as lazyView, type LateView as LazyView } from "./lateView.js";
 
 type Idle = (fn: () => void) => () => void;
 /** Wenn der Hauptthread frei ist. WebKit kennt `requestIdleCallback` nicht überall. */
