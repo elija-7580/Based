@@ -42,6 +42,30 @@ Ein synthetischer Tab-Drag zeigte die Zielkante und entfernte sie bei Abbruch oh
 Offen bleiben insbesondere die native Abbruchgeste, das Verschieben von Aufgaben, die Bewegung beim
 Rückgängigmachen und der vollständige Bildvergleich der elf Interaktionen.
 
+## Antwortblöcke · Daten vergleichen und ein Formular beantworten, aus #841 und #850
+
+Stand 2. Januar 2027, Basis `4eddc68fe`. Die Aufgabe: im Chat vier Projekte nach Resttagen ordnen, danach
+ein kurzes Formular ausfüllen und genau einmal senden. Die Befunde stammen aus dem Lesen des Codes der Basis.
+Alle bestanden schon vor der Änderung.
+
+| Priorität | Befund an der Basis | Korrektur |
+| --- | --- | --- |
+| P1 | Bei einer unvollständigen Antwort blieb der Fokus auf „Send reply“. Die Meldung war nicht mit ihrem Feld verbunden. Ohne Blick auf den Bildschirm war die fehlende Angabe schwer zu finden. | Der Fokus geht zum ersten Fehler. Die Meldung gehört zum Feld, bei einer Auswahl zur Gruppe. |
+| P1 | Nach dem Senden verschwand der Knopf und mit ihm der Fokus. Die nächste Tab-Taste begann an unklarer Stelle. | „Answered“ übernimmt den Fokus, wenn er im Formular stand. |
+| P2 | Sortierte Zeilen sprangen. Welche Zeile wohin gewandert war, ließ sich nicht verfolgen. | Die Zeilen gleiten in 180 ms an ihren Platz, auch beim Umkehren mitten in der Bewegung. Mit reduzierter Bewegung stehen sie sofort. |
+| P2 | Der Pfeil im Spaltenkopf verschob beim Sortieren die Spalten. | Der Pfeil behält seinen Platz. |
+
+**Nachtest.** Der [Browserfall](../../apps/web/e2e/chat-answer-blocks.spec.ts) geht den Ablauf mit Testdaten durch:
+sortieren, umkehren, mit der Tastatur sortieren, Formular leer senden, den 29. Februar 2027 eingeben, berichtigen
+und einmal senden. Bilder von Tabelle, Balken und Formular entstehen bei 1280 × 820 und 390 × 844 hell und dunkel.
+Dafür in Actions den Workflow `CI` mit `only=chat-answer-blocks`, `times=1`, `browser=chromium` und `screens=true`
+je einmal auf `ecea06557` (Basis mit dem Test, ohne Korrektur) und auf dem Prüfstand starten. Die Bilder liegen
+danach 14 Tage im Artefakt `screens`.
+
+**Offen.** Beim Schreiben dieses Abschnitts war noch keiner dieser Läufe abgeschlossen und kein Bildpaar angesehen.
+Die Ergebnisse stehen im Pull Request. Nicht geprüft sind 900 × 600 und 1728 × 1000, ein echter Screenreader,
+Antworten eines echten Modells und die native iPhone-App.
+
 ## Website · Eine Entscheidung in der Demo treffen
 
 **P1 im Ausgangsstand.** Die echte Website führt zum Wartelisteneintrag. Der handschriftliche Pfeil lädt daneben zum Ausprobieren ein. In der Demo lautet die erste Entscheidung, ob 14 Wikiseiten in den Papierkorb dürfen. Auf dem Telefon verdeckte die Statistikfrage die Aufgabe und zeigte ein eigenes „Allow“. Der Knopf „Deny“ der Demo endete zudem unterhalb des Bildschirms.
