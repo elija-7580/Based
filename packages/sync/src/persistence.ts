@@ -24,6 +24,8 @@ import {
   type WireRecord,
   type RichText,
 } from "@based/core";
+import { baseID, baseIDOfKey, decodeBaseRecord, decodeBases, encodeBases, type BlockBase } from "./bases.js";
+import { DeletedRecords, type DeletedRecord, type LostEdit } from "./deleted-records.js";
 import { CURRENT_SCHEMA_VERSION, enablePropertyRecords, hasPropertyRecords, migrate, PersistenceError, setMeta } from "./migrations.js";
 import { asInt, asText, first, utf8, type SqlDatabase, type SqlRow } from "./sql.js";
 
@@ -42,33 +44,6 @@ export interface ChangeEntry {
   /** Die Löschung trägt einen Stempel, er lässt sich aber nicht lesen (anders als eine Löschung ohne Stempel, vor v3). */
   stampUnreadable?: true;
 }
-
-/** Ein Stand eines Records (Block, Spalte, Datenbank, Workspace), den der Server hatte. `at`: ab wann ihn ein anderes Gerät haben konnte (ms, wie im Stempel). */
-export interface BlockBase {
-  at: number;
-  record: WireRecord;
-  /** Eigener Push, auf den noch keine Antwort kam: Ob der Server diesen Stand hatte, ist offen. */
-  open?: boolean;
-  /** Von vor dem Zurückspielen des Servers: Was er heute hat, beruht nicht von selbst darauf. */
-  before?: boolean;
-}
-
-/**
- * Ein eigener Stand, von dem offen ist, ob er je beim Server ankam, und vor dem kein gemeinsamer bekannt ist (`at: 0`).
- * Ausgangsstand ist er nur für eine fremde Fassung, zu der der Server ihn in `had` nennt. Ohne diesen Beleg sähe ein
- * älterer Stand dort aus wie eine Änderung, die die eigene zurücknimmt; dann gilt der spätere Stand ganz.
- */
-export const needsProof = (b: BlockBase): boolean => b.open === true && b.at === 0 && b.record.data.stamp !== undefined;
-
-/** Arten, deren Änderungen zusammengeführt werden (`mergeConcurrentRecord`). */
-const MERGED_KINDS = new Set<string>(["block", "property", "database", "workspace"]);
-/** Kennung der Ausgangsstände: bei Blöcken die Block-ID, sonst der ganze Schlüssel. `undefined`: Diese Art führt niemand zusammen. */
-export const baseID = (kind: string, id: string): string | undefined => (kind === "block" ? id : MERGED_KINDS.has(kind) ? `${kind}:${id}` : undefined);
-const baseIDOfKey = (key: string): string | undefined => baseID(key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1));
-/** Zurück zum Record-Schlüssel. */
-export const baseKey = (id: string): RecordKeyString => (/^(property|database|workspace):/.test(id) ? (id as RecordKeyString) : keyOf("block", id));
-
-const encodeBases = (list: readonly BlockBase[]) => list.length > 0 ? JSON.stringify(list.map((b) => ({ at: b.at, data: b.record.data, ...(b.open ? { open: true } : {}), ...(b.before ? { before: true } : {}) }))) : undefined;
 
 /** Text eines Blocks, wie er über Yjs hinausging. */
 export type LiveText = readonly [blockID: string, text: RichText | undefined];
@@ -103,6 +78,8 @@ const STAMP_MILLIS = "json_extract(deleted_stamp, '$.millis')";
 /** `meta`-Schlüssel je Record (`baseID`): Ausgangsstände (`bases`). Ältere Versionen lesen sie nicht. */
 const BASE_PREFIX = "sync.base.";
 const BASE_END = "sync.base/"; // „/“ folgt im Zeichensatz auf „.“
+/** Leere Liste: hier angelegt, noch nie hinausgegangen. */
+const NEW_RECORD = "[]";
 /** So viele unbestätigte Texte über Yjs je Block merkt sich die Datei höchstens. */
 const LIVE_KEPT = 200;
 /** Größere Schreibvorgänge (Import, Wiederherstellen) sind kein Tippen: dafür wird nichts gemerkt. */
@@ -128,6 +105,15 @@ const TOMBSTONE_LOOKUPS = 1000;
 /** Zeilen je Stück beim Durchlauf über die ganze Tabelle (`scanRecords`): begrenzt den Speicher, ein Text je Stück. */
 const SCAN_BATCH = 2048;
 export const LAZY_INDEXES = ["records_parent", "records_skeleton"] as const;
+
+/** Eine Zeile aus `records` zu einer Kennung (`baseID`); `undefined`: unlesbar (BSD-16). */
+function decodeRow(id: string, text: string): WireRecord | undefined {
+  try {
+    return decodeBaseRecord(id, JSON.parse(text));
+  } catch {
+    return undefined;
+  }
+}
 
 /** Stempel als JSON wie Swift `JSONEncoder` (Reihenfolge egal, Swift liest es zurück). */
 export const encodeStamp = (s: Stamp) => JSON.stringify({ millis: s.millis, counter: s.counter, node: s.node });
@@ -192,8 +178,12 @@ export class SqlitePersistence implements Persistence {
   undecodable: UndecodableRow[] = [];
   private undecodableKeys = new Set<RecordKeyString>();
 
+  /** Was zu gelöschten Records gemerkt ist, bis sie zurück sind (`deleted-records.ts`). */
+  private readonly deleted: DeletedRecords;
+
   constructor(readonly db: SqlDatabase) {
     migrate(db);
+    this.deleted = new DeletedRecords(db);
   }
 
   /** Eine Zeile aus `records` prüfen; unlesbare werden vermerkt (einmal je Schlüssel) und übersprungen. */
@@ -559,6 +549,7 @@ export class SqlitePersistence implements Persistence {
           // nichts offen
         }
         this.based = undefined; // zurückgedreht: beim nächsten Mal neu lesen
+        this.deleted.reload();
         for (const [key, value] of later) this.later.set(key, value);
         throw e;
       }
@@ -604,59 +595,133 @@ export class SqlitePersistence implements Persistence {
   /**
    * In der Transaktion von `write`, vor den Zeilen: Ändert dieses Gerät einen Record, den der Server schon hat, wird
    * dessen Stand von vorher gemerkt – nur damit lässt sich später sagen, was dieses und was ein anderes Gerät geändert
-   * hat. Kommt etwas von außen, ist es der neue gemeinsame Stand. Ohne Server gibt es nichts zu merken.
+   * hat. Löscht es ihn, bleibt der Stand für das Zurückholen. Ohne Server gibt es nichts zu merken.
    */
   private keepBases(upserts: readonly WireRecord[], deletions: readonly RecordKeyString[], local: boolean): void {
-    const ids = this.basedIDs;
-    const drop = (id: string) => {
-      this.later.delete(BASE_PREFIX + id);
-      if (ids.delete(id)) setMeta(this.db, BASE_PREFIX + id, undefined);
-    };
-    if (ids.size > 0) for (const key of deletions) {
-      const id = baseIDOfKey(key);
-      if (id !== undefined) drop(id);
-    }
-    if (!local) {
-      if (ids.size > 0) for (const r of upserts) {
-        const id = baseID(r.kind, r.data.id);
-        if (id !== undefined) drop(id);
-      }
-      return;
-    }
-    const bound = this.meta(BOUND_SERVER_KEY) !== undefined;
-    if (upserts.length > BASE_MAX_WRITE || (!bound && this.meta(FIRST_PUSH_KEY) === undefined)) return;
-    const pushed = this.metaInt(PUSH_CURSOR_KEY);
+    if (!local) return this.basesOfArrived(upserts, deletions);
+    const ids = this.basedIDs, bound = this.meta(BOUND_SERVER_KEY) !== undefined;
+    const sent = bound || this.meta(FIRST_PUSH_KEY) !== undefined, pushed = this.metaInt(PUSH_CURSOR_KEY);
     // Der Server hat diese Stände vielleicht noch nicht: Sein älterer sähe aus wie eine Änderung daran
     const startOver = this.metaInt(START_OVER_KEY) > 0;
+    const inFile = (kind: string, id: string, text: string) => (startOver ? undefined : this.commonState(kind, id, text, bound, pushed));
+    for (const key of deletions) {
+      const base = baseIDOfKey(key), i = key.indexOf(":"), kind = key.slice(0, i), id = key.slice(i + 1);
+      if (base === undefined) continue;
+      let bases: string | undefined;
+      if (sent && deletions.length <= BASE_MAX_WRITE) {
+        const text = ids.has(base) ? undefined : this.rowText(kind, id);
+        // (leere Liste: hier angelegt und nie hinausgegangen, niemand sonst hat ihn)
+        bases = ids.has(base) ? this.meta(BASE_PREFIX + base) : text === undefined ? undefined : inFile(kind, id, text);
+      }
+      const list = decodeBases(base, bases ?? NEW_RECORD), lost = this.deleted.get(base)?.lost;
+      const own = ids.has(base) && list.length > 0 ? this.ownUnsent(base, kind, id) : undefined;
+      this.forgetBase(base);
+      this.deleted.put(base, { at: Date.now(), bases: list, ...(lost ? { lost } : {}), ...(own ? { own } : {}) });
+    }
+    if (upserts.length > BASE_MAX_WRITE || !sent) return;
     for (const r of upserts) {
       const id = baseID(r.kind, r.data.id);
       if (id === undefined || ids.has(id)) continue;
-      const row = first(this.db, "SELECT data FROM records WHERE kind = ? AND id = ?", [r.kind, r.data.id]);
-      const text = asText(row?.data);
-      if (text === undefined) {
-        if (!bound) continue;
-        // Neu, niemand sonst hat ihn: Der erste hinausgeschickte Stand wird der Ausgangsstand
-        setMeta(this.db, BASE_PREFIX + id, "[]");
-        ids.add(id);
-        continue;
-      }
-      if (startOver) continue;
-      const e = this.change(keyOf(r.kind, r.data.id));
-      // Hier entstanden und noch nicht bestätigt: Kam der Stand trotzdem an (die Antwort steht aus oder ging verloren), haben
-      // ihn vielleicht schon andere, und der nächste Push überschriebe deren Änderung ungesehen (`needsProof`)
-      const unconfirmed = e?.local === true && e.seq > pushed;
-      if (unconfirmed ? r.kind !== "block" : !bound) continue;
-      let before: unknown;
-      try {
-        before = JSON.parse(text);
-      } catch {
-        continue; // unlesbare Zeile (BSD-16)
-      }
-      // Aus dem Y.Doc abgeleitet: Den Stempel hat dieses Gerät vergeben, er benennt keinen Stand des Servers
-      if (e?.derived && before && typeof before === "object") delete (before as { stamp?: unknown }).stamp;
-      setMeta(this.db, BASE_PREFIX + id, JSON.stringify([{ at: 0, data: before, ...(unconfirmed ? { open: true } : {}) }]));
+      const text = this.rowText(r.kind, r.data.id), before = text === undefined ? this.basesRestored(id, bound) : inFile(r.kind, r.data.id, text);
+      if (before === undefined) continue;
+      setMeta(this.db, BASE_PREFIX + id, before);
       ids.add(id);
     }
+  }
+
+  /** Ausgangsstand eines Records, den es hier gerade nicht gab: zurückgeholt der von vor dem Löschen, sonst ist er neu. */
+  private basesRestored(id: string, bound: boolean): string | undefined {
+    const gone = this.deleted.get(id), bases = encodeBases(gone?.bases ?? []);
+    // Was das Löschen verdrängt hat, bleibt gemerkt, bis der Abgleich es einarbeitet (`mergeRestored`)
+    if (gone) this.deleted.put(id, { at: gone.at, bases: [], ...(gone.lost ? { lost: gone.lost } : {}) });
+    // Neu, niemand sonst hat ihn: Der erste hinausgeschickte Stand wird der Ausgangsstand
+    return bases ?? (bound ? NEW_RECORD : undefined);
+  }
+
+  private rowText(kind: string, id: string): string | undefined {
+    return asText(first(this.db, "SELECT data FROM records WHERE kind = ? AND id = ?", [kind, id])?.data);
+  }
+
+  /** Der Stand in der Datei, solange eine eigene Änderung daran noch nicht beim Server war. */
+  private ownUnsent(base: string, kind: string, id: string): WireRecord | undefined {
+    const text = this.rowText(kind, id), own = text === undefined ? undefined : decodeRow(base, text);
+    return own && this.stillToSend([own]).size > 0 ? own : undefined;
+  }
+
+  /** Der Stand in der Datei als erster Ausgangsstand; `undefined`: Der Server hat ihn nicht, oder er ist unlesbar. */
+  private commonState(kind: string, id: string, text: string, bound: boolean, pushed: number): string | undefined {
+    const e = this.change(keyOf(kind as RecordKind, id));
+    // Hier entstanden und noch nicht bestätigt: Kam der Stand trotzdem an (die Antwort steht aus oder ging verloren), haben
+    // ihn vielleicht schon andere, und der nächste Push überschriebe deren Änderung ungesehen (`needsProof`)
+    const unconfirmed = e?.local === true && e.seq > pushed;
+    if (unconfirmed ? kind !== "block" : !bound) return undefined;
+    let before: unknown;
+    try {
+      before = JSON.parse(text);
+    } catch {
+      return undefined; // unlesbare Zeile (BSD-16)
+    }
+    // Aus dem Y.Doc abgeleitet: Den Stempel hat dieses Gerät vergeben, er benennt keinen Stand des Servers
+    if (e?.derived && before && typeof before === "object") delete (before as { stamp?: unknown }).stamp;
+    return JSON.stringify([{ at: 0, data: before, ...(unconfirmed ? { open: true } : {}) }]);
+  }
+
+  private forgetBase(id: string): void {
+    this.later.delete(BASE_PREFIX + id);
+    if (this.basedIDs.delete(id)) setMeta(this.db, BASE_PREFIX + id, undefined);
+  }
+
+  /**
+   * Was von außen kommt, ist der neue gemeinsame Stand. Nimmt ein Löschen hier eine Änderung mit, die noch nicht beim
+   * Server war, bleibt sie gemerkt: Holt das andere Gerät den Record zurück, kommt sie wieder hinein (`mergeIncoming`).
+   */
+  private basesOfArrived(upserts: readonly WireRecord[], deletions: readonly RecordKeyString[]): void {
+    if (this.basedIDs.size > 0) {
+      for (const key of deletions) {
+        const base = baseIDOfKey(key), i = key.indexOf(":");
+        if (base === undefined || !this.basedIDs.has(base)) continue;
+        const bases = this.bases(base), own = bases.length > 0 ? this.ownUnsent(base, key.slice(0, i), key.slice(i + 1)) : undefined;
+        this.forgetBase(base);
+        this.deleted.put(base, own ? { at: Date.now(), bases, own } : undefined);
+      }
+    }
+    if (this.basedIDs.size === 0 && this.deleted.ids.size === 0) return;
+    for (const r of upserts) {
+      const base = baseID(r.kind, r.data.id);
+      if (base === undefined) continue;
+      this.forgetBase(base);
+      // Was ein Löschen von hier verdrängt hat, fehlt vielleicht auch in diesem Stand (`mergeRestored`)
+      const gone = this.deleted.get(base);
+      if (gone) this.deleted.put(base, gone.lost ? { at: gone.at, bases: [], lost: gone.lost } : undefined);
+    }
+  }
+
+  /** Was zu diesem gelöschten Record gemerkt ist. */
+  deletedRecord(id: string): DeletedRecord | undefined {
+    return this.guard("read deleted records", () => this.deleted.get(id));
+  }
+
+  /** Records (`baseID`), zu denen seit dem Löschen etwas gemerkt ist. */
+  deletedIDs(): ReadonlySet<string> {
+    return this.guard("read deleted records", () => this.deleted.ids);
+  }
+
+  /** Diese Änderungen anderer Geräte nimmt ein Löschen von hier mit. Bevor es hinausgeht: Danach hat sie der Server nicht mehr. */
+  saveLost(all: ReadonlyMap<string, LostEdit>): void {
+    if (all.size === 0) return;
+    this.setMetas(this.deleted.values([...all].map(([id, lost]) => [id, { at: Date.now(), bases: [], ...this.deletedRecord(id), lost }])));
+    this.deleted.reload();
+  }
+
+  /** Eingearbeitet oder nichts Neues. */
+  forgetDeleted(ids: Iterable<string>): void {
+    this.setMetas(this.deleted.values([...ids].map((id) => [id, undefined])));
+    this.deleted.reload();
+  }
+
+  /** Vergisst, was zum Zurückholen zu alt ist (`DELETED_KEEP_MS`). */
+  tidyDeleted(): void {
+    this.guard("tidy deleted records", () => this.deleted.tidy(Date.now()));
   }
 
   /** Records (`baseID`), die dieses Gerät geändert hat und deren Ausgangsstand gemerkt ist. */
@@ -671,19 +736,9 @@ export class SqlitePersistence implements Persistence {
   bases(id: string): BlockBase[] {
     return this.guard("read bases", () => {
       if (!this.basedIDs.has(id)) return [];
-      // Außerhalb von `try`: Scheitert das Lesen der Datei, endet die Runde. Als „kein Ausgangsstand“ ersetzte ihn der
+      // Scheitert das Lesen der Datei, endet die Runde. Als „kein Ausgangsstand“ ersetzte ihn der
       // nächste Push durch den eigenen Text, und die Änderung des anderen Geräts gälte als gelöscht.
-      const text = this.meta(BASE_PREFIX + id) ?? "[]";
-      try {
-        const kind = baseKey(id).split(":", 1)[0];
-        const list = JSON.parse(text) as { at?: unknown; data?: unknown }[];
-        return (Array.isArray(list) ? list : []).flatMap((b) => {
-          const parsed = safeParseRecord({ kind, data: b?.data });
-          return parsed.ok && typeof b.at === "number" ? [{ at: b.at, record: parsed.record, ...((b as { open?: unknown }).open === true ? { open: true } : {}), ...((b as { before?: unknown }).before === true ? { before: true } : {}) }] : [];
-        });
-      } catch {
-        return [];
-      }
+      return decodeBases(id, this.meta(BASE_PREFIX + id) ?? NEW_RECORD);
     });
   }
 
@@ -760,15 +815,15 @@ export class SqlitePersistence implements Persistence {
     return this.duringRequest.get(id) ?? this.bases(id);
   }
 
-  /** Records (`baseID`) mit Ausgangsstand, deren Änderung noch hinter dem Push-Cursor wartet. */
+  /** Records (`baseID`) mit Ausgangsstand, deren Änderung oder Löschung noch hinter dem Push-Cursor wartet. */
   waitingEdits(pushed: number): string[] {
     return this.guard("read bases", () => {
-      const ids = this.basedIDs;
-      if (ids.size === 0) return [];
+      const ids = this.basedIDs, gone = this.deleted.ids;
+      if (ids.size === 0 && gone.size === 0) return [];
       // NOT INDEXED: hinter dem Cursor lesen. Sonst nimmt SQLite den Index über `kind` und geht bei jedem Push alle Blöcke durch.
       return this.db.all("SELECT kind, id FROM changes NOT INDEXED WHERE seq > ? AND local = 1", [pushed]).flatMap((r) => {
         const id = baseID(asText(r.kind) ?? "", asText(r.id) ?? "");
-        return id !== undefined && ids.has(id) ? [id] : [];
+        return id !== undefined && (ids.has(id) || gone.has(id)) ? [id] : [];
       });
     });
   }
@@ -789,7 +844,10 @@ export class SqlitePersistence implements Persistence {
   }
 
   private writeBases(all: ReadonlyMap<string, readonly BlockBase[]>) {
-    for (const id of all.keys()) this.later.delete(BASE_PREFIX + id);
+    for (const id of all.keys()) {
+      this.later.delete(BASE_PREFIX + id);
+      this.deleted.put(id, undefined); // mit diesem Stand eingearbeitet
+    }
     for (const [id, list] of all) setMeta(this.db, BASE_PREFIX + id, encodeBases(list));
   }
 
@@ -833,19 +891,26 @@ export class SqlitePersistence implements Persistence {
   /** Alles vergessen (anderer Server: seine Stände haben damit nichts zu tun). */
   clearBases(and: Record<string, string | undefined> = {}): void {
     const none = new Map([...this.editedBlocks()].map((id): [string, BlockBase[]] => [id, []]));
-    this.setMetas({ ...Object.fromEntries([...none.keys()].map((id) => [BASE_PREFIX + id, undefined])), ...and });
+    const deleted = this.deleted.values([...this.deletedIDs()].map((id) => [id, undefined]));
+    this.setMetas({ ...Object.fromEntries([...none.keys()].map((id) => [BASE_PREFIX + id, undefined])), ...deleted, ...and });
     this.trackBases(none);
+    this.deleted.reload();
   }
 
   /** Derselbe Server, aus einer Sicherung zurückgespielt: Die Stände bleiben, gekennzeichnet; mit `and` in einer Transaktion. */
   keepRestored(and: Record<string, string | undefined>): void {
     // Hier neu Angelegtes (leere Liste) bleibt, wie es ist
+    const mark = (list: readonly BlockBase[]) => list.map((b) => ({ ...b, before: true }));
     const all = new Map([...this.editedBlocks()].flatMap((id): [string, BlockBase[]][] => {
       const list = this.bases(id);
-      return list.length > 0 ? [[id, list.map((b) => ({ ...b, before: true }))]] : [];
+      return list.length > 0 ? [[id, mark(list)]] : [];
+    }));
+    const deleted = this.deleted.values([...this.deletedIDs()].flatMap((id) => {
+      const gone = this.deletedRecord(id);
+      return gone ? [[id, { ...gone, bases: mark(gone.bases) }] as const] : [];
     }));
     this.duringRequest.clear();
-    this.setMetas({ ...Object.fromEntries([...all].map(([id, list]) => [BASE_PREFIX + id, encodeBases(list)])), ...and });
+    this.setMetas({ ...Object.fromEntries([...all].map(([id, list]) => [BASE_PREFIX + id, encodeBases(list)])), ...deleted, ...and });
   }
 
   /**

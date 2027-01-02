@@ -559,6 +559,22 @@ und welcher Stempel dort der neueste war: `{ seq, stamp? }`. Der Start liest dan
 `changes` abgeleitet, gehört der Datei und geht nicht in den Sync. Fehlt er, ist er unlesbar oder passt er nicht zum Log,
 sucht der Start von vorn. Ältere Versionen lesen ihn nicht. Kein Record und keine Tabelle ändert sich, keine Migration.
 
+### Gelöschte Records · 02.01.2027
+
+Löscht ein Gerät einen Record, den der Server kennt, merkt sich die lokale Datei dazu im `meta`-Wert
+`sync.deleted.<Kennung>` (Kennung wie bei `sync.base.`), was ein Zurückholen mit ⌘Z braucht:
+`{ at, bases?, lost?, own? }`. `at` ist die Uhrzeit (ms) des Löschens, `bases` sind die Ausgangsstände von vorher im
+selben Aufbau wie unter `sync.base.`. `lost: { base, edit }` ist die Änderung eines anderen Geräts, die das Löschen
+verdrängt hat, mit dem Stand, auf dem sie beruht. `own` ist der hiesige Stand, wenn beim Löschen noch eine eigene Änderung
+nicht beim Server war. Ist der Record wieder da, führt der Abgleich beides hinein und entfernt den Eintrag
+(`docs/sync-protocol.md`). Bisher vergaß das Gerät den Ausgangsstand beim Löschen: Die zurückgeholte Zeile galt ganz, und
+die Änderung des anderen Geräts war ohne Hinweis weg.
+
+Ein Eintrag bleibt 24 Stunden, auch zu endgültig Gelöschtem, und geht nicht in den Sync. Löscht ein Schritt mehr als
+2000 Records, entsteht keiner. Er darf verloren gehen: Ohne ihn gilt wie bisher der zurückgeholte Stand. Ältere Versionen
+lesen ihn nicht und lassen ihn stehen; eine neuere räumt ihn nach der Frist ab. Kein Record und keine Tabelle ändert sich,
+in keinem der beiden Datenformate, keine Migration.
+
 ### Benannte Abo-Konten · 26.12.2026
 
 Die optionale Kennung `account` in der Coding-Sitzung bezeichnet ein lokales Konto. Ohne Kennung gelten die bisherigen Ordner. Namen und Verbindungszustand stehen nur in der privaten Datei `~/.based-agent-accounts/accounts.json` (v1), die erst bei Änderungen entsteht. Die Anmeldung bleibt im jeweiligen Programm. Weder Workspace-Datei noch Exportformat ändern sich.

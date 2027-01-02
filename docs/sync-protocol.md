@@ -67,6 +67,13 @@ applies in both directions:
   whole. While a block has only such versions, the push leaves it out of `seen`: naming the server's version would claim
   that this device's version contains it. If the very first push has at most 200 records, the version it sends replaces
   those and counts without `had`, as before.
+- **Deleted here, edited there, brought back** (2 Jan 2027): a deletion still wins over an edit it didn't know about, and
+  the server then has neither. The client that deleted keeps that edit for 24 hours (`meta sync.deleted.<id>`, see
+  `docs/data-format.md`). For this it pulls before it pushes a deletion, as it does for a waiting edit. When the record
+  comes back, by undo here or from another device, the edit is merged into it like any other edit of two devices. The
+  merged version gets a stamp just above the restored one, not a fresh one, so a later deletion by another device still
+  counts. Nothing is sent before the record is back. It works for blocks, rows, databases and, with property records,
+  columns; in the older format columns live in the database record. Older clients keep nothing and restore what they had.
 - **Cells with several entries, and events** (27 Dec 2026): both are part of that merge; nothing on the wire changes and
   the server takes no part. A client from before keeps taking the later cell or event as a whole.
   - Tags, people, files and linked rows merge by entry: additions of both sides stay, an entry is gone if one side removed
@@ -238,6 +245,8 @@ server versions it knows. The reply then may carry `unseen`:
   closest to the server's; clocks don't matter. Only a version in `blind`, or an older server, falls
   back to comparing times. The server keeps both in memory only: 24 stamps per block, 10,000 blocks; pushes of more than
   200 records count only for blocks it already tracks.
+  After a deletion, a version contains only what its push named in `seen`; the others the server knew count as `blind`.
+  Whoever brought the block back may never have seen the last version before the deletion (2 Jan 2027).
 - **Older versions:** all these fields are additive. An older server ignores `seen`, an older client never sends it and so
   never gets `unseen`. In both cases the later stamp wins as before, and a change made between pull and push can be lost.
 

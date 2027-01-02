@@ -372,6 +372,8 @@ Kommt ein großer Abgleich in mehreren Teilen an, zeigt eine Seite, deren Text n
 
 Entwicklungsbranch · Bei einer unerwarteten Identität an derselben Serveradresse hält der Sync lokale Änderungen zurück. Ein Wechsel zwischen vollständigen Teamprofilen bleibt offen. [Code](../../packages/sync/src/client.ts) · [Prüfung](../../packages/sync/test/recovery.test.ts)
 
+Entwicklungsbranch · Löscht ein Gerät eine Zeile, einen Absatz oder eine Spalte, während ein anderes daran ändert, gilt das Löschen. Kommt das Gelöschte mit ⌘Z zurück, steht die Änderung des anderen Geräts nach dem nächsten Abgleich wieder darin. Das gilt 24 Stunden lang und für Spalten nur, wenn sie einzeln abgeglichen werden. Beide Geräte brauchen diesen Stand nicht, nur das löschende. [Code](../../packages/sync/src/deleted-records.ts) · [Zwei Geräte](../../packages/sync/test/restore-after-delete.test.ts) · [Mit dem Server](../../apps/server/test/restore-after-delete.test.ts)
+
 Ist die Platte des Geräts voll, bleibt Getipptes auch bei gemeinsam offenen Seiten erhalten und wird gespeichert, sobald Platz ist. Wird die App vorher hart beendet, kann es fehlen. [Code](../../apps/web/src/worker/host.ts) · [Dauertest](../../apps/web/src/worker/live-text-soak.test.ts) · [Einzelfälle](../../apps/web/src/worker/store-safety.test.ts)
 
 Lokal arbeiten, Geräte koppeln, Änderungen und Anhänge abgleichen. Nach Unterbrechungen erneut verbinden und Sicherungen wiederherstellen.
