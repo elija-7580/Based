@@ -2189,11 +2189,13 @@ export class StoreHost {
     }
     if (!msg.lww && !msg.derived) {
       // Neuer als der Stand hier, sonst nähme kein Fenster (und beim Abgleich kein Gerät) das Ergebnis an: Zusammengeführtes
-      // immer, und was vor einer schon gespeicherten Änderung geschrieben wurde, aber erst nach ihr ankommt.
+      // immer, und was vor einer schon gespeicherten Änderung geschrieben wurde, aber erst nach ihr ankommt. Ohne
+      // Ausgangsstand (nach dem Löschen zurückgeholt) ist nichts verglichen: Dann gilt wie beim Abgleich der neuere Stempel.
+      const based = new Set(msg.expected?.map(recordKey));
       for (const r of msg.upserts) if (r.data.stamp) this.store.clock.observe(r.data.stamp as never);
       const upserts = msg.upserts.map(r => {
         const key = recordKey(r), both = merged.get(key), now = this.store.record(key)?.data.stamp as Stamp | undefined;
-        const late = now && r.data.stamp && compareStamps(now, r.data.stamp as Stamp) > 0;
+        const late = now && r.data.stamp && based.has(key) && compareStamps(now, r.data.stamp as Stamp) > 0;
         return both || late ? { ...(both ?? r), data: { ...(both ?? r).data, stamp: this.store.clock.now() } } as WireRecord : r;
       });
       this.applyLocal(upserts, msg.deletions, false, msg.live);
