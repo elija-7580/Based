@@ -13,6 +13,7 @@ import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fullShell } from "./full-shell.js";
 
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "test-token-0123456789";
@@ -101,6 +102,7 @@ let gate: Promise<void> | undefined, openGate = () => {};
 const closeGate = () => { gate = new Promise((r) => (openGate = () => { gate = undefined; r(); })); };
 async function device(type: BrowserType, name: string, baseURL: string, welcome = false): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = await type.launchPersistentContext(join(root, name), { baseURL, viewport: { width: 1280, height: 820 }, ...(type.name() === "chromium" && process.env.BASED_CHROMIUM ? { executablePath: process.env.BASED_CHROMIUM } : {}) });
+  await fullShell(ctx);
   if (welcome) await ctx.addInitScript(() => { (globalThis as { __basedWelcome?: boolean }).__basedWelcome = true; });
   ctx.setDefaultTimeout(30_000);
   await ctx.routeWebSocket(/\/collab/, async (ws) => {
