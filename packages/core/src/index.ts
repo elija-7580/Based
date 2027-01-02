@@ -136,6 +136,7 @@ export {
   completionOf, isCompleted, setCompleted, sortByHand, type Completion,
   nextRepeatDay, repeatProperty, setTaskRepeat, taskRepeat, TASK_REPEAT, TASK_REPEATS, type TaskRepeat,
 } from "./store/database-ops.js";
+export { PARENT_ITEM, setSubItems, SUB_ITEMS, subItemsOf, type SubItemsPair } from "./store/sub-items.js";
 export type { AddRowOptions, CreatedDatabase, CreatedTaskTracker, InsertPosition as RowInsertPosition } from "./store/database-ops.js";
 export { lacksRowContents, loadRowContents, setRowContentsLoader, showsRowContents, withRowContents } from "./store/row-contents.js";
 export { addStarterTemplate, STARTER_TEMPLATES, type StarterTemplate, type StarterTemplateID } from "./store/starter-templates.js";

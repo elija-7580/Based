@@ -38,8 +38,9 @@ export function BasedDetailPanel({ title, fields, children }: {
   return <section className="based-detail">{title}{fields}{children}</section>;
 }
 
-export function BasedTableGrid({ staticTable, ...props }: Omit<ComponentPropsWithRef<"div">, "role"> & { staticTable?: boolean }) {
-  return <div {...props} data-based-table="" role={staticTable ? "table" : "grid"} />;
+/** `tree`: Zeilen stehen untereinander verschachtelt; Ebene (`aria-level`) und auf/zu (`aria-expanded`) gehören dann an die Zeile. */
+export function BasedTableGrid({ staticTable, tree, ...props }: Omit<ComponentPropsWithRef<"div">, "role"> & { staticTable?: boolean; tree?: boolean }) {
+  return <div {...props} data-based-table="" role={staticTable ? "table" : tree ? "treegrid" : "grid"} />;
 }
 
 type GridPart = Omit<ComponentPropsWithRef<"div">, "role" | "aria-selected"> & { selected?: boolean | undefined };
@@ -55,6 +56,11 @@ export function BasedTableCell({ selected, staticTable, ...props }: GridPart & {
 /** Stellvertreter für `BasedIconButton size="sm"` in ruhenden Zeilen: gleich groß, gleicher Name, gleiche Wirkung, ohne Tooltip und dessen Elemente. */
 export function BasedRestingTool({ label, tooltip, icon, onClick, className }: { label: string; tooltip: string; icon: ReactNode; onClick: () => void; className: string }) {
   return <button type="button" className={className} aria-label={label} aria-description={tooltip} onClick={onClick}>{icon}</button>;
+}
+
+/** Pfeil in einer Tabellenzeile, der die Zeilen darunter zeigt oder verbirgt. Leicht wie `BasedRestingTool`; die Tastatur bedient ihn über das Raster. */
+export function BasedRowToggle({ open, label, tooltip, icon, onToggle, className }: { open: boolean; label: string; tooltip: string; icon: ReactNode; onToggle: () => void; className: string }) {
+  return <button type="button" className={className} tabIndex={-1} aria-expanded={open} aria-label={label} data-tip={tooltip} onClick={(e) => { e.stopPropagation(); onToggle(); }}>{icon}</button>;
 }
 
 export function BasedDialogFooter({ children }: { children: ReactNode }) {

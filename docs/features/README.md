@@ -67,10 +67,16 @@ Tickets · [#603](https://github.com/elija-7580/Based/issues/603) · [#665](http
 ## Datenbanken
 
 Einträge, Eigenschaften, Relationen und Rollups bearbeiten. Ansichten sortieren, filtern, gruppieren und in Seiten einbetten.
+Unterzeilen einer Tabelle stehen eingerückt unter ihrer Oberzeile (Schalter „Show sub-items“, „Add sub-item“ im Zeilenmenü, ⌥→ und ⌥←).
+Eine gruppierte Tabelle teilt ihre Gruppen mit „Sub-group by“ weiter auf, ein Board mit „Swimlanes“.
+Was eingeklappt ist, fällt aus der Auswahl. Ober- und Unterzeile zusammen kopiert ergeben ein eigenes Paar.
+Unterzeilen und Untergruppen gelten für Tabellen am Rechner und im Web, im Browser am Telefon erst mit „Show as table“. Board, Liste und Galerie zeigen dieselben Zeilen flach,
+ebenso die iPhone-App, auch mit „Show as table“. Die Schalter fehlen dort.
+Schalten zwei Geräte gleichzeitig ein, entsteht ein Spaltenpaar. Nimmt eines es danach zurück, fehlt es auch dem anderen; kannte nur eines ein früher gelöschtes Paar, können zwei entstehen (#959).
 
-Einstieg und Belege · [database-ui](../../packages/database-ui) · [database-views.spec.ts](../../apps/web/e2e/database-views.spec.ts) · [database-relations.spec.ts](../../apps/web/e2e/database-relations.spec.ts) · [database-inline.spec.ts](../../apps/web/e2e/database-inline.spec.ts) · [database-columns.spec.ts](../../apps/web/e2e/database-columns.spec.ts) · [database-order.spec.ts](../../apps/web/e2e/database-order.spec.ts) · [property-records.spec.ts](../../apps/web/e2e/property-records.spec.ts)
+Einstieg und Belege · [database-ui](../../packages/database-ui) · [database-views.spec.ts](../../apps/web/e2e/database-views.spec.ts) · [database-relations.spec.ts](../../apps/web/e2e/database-relations.spec.ts) · [sub-items.spec.ts](../../apps/web/e2e/sub-items.spec.ts) · [sub-groups.spec.ts](../../apps/web/e2e/sub-groups.spec.ts) · [database-inline.spec.ts](../../apps/web/e2e/database-inline.spec.ts) · [database-columns.spec.ts](../../apps/web/e2e/database-columns.spec.ts) · [database-order.spec.ts](../../apps/web/e2e/database-order.spec.ts) · [property-records.spec.ts](../../apps/web/e2e/property-records.spec.ts)
 
-Tickets · [#644](https://github.com/elija-7580/Based/issues/644) · [#645](https://github.com/elija-7580/Based/issues/645) · [#666](https://github.com/elija-7580/Based/issues/666)
+Tickets · [#644](https://github.com/elija-7580/Based/issues/644) · [#645](https://github.com/elija-7580/Based/issues/645) · [#666](https://github.com/elija-7580/Based/issues/666) · [#959](https://github.com/elija-7580/Based/issues/959)
 
 ## Formulare und Vorlagen
 

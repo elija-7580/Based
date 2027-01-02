@@ -22,7 +22,7 @@ export const overlayOpen = () => {
 };
 
 /** Flächen neben dem Bereich, die eigene Pfeiltasten haben. */
-const OTHER_ARROWS = "nav.sidebar, [role=tree], [role=tablist], [role=radiogroup], [role=listbox], [role=grid], .area-column, .tabbar, [data-list-keys]";
+const OTHER_ARROWS = "nav.sidebar, [role=tree], [role=tablist], [role=radiogroup], [role=listbox], [role$=grid], .area-column, .tabbar, [data-list-keys]";
 
 /** Nächste Zeile bei j/k/Pfeil/Home/End; -1 = keine Bewegung. Rein, getestet. */
 export function nextRow(key: string, at: number, count: number, typing: boolean): number {
@@ -65,7 +65,7 @@ export function useListKeys(root: RefObject<HTMLElement | null>, rows: string, l
       // Im Seitenbaum, in Reitern und in einer anderen Liste wandern die Pfeile dort weiter (Astra, E15-022); J und K führen in die Liste.
       if (e.key.length > 1 && active && !root.current.contains(active) && active.closest(OTHER_ARROWS)) return;
       // In einer Tabelle sind Buchstaben Text für die Zelle; nach „g“ und „s“ gehört die Taste der Hülle.
-      if (letters && ((e.key !== "j" && e.key !== "k") || active?.closest("[role=grid]") || document.documentElement.dataset.chord)) return;
+      if (letters && ((e.key !== "j" && e.key !== "k") || active?.closest("[role$=grid]") || document.documentElement.dataset.chord)) return;
       const list = [...root.current.querySelectorAll<HTMLElement>(rows)].filter((el) => !letters || el.getClientRects().length);
       // Auch von einem Knopf in der Zeile aus; ohne Fokus auf einer Seite von der gerade laufenden Stelle (data-active).
       let at = active ? list.findIndex((el) => el === active || el.contains(active)) : -1;
