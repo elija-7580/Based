@@ -8,7 +8,7 @@ import type { StoreClient } from "./client.js";
 import { APART_TAKE_MS, type ApartEdit, type PageRecords, type Request } from "./protocol.js";
 import { recentPages } from "../shell/storage.js";
 import { withEdit } from "./apart.js";
-import { stampOf } from "./unsavedEdits.js";
+import { EditRefused, stampOf } from "./unsavedEdits.js";
 
 /** Speicher der Replik: lädt die Records der Seite, schreibt nichts (der Worker speichert). */
 class ReplicaPersistence implements Persistence {
@@ -38,6 +38,8 @@ export class PageReplica {
   private inflight = new Map<RecordKeyString, number>();
   /** Zu dem, was unterwegs ist: der letzte Stand, den der Worker wirklich hat (`undefined`: noch keiner). */
   private confirmed = new Map<RecordKeyString, WireRecord | undefined>();
+  /** Hier gelöscht: der Ausgangsstand davor. Wird es zurückgeholt, hat der Worker das Löschen vielleicht abgelehnt. */
+  private removed = new Map<RecordKeyString, WireRecord>();
   private unobserve: () => void;
   /** Letzter Fehler beim Speichern (z. B. schreibgeschützt). */
   lastError: string | undefined;
@@ -72,6 +74,9 @@ export class PageReplica {
         }
       };
       const expected = sent.flatMap(key => this.baseline.get(key) ?? []);
+      const restored = upserts.flatMap((r) => { const key = recordKey(r); return this.baseline.has(key) ? [] : this.removed.get(key) ?? []; });
+      for (const key of deletions) { const before = this.baseline.get(key); if (before) this.removed.set(key, before); }
+      for (const r of upserts) this.removed.delete(recordKey(r));
       const mine = new Map(upserts.map((r) => [recordKey(r), r] as const));
       for (const [key, r] of mine) this.baseline.set(key, r);
       for (const key of deletions) this.baseline.delete(key);
@@ -80,6 +85,8 @@ export class PageReplica {
       if (discards) req.discards = discards;
       if (this.applying) req.apart = this.applying;
       if (expected.length && c.origin !== "derived") req.expected = expected;
+      if (restored.length && c.origin !== "derived") req.restored = restored;
+      if (c.origin === "undo" || c.origin === "redo") req.stepped = true;
       if (c.origin === "derived") req.derived = true;
       if (c.origin !== "derived" && this.store.liveText.size > 0) {
         const texts = upserts.flatMap((r) => (r.kind === "block" ? [r.data.id] : [])), live = texts.filter((id) => this.isLive(id));
@@ -108,7 +115,9 @@ export class PageReplica {
           // Nicht angenommen: die nächste Änderung geht wieder vom letzten gemeinsamen Stand aus. Sonst beriefe sie sich
           // auf eine Fassung, die es nur hier gibt, und bliebe für immer ungespeichert. Das gilt auch für neue Blöcke
           // (für sie gibt es keinen gemeinsamen Stand) und für mehrere abgelehnte Änderungen hintereinander (C18-3).
-          for (const key of sent) {
+          // Ein Widerspruch: Der gespeicherte Stand kommt gleich. Was bis dahin entsteht, zählt ab dem, was hier zu sehen ist,
+          // sonst steckte der Widerspruch auch darin.
+          if (!(e instanceof EditRefused)) for (const key of sent) {
             if (this.baseline.get(key) !== mine.get(key)) continue;
             const last = this.confirmed.get(key);
             if (last) this.baseline.set(key, last);

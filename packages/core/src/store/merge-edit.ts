@@ -49,17 +49,18 @@ const targets = (v: unknown): string[] | undefined => {
   return Array.isArray(ids) ? (ids as string[]) : undefined;
 };
 
-/** Die Werte einer Datenbankzeile. `single`: Relationen, die nur auf eine Seite zeigen dürfen. */
-function mergeValues(base: Record<string, unknown>, ours: Record<string, unknown>, theirs: Record<string, unknown>, single?: (propertyID: string) => boolean): Record<string, unknown> | undefined {
+/** Die Werte einer Datenbankzeile. `single`: Relationen, die nur auf eine Seite zeigen dürfen. `refused`: wie bei `mergeBlockEdit`. */
+function mergeValues(base: Record<string, unknown>, ours: Record<string, unknown>, theirs: Record<string, unknown>, single?: (propertyID: string) => boolean, refused?: Set<string>): Record<string, unknown> | undefined {
   const out: Record<string, unknown> = {};
   for (const k of new Set([...Object.keys(theirs), ...Object.keys(ours)])) {
     let v = equal(theirs[k], base[k]) ? ours[k] : theirs[k];
     if (!equal(ours[k], v) && !equal(ours[k], base[k])) {
       const b = targets(base[k]), o = targets(ours[k]), t = targets(theirs[k]);
-      if (!b || !o || !t) return undefined;
+      const keepTheirs = () => { refused!.add(k); if (theirs[k] !== undefined) out[k] = theirs[k]; };
+      if (!b || !o || !t) { if (!refused) return undefined; keepTheirs(); continue; }
       const inB = new Set(b), inO = new Set(o), inT = new Set(t);
       const ids = [...t.filter((id) => inO.has(id) || !inB.has(id)), ...o.filter((id) => !inT.has(id) && !inB.has(id))];
-      if (ids.length > 1 && single?.(k)) return undefined;
+      if (ids.length > 1 && single?.(k)) { if (!refused) return undefined; keepTheirs(); continue; }
       // Angaben, die erst eine neuere Version kennt, bleiben stehen
       const ot = theirs[k] as RelationCell | undefined, oo = ours[k] as RelationCell | undefined;
       v = ids.length ? { ...ot, ...oo, relation: { ...ot?.relation, ...oo?.relation, _0: ids } } : undefined;
@@ -69,7 +70,7 @@ function mergeValues(base: Record<string, unknown>, ours: Record<string, unknown
   return out;
 }
 
-function mergeFields(base: Record<string, unknown>, ours: Record<string, unknown>, theirs: Record<string, unknown>, top: boolean, single?: (propertyID: string) => boolean): Record<string, unknown> | undefined {
+function mergeFields(base: Record<string, unknown>, ours: Record<string, unknown>, theirs: Record<string, unknown>, top: boolean, single?: (propertyID: string) => boolean, refused?: Set<string>): Record<string, unknown> | undefined {
   const out: Record<string, unknown> = {};
   for (const k of new Set([...Object.keys(theirs), ...Object.keys(ours)])) {
     const b = base[k], o = ours[k], t = theirs[k];
@@ -78,7 +79,7 @@ function mergeFields(base: Record<string, unknown>, ours: Record<string, unknown
     else if (equal(o, b)) v = t;
     else if (top && k === "text") v = mergeText(b as RichText | undefined, o as RichText | undefined, t as RichText | undefined);
     else if (top && k === "values") {
-      const values = mergeValues((b ?? {}) as Record<string, unknown>, (o ?? {}) as Record<string, unknown>, (t ?? {}) as Record<string, unknown>, single);
+      const values = mergeValues((b ?? {}) as Record<string, unknown>, (o ?? {}) as Record<string, unknown>, (t ?? {}) as Record<string, unknown>, single, refused);
       if (!values) return undefined;
       if (Object.keys(values).length) out[k] = values;
       continue;
@@ -95,9 +96,10 @@ function mergeFields(base: Record<string, unknown>, ours: Record<string, unknown
   return out;
 }
 
-/** Ein Block, den `ours` und `theirs` beide von `base` aus geändert haben. Der Stempel ist der von `ours`. `single` wie bei `mergeConcurrentBlock`. */
-export function mergeBlockEdit(base: WireRecord, ours: WireRecord, theirs: WireRecord, single?: (propertyID: string) => boolean): WireRecord | undefined {
+/** Ein Block, den `ours` und `theirs` beide von `base` aus geändert haben. Der Stempel ist der von `ours`. `single` wie bei `mergeConcurrentBlock`.
+ * Mit `refused` gilt in einer Zelle, die beide anders geändert haben, `theirs`, und ihre Spalte steht danach darin. */
+export function mergeBlockEdit(base: WireRecord, ours: WireRecord, theirs: WireRecord, single?: (propertyID: string) => boolean, refused?: Set<string>): WireRecord | undefined {
   if (base.kind !== "block" || ours.kind !== "block" || theirs.kind !== "block") return undefined;
-  const data = mergeFields(base.data, ours.data, theirs.data, true, single);
+  const data = mergeFields(base.data, ours.data, theirs.data, true, single, refused);
   return data ? ({ kind: "block", data } as WireRecord) : undefined;
 }

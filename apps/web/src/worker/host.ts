@@ -67,6 +67,7 @@ import {
   type StoreChange,
   type WireRecord,
   mergeBlockEdit,
+  derivedID,
   singleRelations,
   mergeConcurrentBlock,
   WorkspaceStore,
@@ -106,7 +107,8 @@ import type { BrainHost } from "./brain.js";
 import type { domain, localModels } from "@based/brain";
 import { nextMessage } from "./nextMessage.js";
 import { type ImportedAssets, BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, type MeetingListItem, type StoreInfo } from "./protocol.js";
-import { keepCopy, stillValid } from "./unsaved.js";
+import { keepCopy, stillValid, writtenLines } from "./unsaved.js";
+import { EditRefused, stampKey } from "./unsavedEdits.js";
 import type { UnsavedEdit } from "./unsavedEdits.js";
 import { ApartText, type SavedEdit, sameText, withEdit } from "./apart.js";
 import { diskFull, plainError } from "./diskFull.js";
@@ -375,7 +377,7 @@ export class StoreHost {
   /** Eine Anfrage der UI. Antworten gehen als `reply` mit derselben ID zurück. */
   async handle(msg: RequestMessage): Promise<void> {
     const reply = (result: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: true, result });
-    const fail = (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: plainError(e) });
+    const fail = (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: plainError(e), ...(e instanceof EditRefused ? { refused: true } : {}) });
     // Antwort außerhalb der Schlange: Warten auf Dateien, Netz oder ein Modell hält keine andere Anfrage auf.
     const later = (result: Promise<unknown>) => void result.then(reply, fail).then(() => { if (!this.stopped) this.flush(); });
     // Lange Arbeit: Was in eine Zeitscheibe passt, ist sofort beantwortet; der Rest läuft in Stücken neben den Anfragen.
@@ -2171,9 +2173,11 @@ export class StoreHost {
 
   private writeNow(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     msg = this.takenOver(msg);
+    const back = msg.restored?.filter((r) => this.store.record(recordKey(r)));
+    if (back?.length) msg = { ...msg, expected: [...(msg.expected ?? []), ...back] };
     // Validate the entire edit before committing any of its records.
     const merged = new Map<RecordKeyString, WireRecord>();
-    const conflict = msg.expected?.some(before => {
+    const conflict = msg.expected?.find(before => {
       const key = recordKey(before), now = this.store.record(key);
       if (WorkspaceStore.sameContent(now, before)) return false;
       // Ein anderes Fenster (oder der Sync) war schneller: beide Änderungen behalten, wo sie sich nicht überschneiden
@@ -2183,9 +2187,10 @@ export class StoreHost {
       return !both;
     });
     if (conflict) {
-      const message = "Changed in another window. This edit wasn’t saved. Copy your changes before reopening.";
+      const message = this.refuse(msg, recordKey(conflict));
+      if (message === undefined) return false;
       this.opts.post({ type: "notice", message });
-      throw new Error(message);
+      throw new EditRefused(message);
     }
     if (!msg.lww && !msg.derived) {
       // Neuer als der Stand hier, sonst nähme kein Fenster (und beim Abgleich kein Gerät) das Ergebnis an: Zusammengeführtes
@@ -2206,11 +2211,36 @@ export class StoreHost {
     return !this.store.isReadOnly;
   }
 
+  /**
+   * Widerspruch: Von der Bearbeitung gilt nichts, was es hier schon gibt. Geschriebenes kommt auf eine eigene Seite, ganz
+   * Neues bleibt an seinem Platz, und das Fenster bekommt den gespeicherten Stand. Gibt den Hinweis zurück; `undefined`:
+   * Die Datei nimmt gerade nichts an.
+   */
+  private refuse(msg: Extract<RequestMessage, { type: "applyLocal" }>, first: RecordKeyString): string | undefined {
+    const store = this.store, known = new Set(msg.expected?.map(recordKey));
+    let fresh = msg.upserts.filter((r) => !known.has(recordKey(r)) && !store.record(recordKey(r)));
+    const owner = (r: WireRecord) => r.kind === "block" ? r.data.parent : r.kind === "database" ? `b:${r.data.blockID}` : "databaseID" in r.data ? `d:${r.data.databaseID as string}` : "w";
+    for (let size = -1; size !== fresh.length;) {
+      size = fresh.length;
+      const ids = new Set(fresh.map((r) => `${r.kind === "database" ? "d" : "b"}:${r.data.id}`));
+      fresh = fresh.filter((r) => { const o = owner(r); return o === "w" || ids.has(o) || (o.startsWith("d:") ? store.databases : store.blocks).has(o.slice(2)); });
+    }
+    const placed = new Set(fresh);
+    // Dieselbe Seite, solange hier derselbe fremde Stand steht: Wer weitertippt, bekommt eine Kopie, nicht eine je Zeichen.
+    const lines = msg.stepped ? [] : writtenLines(store, msg.upserts.filter((r) => !placed.has(r)), msg.expected ?? []);
+    const copy = keepCopy(store, derivedID("unsaved-copy", first, stampKey((store.record(first)?.data.stamp ?? store.persistence?.tombstone(first)) as Stamp | undefined)), lines, true);
+    if (!store.isReadOnly && fresh.length) this.applyLocal(fresh, [], false, msg.live);
+    if (store.isReadOnly) return undefined;
+    if (this.openPages.has(msg.pageID)) for (const key of [...msg.upserts.map(recordKey), ...msg.deletions]) this.notePageChange(msg.pageID, key, true);
+    this.scheduleFlush();
+    return copy ? `Changed in another window. Your version is on the page “${copy.title}”.` : "Changed in another window. This edit wasn’t saved.";
+  }
+
   /** Beim Schließen noch unterwegs gewesen (unsaved.ts): Was sich inzwischen widerspricht, liegt danach auf einer eigenen Seite. */
   private replay(edit: UnsavedEdit, millis?: number): boolean {
     const store = this.store, at = millis === undefined ? undefined : { millis, counter: 0, node: this.store.clock.node }, { upserts, deletions, lost } = stillValid(store, edit);
     if (lost.length > 0) {
-      const copy = keepCopy(store, edit, lost);
+      const copy = keepCopy(store, derivedID("unsaved-copy", ...edit.seen), lost);
       if (store.isReadOnly) return false;
       if (copy) this.opts.post({ type: "notice", message: `Text you typed before closing changed somewhere else in the meantime. Your version is on the page “${copy.title}”.` });
     }
@@ -2228,7 +2258,7 @@ export class StoreHost {
         if (!(msg.type === "liveTextSent" ? this.noteSent(msg) : this.edit(msg))) return all;
         answer = { type: "reply", id: msg.id, ok: true, result: true };
       } catch (e) {
-        answer = { type: "reply", id: msg.id, ok: false, error: plainError(e) };
+        answer = { type: "reply", id: msg.id, ok: false, error: plainError(e), ...(e instanceof EditRefused ? { refused: true } : {}) };
         all = false;
       }
       this.held.shift();

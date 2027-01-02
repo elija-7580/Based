@@ -147,14 +147,15 @@ describe("Store-Worker-Schnittstelle", () => {
       expect(stored().blocks.get(id)?.text).toBe("vorn mitte hi");
       expect(page.store.blocks.get(id)?.text).toBe("vorn mitte hi");
     });
-    // Dieselbe Stelle zugleich ersetzt: gemeldet, nichts überschrieben; zurückgenommen kommt der andere Stand an.
+    // Dieselbe Stelle zugleich ersetzt: gemeldet, nichts überschrieben; das Fenster zeigt den anderen Stand, die Kopie den eigenen.
     other("links");
     page.store.setText(id, "rechts");
     await vi.waitFor(() => expect(page.lastError).toContain("another window"));
-    expect(sent.filter((e) => e.type === "notice" && e.message.includes("another window"))).toHaveLength(1);
-    expect(stored().blocks.get(id)?.text).toBe("links");
-    page.store.setText(id, "vorn mitte hi");
+    expect(sent.filter((e) => e.type === "notice" && e.message.includes("another window"))).toEqual([{ type: "notice", message: "Changed in another window. Your version is on the page “Recovered: rechts”." }]);
     await vi.waitFor(() => expect(page.store.blocks.get(id)?.text).toBe("links"));
+    expect(stored().blocks.get(id)?.text).toBe("links");
+    page.store.setText(id, "links und rechts");
+    await vi.waitFor(() => expect(stored().blocks.get(id)?.text).toBe("links und rechts"));
     expect(page.lastError).toBeUndefined();
   });
 
@@ -173,19 +174,20 @@ describe("Store-Worker-Schnittstelle", () => {
       tx.put({ kind: "block", data: { ...structuredClone(first), id: "NEW", text: "", order: first.order + "V" } });
     });
     await vi.waitFor(() => expect(page.lastError).toContain("another window"));
-    expect(stored().blocks.has("NEW")).toBe(false);
+    // Neues widerspricht niemandem: Es bleibt an seinem Platz.
+    expect(stored().blocks.has("NEW")).toBe(true);
     page.store.setText("NEW", "kept");
     await vi.waitFor(() => expect(stored().blocks.get("NEW")?.text).toBe("kept"));
     expect(page.lastError).toBeUndefined();
-    // Zwei abgelehnte Änderungen hintereinander: ausgegangen wird danach vom letzten Stand, den der Worker wirklich hatte.
-    expect(stored().blocks.get(id)?.text).toBe("links");
+    // Zwei abgelehnte Änderungen hintereinander: Danach steht überall der gespeicherte Stand, und es geht weiter.
+    await vi.waitFor(() => expect(page.store.blocks.get(id)?.text).toBe("links"));
+    stored().transact("Edit", (tx) => tx.update(id, (b) => { b.text = "oben"; }));
     page.store.setText(id, "rechts 1");
     page.store.setText(id, "rechts 2");
     await vi.waitFor(() => expect(page.lastError).toContain("another window"));
-    await settle();
-    await settle();
-    page.store.setText(id, "mitte");
-    await vi.waitFor(() => expect(page.store.blocks.get(id)?.text).toBe("links"));
+    await vi.waitFor(() => expect(page.store.blocks.get(id)?.text).toBe("oben"));
+    page.store.setText(id, "oben und unten");
+    await vi.waitFor(() => expect(stored().blocks.get(id)?.text).toBe("oben und unten"));
   });
 
   it("C18-2: A, B, wieder A – die offene Seite bekommt weiter Änderungen", async () => {
