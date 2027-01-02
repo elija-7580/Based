@@ -92,6 +92,8 @@ inline fun <reified T> read(value: JsonElement?): T? =
     val decide: Boolean, val always: Boolean? = null, val open: String? = null,
     /** Another decision of the same answer is on its way. */
     val hold: Boolean? = null,
+    /** What it allows cannot be taken back. Then the button says so and is not the blue one. */
+    val forever: Boolean? = null,
 )
 
 /** What agents asked for in their answers (apps/web/src/mobile/NativeChatRequests.tsx). */
@@ -181,6 +183,8 @@ object TickReader : KSerializer<Tick> {
     /** What a view of its own kind shows (Views.kt). With lanes `sections` are only the heads of the columns. */
     val lanes: List<LaneModel>? = null, val columns: List<ColumnModel>? = null, val chart: ChartModel? = null, val map: PlacesModel? = null,
     val form: QuestionsModel? = null, val dashboard: DashboardModel? = null,
+    /** A tap on the title changes the name. */
+    val renames: Boolean? = null,
     /** Whose place this takes, as the workspace named it. Goes back with every tap: by then something else may stand there. */
     val seat: String? = null,
 ) {
@@ -425,6 +429,8 @@ object TickReader : KSerializer<Tick> {
     val settles: Boolean? = null,
     /** The workspace on this device: what was begun belongs to it (PageDrafts.kt). */
     val room: String? = null,
+    /** First day of the week, 0 is Sunday: the one the calendar has, for every month to choose a day from. */
+    val weekStart: Int? = null,
 ) {
     @Serializable data class Tab(val id: String, val label: String, val symbol: String, val badge: Int? = null)
     /** `create`: it makes something new and stands at the bottom right. */

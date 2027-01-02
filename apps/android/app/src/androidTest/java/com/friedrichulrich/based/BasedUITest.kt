@@ -3,6 +3,8 @@
 package com.friedrichulrich.based
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Point
 import android.graphics.Rect
 import android.os.Build
@@ -118,8 +120,8 @@ class BasedUITest {
         press("native-search", "the search")
         type(words)
         pause(1.0)
-        // The field says the same words and stands above what it found.
-        val field = wait(id("search-field"))?.visibleBounds?.bottom ?: 0
+        // The field and the filters, one of them "Mail", may say the same words. Both stand above what it found.
+        val field = (wait(id("search-chips"), 3) ?: wait(id("search-field")))?.visibleBounds?.bottom ?: 0
         var hit: UiObject2? = null
         for (i in 0..20) { fresh(); hit = device.findObjects(By.textStartsWith(name)).firstOrNull { runCatching { it.visibleCenter.y > field }.getOrDefault(false) }; if (hit != null) break; pause(0.3) }
         tap(hit, name)
@@ -155,6 +157,28 @@ class BasedUITest {
     /** The back gesture closes a menu, a sheet or the keyboard, and leaves the app only on Home. */
     private fun back() { device.pressBack(); pause(1.0) }
 
+    /** How much of a blue dot can be seen at a sign, in dp². */
+    private fun dot(name: String): Int {
+        val box = wait(id(name))?.visibleBounds ?: return 0
+        val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.copy(Bitmap.Config.ARGB_8888, false) ?: return 0
+        val blue = (box.left until minOf(box.right + 24, shot.width)).sumOf { x -> (maxOf(box.top - 24, 0) until box.bottom).count { y -> shot.getPixel(x, y).let { Color.blue(it) > 190 && Color.red(it) < 110 } } }
+        val dp = context.resources.displayMetrics.density
+        return (blue / dp / dp).toInt()
+    }
+
+    /** What takes a finger and is smaller than one. What a list or the edge of the screen cuts off is left out. */
+    private fun fingers(where: String) {
+        fresh()
+        val dp = context.resources.displayMetrics.density
+        val least = (48 * dp).toInt() - 1
+        val (wide, high) = device.displayWidth to device.displayHeight
+        val small = device.findObjects(By.clickable(true).pkg(context.packageName)).mapNotNull { one -> runCatching { one.visibleBounds to (one.contentDescription ?: one.text ?: one.resourceName ?: one.className) }.getOrNull() }
+            .filter { (box, _) -> box.left > 0 && box.right < wide && box.top > high * 0.16 || box.bottom < high * 0.16 && box.right < wide }
+            .filter { (box, _) -> box.bottom < high * 0.84 || box.top > high * 0.88 }
+            .filter { (box, _) -> box.height() > 0 && (box.width() < least || box.height() < least) }
+        if (small.isNotEmpty()) miss("Smaller than a finger on $where: " + small.joinToString { (box, name) -> "$name ${(box.width() / dp).toInt()} x ${(box.height() / dp).toInt()}" })
+    }
+
     @After fun verdict() {
         val all = misses.toList()
         if (all.isNotEmpty()) {
@@ -178,6 +202,18 @@ class BasedUITest {
             pause(1.5)
         }
         photo("00-tour-end")
+    }
+
+    /** Android 12 to 14 may still have a web view that is too old. Then the app says so instead of showing nothing. */
+    @Test fun webView() {
+        launch(seed = false)
+        val version = webViewAgent(context)
+        val asks = By.textStartsWith("Based needs a newer Android System WebView")
+        if (drawsWorkspace(version)) {
+            check(wait(id("start-begin"), 90) != null, "The workspace does not appear with web view $version")
+            check(seen(asks) == null, "A web view that is new enough ($version) is turned away")
+        } else check(wait(asks, 30) != null, "Nobody says that web view $version is too old")
+        photo("00-web-view")
     }
 
     /** The first start beyond its straight way: a workspace that exists already, the finger in the tour, the choice at its end. */
@@ -390,6 +426,7 @@ class BasedUITest {
         launch()
         search("Content plan")
         check(wait(id("list-view"), 10) != null, "The database is not drawn by Compose")
+        fingers("a database")
         for ((name, file) in listOf("Month" to "40-month", "Cards" to "41-cards", "Plan" to "42-plan")) {
             press("list-view", "the view")
             row(name)
@@ -402,6 +439,43 @@ class BasedUITest {
         row("January issue")
         pause(1.5)
         photo("43-row")
+    }
+
+    /** #682: the name of a database, and the one "/table" makes. */
+    @Test fun database() {
+        launch()
+        search("Content plan")
+        check(wait(id("list-view"), 10) != null, "The database is not drawn by Compose")
+        press("screen-title", "the title of the database")
+        check(wait(id("form-name")) != null, "A tap on the title does not rename")
+        photo("43b-rename")
+        press("form-name")
+        device.pressKeyCode(android.view.KeyEvent.KEYCODE_MOVE_END)
+        type(" 2027")
+        press("form-save", "Save")
+        check(gone(id("form-name"), 12), "The sheet stays open")
+        check(until(8) { if (seen(id("screen-title"))?.text == "Content plan 2027" || seen(By.text("Content plan 2027")) != null) true else null } == true, "The new name did not arrive")
+        photo("43c-renamed")
+        tap(wait(By.desc("Page menu")), "the menu of the database")
+        photo("43d-database-menu")
+        row("Rename…")
+        check(wait(id("form-name")) != null, "The menu does not rename")
+        if (keyboard()) back()
+        back()
+        press("native-back", "back")
+
+        search("Interview questions")
+        tap(wait(id("page_text"), 15), "the text")
+        type("/table")
+        photo("43e-table-slash")
+        tap(wait(By.text("Database")), "Database")
+        pause(1.0)
+        if (keyboard()) row("Hide keyboard")
+        photo("43f-table-made")
+        tap(until(8) { fresh(); device.findObject(By.descContains("Table")) ?: device.findObject(By.textContains("Table")) }, "the new database")
+        // Without rows there is no table to draw yet: the view says what it is.
+        check(wait(By.text("Table"), 10) != null, "“/table” opens as a list")
+        photo("43g-table")
     }
 
     private fun show(name: String) { press("list-view", "the view"); row(name); pause(1.0) }
@@ -809,6 +883,9 @@ class BasedUITest {
         row("Booked")
         check(find("Booked") != null || wait(id("field-Status"))?.contentDescription != null, "The status did not change")
         press("field-Date", "Date")
+        check(wait(id("list-month")) != null, "No month to choose from")
+        check(seen(By.descContains("not loaded yet")) == null, "A day to choose claims that something is not loaded")
+        fingers("the sheet of a date")
         photo("30c-row-date")
         row("Done")
         press("field-Price", "Price")
@@ -842,6 +919,9 @@ class BasedUITest {
         photo("31b-task-comment")
         row("Send")
         check(find("The van comes at nine.", 8) != null, "The comment is missing")
+        val more = wait(By.desc("Comment actions"))?.visibleBounds
+        val finger = (48 * context.resources.displayMetrics.density).toInt() - 1
+        check(more != null && more.width() >= finger && more.height() >= finger, "The menu of a comment is smaller than a finger: $more")
         photo("31c-task-below")
     }
 
@@ -969,6 +1049,66 @@ class BasedUITest {
         check(wait(id("native-search")) != null, "The row at the bottom stays away")
     }
 
+    /** Two addresses without a breath between them, again and again: the first is still being checked when the second begins. */
+    @Test fun addresses() {
+        launch(mail = true)
+        search("Mail")
+        check(find("Quarterly numbers are in", 15) != null, "The mails are missing")
+        create()
+        check(wait(id("people-to")) != null, "No field for the addresses")
+        pause(0.8)
+        for (round in 1..8) {
+            val pair = listOf("mia$round@example.com", "jonas$round@example.com")
+            quick(pair.joinToString("") { "$it," })
+            for (one in pair) check(wait(By.text(one), 5) != null, "Round $round: $one is not there")
+            if (round == 8) photo("66f-addresses")
+            for (one in pair.reversed()) { device.pressDelete(); check(gone(By.text(one), 5), "Round $round: $one stays") }
+        }
+    }
+
+    /** Undo on a keyboard takes the address out of the field, and then "Send" must not know of it any more. */
+    @Test fun addressUndo() {
+        launch(mail = true)
+        search("Mail")
+        check(find("Quarterly numbers are in", 15) != null, "The mails are missing")
+        create()
+        check(wait(id("people-to")) != null, "No field for the addresses")
+        pause(0.8)
+        val control = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+        fun words() = seen(id("people-to"))?.text.orEmpty().replace("\u200B", "")
+        // One press takes back a letter or the word, as the keyboard has handed them over.
+        fun undone(): Boolean { repeat(20) { if (words().isNotEmpty()) { device.pressKeyCode(KeyEvent.KEYCODE_Z, control); pause(0.1) } }; return words().isEmpty() }
+        fun shows() = until(4) { fresh(); if (device.findObject(By.textContains("anna@x.example")) != null) true else null } == true
+        quick("anna@x.example")
+        check(shows(), "The address is not in the field")
+        check(undone(), "Undo does not empty the field: “${words()}”")
+        photo("66g-address-undone")
+        press("compose-send", "Send")
+        check(!gone(id("compose-text"), 4), "The mail went to an address that nobody sees")
+        check(seen(By.textContains("anna@x.example")) == null, "The address that was taken back is there again")
+        photo("66h-nobody-to-send-to")
+        // Written once more it counts, also without a comma behind it.
+        press("people-to", "To")
+        quick("anna@x.example")
+        press("compose-send", "Send")
+        check(gone(id("compose-text"), 10), "The mail was not sent")
+        // The same field stands in a form.
+        row("Floor plan and room list")
+        row("More")
+        row("Redirect…")
+        check(wait(id("people-to")) != null, "No field for the addresses in the form")
+        pause(0.8)
+        press("people-to", "To")
+        quick("mia@example.com,")
+        check(wait(By.text("mia@example.com"), 5) != null, "The form lost an address")
+        quick("anna@x.example")
+        check(shows(), "The second address is not in the form")
+        check(undone() && seen(By.text("mia@example.com")) != null, "Undo does not take out just what is not finished")
+        photo("66i-form-undone")
+        press("form-save", "Redirect")
+        check(gone(id("people-to"), 10), "The form stays after it is done")
+    }
+
     /** What only a formatted mail has, and the account behind a mailbox. */
     @Test fun mailWriting() {
         launch(mail = true)
@@ -1025,6 +1165,12 @@ class BasedUITest {
             repeat(12) { find(words, 1)?.let { found -> if (runCatching { found.visibleCenter.y in (device.displayHeight * 0.15).toInt()..(device.displayHeight * 0.78).toInt() }.getOrDefault(false)) return found }; drag(at(0.5, 0.55), at(0.5, 0.35), 40) }
             return find(words, 1)
         }
+        // The title of the card begins with the same words. Only the button itself says nothing more.
+        fun reachForever(): UiObject2? {
+            fun button() = seen(By.text("Delete forever"))?.takeIf { found -> runCatching { found.visibleCenter.y in (device.displayHeight * 0.15).toInt()..(device.displayHeight * 0.78).toInt() }.getOrDefault(false) }
+            repeat(12) { until(1) { button() }?.let { return it }; drag(at(0.5, 0.55), at(0.5, 0.35), 40) }
+            return seen(By.text("Delete forever"))
+        }
         val all = reach("Show all 8 to decide")
         check(seen(By.text("Allow all 8")) == null, "Pages out of sight could be allowed")
         photo("74b-requests-pages")
@@ -1035,6 +1181,18 @@ class BasedUITest {
         tap(allow, "Allow 7")
         check(find("Move 7 pages to the Trash", 20) != null, "No line for what was allowed")
         photo("74d-requests-allowed")
+        // What cannot be taken back is called so, as on the iPhone.
+        check(reachForever() != null && until(4) { fresh(); device.findObject(By.text("Delete forever").clickable(true)) ?: device.findObject(By.clickable(true).hasDescendant(By.text("Delete forever"))) } != null, "The button does not say that it is forever")
+        photo("74f-requests-forever")
+        // With large letters the two stand one above the other, the harmless one first, as on the iPhone.
+        try {
+            device.executeShellCommand("settings put system font_scale 1.6")
+            pause(3.0)
+            val forever = reachForever()?.visibleBounds
+            val deny = device.findObjects(By.text("Deny")).map { it.visibleBounds }.filter { forever != null && it.left < forever.right && it.right > forever.left }.minByOrNull { kotlin.math.abs(it.centerY() - forever!!.centerY()) }
+            photo("74g-requests-forever-large-text")
+            check(forever != null && deny != null && deny.bottom <= forever.top, "Deny does not stand above Delete forever: $deny, $forever")
+        } finally { device.executeShellCommand("settings put system font_scale 1.0"); pause(3.0) }
         // The page left open and the one to delete forever, one card each. Nothing may stay for the other tests.
         // A card doesn't take a finger until the workspace has seen the one before.
         repeat(6) { if (seen(By.text("Deny")) != null) { tap(reach("Deny"), "Deny"); pause(1.5) } }
@@ -1077,6 +1235,8 @@ class BasedUITest {
         press("chat-send", "Send")
         check(find("Allow", 10) != null, "No request for the page")
         photo("72c-request")
+        // For half a second a new request takes no finger.
+        pause(1.0)
         row("Allow")
         check(find("The list is ready", 10) != null, "No answer")
         photo("72d-answer")
@@ -1321,11 +1481,15 @@ class BasedUITest {
         check(wait(By.descContains("Mia today")) != null, "The text was lost")
         photo("A7-board-written")
 
+        fresh()
+        val whole = device.findObjects(id("board-object")).size
         press("board-more", "Board options")
         row("Present frames")
         check(wait(id("board-present-end")) != null, "No way out of the slides")
         pause(1.0)
         photo("A8-board-present")
+        // The line drawn above lies beside the frame: a screen reader hears what the frame shows, not what the cover hides.
+        check(until(5) { fresh(); if (device.findObjects(id("board-object")).size in 1 until whole) true else null } == true, "What lies beside the frame is still there to be read")
         press("board-present-end", "Stop presenting")
         press("native-back", "back")
         check(gone(id("board-field")), "Back does not lead away from the board")
@@ -1353,6 +1517,24 @@ class BasedUITest {
         photo("33d-properties-after")
     }
 
+    /** A narrow phone: 360 dp, where a month has the least room. */
+    @Test fun narrow() {
+        launch()
+        try {
+            device.executeShellCommand("wm density ${device.displayWidth * 160 / 360}")
+            pause(4.0)
+            search("Schmid Removals")
+            press("field-Date", "Date")
+            val month = wait(id("list-month"))
+            check(month != null, "No month to choose from")
+            photo("99-narrow-date")
+            val days = month?.findObjects(By.clickable(true)).orEmpty().map { it.visibleBounds }
+            val finger = device.displayWidth * 48 / 360 - 1
+            check(days.size > 27, "The days are missing: ${days.size}")
+            check(days.all { it.width() >= finger && it.height() >= finger }, "A day is smaller than a finger: ${days.minOfOrNull { it.width() }} of $finger")
+        } finally { device.executeShellCommand("wm density reset") }
+    }
+
     /** Large text, and lying on its side: the places stay in reach. */
     @Test fun looks() {
         launch()
@@ -1364,6 +1546,17 @@ class BasedUITest {
             // As large as Android goes, and a phone that speaks Arabic. Both only show in the pictures.
             device.executeShellCommand("settings put system font_scale 2.0")
             pause(3.0)
+            photo("90g-home-largest-text")
+            val last = { seen(id("tab-chat"))?.visibleBounds }
+            val finger = (48 * context.resources.displayMetrics.density).toInt() - 1
+            fun whole(where: String) { val box = last(); check(box != null && box.width() >= finger && box.right < device.displayWidth, "The sign of the chat is cut off on $where: $box") }
+            whole("Home")
+            fingers("Home with the largest text")
+            tab("tasks")
+            photo("90h-tasks-largest-text")
+            whole("the tasks")
+            val dot = dot("list-options")
+            check(dot > 40, "The blue dot beside the filter is cut off: $dot dp² of 50")
             home("Launch plan")
             tap(wait(By.desc("Page menu"), 15), "the page menu")
             photo("90b-menu-largest-text")
@@ -1376,6 +1569,10 @@ class BasedUITest {
             home("Calendar")
             pause(2.0)
             photo("90d-calendar-largest-text")
+            // Half an hour is the shortest a name still has to fit in.
+            press("calendar-view", "the view"); row("Day"); pause(1.0)
+            check(until(20) { find("Standup", 1) ?: run { drag(at(0.5, 0.5), at(0.5, 0.7)); null } } != null, "No event of half an hour")
+            photo("90i-calendar-day-largest-text")
             press("native-back", "back")
             device.executeShellCommand("settings put system font_scale 1.0")
             device.executeShellCommand("cmd locale set-app-locales ${context.packageName} --user 0 --locales ar")

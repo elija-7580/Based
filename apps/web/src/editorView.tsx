@@ -23,6 +23,10 @@ import { editorClient, meetingHost, objectSearch, pageDirectory } from "./editor
 import { embedSource } from "./embedSource.js";
 import { linkPreviewFetcher } from "./linkPreview.js";
 import { slots, type PageEditorProps } from "./slots.js";
+import { useHandwriting } from "./chat/handwriting.js";
+import { offerUndo } from "./shell/pageUndo.js";
+import { penInk } from "./shell/penInk.js";
+import { penWriting } from "./shell/penWriting.js";
 import type { StoreClient } from "./worker/client.js";
 import { LIVE_TEXT_WAIT_MS, liveTextOn } from "./worker/protocol.js";
 import { WorkerYDocStore } from "./worker/ydocStore.js";
@@ -126,6 +130,16 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
   const aiOn = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const ai = useMemo(() => (client && aiOn ? editorAI((system, prompt, signal, onText) => chatWrite(client, system, prompt, signal, onText), () => chatCanWrite(client), (query) => new BrainClient(client).personal(query)) : undefined), [client, aiOn]);
   const marked = useAskChat(pageID, client, aiOn);
+  const reader = useHandwriting(client);
+  const penOn = useSyncExternalStore(penWriting.subscribe, penWriting.get);
+  const pen = useMemo(() => (client && reader && penOn ? {
+    reader, ink: penInk(pageID),
+    // Ohne AI gilt keine Zustimmung mehr, auch nicht für ein Bild, das gerade unterwegs ist.
+    approved: (id: string) => aiSetting.get() && penWriting.approved(id), approve: penWriting.approve,
+    watch: (changed: () => void) => { const off = [penWriting.subscribe(changed), aiSetting.subscribe(changed)]; return () => { for (const f of off) f(); }; },
+    writable: () => client.getState().status.state !== "readonly",
+    discarded: (undo: () => void, valid: () => boolean) => void offerUndo("Handwriting discarded", async () => undo(), { valid }),
+  } : undefined), [client, reader, penOn, pageID]);
   const copyPages = useMemo(() => (client ? (ids: string[]) => client.command({ op: "duplicate", ids }) : undefined), [client]);
   const hideBacklinks = store.blocks.get(pageID)?.props?.format?.hideBacklinks === true;
   const fetchLinkPreview = useMemo(() => linkPreviewFetcher(), []);
@@ -133,7 +147,7 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
   return (
     <div className="shell-editor" data-asked={marked?.asked || undefined}>
       <Editor store={store} pageID={pageID} editable={!readOnly} onOpenPage={onOpenPage} blockLink={linkToBlock} onCopy={copyWithNote} focusBlock={focusBlock} comments={comments} onComment={onComment} onOpenComments={onOpenComments} theme={theme} renderDatabase={renderDatabase} {...(renderBoard ? { renderBoard } : {})} renderEquation={renderEquation} renderEquationHTML={renderEquationHTML}
-        {...(directory ? { pages: directory } : {})} {...(objects ? { objects } : {})} {...(loadSynced ? { loadSynced } : {})} {...(meeting ? { meeting } : {})} {...(HIDDEN_BLOCKS.size ? { hiddenBlocks: HIDDEN_BLOCKS } : {})} {...(pageCollabSource ? { collab: pageCollabSource, me, onPeers } : {})} {...(copyPages ? { duplicatePages: copyPages } : {})} {...(databases ? { databases } : {})} {...(ai ? { ai } : {})} {...(marked ? { onPickText: marked.onPickText, onAskChat: marked.onAskChat } : {})} {...(fetchLinkPreview ? { fetchLinkPreview } : {})} {...(frames ? { embedSource: frames } : {})}
+        {...(directory ? { pages: directory } : {})} {...(objects ? { objects } : {})} {...(loadSynced ? { loadSynced } : {})} {...(meeting ? { meeting } : {})} {...(HIDDEN_BLOCKS.size ? { hiddenBlocks: HIDDEN_BLOCKS } : {})} {...(pageCollabSource ? { collab: pageCollabSource, me, onPeers } : {})} {...(copyPages ? { duplicatePages: copyPages } : {})} {...(databases ? { databases } : {})} {...(ai ? { ai } : {})} {...(pen ? { pen } : {})} {...(marked ? { onPickText: marked.onPickText, onAskChat: marked.onAskChat } : {})} {...(fetchLinkPreview ? { fetchLinkPreview } : {})} {...(frames ? { embedSource: frames } : {})}
         {...(uploadFile && resolveFileUrl ? { uploadFile, resolveFileUrl } : {})} {...(keepOpen ? { keepOpen } : {})} />
       {client && !hideBacklinks && !embedded ? <div className="shell-backlinks">
         <Backlinks client={client} pageID={pageID} onOpenPage={onOpenPage} />

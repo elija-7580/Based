@@ -143,7 +143,7 @@ fun ListScreen(shell: Shell, page: String) {
     val field = @Composable { create: ListModel.Create, group: String, modifier: Modifier -> EntryField(store, entry, create.label, group, modifier) }
     val top = @Composable { now: ListModel ->
         Column {
-            if (!root) ScreenTitle(now.title, now.detail, now.icon)
+            if (!root) ScreenTitle(now.title, now.detail, now.icon, if (now.renames == true) ({ store.haptics.play(Haptics.Kind.Soft); store.act(Part.list, "rename", seat = now.seat) }) else null)
             val nameless = now.views.isEmpty() && (now.tabs?.size ?: 0) < 2
             if (root || !nameless || !now.scopes.isNullOrEmpty()) ScreenControls(shell, Part.list, now.views, now.tools, note = if (nameless) now.detail?.takeIf { root } ?: "" else null, tabs = now.tabs.orEmpty(), tab = now.tab,
                 find = if (findable) "Search this list" else null, searches = searches, search = { if (searches) { close(); store.act(Part.list, "search", "", seat = now.seat) } else searches = true }, seat = now.seat) { Scope(shell, now) }
@@ -328,7 +328,7 @@ private fun EntryField(store: Store, entry: RowEntry, label: String, place: Stri
 /** The chosen day of a calendar. It doesn't fold, it leads back to today. */
 @Composable
 private fun DayHead(shell: Shell, title: String, section: Section, month: Month, seat: String?) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = Margin + 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = Finger).padding(horizontal = Margin + 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         Words(title, style = Type.sub.semi(), color = palette.quiet); Words((section.count ?: section.rows.size).toString(), style = Type.sub.digits(), color = palette.quiet)
         Fill()
         if (month.day != month.today) TextButton("Today", color = palette.accent, style = Type.sub.medium()) { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(Part.list, "day", month.today, seat = seat) }
