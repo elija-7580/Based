@@ -10,10 +10,14 @@ export function useRetry() {
   return { attempt, failed, setFailed, retry: () => setAttempt(n => n + 1) };
 }
 
-export function LoadProblem({ what, retry }: { what: string; retry: () => void }) {
+/**
+ * `stuck`: Auch ein neuer Versuch half nicht. Ein nicht geladener Teil der App kommt dann oft erst mit Neuladen. Einen Knopf
+ * dafür gibt es nicht: Er nähme mit, was in einem offenen Formular steht.
+ */
+export function LoadProblem({ what, retry, stuck = false }: { what: string; retry: () => void; stuck?: boolean }) {
   useEffect(() => {
     window.addEventListener("online", retry);
     return () => window.removeEventListener("online", retry);
   }, [retry]);
-  return <section role="status" className="t-desc">Couldn’t load {what}. <BasedButton label="Retry" variant="ghost" onClick={retry} /></section>;
+  return <section role="status" className="t-desc">Couldn’t load {what}.{stuck ? " Save any open work, then reload Based." : ""} <BasedButton label="Retry" variant="ghost" onClick={retry} /></section>;
 }

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { isTrashed, rowsOf, titleOf } from "../query/engine.js";
+import { rowsOf, titleOf } from "../query/rows.js";
+import { isTrashed } from "./trashed.js";
 import { buildRowMatcher, matchable, type RowMatch } from "../query/row-match.js";
 import { addProperty, updateProperty, viewsForBlock } from "./database-ops.js";
 import type { WorkspaceStore } from "./store.js";

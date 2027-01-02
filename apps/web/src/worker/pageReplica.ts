@@ -3,11 +3,12 @@
 
 // Seiten-Repliken des StoreClient (client.ts). Eigene Datei: sie bringt den WorkspaceStore samt Schema mit, den der
 // Start nicht braucht; der Client lädt sie mit der ersten Seite.
-import { recordKey, setRowContentsLoader, WorkspaceStore, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
+import { compareStamps, discardedRow, recordKey, setRowContentsLoader, WorkspaceStore, ZERO_STAMP, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
 import type { StoreClient } from "./client.js";
 import { APART_TAKE_MS, type ApartEdit, type PageRecords, type Request } from "./protocol.js";
 import { recentPages } from "../shell/storage.js";
 import { withEdit } from "./apart.js";
+import { stampOf } from "./unsavedEdits.js";
 
 /** Speicher der Replik: lädt die Records der Seite, schreibt nichts (der Worker speichert). */
 class ReplicaPersistence implements Persistence {
@@ -37,6 +38,8 @@ export class PageReplica {
   private inflight = new Map<RecordKeyString, number>();
   /** Zu dem, was unterwegs ist: der letzte Stand, den der Worker wirklich hat (`undefined`: noch keiner). */
   private confirmed = new Map<RecordKeyString, WireRecord | undefined>();
+  /** Hier gelöscht: der Ausgangsstand davor. Kommt es zurück, kann der Worker es noch oder wieder haben, mit fremden Änderungen. */
+  private removed = new Map<RecordKeyString, WireRecord>();
   private unobserve: () => void;
   /**
    * Der Text der Seite ist noch unterwegs. Der Worker sagt es mit der Nachricht, die die Seite bringt: Niemand muss auf
@@ -82,12 +85,18 @@ export class PageReplica {
         }
       };
       const expected = sent.flatMap(key => this.baseline.get(key) ?? []);
+      const restored = upserts.flatMap((r) => { const key = recordKey(r); return this.baseline.has(key) ? [] : this.removed.get(key) ?? []; });
+      for (const key of deletions) { const before = this.baseline.get(key); if (before) this.removed.set(key, before); }
+      for (const r of upserts) this.removed.delete(recordKey(r));
       const mine = new Map(upserts.map((r) => [recordKey(r), r] as const));
       for (const [key, r] of mine) this.baseline.set(key, r);
       for (const key of deletions) this.baseline.delete(key);
       const req: Request = { type: "applyLocal", pageID: this.pageID, upserts, deletions };
+      const discards = discardedRow(this.store);
+      if (discards) req.discards = discards;
       if (this.applying) req.apart = this.applying;
       if (expected.length && c.origin !== "derived") req.expected = expected;
+      if (restored.length && c.origin !== "derived") req.restored = restored;
       if (c.origin === "derived") req.derived = true;
       if (c.origin !== "derived" && this.store.liveText.size > 0) {
         const texts = upserts.flatMap((r) => (r.kind === "block" ? [r.data.id] : [])), live = texts.filter((id) => this.isLive(id));
@@ -187,7 +196,13 @@ export class PageReplica {
       return WorkspaceStore.sameContent(this.store.record(key), r);
     });
     const del = deletions.filter((k) => !this.inflight.has(k));
-    for (const r of take) this.baseline.set(recordKey(r), r);
+    for (const r of take) {
+      const key = recordKey(r), here = this.store.record(key);
+      // Ist die Fassung hier neuer, nimmt der Store diese nicht an. Dann bleibt auch der Ausgangsstand: Sonst nähme die
+      // nächste Änderung zurück, was hier nie zu sehen war.
+      if (here && !corrected?.includes(key) && compareStamps(stampOf(here) ?? ZERO_STAMP, stampOf(r) ?? ZERO_STAMP) > 0) continue;
+      this.baseline.set(key, r);
+    }
     for (const key of del) this.baseline.delete(key);
     if (take.length || del.length) this.store.applyRemote(take, del, undefined, corrected && new Set(corrected));
     if (this.waiting !== was) this.waitingListeners.forEach((fn) => fn());

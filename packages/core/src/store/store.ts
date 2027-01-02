@@ -10,6 +10,8 @@ import type { Work } from "../backup/steps.js";
 import { diffProperties } from "../model/property-records.js";
 import { differentColumns, type Actor } from "../model/provenance.js";
 import { applyProvenance } from "./provenance-ops.js";
+import { mergeBlockEdit } from "./merge-edit.js";
+import { singleRelations } from "./relations.js";
 import type { Block, Database, DatabaseView, PropertyRecord, PropertySchema, PropertyValue, RecordKind, WireRecord, Workspace } from "../model/records.js";
 
 export type RecordKeyString = `${RecordKind}:${string}`;
@@ -1458,7 +1460,7 @@ export class WorkspaceStore {
     return this.step(false);
   }
 
-  /** Nur zurückdrehen, was noch so ist, wie der Schritt es hinterlassen hat (keine Remote-Änderung überschreiben). */
+  /** Nur zurückdrehen, was der Schritt selbst geändert hat (keine fremde Änderung überschreiben, siehe `restored`). */
   private step(undo: boolean): UndoOutcome {
     const outcome: UndoOutcome = { name: null, applied: 0, skipped: 0, droppedSteps: 0 };
     const stack = undo ? this.undoStack : this.redoStack;
@@ -1486,8 +1488,8 @@ export class WorkspaceStore {
 
   /**
    * Genau einen Schritt zurücknehmen, egal wo er im Stapel liegt (Agent nimmt seinen letzten Aufruf zurück; der Mensch
-   * klickt „Undo“ an einer Agenten-Aktion). Wie `undo`: zurückgedreht wird nur, was noch so ist, wie der Schritt es
-   * hinterlassen hat – was seither jemand geändert hat, bleibt (`skipped`). `name: null`: den Schritt gibt es nicht mehr.
+   * klickt „Undo“ an einer Agenten-Aktion). Wie `undo`: Felder, die seither jemand geändert hat,
+   * bleiben; trifft das dieselbe Stelle, bleibt der ganze Record (`skipped`). `name: null`: den Schritt gibt es nicht mehr.
    */
   undoStep(seq: number): UndoOutcome {
     const outcome: UndoOutcome = { name: null, applied: 0, skipped: 0, droppedSteps: 0 };
@@ -1508,15 +1510,26 @@ export class WorkspaceStore {
     {
       const restore = undo ? entry.before : entry.after;
       const expect = undo ? entry.after : entry.before;
-      const keys: RecordKeyString[] = [];
+      let keys: RecordKeyString[] = [];
+      const merged = new Map<RecordKeyString, WireRecord>();
       let skipped = 0;
       // BSD-604: ID je Schlüssel einmal bestimmen, nicht in jedem Vergleich (100 000 Records: ~1,7 Mio. Vergleiche)
       const sorted = [...restore.keys()].map((k) => [k, parseKey(k).id] as const)
         .sort(([, x], [, y]) => (x < y ? -1 : x > y ? 1 : 0))
         .map(([k]) => k);
       for (const key of sorted) {
-        if (WorkspaceStore.sameContent(this.record(key), expect.get(key))) keys.push(key);
-        else skipped += 1;
+        const current = this.record(key);
+        if (!WorkspaceStore.sameContent(current, expect.get(key))) {
+          const both = this.restored(expect.get(key), restore.get(key), current);
+          if (!both) { skipped += 1; continue; }
+          merged.set(key, both);
+        }
+        keys.push(key);
+      }
+      const cyclic = this.cyclicMoves(keys, (key) => merged.get(key) ?? restore.get(key));
+      if (cyclic.size > 0) {
+        skipped += cyclic.size;
+        keys = keys.filter((key) => !cyclic.has(key));
       }
       // Mit einer Datenbank gingen alle ihre Spalten, auch solche, die ein anderes Gerät seither angelegt oder geändert
       // hat. Dann bleibt der ganze Schritt stehen: eine Datenbank ohne ihren Block wäre nirgends mehr zu sehen.
@@ -1533,7 +1546,7 @@ export class WorkspaceStore {
       const tx = new Tx(this);
       tx.batch = true;
       for (const key of keys) {
-        const value = WorkspaceStore.keepingOpenState(restore.get(key), this.record(key));
+        const value = WorkspaceStore.keepingOpenState(merged.get(key) ?? restore.get(key), this.record(key));
         if (value) tx.put(value);
         else tx.remove(key);
       }
@@ -1563,6 +1576,44 @@ export class WorkspaceStore {
       if (failed) throw failed.error;
       return true;
     }
+  }
+
+  /** Ein anderes Fenster oder Gerät hat denselben Block seither geändert: nur die eigenen Felder zurück. `undefined`: dieselbe Stelle. */
+  private restored(expect: Snapshot, restore: Snapshot, current: Snapshot): WireRecord | undefined {
+    if (!expect || !restore || !current || current.kind !== "block") return undefined;
+    return mergeBlockEdit(expect, restore, current, singleRelations(this, current.data.id));
+  }
+
+  /**
+   * Blöcke, die an ihren alten Ort zurück sollen, obwohl der inzwischen in ihnen selbst liegt: Beide hingen danach nur noch
+   * aneinander und wären von oben nicht mehr erreichbar. Sie bleiben, wo sie sind.
+   */
+  private cyclicMoves(keys: readonly RecordKeyString[], target: (key: RecordKeyString) => Snapshot): Set<RecordKeyString> {
+    const moves = new Map<string, string>(), cyclic = new Set<RecordKeyString>(), reachesTop = new Set<string>();
+    for (const key of keys) {
+      const now = this.record(key), next = target(key);
+      if (now?.kind === "block" && next?.kind === "block" && now.data.parent !== next.data.parent) moves.set(next.data.id, next.data.parent);
+    }
+    for (const start of [...moves.keys()]) {
+      const path = new Set<string>();
+      for (let id: string | undefined = start; id !== undefined && !reachesTop.has(id);) {
+        if (path.has(id)) {
+          // Den ersten zurückgesetzten Block im Kreis stehen lassen und von vorn prüfen
+          const all: string[] = [...path], moved = all.slice(all.indexOf(id)).find((x) => moves.has(x));
+          if (moved === undefined) break;
+          moves.delete(moved);
+          cyclic.add(keyOf("block", moved));
+          path.clear();
+          id = start;
+          continue;
+        }
+        path.add(id);
+        const parent: string | undefined = moves.get(id) ?? this.blocks.get(id)?.parent;
+        id = parent?.startsWith("d:") ? this.databases.get(parent.slice(2))?.blockID : parent?.startsWith("b:") ? parent.slice(2) : undefined;
+      }
+      for (const id of path) reachesTop.add(id);
+    }
+    return cyclic;
   }
 
   /** Hat ein anderes Gerät eine Spalte dieser Datenbank angelegt oder geändert, seit der Schritt sie hinterließ? */

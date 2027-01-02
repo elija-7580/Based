@@ -66,6 +66,7 @@ import {
   type StoreChange,
   type WireRecord,
   mergeBlockEdit,
+  singleRelations,
   mergeConcurrentBlock,
   WorkspaceStore,
   assetIDsInStore,
@@ -86,6 +87,7 @@ import {
   setValues,
   type Stamp,
   isTaskTracker,
+  emptyInside, pointedAt, withoutRow,
 } from "@based/core";
 import { AssetError, AssetSync, limitedFetch, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSH_ALL_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_RUNS_KEY, SERVER_CHANGE_PAUSED, SYNC_RECEIVING, SYNC_WAITING, recoverWrites, SyncClient, type WriteRecovery, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
 import type { AssetStore, StoredAsset } from "./assets.js";
@@ -225,6 +227,9 @@ const FILES_CHECK_MS = 3_000;
 
 /** Kommt diese Zeile einer offenen Datenbank ohne ihren Inhalt? Vorlagen nicht: Eine neue Zeile kopiert sie. */
 const comesEmpty = (row: Block | undefined) => row?.type === "page" && !row.props?.isTemplate && !row.props?.databaseID;
+
+/** So viele gelöschte Records merkt sich der Worker, falls ein Fenster sie zurückholt. */
+const DELETED_KEPT = 2000;
 
 export class StoreHost {
   ws: OpenedWorkspace | undefined;
@@ -2051,7 +2056,7 @@ export class StoreHost {
     if (!live.includes(ours.data.id) && Date.now() - (this.fromSync.get(ours.data.id) ?? 0) > SYNC_JUST_NOW_MS) return undefined;
     const { text: _, ...rest } = ours.data;
     const others = { kind: "block", data: now.data.text === undefined ? rest : { ...rest, text: now.data.text } } as WireRecord;
-    return mergeBlockEdit(before, others, now) && mergeConcurrentBlock(before, ours, now);
+    return mergeBlockEdit(before, others, now, singleRelations(this.store, ours.data.id)) && mergeConcurrentBlock(before, ours, now);
   }
 
   /**
@@ -2071,6 +2076,34 @@ export class StoreHost {
     }) };
   }
 
+  /** Nimmt die Bearbeitung die Zeile selbst zurück, steht hier noch nichts in ihr, und zeigt nichts auf sie? Absätze allein gehen erst nach ihr. */
+  private discardable(msg: Extract<RequestMessage, { type: "applyLocal" }>, rowID: string): boolean {
+    return msg.deletions.includes(`block:${rowID}`) && emptyInside(this.store, rowID) && !pointedAt(this.store, rowID)
+      && !this.writtenMeanwhile(msg, [rowID, ...this.store.children("b:" + rowID)]);
+  }
+
+  /**
+   * Wartete die Rücknahme auf Speicher, kann ein anderes Fenster inzwischen in die Aufgabe geschrieben oder auf sie
+   * verwiesen haben. Das wartet noch hinter ihr. Ein unverändertes Feld, das sie schon nannte (Gegenseite), zählt nicht.
+   * Ein geändertes schon: Im Zweifel bleibt die leere Aufgabe stehen.
+   * Andere Rücknahmen rechnen ihre Gegenseiten selbst neu.
+   */
+  private writtenMeanwhile(msg: RequestMessage, ids: readonly string[]): boolean {
+    const names = (v: unknown): boolean => typeof v === "string" ? ids.some((id) => v.includes(id)) : typeof v === "object" && v !== null && Object.values(v).some(names);
+    const changed = (r: WireRecord, expected: readonly WireRecord[] = []): boolean => {
+      const now = r.data as unknown as Record<string, unknown>, before = expected.find((e) => recordKey(e) === recordKey(r))?.data as unknown as typeof now | undefined;
+      return Object.keys({ ...before, ...now }).some((k) => (names(now[k]) || names(before?.[k])) && JSON.stringify(now[k]) !== JSON.stringify(before?.[k]));
+    };
+    return this.held.some((m) => m !== msg && m.type === "applyLocal" && m.upserts.some((r) => ids.includes(r.data.id) || (!m.discards && changed(r, m.expected))));
+  }
+
+  /** Dazu die Gegenseiten, vom Stand hier aus: Das Fenster kann einen anderen haben. */
+  private discarding(msg: Extract<RequestMessage, { type: "applyLocal" }>, rowID: string): Extract<RequestMessage, { type: "applyLocal" }> {
+    const sides = withoutRow(this.store, rowID), keys = new Set(sides.map(recordKey));
+    const others = (rs: readonly WireRecord[] = []) => rs.filter((r) => !keys.has(recordKey(r)));
+    return { ...msg, upserts: [...others(msg.upserts), ...sides], expected: [...others(msg.expected), ...sides.map((r) => this.store.record(recordKey(r))!)] };
+  }
+
   /** `false`: Die Datei nimmt gerade nichts an, es wartet mit den Änderungen (`held`). */
   private noteSent(msg: Extract<RequestMessage, { type: "liveTextSent" }>): boolean {
     if (this.ws?.store.isReadOnly) return false;
@@ -2081,6 +2114,14 @@ export class StoreHost {
   /** `false`: nicht gespeichert, weil die Datei kein Schreiben annimmt. Der Store ist dann unverändert. */
   private edit(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     if (this.store.isReadOnly) return false;
+    // Ohne dauerhaften Speicher lehnt `write` Nachgeholtes ab, und das Journal bleibt.
+    if (msg.discards && this.store.blocks.has(msg.discards) && (!msg.lww || this.ws?.persistent)) {
+      if (this.discardable(msg, msg.discards)) return this.write(this.discarding(msg, msg.discards));
+      // Ganz oder gar nicht: Ginge nur das Löschen nicht, verlöre die andere Zeile trotzdem ihren Verweis.
+      if (this.openPages.has(msg.pageID)) for (const key of [...msg.upserts.map(recordKey), ...msg.deletions]) this.notePageChange(msg.pageID, key, true);
+      this.scheduleFlush();
+      return true;
+    }
     const filled = this.flatPages.get(msg.pageID);
     // Eine Zeile, die dieses Fenster anlegt, hat es ganz.
     if (filled) for (const r of msg.upserts) if (r.kind === "block" && r.data.parent.startsWith("d:") && !this.store.blocks.has(r.data.id)) filled.add(r.data.id);
@@ -2135,7 +2176,7 @@ export class StoreHost {
     if (msg.lww) {
       // Nur im Speicher gesichert wäre es mit dem Fenster weg, das Journal aber schon gelöscht.
       if (!this.ws?.persistent) throw new Error("This window isn’t saving to this device. The change stays set aside for the next start.");
-      if (msg.seen) return this.replay({ expected: msg.expected ?? [], upserts: msg.upserts, deletions: msg.deletions, seen: msg.seen }, msg.at);
+      if (msg.seen) return this.replay({ expected: msg.expected ?? [], upserts: msg.upserts, deletions: msg.deletions, seen: msg.seen, ...(msg.versions ? { versions: msg.versions } : {}), ...(msg.discards ? { discards: msg.discards } : {}) }, msg.at);
     }
     this.apart?.bound(msg);
     this.typedIn = msg;
@@ -2146,16 +2187,22 @@ export class StoreHost {
     }
   }
 
+  /** In Fenstern gelöscht: der letzte Stand davor. Ein Fenster, das ihn nicht kennt, holt sonst einen älteren zurück. */
+  private deleted = new Map<RecordKeyString, WireRecord>();
+  private lastKnown(key: RecordKeyString) { return this.store.record(key) ?? this.deleted.get(key); }
+
   private writeNow(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     msg = this.takenOver(msg);
+    const back = new Set(msg.restored?.map(recordKey));
+    if (msg.restored) msg = { ...msg, expected: [...(msg.expected ?? []), ...msg.restored.filter((r) => this.lastKnown(recordKey(r)))] };
     // Validate the entire edit before committing any of its records.
     const merged = new Map<RecordKeyString, WireRecord>();
     const conflict = msg.expected?.some(before => {
-      const key = recordKey(before), now = this.store.record(key);
+      const key = recordKey(before), now = back.has(key) ? this.lastKnown(key) : this.store.record(key);
       if (WorkspaceStore.sameContent(now, before)) return false;
       // Ein anderes Fenster (oder der Sync) war schneller: beide Änderungen behalten, wo sie sich nicht überschneiden
       const ours = msg.upserts.find(r => recordKey(r) === key);
-      const both = now && ours ? mergeBlockEdit(before, ours, now) ?? this.mergeSameSpot(before, ours, now, msg.live) : undefined;
+      const both = now && ours ? mergeBlockEdit(before, ours, now, singleRelations(this.store, ours.data.id)) ?? this.mergeSameSpot(before, ours, now, msg.live) : undefined;
       if (both) merged.set(key, both);
       return !both;
     });
@@ -2164,15 +2211,34 @@ export class StoreHost {
       this.opts.post({ type: "notice", message });
       throw new Error(message);
     }
-    if (merged.size) {
-      // Neuer als beide Stände, damit das Zusammengeführte in jedem Fenster gewinnt
+    if (!msg.lww && !msg.derived) {
+      // Neuer als der Stand hier, sonst nähme kein Fenster (und beim Abgleich kein Gerät) das Ergebnis an: Zusammengeführtes
+      // immer, und was vor einer schon gespeicherten Änderung geschrieben wurde, aber erst nach ihr ankommt.
+      const based = new Set(msg.expected?.map(recordKey));
       for (const r of msg.upserts) if (r.data.stamp) this.store.clock.observe(r.data.stamp as never);
-      const upserts = msg.upserts.map(r => {
-        const both = merged.get(recordKey(r));
-        return both ? { ...both, data: { ...both.data, stamp: this.store.clock.now() } } as WireRecord : r;
+      const upserts = msg.upserts.flatMap((r): WireRecord[] => {
+        const key = recordKey(r), both = merged.get(key), now = this.store.record(key)?.data.stamp as Stamp | undefined;
+        // Zurückgeholtes muss nach dem Löschen liegen (weitergegeben zählt es ab dem Server) und nach dem letzten Stand
+        // davor: Den kennt das Fenster vielleicht schon und nähme sonst nichts Späteres mehr an.
+        const gone = !now && back.has(key) ? [this.store.persistence?.tombstone(key), this.deleted.get(key)?.data.stamp as Stamp | undefined] : [now];
+        for (const s of gone) if (s) this.store.clock.observe(s);
+        const late = gone.some((s) => s && r.data.stamp && compareStamps(s, r.data.stamp as Stamp) > 0);
+        if (!both && !late) return [r];
+        // Ohne Ausgangsstand ist nichts verglichen: Dann bleibt der neuere Stand hier, und das Fenster bekommt ihn.
+        if (!both && now && !based.has(key)) {
+          if (this.openPages.has(msg.pageID)) this.notePageChange(msg.pageID, key, true);
+          this.scheduleFlush();
+          return [];
+        }
+        return [{ ...(both ?? r), data: { ...(both ?? r).data, stamp: this.store.clock.now() } } as WireRecord];
       });
-      this.applyLocal(upserts, msg.deletions, msg.derived === true, msg.live);
-      return !this.store.isReadOnly;
+      const last = msg.deletions.flatMap((key) => this.store.record(key) ?? []);
+      this.applyLocal(upserts, msg.deletions, false, msg.live);
+      if (this.store.isReadOnly) return false;
+      for (const r of upserts) this.deleted.delete(recordKey(r));
+      for (const r of last) this.deleted.set(recordKey(r), r);
+      for (const key of this.deleted.keys()) { if (this.deleted.size <= DELETED_KEPT) break; this.deleted.delete(key); }
+      return true;
     }
     this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.derived ? this.withApart(this.onlyText(msg.pageID, msg.upserts)) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true, msg.live);
     if (msg.derived) this.apart?.overwritten(msg.upserts.map((r) => r.data.id));

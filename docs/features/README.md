@@ -56,6 +56,8 @@ Blöcke schreiben, verschieben und verlinken, Tabellen, Code, Diagramme, Formeln
 
 Eine einfache Tabelle wird über das Blockmenü mit „Turn into database“ an derselben Stelle zur Datenbank: die erste Spalte ist der Titel der Zeile, jede weitere eine Textspalte mit Formatierung, Links und Erwähnungen. Leere Zellen und Zeilen bleiben, doppelte und fehlende Spaltennamen werden eindeutig. Ein Undo holt die Tabelle zurück. Spaltentypen werden nicht erraten. Links und Erwähnungen aus der ersten Spalte stehen im Inhalt der Zeile, weil ein Titel nur Text zeigt. Geprüft im Browser, auf Mac und Telefon nicht am Gerät. [Code](../../packages/core/src/editor/commands/table-database.ts) · [Prüfung](../../packages/core/test/table-to-database.test.ts)
 
+Antwortet die Seitensuche hinter „@“ oder „[[“ nicht, sagt es das Menü und bietet „Retry“ an, mit Maus, Pfeiltasten und Enter, auch in Tabellenzellen. Datum, Personen und andere Dinge bleiben wählbar, „New page“ fehlt so lange, damit keine Seite doppelt entsteht. Scheitert auch der neue Versuch, rät der Hinweis, Offenes zu sichern und Based neu zu laden. Im Browser geprüft, am Telefon nur die Zeile „Tap to try again“ im Unit-Test. [Code](../../packages/editor/src/blocks/mentions.ts) · [Prüfung](../../apps/web/e2e/object-mention.spec.ts) · [Telefon](../../apps/web/src/mobile/pageText.test.ts)
+
 Einstieg und Belege · [blocks](../../packages/editor/src/blocks) · [block-editor.spec.ts](../../apps/web/e2e/block-editor.spec.ts) · [block-drag.spec.ts](../../apps/web/e2e/block-drag.spec.ts) · [simple-table.spec.ts](../../apps/web/e2e/simple-table.spec.ts) · [history-katex.spec.ts](../../apps/web/e2e/history-katex.spec.ts) · [page-cover.spec.ts](../../apps/web/e2e/page-cover.spec.ts) · [editor-mermaid.spec.ts](../../apps/web/e2e/editor-mermaid.spec.ts)
 
 Tickets · [#642](https://github.com/elija-7580/Based/issues/642) · [#657](https://github.com/elija-7580/Based/issues/657) · [#677](https://github.com/elija-7580/Based/issues/677)
@@ -108,6 +110,8 @@ Entwicklungsbranch · In der Websuche einen von sechs Inhaltstypen auswählen un
 
 Inhalte über Suche, Typen und Verweise finden, Objekte erwähnen und aus Treffern öffnen. Semantische Suche ergänzt Texttreffer.
 
+Scheitert die Suche in Quick Find, steht der Grund über den Treffern, mit „Retry“. Hilft auch das nicht, rät der Hinweis, Offenes zu sichern und Based dann neu zu laden. Einen Knopf dafür gibt es nicht, weil er ungesicherte Eingaben mitnähme. [Code](../../apps/web/src/components/LoadProblem.tsx) · [Prüfung](../../apps/web/e2e/find.spec.ts)
+
 Einstieg und Belege · [search](../../packages/core/src/search) · [find.spec.ts](../../apps/web/e2e/find.spec.ts) · [semantic-search.spec.ts](../../apps/web/e2e/semantic-search.spec.ts) · [library-types.spec.ts](../../apps/web/e2e/library-types.spec.ts) · [library-matching.spec.ts](../../apps/web/e2e/library-matching.spec.ts) · [object-mention.spec.ts](../../apps/web/e2e/object-mention.spec.ts)
 
 Tickets · [#631](https://github.com/elija-7580/Based/issues/631) · [#632](https://github.com/elija-7580/Based/issues/632) · [#789](https://github.com/elija-7580/Based/issues/789)
@@ -145,6 +149,8 @@ Tickets · [#899](https://github.com/elija-7580/Based/issues/899) · [#900](http
 Entwicklungsbranch · 100 gespiegelte Test-Issues ergeben zwei eigene Zuweisungen und eine manuelle Übernahme. Neuzuordnung, Schließen, Wiederöffnung und Briefing behalten die korrekte persönliche Auswahl. [Code](../../apps/web/src/tasks/personalIssues.ts) · [Prüfung](../../apps/server/test/github-assignment-sync.test.ts)
 
 In der Projektaktivität unter Check pull requests together das Repository und zwei bis 16 PR-Nummern in der gewünschten Reihenfolge eingeben. Load commits zeigt Basis, Commit-IDs und Einzelstatus. Erst Check combination startet die gemeinsame Prüfung in einer temporären Kopie. Konflikte nennen den betroffenen PR und die Dateien. Eine geänderte Auswahl oder Basis macht den Stand ungültig. Es gibt keinen Push oder Merge der geprüften Änderungen. [Test](../../apps/server/test/pull-combination.test.ts)
+
+Eine neue Aufgabe, die leer verlassen wird, verschwindet wieder. Sie bleibt, sobald etwas auf sie zeigt, auch auf einer Seite, die gerade nicht offen ist. [Code](../../packages/database-ui/src/logic/draftRow.ts) · [Prüfung](../../apps/web/src/worker/draft-task.test.ts)
 
 Aufgaben zuweisen, wiederholen und nach Projekt planen. GitHub-Issues spiegeln, persönliche Aufgaben übernehmen, Status und Abhängigkeiten bearbeiten.
 
@@ -239,6 +245,8 @@ Im Desktop-Web stehen Ziel, Modell und Berechtigung in der Zeile der Aktionen. I
 Entwicklungsbranch · Ein fehlgeschlagener Dateiersatz erhält das Original. Tests prüfen Text-PDF, Scan, unbekannte Typen, 33 KB, Mischsendungen sowie vier Bilder und die Grenze von 6 MiB. [Code](../../apps/web/src/components/DocumentDraft.tsx) · [Prüfung](../../apps/server/test/picture-turns.test.ts)
 
 Entwicklungsbranch · Vom Desktop-Chat über Home und Zurück zur Leseposition wechseln. Strukturierte Vergleiche lassen sich sortieren. In Haupt- und Projektchat lassen sich Formularantworten vor dem Versand prüfen. [Formulartest](../../apps/web/src/chat/formReply.test.tsx) [Code](../../apps/web/src/chat/AnswerBlock.tsx) · [Prüfung](../../apps/web/e2e/chat-continuity.spec.ts)
+
+Mit ⌘J oder Strg+J und mit „AI chat“ in der Kopfzeile öffnet sich im Web das Chat-Panel. Das gilt auch direkt nach dem Start, solange der Chat-Code noch lädt. ⌘⇧J wirkt erst danach. [Code](../../apps/web/src/chat/ChatDockLoading.tsx) · [Prüfung](../../apps/web/e2e/chat-early.spec.ts) in Chromium und WebKit, native Apps nicht geprüft.
 
 Vor einem ChatGPT- oder Claude-Abo-Chat prüft der Webclient die offenen Änderungen der referenzierten Seite. Das gilt auch für markierten Text und eingefügte Seitenlinks. Bereits abgeglichene Seiten benötigen keinen zusätzlichen Push. Bei offenen Änderungen stößt der Client den Abgleich an und prüft erneut. Nach spätestens 3,5 Sekunden bricht er bei Unklarheit mit einem Hinweis ab. Die Kennung bleibt maßgeblich. Der lokale Worker wartet auf open_link und die Chatregeln prüfen auch den Lesezugriff auf das Ziel. [Test](../../apps/web/src/chat/pageRead.test.ts)
 
@@ -362,7 +370,7 @@ Lokal arbeiten, Geräte koppeln, Änderungen und Anhänge abgleichen. Nach Unter
 
 Einstieg und Belege · [src](../../packages/sync/src) · [two-devices.spec.ts](../../apps/web/e2e/two-devices.spec.ts) · [storage-loss.spec.ts](../../apps/web/e2e/storage-loss.spec.ts) · [second-tab.spec.ts](../../apps/web/e2e/second-tab.spec.ts) · [backups.spec.ts](../../apps/web/e2e/backups.spec.ts) · [bad-connection.spec.ts](../../apps/web/e2e/bad-connection.spec.ts)
 
-Tickets · [#578](https://github.com/elija-7580/Based/issues/578) · [#602](https://github.com/elija-7580/Based/issues/602) · [#604](https://github.com/elija-7580/Based/issues/604) · [#670](https://github.com/elija-7580/Based/issues/670) · [#672](https://github.com/elija-7580/Based/issues/672) · [#781](https://github.com/elija-7580/Based/issues/781)
+Tickets · [#578](https://github.com/elija-7580/Based/issues/578) · [#602](https://github.com/elija-7580/Based/issues/602) · [#604](https://github.com/elija-7580/Based/issues/604) · [#670](https://github.com/elija-7580/Based/issues/670) · [#672](https://github.com/elija-7580/Based/issues/672) · [#781](https://github.com/elija-7580/Based/issues/781) · [#978](https://github.com/elija-7580/Based/issues/978)
 
 ## Mac und CLI
 

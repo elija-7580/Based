@@ -1,7 +1,7 @@
 // Relationen schreiben (portiert aus BasedCore Store/DatabaseOps.swift `setRelation`) mit „Limit to 1 page“
 // im Kern erzwungen (BSD-125): gilt damit für UI, Agenten, Import und MCP gleichermaßen.
 import type { Block, PropertySchema, PropertyValue, WireRecord } from "../model/records.js";
-import { databaseOfRow, propertyById } from "../query/engine.js";
+import { databaseOfRow, propertyById } from "../query/rows.js";
 import type { Tx, WorkspaceStore } from "./store.js";
 
 function relationIDs(v: PropertyValue | undefined): string[] {

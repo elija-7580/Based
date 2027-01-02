@@ -1,9 +1,10 @@
 // Backlinks: welche Seiten erwähnen oder verlinken eine Seite? Portiert aus Swift Store/PageOps.swift
 // (`linkedPages`, `reindexLinks`, `backlinks(to:)`): ein Index Block → Zielseiten und Zielseite → Blöcke, der
 // inkrementell nachgeführt wird. Der Store-Host hält ihn im Worker (nie ein Scan aller Blöcke im Hauptthread).
-import { isTrashed, titleOf } from "../query/engine.js";
+import { titleOf } from "../query/rows.js";
+import { isTrashed } from "./trashed.js";
 import type { Block, RichText } from "../model/records.js";
-import { pageIDFromLink } from "../interop/html.js";
+import { pageIDFromLink } from "../interop/page-link.js";
 import { objectLink, parseObjectLink } from "../model/objectLink.js";
 import { readMentions } from "../model/mentionText.js";
 import { isPageLike } from "./pages.js";
