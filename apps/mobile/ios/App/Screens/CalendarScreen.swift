@@ -84,7 +84,7 @@ struct CalendarScreen: View {
     }
 
     private func head(_ model: CalendarModel) -> some View {
-        ScreenControls(store: store, part: .calendar, name: model.searching == true ? "Results" : model.title, views: model.views, tools: model.tools, find: "Search events", searches: searches) {
+        ScreenControls(store: store, part: .calendar, name: model.searching == true ? "Results" : model.title, short: model.searching == true ? nil : DayName.short(model.title), views: model.views, tools: model.tools, find: "Search events", searches: searches) {
             searches.toggle()
             if !searches { store.act(.calendar, "search", "") }
         } extra: { if !below { today(model) } }
@@ -191,6 +191,8 @@ enum DayName {
     static func spoken(_ day: Int) -> String { text(day, "EEEE, d MMMM") }
     static func name(_ day: Int) -> String { text(day, "EEE") }
     static func number(_ day: Int) -> String { text(day, "d") }
+    /// "Dec 2026" for "December 2026".
+    static func short(_ month: String) -> String { month.split(separator: " ").map { $0.prefix(1).allSatisfy(\.isLetter) ? $0.prefix(3) : $0 }.joined(separator: " ") }
     static func clock(_ minute: Int) -> String { String(format: "%02d:%02d", minute / 60, minute % 60) }
 }
 

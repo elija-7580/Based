@@ -515,6 +515,11 @@ beibehältst.“ Quelle: `App/NativeRow.swift`, `App/NativeBars.swift`; was dari
   Filter, Gruppen, seltene Aktionen stehen in deren Menü oder hinter Halten. Kommt etwas dazu, wandert es dorthin, nicht in
   eine zweite Zeile.
 - **Im ersten Start und in der Tour** gibt es weder Kapseln noch Zeile (`plain`).
+- **In den Bedienungshilfen-Größen der Schrift** (#681) sind die drei Knöpfe unten deckend statt Glas: große Buchstaben blieben sonst
+  dahinter lesbar. Ein Name steht in `ScreenControls` auf einer eigenen Zeile über den Zeichen. Das Menü von „Neu“ fasst auf einem kleinen
+  Telefon vier Einträge; „Quick note“ steht dort an zweiter Stelle, so ist der oberste Eintrag angeschnitten und zeigt, dass es
+  weitergeht. Im ersten Start läuft der Text über den feststehenden Knöpfen weich aus. In normaler Größe kürzt der Kalender einen
+  Monat, der nicht passt („Dec 2026“), statt ihn abzuschneiden.
 - **Figuren** (`FigureDesk`) stehen auf einem Tisch in `desk-*`, wo noch nichts zu tun ist: beim Öffnen der App, im leeren
   Fragen-Blatt, in leeren Listen. Nie neben Arbeit, nie bei Suche ohne Treffer und nie bei einem Fehler (`README.md`, „Einstieg“).
 
