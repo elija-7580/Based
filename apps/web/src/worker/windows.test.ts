@@ -62,7 +62,9 @@ async function setup(count: number) {
   const untold = new Set<number>();
   const db = openNodeDatabase(":memory:");
   const workspace = openWorkspace(db, { node: "AAAAAAAA" });
-  const host = new StoreHost({
+  /** Anfragen ohne Antwort, wie `StoreLink.unacked`, und das wievielte Mal dieses Fenster geladen ist. */
+  const open = windows.map(() => new Map<number, RequestMessage>()), loads = windows.map(() => 0);
+  const start = (ws: typeof workspace) => new StoreHost({
     post: (e) => {
       const c = structuredClone(e);
       if (c.type === "notice") notices.push(c.message);
@@ -73,9 +75,10 @@ async function setup(count: number) {
       if (!c.ok && c.aside) untold.add(c.id);
       windows[from]?.down.push({ ...c, id: c.id % APART });
     },
-    open: async () => ({ ...workspace, persistent: true }),
+    open: async () => ({ ...ws, persistent: true }),
     defer: (fn) => setTimeout(fn, 0),
   });
+  let host = start(workspace);
   hosts.push(host);
   /** Die nächste Nachricht eines Fensters kommt im Worker an. */
   const up = async (i: number) => { const m = windows[i]!.up.shift(); if (m) await host.handle(m); await turn(); remember(); };
@@ -83,6 +86,7 @@ async function setup(count: number) {
   /** Die nächste Nachricht des Workers kommt im Fenster an. */
   const down = async (i: number) => {
     const e = windows[i]!.down.shift(), aside = e?.type === "reply" && !e.ok && e.aside, before = aside ? contents(pages[i]!.store.blocks.values()) : undefined, told = notices.length;
+    if (e?.type === "reply") open[i]!.delete(e.id);
     if (e) windows[i]!.hear.forEach((f) => f({ data: e }));
     await turn();
     if (!before || !aside) return;
@@ -119,7 +123,9 @@ async function setup(count: number) {
           else latest.set(`${i}/${k}`, { window: i, field: k, value: v });
         }
       }
-      w.up.push(structuredClone({ ...m, id: m.id + i * APART }));
+      const named = structuredClone({ ...m, id: m.id + i * APART, ...(m.type === "applyLocal" ? { edit: `${i}.${loads[i]!}:${m.id}` } : {}) });
+      open[i]!.set(m.id, named);
+      w.up.push(named);
     },
     addEventListener: (_t, f) => { w.hear.add(f); },
     removeEventListener: (_t, f) => { w.hear.delete(f); },
@@ -138,7 +144,18 @@ async function setup(count: number) {
   for (const c of clients) pages.push(await wait(c.openPage(page)));
   const stores = pages.map((p) => p.store);
   await settle();
-  const drop = (i: number) => { windows[i]!.up = []; windows[i]!.down = []; windows[i]!.hear.clear(); };
+  const drop = (i: number) => { windows[i]!.up = []; windows[i]!.down = []; windows[i]!.hear.clear(); open[i]!.clear(); loads[i]!++; };
+  /**
+   * Der Tab, der den Store hielt, schließt: Was noch unterwegs war, auch jede Antwort, ist weg. Ein neuer Worker öffnet
+   * dieselbe Datei, und jedes Fenster schickt ihm alles Unbeantwortete der Reihe nach noch einmal (`StoreLink.resend`).
+   */
+  const handOver = async () => {
+    host.stop();
+    host = start(openWorkspace(db, { node: "AAAAAAAA" }));
+    hosts.push(host);
+    await host.handle({ type: "init", id: count * APART });
+    windows.forEach((w, i) => { w.down = []; w.up = [...open[i]!.values()].map((m) => structuredClone(m)); void clients[i]!.resync(); });
+  };
   /** Das Fenster lädt neu. Was noch unterwegs war, steht im Journal; `arrives`: und kommt außerdem noch an. `restart`: Der Worker beginnt auch neu und weiß nichts mehr davon. */
   const reload = async (i: number, arrives = false, restart = false) => {
     const storage = memory();
@@ -153,7 +170,7 @@ async function setup(count: number) {
     stores[i] = pages[i]!.store;
     await settle();
   };
-  return { reload, worker, persistence: workspace.persistence, stores, parents, tasks, databaseID, parent: properties.parent, refused, kept, broken, untold, gone, notices, db, clients, up, down, settle, wait, f1Saved: (id: string) => !(pages[1] as unknown as { inflight: Map<string, number> }).inflight.has(`block:${id}`), f1Refused: () => pages[1]!.lastError !== undefined, /** Das Fenster ist weg, was noch unterwegs war auch. */ drop };
+  return { reload, handOver, get worker() { return (host as unknown as { store: WorkspaceStore }).store; }, persistence: workspace.persistence, stores, parents, tasks, databaseID, parent: properties.parent, refused, kept, broken, untold, gone, notices, db, clients, up, down, settle, wait, f1Saved: (id: string) => !(pages[1] as unknown as { inflight: Map<string, number> }).inflight.has(`block:${id}`), f1Refused: () => pages[1]!.lastError !== undefined, /** Das Fenster ist weg, was noch unterwegs war auch. */ drop };
 }
 
 const put = (s: WorkspaceStore, id: string, column: string, n: number) => s.transact("t", (tx) => { const b = s.blocks.get(id)!; tx.put({ kind: "block", data: { ...b, values: { ...b.values, [column]: num(n) } } as Block }); });
@@ -857,9 +874,57 @@ it.each([["Felder und Relationen", {}], ["dazu Rückgängig und Wiederholen", { 
   expect(bad).toEqual([]);
 }, 120_000);
 
+describe("Eine Eingabe kommt ein zweites Mal an (#1033)", () => {
+  const text = (s: WorkspaceStore) => plainText(s.blocks.get("TEXT")?.text);
+  const CASES = [["am Ende", "Start", "Start eins"], ["in der Mitte", "Start Ende", "Start neu Ende"], ["im leeren Absatz", "", "Hallo Welt"]];
+  const typed = async (before: string) => {
+    const t = await onPage(2);
+    t.stores[0]!.setText("TEXT", before);
+    await t.settle();
+    return t;
+  };
+
+  it.each(CASES)("nach dem Abgleich mit einem anderen Gerät, %s: Sie steht einmal da", async (_name, before, after) => {
+    const t = await typed(before), d = await devices(t);
+    t.stores[0]!.setText("TEXT", after);
+    await t.up(0);
+    await d.sync(2);
+    expect(text(d.b)).toBe(after);
+    await t.handOver();
+    await t.settle();
+    await d.sync(2);
+    expect([t.worker, ...t.stores, d.b, d.server].map(text)).toEqual(Array(5).fill(after));
+  });
+
+  it.each(CASES)("kam dieselbe Fassung nur über den Abgleich an, %s: Sie bleibt, wie sie ist", async (_name, before, after) => {
+    const t = await typed(before), d = await devices(t);
+    t.stores[0]!.setText("TEXT", after);
+    const mine = structuredClone(t.stores[0]!.record("block:TEXT")!);
+    d.b.transact("Arrives", (tx) => tx.put(mine), { keepStamps: true });
+    await d.sync(2);
+    expect(text(t.worker)).toBe(after);
+    await t.settle();
+    await d.sync(2);
+    expect([t.worker, ...t.stores, d.b, d.server].map(text)).toEqual(Array(5).fill(after));
+  });
+
+  it("tippen zwei Fenster wirklich dasselbe Wort, steht es zweimal da, auch wenn der Store-Tab wechselt", async () => {
+    const t = await typed("Start");
+    t.stores[0]!.setText("TEXT", "Start eins");
+    await new Promise((done) => setTimeout(done, 3)); // dieselbe Gerätekennung: Erst der Zeitpunkt unterscheidet die Fassungen
+    t.stores[1]!.setText("TEXT", "Start eins");
+    await t.up(0);
+    await t.up(1);
+    await t.handOver();
+    await t.settle();
+    expect([t.worker, ...t.stores].map(text)).toEqual(Array(3).fill("Start eins eins"));
+  });
+});
+
 /** Was Fenster tun. `words`: echte Wörter, die mehrfach vorkommen, sonst lauter verschiedene Zeichen. */
-interface Writing { split?: boolean; join?: boolean; reload?: boolean; /** der Worker beginnt beim Neuladen auch neu */ restart?: boolean; guest?: boolean; words?: boolean }
-const WRITING: [string, Writing][] = [["tippen", {}], ["teilen", { split: true }], ["verbinden", { join: true }], ["neu laden", { reload: true }], ["neu laden samt Worker", { reload: true, restart: true }], ["als Gast", { guest: true }], ["alles", { split: true, join: true, reload: true }], ["alles als Gast", { split: true, join: true, reload: true, guest: true }]];
+interface Writing { split?: boolean; join?: boolean; reload?: boolean; /** der Worker beginnt beim Neuladen auch neu */ restart?: boolean; guest?: boolean; words?: boolean; /** der Tab mit dem Store schließt, ein anderer übernimmt */ tabs?: boolean }
+const WRITING: [string, Writing][] = [["tippen", {}], ["teilen", { split: true }], ["verbinden", { join: true }], ["neu laden", { reload: true }], ["neu laden samt Worker", { reload: true, restart: true }], ["als Gast", { guest: true }], ["alles", { split: true, join: true, reload: true }], ["alles als Gast", { split: true, join: true, reload: true, guest: true }],
+  ["Store-Tab wechselt", { tabs: true }], ["alles, Store-Tab wechselt", { split: true, join: true, reload: true, tabs: true }]];
 const WORDS = ["pepper", "milk", "butter", "tea", "tee", "honey", "and", "mit"], START = ["salt bread rice", "oats corn figs"];
 /**
  * Teilen beide Fenster gleichzeitig denselben Absatz, steht das Ende wie schon vor #1033 manchmal doppelt: etwa ein Lauf von
@@ -887,9 +952,12 @@ async function writing(seed: number, mode: Writing) {
       blockCommands.mergeBackward(s, b.id);
     } else if (what < 0.55) {
       const word = mode.words ? WORDS[Math.floor(next() * WORDS.length)]! : `q${String.fromCodePoint(0x4e00 + n)}`, to = gap ?? 0;
+      // Alle Fenster haben dieselbe Gerätekennung: Nach dem Wechsel unterscheidet dasselbe Wort nur noch die Millisekunde.
+      if (mode.tabs) for (const now = Date.now(); Date.now() === now;);
       s.setText(b.id, `${text.slice(0, to)}${word} ${text.slice(to)}`);
       written.push(word);
     } else if (what < 0.78) await t.up(i);
+    else if (mode.tabs && what > 0.94) await t.handOver();
     else await t.down(i);
   }
   await t.settle();

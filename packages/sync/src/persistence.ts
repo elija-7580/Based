@@ -510,6 +510,8 @@ export class SqlitePersistence implements Persistence {
       // Einmal: Was ein Beobachter dieser Änderung gleich selbst schreibt, hat damit nichts zu tun
       const staged = this.stagedBases;
       this.stagedBases = undefined;
+      const note = this.stagedMeta;
+      this.stagedMeta = undefined;
       this.db.exec("BEGIN IMMEDIATE");
       try {
         const logChange = (kind: string, id: string, deleted: boolean, stamp: Stamp | undefined, own = flag) => {
@@ -525,6 +527,7 @@ export class SqlitePersistence implements Persistence {
         const waits = derived ? this.stillToSend(upserts) : new Set<WireRecord>();
         if (!derived) this.keepBases(upserts, deletions, flag === 1);
         if (staged) this.writeBases(staged);
+        if (note) setMeta(this.db, note[0], note[1]);
         const step = this.alongside?.step(upserts, deletions);
         if (step) setMeta(this.db, step[0], step[1]);
         this.beforeUpserts?.(upserts);
@@ -785,6 +788,17 @@ export class SqlitePersistence implements Persistence {
       write();
     } finally {
       this.stagedBases = undefined;
+    }
+  }
+
+  private stagedMeta: readonly [key: string, value: string] | undefined;
+  /** `write` speichert auch diesen Meta-Wert, in derselben Transaktion: beides oder nichts. Ändert es nichts, bleibt er weg. */
+  withMeta(key: string, value: string, write: () => void): void {
+    this.stagedMeta = [key, value];
+    try {
+      write();
+    } finally {
+      this.stagedMeta = undefined;
     }
   }
 

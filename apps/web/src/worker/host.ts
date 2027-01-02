@@ -107,6 +107,7 @@ import { nextMessage } from "./nextMessage.js";
 import type { SearchIndexes } from "./searchIndexes.js";
 import { UnlinkedQueue } from "./unlinkedQueue.js";
 import { type ImportedAssets, BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, type MeetingListItem, type StoreInfo } from "./protocol.js";
+import { StoredEdits } from "./storedEdits.js";
 import { keepCopy, stillValid, TakenEdits } from "./unsaved.js";
 import { EditSetAside, REFUSED, versionKey, type UnsavedEdit } from "./unsavedEdits.js";
 import { setAllAside, setAside } from "./aside.js";
@@ -2233,8 +2234,17 @@ export class StoreHost {
   /** Was Fenster zuletzt erfolgreich abgaben, für das Nachholen nach dem Neuladen (`replay`). */
   private readonly taken = new TakenEdits();
 
+  /** Was andere Tabs schon gespeichert haben, auch über einen Wechsel des Store-Tabs hinweg. */
+  private readonly stored = new StoredEdits(() => this.ws?.persistence);
+
   private writeNow(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     const sent = msg.upserts;
+    if (this.stored.has(msg.edit)) {
+      // Schon gespeichert, nur die Antwort ging mit dem vorigen Store-Tab unter. Das Fenster bekommt, was jetzt hier steht.
+      if (this.openPages.has(msg.pageID)) for (const key of [...sent.map(recordKey), ...msg.deletions]) this.notePageChange(msg.pageID, key, true);
+      this.scheduleFlush();
+      return true;
+    }
     msg = this.takenOver(this.sinceRefused(msg));
     const back = new Set(msg.restored?.map(recordKey));
     if (msg.restored) msg = { ...msg, expected: [...(msg.expected ?? []), ...msg.restored.filter((r) => this.lastKnown(recordKey(r)))] };
@@ -2245,6 +2255,7 @@ export class StoreHost {
       if (WorkspaceStore.sameContent(now, before)) return false;
       // Ein anderes Fenster (oder der Sync) war schneller: beide Änderungen behalten, wo sie sich nicht überschneiden
       const ours = msg.upserts.find(r => recordKey(r) === key);
+      if (now && ours && this.stored.isThere(msg.edit, ours, now)) return false;
       const single = ours && singleRelations(this.store, ours.data.id);
       const both = now && ours ? (text ? mergeSeparateBlock(before, ours, now, single) : undefined) ?? mergeBlockEdit(before, ours, now, single) ?? this.mergeSameSpot(before, ours, now, msg.live) : undefined;
       if (both) merged.set(key, both);
@@ -2279,8 +2290,12 @@ export class StoreHost {
         return [{ ...(both ?? r), data: { ...(both ?? r).data, stamp: this.store.clock.now() } } as WireRecord];
       });
       const last = msg.deletions.flatMap((key) => this.store.record(key) ?? []);
-      this.applyLocal(upserts, msg.deletions, false, msg.live);
-      if (this.store.isReadOnly) return false;
+      const saved = this.stored.during(msg.edit, () => {
+        this.applyLocal(upserts, msg.deletions, false, msg.live);
+        return !this.store.isReadOnly;
+      });
+      if (!saved) return false;
+      this.stored.wrote(upserts);
       for (const r of upserts) this.deleted.delete(recordKey(r));
       for (const r of last) this.deleted.set(recordKey(r), r);
       for (const key of this.deleted.keys()) { if (this.deleted.size <= DELETED_KEPT) break; this.deleted.delete(key); }
