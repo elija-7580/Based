@@ -170,8 +170,13 @@ export interface RunData {
    * Steht am Record, damit es Neustarts übersteht und an weitergegebene Läufe mitgeht.
    */
   foreign?: boolean;
-  /** Woher eine Nachricht im Gespräch kam, wenn nicht aus der App (heute nur „mail“). */
+  /** Woher eine Nachricht im Gespräch kam, wenn nicht aus der App („mail“, seit 02.01.2027 auch „thread-order“). */
   via?: string;
+  /**
+   * Auftrag an einen Agenten aus dem Gespräch an einer geteilten Seite (#790, 02.01.2027). Nur der Server legt solche
+   * Läufe an und führt sie aus; `by` ist der Name der Person, die den Auftrag erteilt hat.
+   */
+  threadOrder?: { pageID: string; threadID: string; messageID: string; by: string };
   projectComment?: { pageID: string; threadID: string; revision: string };
   captureIdea?: { receiptID: string; sourceID: string; pageID?: string };
   /** Das Gespräch, zu dem der Lauf gehört (28.12.2026, conversation.ts): eine Nachricht (`kind: chat`) oder ein Auftrag daneben. */

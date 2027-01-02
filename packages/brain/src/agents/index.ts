@@ -12,6 +12,7 @@ export * from "./schedule.js";
 export * from "./routines.js";
 export * from "./records.js";
 export * from "./budget.js";
+export { meteredEngine } from "./meteredEngine.js";
 export * from "./permissions.js";
 export * from "./companyPolicy.js";
 export * from "./executor.js";

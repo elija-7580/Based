@@ -24,7 +24,7 @@ export type { GoneItem } from "./gone-on-server.js";
 export { limitedFetch, REQUEST_LIMIT_MS, RequestTimeoutError } from "./deadline.js";
 // Teilen über den Server (docs/sharing.md)
 export { LINK_ROLES, SHARE_ROLE_LABEL, ShareAPI, ShareAPIError, publishedLink, shareErrorMessage, shareURL } from "./share.js";
-export type { CommentAnchor, PageComment, PageAccess, ShareLinkInfo, ShareLinkKind, SharePerson, ShareRole } from "./share.js";
+export type { CommentAnchor, NewPageOrder, PageComment, PageAccess, PageOrder, PageOrders, PageOrderStatus, ShareLinkInfo, ShareLinkKind, SharePerson, ShareRole } from "./share.js";
 // BSD-220: Y-Zustände der Editor-Dokumente in einer eigenen Datei (ydocs.sqlite, nie gesynct)
 export { MemoryYDocStorage, SqliteYDocStorage, YDOCS_SCHEMA } from "./ydocs.js";
 export type { YDocStorage } from "./ydocs.js";

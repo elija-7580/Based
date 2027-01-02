@@ -505,7 +505,7 @@ export class SyncService {
       const queued = (prev.kind === "subagent" || prev.kind === "chat") &&
         (prev.squadQuestion || prev.queueRevision || next?.status === "queued" || next?.status === "cancelled" ||
           prev.projectID);
-      if (!prev.deviceID && !prev.captureIdea && (prev.external || (!prev.taskRowID && !prev.scheduleID && !serverReply && !queued))) return false;
+      if (!prev.deviceID && !prev.captureIdea && !prev.threadOrder && (prev.external || (!prev.taskRowID && !prev.scheduleID && !serverReply && !queued))) return false;
       protectedIDs.add(id);
       return true;
     };

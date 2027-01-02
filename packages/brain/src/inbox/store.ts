@@ -26,8 +26,8 @@ import {
 
 export const INBOX_PREFS_TYPE = "inboxPrefs";
 
-/** Meldungen, die ein stumm geschalteter Agent nicht auslöst: beendet oder gescheitert (Läufe und Routinen). */
-const QUIET_KINDS = new Set(["runFinished", "runFailed", "routineFinished", "routineFailed"]);
+/** Meldungen, die ein stumm geschalteter Agent nicht auslöst: beendet oder gescheitert (Läufe und Routinen), Antwort im Gespräch. */
+const QUIET_KINDS = new Set(["runFinished", "runFailed", "routineFinished", "routineFailed", "comment"]);
 export function agentMuted(n: Pick<NotificationData, "kind" | "actor">, mutedAgents: ReadonlySet<string>): boolean {
   if (!mutedAgents.size || !QUIET_KINDS.has(n.kind) || n.actor?.kind !== "agent") return false;
   return mutedAgents.has(n.actor.id ?? MAIN_AGENT_ID);
@@ -200,6 +200,7 @@ export class InboxStore {
       ...commentNotifications(comments.flatMap((c) => {
         const page = this.store.blocks.get(c.data.pageID);
         return page && !isTrashed(this.store, page.id) ? [{ id: c.id, at: c.createdAt, ...c.data, pageTitle: plainText(page.text),
+          agentID: c.data.order ? runs.find((r) => r.id === c.data.order?.id)?.data.agentID : undefined,
           blockID: (c.data.anchor ?? (c.data.threadID ? getRecord<PageCommentData>(this.store, PAGE_COMMENT_TYPE, c.data.threadID)?.data.anchor : undefined))?.blockID }] : [];
       }), now),
       ...(extra.events ? eventNotifications(extra.events, now) : []),

@@ -142,6 +142,8 @@ export function runNotifications(src: RunSource, nowMs: number): NotificationDra
     // Lauf dahinter bleibt unter den Läufen sichtbar, meldet sich aber nur, wenn er scheitert. Sonst stehen je
     // Sprachnotiz zwei Einträge da, und „needs your approval“, solange bloß die Spracherkennung läuft.
     if (d.captureIdea && d.status !== "failed") continue;
+    // Die Antwort auf einen Auftrag im Gespräch meldet sich schon als Kommentar an der Seite (#790).
+    if (d.threadOrder && d.status !== "failed") continue;
     const who = runActorName(d, src.agentName);
     const actor = { kind: "agent" as const, id: d.agentID, name: who };
     const target: NotificationTarget = d.taskID ? { type: "task", id: d.taskID } : { type: "run", id: r.id };
@@ -241,7 +243,7 @@ export function mentionNotifications(items: readonly MentionSource[], nowMs: num
   return out;
 }
 
-/** Kommentar eines anderen Menschen an einer geteilten Seite (agents/pageComments.ts). */
+/** Kommentar eines anderen Menschen oder Antwort eines Agenten an einer geteilten Seite (agents/pageComments.ts). */
 export interface PageCommentSource {
   id: string;
   pageID: string;
@@ -253,13 +255,17 @@ export interface PageCommentSource {
   pageTitle?: string;
   /** Block der kommentierten Textstelle (bei Antworten: der des Gesprächs). */
   blockID?: string | undefined;
+  /** „agent“ bei der Antwort auf einen Auftrag im Gespräch. */
+  author?: string;
+  /** Der Agent dazu, damit „stumm“ auch hier gilt. */
+  agentID?: string | undefined;
 }
 
 /** Wie bei Antworten von Agenten: nur die letzten zwei Tage, Kennung aus der des Kommentars. */
 export function commentNotifications(items: readonly PageCommentSource[], nowMs: number): NotificationDraft[] {
   return items.filter((c) => toMs(c.at) >= nowMs - RUN_NOTIFY_WINDOW_MS).map((c) => draft(["comment", c.id], {
     kind: "comment", at: c.at, key: `page:${c.pageID}`, title: `${c.name} ${c.threadID ? "replied" : "commented"}`, subject: clip(c.pageTitle, 120) ?? "Untitled", body: clip(mentionPlain(c.body)),
-    actor: { kind: "person", name: c.name }, target: { type: "page", id: c.pageID, ...(c.blockID ? { blockID: c.blockID } : {}) }, commentID: c.id,
+    actor: c.author === "agent" ? { kind: "agent", ...(c.agentID ? { id: c.agentID } : {}), name: c.name } : { kind: "person", name: c.name }, target: { type: "page", id: c.pageID, ...(c.blockID ? { blockID: c.blockID } : {}) }, commentID: c.id,
   }));
 }
 
