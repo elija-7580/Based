@@ -2,6 +2,7 @@
 export const CORE_VERSION = "0.0.0";
 
 export * from "./json.js";
+export { jsonValue } from "./json-schema.js";
 export * as schema from "./model/schema.js";
 export { ENUMS } from "./model/enums.js";
 export { KNOWN_KEYS } from "./model/schema.js";
@@ -29,7 +30,8 @@ export { Formula, FormulaError, FUNCTION_NAMES, referencedProperties } from "./q
 export type { FormulaEnvironment, FormulaExpr } from "./query/formula.js";
 export * as values from "./query/value.js";
 export type { DateValue, FormulaRun, Value } from "./query/value.js";
-export { QueryEngine, TITLE_PROPERTY_ID, filterOps, cellText, databaseOfRow, durationText, isTrashed, liveRelationTargets, rowsOf, titleOf, titleProperty } from "./query/engine.js";
+export { QueryEngine, TITLE_PROPERTY_ID, filterOps, cellText, databaseOfRow, durationText, liveRelationTargets, rowsOf, titleOf, titleProperty } from "./query/engine.js";
+export { isTrashed } from "./store/trashed.js";
 export type { QueryEngineOptions, QueryResult, RowGroup } from "./query/engine.js";
 export { conversionLoss, formatDateValue, plainString, propertyConversion } from "./store/conversion.js";
 export type { ConversionPlan } from "./store/conversion.js";
@@ -136,6 +138,7 @@ export {
   completionOf, isCompleted, setCompleted, sortByHand, type Completion,
   nextRepeatDay, repeatProperty, setTaskRepeat, taskRepeat, TASK_REPEAT, TASK_REPEATS, type TaskRepeat,
 } from "./store/database-ops.js";
+export { PARENT_ITEM, setSubItems, SUB_ITEMS, subItemsOf, type SubItemsPair } from "./store/sub-items.js";
 export type { AddRowOptions, CreatedDatabase, CreatedTaskTracker, InsertPosition as RowInsertPosition } from "./store/database-ops.js";
 export { lacksRowContents, loadRowContents, setRowContentsLoader, showsRowContents, withRowContents } from "./store/row-contents.js";
 export { addStarterTemplate, STARTER_TEMPLATES, type StarterTemplate, type StarterTemplateID } from "./store/starter-templates.js";
@@ -259,7 +262,7 @@ export {
   type Camera, type Point as BoardPoint, type Rect as BoardRect, type Size as BoardSize,
 } from "./whiteboard/viewport.js";
 export {
-  BoardIndex, connectorPoints, duplicateObjects, facingSide, FRAME_EDGE, FRAME_TITLE_HEIGHT, frontZs, HANDLES, handlePoint, hitHandle, hitsObject, hitTest, indexByID, isConnector, isShape,
+  BoardIndex, connectorPoints, duplicateObjects, facingSide, focusOrder, FRAME_EDGE, FRAME_TITLE_HEIGHT, frontZs, HANDLES, handlePoint, hitHandle, hitsObject, hitTest, indexByID, isConnector, isShape,
   MIN_OBJECT_SIZE, nudgeDelta, objectBounds, objectsInRect, readingOrder, resizeRect, scaleInto, selectionBounds, type Handle,
 } from "./whiteboard/geometry.js";
 export {

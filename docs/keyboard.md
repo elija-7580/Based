@@ -64,7 +64,7 @@ nach dem dritten Fehlschlag gibt er den Weg frei. ⌘Z nach „Assign“ nimmt n
 
 ## Offen
 
-- Whiteboard und Graph haben eigene Tasten, stehen aber noch nicht im Register.
+- Der Graph hat eigene Tasten, steht aber noch nicht im Register.
 - Kürzel selbst belegen (Einstellungen) – das Register ist dafür vorbereitet, die Verarbeitung noch nicht.
 - Am Mac zu prüfen: Menüleiste (Klick und Kürzelanzeige), ⇧⌘/ gegen die Hilfe-Suche von macOS.
 
