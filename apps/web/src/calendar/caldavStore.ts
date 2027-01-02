@@ -27,9 +27,22 @@ interface State {
   /** Konten, deren Kalender der Server gerade nicht lesen kann, mit dem Grund (die anderen Konten zeigen ihre Termine). */
   problems: readonly CalDavProblem[];
   /** Latest successful agenda response. Older servers omit the account on calendars. */
-  read?: { at: number; calendars: RemoteCalendar[] } | undefined;
+  read?: { at: number; calendars: RemoteCalendar[]; /** Letzter gelungener Abruf je Konto, auch wenn es seither gestört ist. */ reached: Reached } | undefined;
 }
 const NONE: readonly CalDavProblem[] = [];
+type Reached = Readonly<Record<string, number>>;
+/** Ein Ausfall lässt den letzten Abruf stehen. Eine zurückgenommene Anmeldung entwertet ihn, auch für später (#840). */
+const stillProven = (reached: Reached | undefined, problems: readonly CalDavProblem[]): Reached =>
+  Object.fromEntries(Object.entries(reached ?? {}).filter(([id]) => !problems.some(p => p.account === id && p.signIn)));
+/**
+ * Ein gestörtes Konto behält seinen letzten Zeitpunkt. Wechselt die Liste der Konten, fällt `read` als Ganzes weg.
+ * Nennt ein älterer Server bei mehreren Konten nicht, wem ein Kalender gehört, ist auch nicht belegt, wer geantwortet hat.
+ */
+function reachedNow(state: State, calendars: readonly RemoteCalendar[], problems: readonly CalDavProblem[], at: number): Reached {
+  const named = state.accounts.length === 1 || calendars.every(c => c.account);
+  const answered = named ? state.accounts.filter(a => !problems.some(p => p.account === a.id)) : [];
+  return { ...stillProven(state.read?.reached, problems), ...Object.fromEntries(answered.map(a => [a.id, at])) };
+}
 /** So bald wird nach einem Konto, das nur langsam antwortet, noch einmal gefragt – und höchstens so oft nacheinander. */
 const READ_MS = 45_000;
 const PENDING_MS = 3000, PENDING_TRIES = 12;
@@ -206,7 +219,8 @@ class CalDavStore {
       if (old()) return;
       if (!Array.isArray(r.calendars) || !Array.isArray(r.events)) throw new Error("Could not refresh calendars.");
       const calendars = [...r.calendars].sort((a, b) => Number(a.readOnly) - Number(b.readOnly));
-      this.set({ failed: false, problems: this.agendaProblems(r), read: { at: Date.now(), calendars } });
+      const at = Date.now(), problems = this.agendaProblems(r);
+      this.set({ failed: false, problems, read: { at, calendars, reached: reachedNow(this.state, calendars, problems, at) } });
       knownCalendars.set(rememberCalendars(knownCalendars.get(), calendars, this.state.problems.length > 0));
       calendarStore().setWritable(calendars, r.events);
     } catch (e) {
@@ -217,7 +231,8 @@ class CalDavStore {
       if (status === 401 || status === 403) return this.forgetAccounts();
       const problems = this.agendaProblems(e);
       if (problems.length) calendarStore().setWritable([], []);
-      this.set({ failed: true, problems });
+      const { read } = this.state;
+      this.set({ failed: true, problems, ...(read ? { read: { ...read, reached: stillProven(read.reached, problems) } } : {}) });
     } finally {
       if (!old()) this.set({ syncing: false });
     }

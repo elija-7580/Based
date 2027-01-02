@@ -21,13 +21,19 @@ export const STATE_LABEL: Record<ConnectionState, string> = {
   unavailable: "Not available here",
 };
 
-type StateOf = Pick<ConnectionItem, "state" | "stateText" | "notice">;
+type StateOf = Pick<ConnectionItem, "state" | "stateText" | "notice" | "calendarRead">;
 
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
 // MARK: Kalender
 
 export interface CalendarLike { paused?: boolean | undefined; fetchedAt?: number | undefined; error?: string | undefined; events?: number | undefined }
+
+/** Zeitpunkt eines Abrufs mit Datum: an einer gestörten Verbindung kann er Tage her sein (#840). */
+export const readTime = (at: number): string => new Date(at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+
+/** Was von einer gestörten Verbindung noch belegt ist. Ob der Zugang jetzt gilt, weiß niemand. */
+export const lastRead = (at: number): string => `Last successful read ${readTime(at)} · Current access unverified`;
 
 /** Zustand eines Kalender-Abos. `ago` macht aus dem Zeitpunkt „2 min ago“. */
 export function calendarState(c: CalendarLike, ago: (ms: number) => string): StateOf {
@@ -36,7 +42,7 @@ export function calendarState(c: CalendarLike, ago: (ms: number) => string): Sta
   if (c.fetchedAt === undefined) return { state: "connecting" };
   const events = c.events === undefined ? "" : `${plural(c.events, "event")} in the next 7 days`;
   // Ein Abruf nach einem guten Stand ist fehlgeschlagen: die Termine stehen noch, aber die Verbindung braucht einen Blick.
-  if (c.error) return { state: "reconnect", stateText: c.error };
+  if (c.error) return { state: "reconnect", stateText: c.error, calendarRead: { detail: lastRead(c.fetchedAt), empty: false } };
   return { state: "connected", stateText: [events, `updated ${ago(c.fetchedAt)}`].filter(Boolean).join(" · ") };
 }
 
