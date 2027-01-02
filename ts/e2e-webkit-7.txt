@@ -1,61 +1,61 @@
-success 95ebd64e345e3736c71020bd4583133b5d8e69d2
-  ✓  243 [webkit] › e2e/team.spec.ts:49:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (12.1s)
-  ✓  246 [webkit] › e2e/sidebar-steady.spec.ts:175:1 › Ausgeblendet, aber erreichbar: Today ohne Home, For you ohne Inbox, Library bleibt stehen (4.5s)
-  ✓  248 [webkit] › e2e/sidebar-steady.spec.ts:197:1 › „Restore defaults“ lässt den Seitenbaum, wie er eingestellt ist (4.7s)
-  ✓  249 [webkit] › e2e/sidebar-steady.spec.ts:213:3 › Chat und Projects räumen die fremden Untermenüs weg (1280×820) (5.2s)
-  ✓  247 [webkit] › e2e/team.spec.ts:49:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (12.3s)
-  ✓  250 [webkit] › e2e/sidebar-steady.spec.ts:213:3 › Chat und Projects räumen die fremden Untermenüs weg (1728×1000) (6.0s)
-  ✓  251 [webkit] › e2e/team.spec.ts:173:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (11.2s)
-  ✓  252 [webkit] › e2e/sidebar-steady.spec.ts:253:1 › A pinned Meetings shortcut stays selected until returning to Calendar (5.9s)
-  ✓  254 [webkit] › e2e/today.spec.ts:24:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (4.6s)
-  ✓  255 [webkit] › e2e/today.spec.ts:43:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (4.9s)
-  ✓  253 [webkit] › e2e/team.spec.ts:173:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (11.0s)
-  ✓  256 [webkit] › e2e/today.spec.ts:93:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (4.8s)
-  ✓  258 [webkit] › e2e/today.spec.ts:118:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (3.2s)
-  ✓  257 [webkit] › e2e/team.spec.ts:281:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (8.9s)
-  ✓  259 [webkit] › e2e/today.spec.ts:150:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (5.6s)
-  ✓  261 [webkit] › e2e/today.spec.ts:182:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (2.9s)
-  ✓  260 [webkit] › e2e/team.spec.ts:281:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (9.6s)
-  ✓  262 [webkit] › e2e/today.spec.ts:197:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (2.6s)
-  ✓  263 [webkit] › e2e/team.spec.ts:318:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (4.4s)
-  ✓  264 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (4.6s)
-  ✓  265 [webkit] › e2e/team.spec.ts:332:1 › Team: Agent mit festen Skills und Verbindungen (3.8s)
-  ✓  266 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (4.7s)
-  -  268 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
-  ✓  267 [webkit] › e2e/team.spec.ts:345:1 › Team: Runtimes zeigt, wo Agenten laufen können (2.8s)
-  ✓  269 [webkit] › e2e/team.spec.ts:357:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (2.4s)
-  ✓  270 [webkit] › e2e/team.spec.ts:376:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (5.5s)
-  ✓  271 [webkit] › e2e/team.spec.ts:376:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (5.6s)
+success 310ad3c2d2b6603bf928b6b43eebb093ead812a1
+  ✓  241 [webkit] › e2e/sidebar-steady.spec.ts:253:1 › A pinned Meetings shortcut stays selected until returning to Calendar (4.8s)
+  -  243 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
+  -  244 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  245 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  246 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  247 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  248 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  249 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  250 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  251 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  252 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  253 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  254 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  255 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  256 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  257 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  258 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  259 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  260 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  261 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  262 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  263 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  264 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  265 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
+  -  266 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
+  -  267 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  268 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  269 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  270 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  271 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  272 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  273 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  274 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  275 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  276 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  277 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  278 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  279 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  280 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  281 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  282 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  283 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  284 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  285 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  286 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  242 [webkit] › e2e/team.spec.ts:49:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (7.3s)
+  ✓  287 [webkit] › e2e/team.spec.ts:49:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (5.8s)
+  ✓  288 [webkit] › e2e/team.spec.ts:173:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (5.8s)
+  ✓  289 [webkit] › e2e/team.spec.ts:173:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (5.8s)
+  ✓  290 [webkit] › e2e/team.spec.ts:281:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (6.7s)
+  ✓  291 [webkit] › e2e/team.spec.ts:281:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (6.7s)
+  ✓  292 [webkit] › e2e/team.spec.ts:318:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (1.8s)
+  ✓  293 [webkit] › e2e/team.spec.ts:332:1 › Team: Agent mit festen Skills und Verbindungen (1.5s)
+  ✓  294 [webkit] › e2e/team.spec.ts:345:1 › Team: Runtimes zeigt, wo Agenten laufen können (1.3s)
+  ✓  295 [webkit] › e2e/team.spec.ts:357:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (1.8s)
+  ✓  296 [webkit] › e2e/team.spec.ts:376:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (4.3s)
+  ✓  297 [webkit] › e2e/team.spec.ts:376:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (4.1s)
 
-
-  1) [webkit] › e2e/sidebar-scroll.spec.ts:10:1 › @smoke Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile bleibt unter der Maus 
-
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator:  getByRole('treeitem').filter({ hasText: /^Seed/ }).last()
-    Expected: "true"
-    Received: "false"
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toHaveAttribute" getByRole('treeitem').filter({ hasText: /^Seed/ }).last() with timeout 5000ms
-      - waiting for getByRole('treeitem').filter({ hasText: /^Seed/ }).last()
-        13 × locator resolved to <div data-row="" tabindex="-1" aria-level="1" role="treeitem" class="tree-row" draggable="true" aria-selected="false" aria-label="Seed 024">…</div>
-           - unexpected value "false"
-
-
-      23 |   await tree.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-      24 |   await last.click();
-    > 25 |   await expect(last).toHaveAttribute("aria-selected", "true");
-         |                      ^
-      26 |   // Nach oben rollen, die Elternseite aufklappen
-      27 |   await tree.evaluate((el) => { el.scrollTop = 0; });
-      28 |   await expect.poll(() => tree.evaluate((el) => el.scrollTop)).toBe(0);
-        at /home/runner/work/Based/Based/apps/web/e2e/sidebar-scroll.spec.ts:25:22
-
-    Error Context: test-results/sidebar-scroll--smoke-Aufk-f6b30-Zeile-bleibt-unter-der-Maus-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/sidebar-scroll.spec.ts:10:1 › @smoke Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile bleibt unter der Maus 
-  20 skipped
-  249 passed (14.7m)
+  62 skipped
+  235 passed (10.6m)

@@ -1,61 +1,61 @@
-success 95ebd64e345e3736c71020bd4583133b5d8e69d2
-  ✓  180 [webkit] › e2e/shared-accounts.spec.ts:130:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (light) (11.6s)
-(node:19752) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 310ad3c2d2b6603bf928b6b43eebb093ead812a1
+(node:21315) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  184 [webkit] › e2e/shared-accounts.spec.ts:130:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (dark) (7.6s)
-(node:19891) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  200 [webkit] › e2e/start-hang.spec.ts:66:1 › IndexedDB antwortet nie: die App zeichnet sofort, öffnet die Daten und nennt es nicht „kein Server“ (16.1s)
+  ✓  203 [webkit] › e2e/start-hang.spec.ts:82:1 › Der Code der Leiste am Handy bleibt im Netz hängen: die App zeichnet trotzdem und ist bedienbar (3.5s)
+  ✓  202 [webkit] › e2e/shared-accounts.spec.ts:130:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (light) (11.5s)
+(node:21690) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  183 [webkit] › e2e/start-hang.spec.ts:66:1 › IndexedDB antwortet nie: die App zeichnet sofort, öffnet die Daten und nennt es nicht „kein Server“ (15.9s)
-  ✓  185 [webkit] › e2e/shared-accounts.spec.ts:165:1 › Kalender-Link: am ersten Gerät verbunden, am zweiten in der Liste, die Adresse bleibt am Server (7.3s)
-  ✓  186 [webkit] › e2e/start-hang.spec.ts:82:1 › Der Code der Leiste am Handy bleibt im Netz hängen: die App zeichnet trotzdem und ist bedienbar (2.9s)
-(node:20146) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  204 [webkit] › e2e/start-hang.spec.ts:94:1 › Allererster Start, und das Netz bricht mitten im Laden ab: der Workspace öffnet, nach dem Neuladen geht alles (4.2s)
+  ✓  206 [webkit] › e2e/start-hang.spec.ts:108:1 › Neuladen, während ein Teil des Store-Workers noch lädt: wartende Anfragen melden keinen Fehler (5.0s)
+  -  207 [webkit] › e2e/start-hang.spec.ts:125:1 › Ein Teil des Store-Workers bricht beim Laden ab: ein wartender Befehl gelingt trotzdem
+  -  208 [webkit] › e2e/start-hang.spec.ts:145:1 › Der Store-Worker lädt beim ersten Mal nicht: ein zweiter startet, die Daten sind da
+  -  209 [webkit] › e2e/start-hang.spec.ts:160:1 › Allererster Start, und das Netz ist mehrere Sekunden weg: die Seite nennt die Verbindung, danach öffnet Based von selbst
+  ✓  205 [webkit] › e2e/shared-accounts.spec.ts:130:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (dark) (14.1s)
+(node:22353) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  188 [webkit] › e2e/start-hang.spec.ts:94:1 › Allererster Start, und das Netz bricht mitten im Laden ab: der Workspace öffnet, nach dem Neuladen geht alles (3.5s)
-  ✓  189 [webkit] › e2e/start-hang.spec.ts:108:1 › Neuladen, während ein Teil des Store-Workers noch lädt: wartende Anfragen melden keinen Fehler (5.1s)
-  -  190 [webkit] › e2e/start-hang.spec.ts:125:1 › Ein Teil des Store-Workers bricht beim Laden ab: ein wartender Befehl gelingt trotzdem
-  -  191 [webkit] › e2e/start-hang.spec.ts:145:1 › Der Store-Worker lädt beim ersten Mal nicht: ein zweiter startet, die Daten sind da
-  -  192 [webkit] › e2e/start-hang.spec.ts:160:1 › Allererster Start, und das Netz ist mehrere Sekunden weg: die Seite nennt die Verbindung, danach öffnet Based von selbst
-  ✓  187 [webkit] › e2e/shared-accounts.spec.ts:187:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (light) (11.1s)
-(node:20910) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  210 [webkit] › e2e/start-hang.spec.ts:182:1 › Allererster Start auf langsamer Leitung: „Opening…“ statt einer leeren Seite, bis das Startskript da ist (6.7s)
+  -  212 [webkit] › e2e/start-hang.spec.ts:194:1 › Der Store-Worker braucht lange: Am Handy steht „Opening…“ auf der sonst leeren Fläche
+  ✓  213 [webkit] › e2e/start-hang.spec.ts:209:1 › Allererster Start, und schon das Startskript kommt nicht an: ein Satz statt einer leeren Seite, danach öffnet Based von selbst (4.9s)
+  ✓  211 [webkit] › e2e/shared-accounts.spec.ts:165:1 › Kalender-Link: am ersten Gerät verbunden, am zweiten in der Liste, die Adresse bleibt am Server (11.9s)
+(node:22827) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  193 [webkit] › e2e/start-hang.spec.ts:182:1 › Allererster Start auf langsamer Leitung: „Opening…“ statt einer leeren Seite, bis das Startskript da ist (6.1s)
-  -  195 [webkit] › e2e/start-hang.spec.ts:194:1 › Der Store-Worker braucht lange: Am Handy steht „Opening…“ auf der sonst leeren Fläche
-  ✓  194 [webkit] › e2e/shared-accounts.spec.ts:187:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (dark) (8.2s)
-(node:21264) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  214 [webkit] › e2e/start-hang.spec.ts:227:1 › Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen (12.6s)
+  ✓  215 [webkit] › e2e/shared-accounts.spec.ts:187:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (light) (10.5s)
+  ✓  216 [webkit] › e2e/start-hang.spec.ts:256:1 › Astra E18-029: der allererste Schirm lädt nicht: eine Meldung mit „Try again“, kein leerer Workspace (2.3s)
+(node:23094) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  196 [webkit] › e2e/start-hang.spec.ts:209:1 › Allererster Start, und schon das Startskript kommt nicht an: ein Satz statt einer leeren Seite, danach öffnet Based von selbst (4.3s)
-  ✓  197 [webkit] › e2e/shared-accounts.spec.ts:225:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (light) (9.4s)
-(node:21573) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  218 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (10.9s)
+  ✓  217 [webkit] › e2e/shared-accounts.spec.ts:187:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (dark) (14.7s)
+(node:23553) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  198 [webkit] › e2e/start-hang.spec.ts:227:1 › Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen (11.3s)
-  ✓  200 [webkit] › e2e/start-hang.spec.ts:256:1 › Astra E18-029: der allererste Schirm lädt nicht: eine Meldung mit „Try again“, kein leerer Workspace (2.4s)
-(node:21867) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  219 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (8.8s)
+  ✓  221 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (5.8s)
+  ✓  220 [webkit] › e2e/shared-accounts.spec.ts:225:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (light) (17.0s)
+  ✓  222 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (light) (5.7s)
+(node:23845) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  199 [webkit] › e2e/shared-accounts.spec.ts:225:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (9.3s)
-(node:21932) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  224 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (dark) (5.9s)
+  ✓  225 [webkit] › e2e/theme.spec.ts:86:1 › Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil (5.8s)
+  ✓  223 [webkit] › e2e/shared-accounts.spec.ts:225:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (15.8s)
+  ✓  226 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und aktive Navigation in Tinte: Theme dark bei System light (2.8s)
+(node:24192) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  202 [webkit] › e2e/shared-accounts.spec.ts:265:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (5.9s)
-(node:22082) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  228 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und aktive Navigation in Tinte: Theme light bei System dark (2.9s)
+  ✓  229 [webkit] › e2e/theme.spec.ts:135:1 › Theme „System“ folgt dem Betriebssystem (4.0s)
+  ✓  227 [webkit] › e2e/shared-accounts.spec.ts:265:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (8.5s)
+(node:24450) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  201 [webkit] › e2e/sync-assets.spec.ts:104:1 › Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter, wenn die Datei nicht ladbar ist (16.4s)
-  ✓  204 [webkit] › e2e/sync-assets.spec.ts:169:1 › komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Server nimmt gzip an und antwortet gepackt (1.9s)
-  ✓  205 [webkit] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (3.2s)
-  ✓  203 [webkit] › e2e/shared-accounts.spec.ts:284:1 › Asana signs in through the server once, including after a canceled attempt (17.4s)
-  ✓  206 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (3.5s)
-  ✓  208 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (3.8s)
-  ✓  207 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (light) (5.0s)
-  ✓  209 [webkit] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (2.5s)
-  ✓  210 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (dark) (4.4s)
-  ✓  212 [webkit] › e2e/theme.spec.ts:86:1 › Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil (3.4s)
-  ✓  211 [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar (6.7s)
-  ✓  213 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und aktive Navigation in Tinte: Theme dark bei System light (2.1s)
-  ✓  214 [webkit] › e2e/ui-finish-tools.spec.ts:63:1 › Wird das Fenster beim Suchen in der Library schmaler oder breiter, geht das Tippen weiter (2.4s)
-  ✓  215 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und aktive Navigation in Tinte: Theme light bei System dark (2.8s)
-  ✓  217 [webkit] › e2e/theme.spec.ts:135:1 › Theme „System“ folgt dem Betriebssystem (3.1s)
-  ✓  216 [webkit] › e2e/ui-finish-tools.spec.ts:79:1 › Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen (5.0s)
-  ✓  218 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil default) (3.2s)
-  ✓  219 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil bold) (2.3s)
-  ✓  220 [webkit] › e2e/theme.spec.ts:193:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (1.9s)
+  ✓  230 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil default) (5.2s)
+  ✓  232 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil bold) (5.3s)
+  ✓  233 [webkit] › e2e/theme.spec.ts:193:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (3.7s)
+  ✓  234 [webkit] › e2e/website-pricing.spec.ts:6:1 › Website pricing counts only selected tools and remembers their seats (4.1s)
+  ✓  235 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.1s)
+  ✓  231 [webkit] › e2e/shared-accounts.spec.ts:284:1 › Asana signs in through the server once, including after a canceled attempt (20.5s)
+  ✓  236 [webkit] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (1.8s)
+  ✓  237 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (1.7s)
+  ✓  238 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (4.2s)
+  ✓  239 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (2.8s)
 
-  21 skipped
-  199 passed (9.8m)
+  27 skipped
+  212 passed (12.5m)

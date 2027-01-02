@@ -1,61 +1,61 @@
-success 95ebd64e345e3736c71020bd4583133b5d8e69d2
+success 310ad3c2d2b6603bf928b6b43eebb093ead812a1
+  ✓  245 [webkit] › e2e/templates.spec.ts:161:1 › Am Telefon: eine Spalte oder zwei, die Vorschau ersetzt die Karten (3.6s)
+(node:25680) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  242 [webkit] › e2e/verbindungen-abnahme.spec.ts:183:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (9.1s)
-{"t":"2027-01-02T12:56:38.716Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  243 [webkit] › e2e/verbindungen-abnahme.spec.ts:248:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (2.8s)
-  -  244 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
-  -  245 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
-  -  246 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
-  -  247 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
-  -  248 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
-  -  249 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
-  -  250 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
-  -  251 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
-  -  252 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
-  -  253 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
-  -  254 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
-  -  255 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
-  -  256 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
-  -  257 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
-  -  258 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
-  -  259 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
-  -  260 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
-  -  261 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  262 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  263 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  264 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  265 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  266 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  267 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  268 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  269 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  270 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  271 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  272 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
-  -  273 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
-  -  274 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  275 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  276 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  277 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  278 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  279 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  280 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  281 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  282 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  283 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  284 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  285 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  286 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  287 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  288 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  289 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  290 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  291 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  292 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  293 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-(node:26198) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  247 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (8.5s)
+  ✓  248 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (8.2s)
+  ✓  249 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (3.9s)
+  ✓  250 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (4.6s)
+(node:26284) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  236 [webkit] › e2e/two-devices.spec.ts:137:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.1m)
+(node:26294) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:26376) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"t":"2027-01-02T13:42:02.424Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mail/v1/wait","attempts":1}
+(node:26503) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"t":"2027-01-02T13:42:03.763Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  251 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (15.0s)
+  ✓  252 [webkit] › e2e/verbindungen-abnahme.spec.ts:183:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (10.8s)
+{"t":"2027-01-02T13:42:20.147Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+(node:26836) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  253 [webkit] › e2e/verbindungen-abnahme.spec.ts:248:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (6.3s)
+  -  254 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
+  -  255 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
+  -  256 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
+  -  257 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
+  -  258 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
+  -  259 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
+  -  260 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
+(node:27247) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  246 [webkit] › e2e/two-devices.spec.ts:137:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.5m)
 
-  54 skipped
-  239 passed (10.3m)
+
+  1) [webkit] › e2e/drive.spec.ts:638:1 › viele Dateien: Rollen und Tasten erreichen jede Zeile, ohne dass alle im DOM stehen 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 15600
+    Received: 15024
+
+    Call Log:
+    - Test timeout of 30000ms exceeded
+
+      656 |   for (let i = 1; i <= 12; i++) {
+      657 |     await page.mouse.wheel(0, 1300);
+    > 658 |     await expect.poll(moved).toBe(1300 * i);
+          |                              ^
+      659 |     await expect.poll(() => page.evaluate(() => [200, 400, 600].every((y) => { const r = document.querySelector("[data-testid=drive-rows]")!.getBoundingClientRect(); return y < r.top || y > r.bottom || !!document.elementFromPoint(r.left + 200, y)?.closest("[data-drive-row]"); }))).toBe(true);
+      660 |   }
+      661 |   await page.mouse.wheel(0, 4000);
+        at /home/runner/work/Based/Based/apps/web/e2e/drive.spec.ts:658:30
+
+    Error Context: test-results/drive-viele-Dateien-Rollen-9cb29-hne-dass-alle-im-DOM-stehen-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/drive.spec.ts:638:1 › viele Dateien: Rollen und Tasten erreichen jede Zeile, ohne dass alle im DOM stehen 
+  13 skipped
+  245 passed (15.3m)

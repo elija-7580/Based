@@ -1,61 +1,61 @@
-success 95ebd64e345e3736c71020bd4583133b5d8e69d2
-  ✓  209 [webkit] › e2e/pen-writing.spec.ts:280:1 › Beim Lesen verlassen und gleich zurück: Die Tinte steht sofort da und lässt sich noch einmal lesen (5.0s)
-  ✓  210 [webkit] › e2e/phone-native-still.spec.ts:213:1 › Artefakt: Leiste von iOS, das Artefakt in seiner eigenen Ansicht (4.8s)
-  ✓  212 [webkit] › e2e/phone-native-still.spec.ts:293:1 › Mail: eine Suche speichern, ändern und löschen, als Blatt (2.5s)
-(node:22452) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  213 [webkit] › e2e/phone-native-still.spec.ts:352:3 › Gast › sieht die geteilte Seite in iOS, kann sie nur lesen und bekommt gesagt, wenn sie fehlt (1.7s)
-  ✓  214 [webkit] › e2e/phone-native-views.spec.ts:60:1 › Diagramm: Werte, Farben und Reihenfolge wie im Browser, ein Wert zeigt seine Zeilen und bleibt auf dem Rückweg offen (2.0s)
-  ✓  215 [webkit] › e2e/phone-native-views.spec.ts:87:1 › Diagramm: die Suche filtert, ohne Treffer steht es da (1.6s)
-  ✓  211 [webkit] › e2e/pen-writing.spec.ts:297:1 › Leitet ein erlaubtes lokales Modell um, geht kein Bild an das neue Ziel (12.0s)
-  ✓  216 [webkit] › e2e/phone-native-views.spec.ts:97:1 › Karte: Pins aus Koordinaten, ein Tipp zeigt die Zeile, der zweite öffnet sie, ohne Ort steht daneben (2.8s)
-  ✓  218 [webkit] › e2e/phone-native-views.spec.ts:130:1 › Formular: Pflicht, Prüfung aus dem Web, Absenden, noch eine Antwort (2.4s)
-  ✓  217 [webkit] › e2e/pen-writing.spec.ts:322:1 › Zeigt die Adresse eines erlaubten lokalen Modells auf einen anderen Rechner, fragt Based neu und sendet nichts (8.0s)
-  ✓  220 [webkit] › e2e/phone-row.spec.ts:31:1 › Eigenschaften einer Aufgabe: lesen, wählen, Datum mit Uhrzeit, nichts doppelt (2.6s)
-  ✓  219 [webkit] › e2e/phone-native-views.spec.ts:162:1 › Formular: Endet die App vor „Submit“, stehen die Antworten beim nächsten Mal wieder da, danach nicht mehr (F162) (5.4s)
-  ✓  222 [webkit] › e2e/phone-native-views.spec.ts:182:1 › Einrichten bleibt im Web: „Edit form“ öffnet es, „Zurück“ führt zum Schirm der App (2.9s)
-  ✓  221 [webkit] › e2e/phone-row.spec.ts:45:1 › Person suchen, hinzufügen und wieder abwählen (3.0s)
-  ✓  223 [webkit] › e2e/phone-native-views.spec.ts:195:1 › Dashboard: Karten mit Diagramm, Zahl und Zeilen, jede öffnet ihre ganze Ansicht und zurück (3.0s)
-  ✓  224 [webkit] › e2e/phone-row.spec.ts:55:1 › Unteraufgabe anlegen und öffnen, Kommentar schreiben, ändern und löschen (3.2s)
-  ✓  225 [webkit] › e2e/phone-native-views.spec.ts:226:1 › 5000 Zeilen: Zur Hülle geht nur, was zu sehen ist (2.9s)
-  ✓  226 [webkit] › e2e/phone-row.spec.ts:79:1 › Verbinden öffnet die Auswahl über der Seite (4.3s)
-  ✓  227 [webkit] › e2e/phone-native-views.spec.ts:241:1 › Was man nur lesen darf, zeigt den Stand ohne Kästchen, und kein Tipp ändert ihn (3.9s)
-  ✓  228 [webkit] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (light) (7.5s)
-  ✓  229 [webkit] › e2e/property-records.spec.ts:18:1 › Umstellen in Sync & server: Datenbank bleibt gleich, Spalten weiter bearbeitbar, übersteht Neuladen (11.3s)
-  ✓  230 [webkit] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (dark) (7.9s)
-  ✓  231 [webkit] › e2e/property-records.spec.ts:98:1 › neuer Workspace: Spalten sind von Anfang an eigene Records, Datenbank übersteht Neuladen (7.3s)
-  ✓  232 [webkit] › e2e/plans.spec.ts:203:3 › Plans: neuer Plan aus Vorlage, Budget, Budget-Hinweise, Löschen – per Tastatur (light) (8.1s)
-  ✓  233 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (5.5s)
-  ✓  234 [webkit] › e2e/plans.spec.ts:203:3 › Plans: neuer Plan aus Vorlage, Budget, Budget-Hinweise, Löschen – per Tastatur (dark) (7.7s)
-  ✓  235 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (5.6s)
-  ✓  236 [webkit] › e2e/team-skills.spec.ts:11:1 › Skills: importieren, ausschalten, öffnen (6.3s)
-  ✓  237 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (7.5s)
-  ✓  239 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (7.1s)
-  ✓  240 [webkit] › e2e/squad-builder.spec.ts:142:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (3.1s)
-  ✓  238 [webkit] › e2e/welcome.spec.ts:48:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (13.3s)
-  ✓  241 [webkit] › e2e/squad-builder.spec.ts:159:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (4.3s)
-  ✓  242 [webkit] › e2e/welcome.spec.ts:119:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (5.3s)
-  ✓  244 [webkit] › e2e/welcome.spec.ts:144:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (3.6s)
-  ✓  245 [webkit] › e2e/welcome.spec.ts:156:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (5.7s)
-  ✓  243 [webkit] › e2e/home-scrollbar.spec.ts:13:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (10.8s)
-  ✓  247 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.6s)
-  ✓  248 [webkit] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.8s)
-  ✓  249 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (2.9s)
-  ✓  246 [webkit] › e2e/welcome.spec.ts:195:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (12.1s)
-  ✓  250 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (6.6s)
-  ✓  252 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (4.5s)
-  ✓  251 [webkit] › e2e/welcome.spec.ts:230:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (11.5s)
-  ✓  253 [webkit] › e2e/welcome.spec.ts:269:1 › Vorlagen auch später über ⌘N: Journal (2.6s)
-  ✓  254 [webkit] › e2e/welcome.spec.ts:284:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (5.3s)
-  ✓  255 [webkit] › e2e/welcome.spec.ts:306:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (8.8s)
-  ✓  256 [webkit] › e2e/welcome.spec.ts:335:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (6.0s)
-  ✓  257 [webkit] › e2e/welcome.spec.ts:385:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (3.7s)
-  ✓  258 [webkit] › e2e/welcome.spec.ts:403:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (3.4s)
-  ✓  259 [webkit] › e2e/welcome.spec.ts:434:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (6.4s)
-  ✓  260 [webkit] › e2e/welcome.spec.ts:473:1 › choosing an existing workspace starts no worker before credentials are checked (2.6s)
-  ✓  261 [webkit] › e2e/welcome.spec.ts:500:1 › First launch: Skip leads to the choice, then home with bottom navigation and project chat (6.7s)
-  ✓  262 [webkit] › e2e/welcome.spec.ts:539:1 › Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen (5.0s)
-  ✓  263 [webkit] › e2e/welcome.spec.ts:602:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (4.0s)
+success 310ad3c2d2b6603bf928b6b43eebb093ead812a1
+  ✓  260 [webkit] › e2e/welcome.spec.ts:602:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (3.6s)
 
+
+  1) [webkit] › e2e/settings-search.spec.ts:129:1 › Suche: ein Treffer in einem Reiter öffnet den Reiter; ein übliches Wort führt zur gemeinten Zeile 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByTestId('diagnostics-tab-crash')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByTestId('diagnostics-tab-crash') with timeout 5000ms
+      - waiting for getByTestId('diagnostics-tab-crash')
+
+
+      131 |   await search(page).fill("crash reports");
+      132 |   await page.keyboard.press("Enter");
+    > 133 |   await expect(page.getByTestId("diagnostics-tab-crash")).toBeVisible();
+          |                                                           ^
+      134 |   await search(page).fill("dark mode");
+      135 |   await page.keyboard.press("Enter");
+      136 |   await expect(page.locator("[data-found]")).toContainText("Theme");
+        at /home/runner/work/Based/Based/apps/web/e2e/settings-search.spec.ts:133:59
+
+    Error Context: test-results/settings-search-Suche-ein--0f2c9-t-führt-zur-gemeinten-Zeile-webkit/error-context.md
+
+  2) [webkit] › e2e/welcome.spec.ts:48:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke 
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  getByTestId('tour-step')
+    Expected: "data"
+    Received: "models"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveAttribute" getByTestId('tour-step') with timeout 5000ms
+      - waiting for getByTestId('tour-step')
+        13 × locator resolved to <section data-step="models" class="welcome-tour" data-arrow-nav="off" data-testid="tour-step" aria-labelledby="tour-title">…</section>
+           - unexpected value "models"
+
+
+      64 |     await expect(step(page)).toHaveAttribute("data-step", "models");
+      65 |     await page.keyboard.press("ArrowLeft");
+    > 66 |     await expect(step(page)).toHaveAttribute("data-step", "data");
+         |                              ^
+      67 |     // Neuladen mitten im Einstieg: derselbe Schritt
+      68 |     await page.reload();
+      69 |     await ready(page);
+        at /home/runner/work/Based/Based/apps/web/e2e/welcome.spec.ts:66:30
+
+    Error Context: test-results/welcome-Frischer-Speicher--42bf4-nleitungsseiten-danach-Home-webkit/error-context.md
+
+  2 flaky
+    [webkit] › e2e/settings-search.spec.ts:129:1 › Suche: ein Treffer in einem Reiter öffnet den Reiter; ein übliches Wort führt zur gemeinten Zeile 
+    [webkit] › e2e/welcome.spec.ts:48:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke 
   13 skipped
-  250 passed (13.7m)
+  243 passed (12.0m)
