@@ -5,6 +5,7 @@
 import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, expect, test, vi } from "vitest";
+import { ROUTINE_PRESETS } from "../team/routines.js";
 import { StoreClient } from "../worker/client.js";
 import "../worker/features.js"; // schon übersetzt, bevor die Uhr eines Tests läuft (der Host lädt ihn sonst erst im Test)
 import { StoreHost } from "../worker/host.js";
@@ -103,4 +104,20 @@ test("the disk is full, but nothing was changed: what Based itself puts into a n
   expect(t.status().changedHere).toBeUndefined();
   expect(reload).toHaveBeenCalledOnce();
   expect(prompts.current()).toBeUndefined();
+});
+
+// CI-Lauf 53312095369: Der Abgleich des Eingangs schreibt gleich nach dem Start. Das ist nicht die Arbeit des Nutzers.
+test("the disk is full: what the inbox adds by itself after the start asks nothing, a change after it does", async () => {
+  const t = await setup(false);
+  const routineIdeas = ROUTINE_PRESETS.map(({ id, name, when, prompt, description }) => ({ id, name, when, prompt, description }));
+  await t.client.agents({ op: "inboxSync", extra: { routineIdeas } });
+  expect((await t.client.agents<{ suggestions: unknown[] }>({ op: "snapshot" })).suggestions).not.toEqual([]);
+  const reload = vi.fn();
+  void safeReload({ reload });
+  await vi.waitFor(() => expect(reload.mock.calls.length > 0 || !!prompts.current()).toBe(true));
+  expect(prompts.current()).toBeUndefined();
+  expect(reload).toHaveBeenCalledOnce();
+
+  await t.client.command({ op: "seed", count: 1 });
+  expect(t.status().changedHere).toBe(true);
 });

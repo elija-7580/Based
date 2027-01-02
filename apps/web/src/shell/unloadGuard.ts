@@ -10,7 +10,8 @@ export interface UnloadGuardTarget {
 
 export function installUnloadGuard(win: UnloadGuardTarget, unsaved: () => number): () => void {
   const fn = (e: BeforeUnloadEvent) => {
-    if (isLeaving() || unsaved() <= 0) return; // Based hat für diesen Versuch schon selbst gefragt (#978)
+    // isLeaving: Based hat für diesen Versuch schon selbst gefragt (#978).
+    if (isLeaving() || unsaved() <= 0) return;
     e.preventDefault();
     // Ältere WebKit-Versionen fragen nur mit gesetztem returnValue nach.
     e.returnValue = "";

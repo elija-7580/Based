@@ -62,6 +62,8 @@ import { guestHome, isGuest } from "./shell/guest.js";
 import { guestAllowsCommand, guestAllowsShortcut } from "./shell/guestScope.js";
 import { GuestEmpty } from "./shell/GuestEmpty.js";
 import { StorageAlert } from "./shell/StorageAlert.js";
+import { GuestLeftText } from "./shell/GuestLeftText.js";
+import { guestLeftText } from "./shell/guestUnsent.js";
 import { SyncDenied } from "./shell/SyncDenied.js";
 import { PaneDivider } from "./shell/PaneDivider.js";
 import { dockHandlers } from "./shell/docking.js";
@@ -182,6 +184,8 @@ export function App({ client, history }: { client: StoreClient; history: History
   const phone = usePhoneLayout();
   useEffect(keepPlace, []);
   const route = useSyncExternalStore(history.subscribe, () => history.route);
+  // Wechselt mit dem Zugang eines Gastes: Dann zeichnen Seite und Leiste mit den neuen Rollen neu.
+  const leftText = useSyncExternalStore(guestLeftText.subscribe, guestLeftText.get);
   const [assignmentError, setAssignmentError] = useState<{ id: number; message: string }>();
   const dismissAssignmentError = useCallback(() => setAssignmentError(undefined), []);
   // Offen oder zu steht neben der App (shell/overlay.tsx): ⌘K zeichnet sonst den ganzen Bildschirm dahinter neu.
@@ -808,6 +812,7 @@ export function App({ client, history }: { client: StoreClient; history: History
         {outdated ?
           <div role="alert" className="t-desc">An older Based window is managing this workspace. Save your work, close the other Based windows and reload to finish updating.</div> : null}
         {live("syncDenied", ({ status }) => <SyncDenied status={status} route={route} onNavigate={navigate} />)}
+        {leftText ? <GuestLeftText left={leftText} /> : null}
         {live("storageAlert", ({ status }) => <StorageAlert client={client} status={status} onNavigate={navigate} onImport={() => setImporting("pick")} />)}
         <div className={"panes" + (split ? " split" : "")} data-testid={split ? "split" : undefined}>
           {(split ? [split.left, split.right] : [{ id: activeTab, route }]).map((t, i) => {

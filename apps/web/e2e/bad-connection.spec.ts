@@ -176,3 +176,29 @@ test("Gast: Endet der Zugang, bevor alles beim Server ist, lässt sich der Text 
   await dialog.getByRole("button", { name: "Copy text" }).click();
   await expect(page.getByRole("heading", { name: "This link no longer works" })).toBeVisible({ timeout: 20_000 });
 });
+
+test("Gast: Nach „Cancel“ bleibt der ungesendete Text über der Seite, die sich nur noch lesen lässt (#978)", async ({ page, context, browserName }) => {
+  if (browserName === "chromium") await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { id, secret } = await invite();
+  await openLink(page, secret);
+  await expect(text(page)).toContainText("alpha", { timeout: 20_000 });
+  become("full");
+  await type(page, " kept for later");
+  await expect(page.getByTestId("sync-status").first()).toHaveAttribute("data-state", "error", { timeout: 20_000 });
+  expect((await fetch(`${direct}/share/v1/links/${id}/revoke`, { method: "POST", headers: owner, body: "{}" })).ok).toBe(true);
+  const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog")).filter({ hasText: "Some of your text wasn’t sent" });
+  await expect(dialog).toBeVisible({ timeout: 40_000 });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByTestId("guest-left-text")).toContainText("this text wasn’t sent");
+  const kept = page.getByLabel("Text that wasn’t sent");
+  await expect(kept).toContainText("kept for later");
+  await expect(text(page).locator("[contenteditable=true]")).toHaveCount(0);
+  await looks(page, "guest-left-text");
+  // Auch ohne Zwischenablage kommt der Gast an den Text: Er lässt sich markieren.
+  await kept.selectText();
+  expect(await page.evaluate(() => String(getSelection()))).toContain("kept for later");
+  await page.getByRole("button", { name: "Copy and reload…" }).click();
+  await dialog.getByRole("button", { name: "Copy text" }).click();
+  await expect(page.getByRole("heading", { name: "This link no longer works" })).toBeVisible({ timeout: 20_000 });
+  if (browserName === "chromium") expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("kept for later");
+});

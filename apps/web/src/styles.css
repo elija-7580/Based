@@ -849,6 +849,8 @@ html[data-shell="desktop"][data-phone]:not([data-fullscreen]) { --safe-top: var(
 /* Schmal rutschen die Knöpfe unter den Satz: der Punkt bleibt neben dessen erster Zeile. */
 .shell[data-phone] .shell-alert { align-items: flex-start; }
 .shell[data-phone] .shell-alert > .dot { margin-block-start: calc((var(--type-description-leading) * var(--type-description-size) - var(--space-2)) / 2); }
+/* Ungesendeter Text des Gastes unter dem Hinweis (shell/GuestLeftText.tsx), auf der Höhe des Satzes. */
+.shell-left-text { flex: none; max-height: 9rem; overflow: auto; margin: 0; padding: 0 var(--space-3) var(--space-2) calc(var(--space-3) + var(--space-4)); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Gast-Tab mit eingeklappter Leiste (es gibt keine Icon-Leiste): „Show sidebar“ steht in der Kopfzeile vor den Pfeilen,
    mittig auf deren Höhe, und die Kopfzeile rückt um seine Breite ein – sonst liegt er auf den Pfeilen. */
 html:not([data-shell="desktop"]) .shell:not([data-phone]) .sidebar-show { top: calc((var(--topbar-height) - var(--control-md)) / 2 + var(--safe-top)); }

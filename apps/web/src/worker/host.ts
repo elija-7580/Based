@@ -177,6 +177,8 @@ const EARLY: ReadonlySet<RequestMessage["type"]> = new Set<RequestMessage["type"
 
 /** Nur auf diesem Gerät: Text von Agenten, den ein Fenster überschrieben und noch nicht übernommen hat (apart.ts). */
 const APART_KEY = "apart.lost";
+/** Name der Änderung, die `InboxStore.sync` aus dem Workspace ableitet. */
+const INBOX_SYNC = "Inbox";
 const ASSET_URL_MIGRATED = "migration.assetURLBlocks";
 
 /** Dauer eines Stücks, Ruhe nach einer Anfrage, Leerlauf bis der Volltext verfällt. */
@@ -801,7 +803,10 @@ export class StoreHost {
     this.postStatus();
   }
   private storageGone = false;
-  /** Seit dem Start hier etwas geändert. Was Based selbst in einen neuen Workspace legt, kommt vor dem Beobachter und zählt nicht. */
+  /**
+   * Seit dem Start hier etwas geändert. Was Based selbst anlegt, zählt nicht: der neue Workspace (kommt vor dem
+   * Beobachter) und der Abgleich des Eingangs, der nach jedem Start dasselbe wieder schreibt.
+   */
   private changedHere = false;
 
   private restoreApart(apart: ApartText) {
@@ -1254,7 +1259,7 @@ export class StoreHost {
 
   private onChange(change: StoreChange) {
     const store = this.store;
-    if (change.origin !== "remote" && change.origin !== "load") this.changedHere = true;
+    if (change.origin !== "remote" && change.origin !== "load" && change.name !== INBOX_SYNC) this.changedHere = true;
     this.indexes?.note(change);
     const moved = change.moved ? new Set(change.moved) : undefined;
     const pull = change.origin === "remote";
