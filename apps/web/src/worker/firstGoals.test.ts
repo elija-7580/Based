@@ -9,7 +9,7 @@ import {
 } from "@based/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { goalOrder, startGoal } from "./firstGoals.js";
-import { FIRST_GOALS, type FirstGoalID, type TrashedGoal } from "./firstGoalList.js";
+import { FIRST_GOALS, GOAL_RESULT_LINES, type FirstGoalID, type TrashedGoal } from "./firstGoalList.js";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -177,7 +177,7 @@ describe("die Aufgabe einem Agenten geben", () => {
     const store = open(), pageID = start(store, goal), row = tasks(store)[0]!, before = JSON.stringify(row);
     const order = goalOrder(store, row.id)!;
     expect(order).toMatchObject({ pageID, pageTitle: plainText(store.blocks.get(pageID)!.text) });
-    for (const part of [`"${order.pageTitle}" (page id ${pageID})`, "Do not contact anyone", '"Source:"', '"No access:"', '"Next step:"']) expect(order.note).toContain(part);
+    for (const part of [`"${order.pageTitle}" (page id ${pageID})`, "Do not contact anyone", ...GOAL_RESULT_LINES.map((l) => `"${l.label}:"`)]) expect(order.note).toContain(part);
     expect(order.note).not.toMatch(/[–—]/);
     expect(order.brief.startsWith(plainText(row.text))).toBe(true);
     expect(JSON.stringify(store.blocks.get(row.id))).toBe(before);

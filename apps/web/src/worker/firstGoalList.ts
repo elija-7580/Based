@@ -30,6 +30,22 @@ export interface GoalOrder {
   readonly brief: string;
 }
 
+/** Name des Angebots an der Aufgabe, im Web und als Zeile auf dem Telefon (tasks/GoalAgent.tsx). */
+export const GOAL_AGENT_TITLE = "Try it with an agent";
+
+/** Eine Zeile, mit der die Antwort des Agenten enden soll, und wie sie heißt, wenn sie fehlt. */
+export interface GoalResultLine {
+  readonly label: string;
+  readonly missing: string;
+}
+
+/** Quelle, fehlender Zugang und nächster Schritt: der Auftrag verlangt sie, die Aufgabe prüft sie (tasks/goalAgentRun.ts). */
+export const GOAL_RESULT_LINES: readonly GoalResultLine[] = [
+  { label: "Source", missing: "its source" },
+  { label: "No access", missing: "what it could not see" },
+  { label: "Next step", missing: "a next step" },
+];
+
 export const FIRST_GOALS: readonly FirstGoal[] = [
   { id: "day", title: "Plan my day", description: "A short list for today, with one task due today.", icon: "calendar" },
   { id: "notes", title: "Turn a note into tasks", description: "A call note and the to-dos it contains.", icon: "edit" },

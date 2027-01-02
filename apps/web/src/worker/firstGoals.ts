@@ -13,7 +13,7 @@
 // Die Aufgabe trägt `props.starterPage` (ID der Seite). Daran erkennt die Aufgabe, dass ein Agent sie mit den Beispielen
 // der Seite erledigen kann (tasks/GoalAgent.tsx). `goalOrder` liest dafür nur vor, was er bekäme; zugewiesen wird über
 // den gewöhnlichen Weg (agents/delegate.ts).
-import { createTask, taskRowBrief, taskRowDatabase, writableTracker } from "@based/brain";
+import { briefText, createTask, taskRowBrief, taskRowDatabase, writableTracker } from "@based/brain";
 import {
   insertPage, isTrashed, keysBetween, localDay, makeBlock, makeRecordID, plainText, restorePages,
   type Block, type RichText, type WorkspaceStore,
@@ -188,5 +188,5 @@ export function goalOrder(store: WorkspaceStore, rowID: string): GoalOrder | und
   if (!page || !goal || !db) return undefined;
   const pageTitle = plainText(page.text).trim() || "Untitled";
   const note = orderText(CONTENT[goal.id].order, pageTitle, pageID);
-  return { pageID, pageTitle, note, brief: `${taskRowBrief(store, row, db)}\n\nAlso:\n${note}` };
+  return { pageID, pageTitle, note, brief: `${briefText(taskRowBrief(store, row, db))}\n\nAlso:\n${note}` };
 }
