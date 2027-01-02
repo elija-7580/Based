@@ -65,6 +65,29 @@ describe("Neuester Stempel aller Löschungen", () => {
     expect(floor(10_000)).toEqual(stamp(5000, 3));
   });
 
+  it("merkt sich den Stand bis vor die erste Löschung aus der Zukunft", () => {
+    const { db, remove, many } = setup();
+    many();
+    remove([["ahead", stamp(50_000)], ["after", stamp(6000)]]);
+    const floor = (max: number) => new SqlitePersistence(db).deletionFloor(max);
+    expect(floor(10_000)).toEqual(stamp(6000));
+    db.run("UPDATE changes SET deleted_stamp = ? WHERE id = 'old1'", ['{"millis":9000,"counter":0,"node":"n1"}']);
+    expect(floor(10_000)).toEqual(stamp(6000));
+    expect(floor(60_000)).toEqual(stamp(50_000));
+  });
+
+  it("merkt sich nichts, solange der neueste Stempel zwar JSON, aber keiner ist", () => {
+    for (const [millis, before] of [[9e12, stamp(5000, 3)], [9000, undefined]] as const) {
+      const { db, remove, many, again } = setup();
+      many();
+      remove([["odd", stamp(1)]]);
+      db.run("UPDATE changes SET deleted_stamp = ? WHERE id = 'odd'", [JSON.stringify({ millis })]);
+      expect(again()).toEqual(before);
+      remove([["odd", stamp(2)]]);
+      expect(again()).toEqual(stamp(5000, 3));
+    }
+  });
+
   it("vergisst den gemerkten Stand, wenn der Server einen Stempel berichtigt", () => {
     const { db, file, remove, many, again } = setup();
     many();

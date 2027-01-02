@@ -92,6 +92,7 @@ const CLOCK_MAX_KEY = "clock.max";
 const DELETIONS_SEEN_KEY = "clock.deletions";
 /** Erst nach so vielen neuen Einträgen lohnt es sich, den Merkzettel neu zu schreiben. */
 const DELETIONS_SEEN_STEP = 1000;
+const STAMP_MILLIS = "json_extract(deleted_stamp, '$.millis')";
 /** `meta`-Schlüssel je Record (`baseID`): Ausgangsstände (`bases`). Ältere Versionen lesen sie nicht. */
 const BASE_PREFIX = "sync.base.";
 const BASE_END = "sync.base/"; // „/“ folgt im Zeichensatz auf „.“
@@ -838,13 +839,17 @@ export class SqlitePersistence implements Persistence {
    */
   deletionFloor(maxMillis: number): Stamp | undefined {
     return this.guard("read tombstones", () => {
-      const limit = Math.floor(maxMillis), upTo = this.maxSeq(), seen = this.deletionsSeen(limit, upTo);
-      let found = this.newestDeletion(seen.seq, Number.MAX_SAFE_INTEGER);
-      // Ein Stempel aus der Zukunft zählt heute nicht, später schon: dann hier nichts merken.
-      const ahead = found !== undefined && found.millis > limit;
-      if (ahead) found = this.newestDeletion(seen.seq, limit);
-      const newest = found && (!seen.stamp || compareStamps(found, seen.stamp) > 0) ? found : seen.stamp;
-      if (!ahead && upTo - seen.seq > DELETIONS_SEEN_STEP) {
+      const limit = Math.floor(maxMillis), last = this.maxSeq(), seen = this.deletionsSeen(limit, last);
+      let upTo = last, top = this.newestDeletion(seen.seq, Number.MAX_SAFE_INTEGER);
+      if (top && !(top.stamp && top.stamp.millis <= limit)) {
+        // Ein Stempel aus der Zukunft zählt heute nicht, später schon: nur bis vor den ersten davon merken.
+        top = this.newestDeletion(seen.seq, limit);
+        upTo = this.firstDeletionAfter(seen.seq, limit, last + 1) - 1;
+      }
+      const found = top?.stamp, newest = found && (!seen.stamp || compareStamps(found, seen.stamp) > 0) ? found : seen.stamp;
+      // Der neueste ist unlesbar: Was er verdeckt, gilt nicht als durchgesehen.
+      const readable = !top || found !== undefined;
+      if (readable && upTo - seen.seq > DELETIONS_SEEN_STEP) {
         try {
           setMeta(this.db, DELETIONS_SEEN_KEY, JSON.stringify({ seq: upTo, ...(newest ? { stamp: encodeStamp(newest) } : {}) }));
         } catch {
@@ -855,10 +860,14 @@ export class SqlitePersistence implements Persistence {
     });
   }
 
-  private newestDeletion(afterSeq: number, maxMillis: number): Stamp | undefined {
-    const at = (field: string) => `json_extract(deleted_stamp, '$.${field}')`;
-    return decodeStamp(asText(first(this.db,
-      `SELECT deleted_stamp FROM changes WHERE seq > ? AND deleted = 1 AND CASE WHEN json_valid(deleted_stamp) THEN ${at("millis")} <= ? END ORDER BY ${at("millis")} DESC, ${at("counter")} DESC LIMIT 1`, [afterSeq, maxMillis])?.deleted_stamp));
+  /** Der Eintrag mit dem neuesten Stempel; ohne `stamp` ist er JSON, aber kein Stempel. */
+  private newestDeletion(afterSeq: number, maxMillis: number): { stamp: Stamp | undefined } | undefined {
+    const row = first(this.db, `SELECT deleted_stamp FROM changes WHERE seq > ? AND deleted = 1 AND CASE WHEN json_valid(deleted_stamp) THEN ${STAMP_MILLIS} <= ? END ORDER BY ${STAMP_MILLIS} DESC, json_extract(deleted_stamp, '$.counter') DESC LIMIT 1`, [afterSeq, maxMillis]);
+    return row && { stamp: decodeStamp(asText(row.deleted_stamp)) };
+  }
+
+  private firstDeletionAfter(afterSeq: number, millis: number, none: number): number {
+    return asInt(first(this.db, `SELECT COALESCE(MIN(seq), ?) AS m FROM changes WHERE seq > ? AND deleted = 1 AND CASE WHEN json_valid(deleted_stamp) THEN ${STAMP_MILLIS} > ? END`, [none, afterSeq, millis])?.m);
   }
 
   /** Der Merkzettel, wenn er zu dieser Datei und Uhrzeit passt, sonst der Anfang des Logs. */
