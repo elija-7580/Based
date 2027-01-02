@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { said } from "@based/brain";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -35,7 +36,7 @@ it("remembers in one run, recalls on the same agent after restart and forgets on
   const run = async (id: string, task: string) => {
     now += 1000;
     const agents = new AgentStore(app.sync.store, () => now);
-    const r = agents.assign({ agentID: id }, task);
+    const r = agents.assign({ agentID: id }, said(task));
     await vi.waitFor(() => expect(agents.run(r.id)?.data.status).toBe("done"), { timeout: 4000 });
     return agents.run(r.id)!;
   };
