@@ -54,6 +54,9 @@ jobs:
           grep -E "^e: |error:|FAILED|What went wrong|Exception" -A3 /tmp/out/build.log > /tmp/out/errors.txt
           [ "$code" != 0 ] || test -s app/build/outputs/apk/release/app-release.apk || code=1
           exit "$code"
+      - name: PDF eines Scans mit PDF.js lesen
+        shell: bash # mit pipefail
+        run: BASED_SCAN_PDF=apps/android/app/build/scan/testDebugUnitTest/made-up.pdf node --test apps/android/app/src/test/scan-text.test.mjs 2>&1 | tee /tmp/out/scan.log
       - name: Protokoll
         if: always()
         run: bash scripts/publish-logs.sh "branch-${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}/android/app"

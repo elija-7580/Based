@@ -31,6 +31,22 @@
     if (document.querySelector(".content.welcome")) root.setAttribute("data-native-start", "");
     return box()?.querySelector("[role=alert]")?.textContent ?? "";
   };
+  // Reads the text of a scanned page in a worker of its own (ocr/worker.js). `at` is good for one request. Without it the worker ends,
+  // and with it all it holds of the pages. Null: not read, and the next page gets a new worker. Only one page at a time.
+  let reader = null, reading = null;
+  const say = (lines) => { const done = reading; reading = null; done?.(lines); };
+  const close = () => { reader?.terminate(); reader = null; say(null); };
+  const read = (at) => new Promise((done) => {
+    if (!at || reading) close();
+    if (!at) { done(null); return; }
+    if (!reader) {
+      const mine = reader = new Worker("/ocr/worker.js");
+      mine.onmessage = ({ data }) => { if (mine !== reader) return; if (data) say(data); else close(); };
+      mine.onerror = (event) => { event.preventDefault(); if (mine === reader) close(); };
+    }
+    reading = done;
+    reader.postMessage(at);
+  });
   const run = async ({ target, name, values }) => {
     if (target === "safe") {
       ["top", "right", "bottom", "left"].forEach((side, i) => document.documentElement.style.setProperty("--safe-" + side, values[i] + "px"));
@@ -42,6 +58,7 @@
     // A Stop names the recording it was tapped for. Taking the event says that this one really ends.
     if (target === "stop") return !window.dispatchEvent(new CustomEvent("based:recording-stop", { cancelable: true, detail: values[0] }));
     if (target === "scan") return scan(values[0]);
+    if (target === "read") return read(values[0]);
     return window.basedBars?.[name]?.(...values);
   };
   port.onmessage = async ({ data }) => {

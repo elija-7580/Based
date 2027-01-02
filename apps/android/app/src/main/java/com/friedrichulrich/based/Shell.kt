@@ -49,7 +49,7 @@ internal suspend fun Animatable<Float, AnimationVector1D>.finishAt(to: Float, mi
  * (NativeBars.swift and ScreenStage.swift do the same on the iPhone).
  */
 @Stable
-class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptics, private val bridge: Bridge) {
+class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptics, private val bridge: Bridge, lend: (id: String, file: File?) -> Unit) {
     /** A menu or a question the workspace asked the app to show. */
     class MenuAsk(val items: List<MenuItem>, val at: BarsState.Rect, val done: (Int) -> Unit)
     class ConfirmAsk(val ask: Confirm, val done: (Boolean) -> Unit)
@@ -59,6 +59,8 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     val store = Store(scope, haptics, DraftFiles.of(context)) { target, values, done -> bridge.call(target, "", values, done) }
     /** Photos just taken, until they are in the form they were taken for. */
     val shots = Shots(File(context.cacheDir, "shots"))
+    /** Reads the text of scanned pages, on the phone. */
+    val reader = ScanReader(lend) { at, done -> bridge.call("read", "", listOf(at), done) }
 
     var bars by mutableStateOf<BarsState?>(null); private set
     /** The window is as wide as a tablet: the workspace shows everything itself, and nothing of ours may lie behind it. */

@@ -762,7 +762,9 @@ Compose. Aufbau, Maße, Farben, Zeichen und Figuren sind die der iPhone-App. Abw
   während eine Datei unterwegs ist. Schließen beendet das Diktat. Was danach noch käme, gilt nicht mehr, auch wenn dasselbe Blatt neu geöffnet wird.
 - „Scan document“ (Art `attach` mit `scan`, `ui/FormScan.kt`) öffnet die Kamera-App für eine Seite und danach das Blatt „Scan“: die Seiten untereinander in voller Breite, „Page 1 of 2“ mit Menü
   („Scan again“, „Adjust corners“, „Remove page“), unten „Add page“ (`SoftButton`) und „Add PDF“ (`MainButton`), bei großer Schrift untereinander. Zurück und Wegwischen fragen „Discard scan?“.
-  Based schneidet von selbst nichts ab und sagt, dass der Text im PDF nicht durchsuchbar ist. Nach einem Fehler bleiben die Seiten.
+  Based schneidet von selbst nichts ab und sagt, dass deutscher und englischer Text beim Hinzufügen auf dem Telefon gelesen wird. Nach einem Fehler bleiben die Seiten.
+  Nach „Add PDF“ steht darüber „Reading the text of page 1 of 2…“, und statt „Add page“ steht dort „Skip text“ (`SoftButton`): Das PDF enthält dann nur die Bilder.
+  Seiten ohne Text nennt ein Satz in normaler Textfarbe über den Knöpfen einmal („No text found on page 2 of 2. You can scan again, or add the PDF as it is.“, `ui/ScanTexts.kt`), der nächste Tipp auf „Add PDF“ nimmt das PDF, wie es ist.
 - „Adjust corners“ (`ui/ScanCornerSheet.kt`) zeigt das ganze Bild der Seite mit vier blauen Griffen (22 dp, Ziel 48 dp), außerhalb der Ecken abgedunkelt, darunter „Reset“ (`SoftButton`) und „Done“ (`MainButton`).
   Ein Zug nimmt die nächste Ecke, TalkBack verschiebt sie mit „Move left/right/up/down“. Die Seite im Scan-Blatt ist die Vorschau. Das ganze Bild bleibt, bis das PDF hinzugefügt oder der Scan verworfen ist.
 - Ein Foto, das nicht in der Notiz ankam, steht in der nächsten Schnellnotiz desselben Workspaces unter „Add a photo or file“: Vorschau (56 dp), „A photo you took wasn’t added. Is it for this note?“,
