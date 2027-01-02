@@ -1,0 +1,117 @@
+2027-01-02 12:07:59.786 F  Based[87211:36d3d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,523 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 12:07:59.862 F  Based[87211:36d3d] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,523 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 12:08:00.315 F  Based[87211:36d3d] [com.friedrich-ulrich.based.next:bridge] TEMP screen none covered false before list:library
+2027-01-02 12:08:02.860 F  Based[87211:36d3d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,437 after 0 moves on PageField page-text
+2027-01-02 12:08:02.926 F  Based[87211:36d3d] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,437 after 0 moves on PageField page-text
+2027-01-02 12:08:03.139 F  Based[87211:36d3d] [com.friedrich-ulrich.based.next:focus] Writing began in page-text
+2027-01-02 12:08:08.775 F  Based[87211:36d3d] [com.friedrich-ulrich.based.next:focus] Writing ended in page-text
+2027-01-02 12:08:08.839 F  Based[87211:36d3d] [com.friedrich-ulrich.based.next:focus]   by __CFNOTIFICATIONCENTER_IS_CALLING_OUT_TO_AN_OBSERVER__ + 120 < ___CFXRegistrationPost_block_invoke + 88 < _CFXRegistrationPost + 408 < _CFXNotificationPost + 696 < -[NSNotificationCenter postNotificationName:object:userInfo:] + 88 < -[UITextView _notifyDidEndEditing] + 116 < -[UITextView _cleanUpForResignFirstResponder] + 92 < -[UITextView resignFirstResponder] + 96
+2027-01-02 12:08:08.840 F  Based[87211:36d3d] [com.friedrich-ulrich.based.next:focus]   by -[UITextViewAccessibility resignFirstResponder] + 56 < -[UIResponder becomeFirstResponder] + 604 < -[UIView(Hierarchy) becomeFirstResponder] + 104 < -[UITextView becomeFirstResponder] + 268 < $s5Based10PageTablesC5begin33_9105BB9BCDC3F341053E08C7DC24150DLL____4handySS_S2iSo7CGPoint < $s5Based10PageTablesC5placeyyFyyYbScMYccfU1_ + 1660 < $sIegh_IeyBh_TR + 48 < _dispatch_call_block_and_release + 24
+2027-01-02 12:08:08.840 F  Based[87211:36d3d] [com.friedrich-ulrich.based.next:focus]   by _dispatch_client_callout + 12 < _dispatch_main_queue_drain.cold.8 + 24 < _dispatch_main_queue_drain + 1172 < _dispatch_main_queue_callback_4CF + 40 < __CFRUNLOOP_IS_SERVICING_THE_MAIN_DISPATCH_QUEUE__ + 12 < __CFRunLoopRun + 1884 < _CFRunLoopRunSpecificWithOptions + 496 < GSEventRunModal + 116
+2027-01-02 12:08:08.840 F  Based[87211:36d3d] [com.friedrich-ulrich.based.next:focus]   by -[UIApplication _run] + 776 < UIApplicationMain + 120 < block_destroy_helper.15 + 4692 < $sSo21UIApplicationDelegateP5UIKitE4mainyyFZ + 128 < $s5Based0A3AppC5$mainyyFZ + 32 < __debug_main_executable_dylib_entry_point + 28 < start_sim + 20 < 0x0 + 4303045860
+2027-01-02 12:08:08.925 F  Based[87211:36d3d] [com.friedrich-ulrich.based.next:focus] Writing began in table-field
+2027-01-02 12:08:29.700 F  Based[5444:40f59] [com.friedrich-ulrich.based.next:bridge] TEMP screen none covered false before none
+2027-01-02 12:08:38.281 F  Based[5444:40f59] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 after 0 moves on UpdateCoalescingCollectionView
+2027-01-02 12:08:44.577 F  Based[5444:40f59] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 12:08:57.730 F  Based[5444:40f59] [com.friedrich-ulrich.based.next:touch] Touch began at 106,742 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 12:09:01.580 F  Based[5444:40f59] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 12:09:14.758 F  Based[5444:40f59] [com.friedrich-ulrich.based.next:touch] Touch began at 201,737 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 12:09:14.828 F  Based[5444:40f59] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,737 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 12:09:15.079 F  Based[5444:40f59] [com.friedrich-ulrich.based.next:bridge] TEMP screen none covered false before list:library
+2027-01-02 12:10:34.549 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:bridge] TEMP screen none covered false before none
+2027-01-02 12:10:35.812 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:bridge] TEMP screen none covered false before none
+2027-01-02 12:10:36.960 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:bridge] TEMP screen none covered false before home
+2027-01-02 12:10:37.275 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:bridge] TEMP screen none covered false before none
+2027-01-02 12:10:40.294 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:bridge] TEMP screen none covered false before page:8D5C85DE-C28C-490D-9D1D-C8BF23619597
+2027-01-02 12:10:42.413 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:bridge] TEMP screen none covered false before page:B1631C1E-D5D3-46A2-ADCF-A8BA234CC98A
+2027-01-02 12:10:50.033 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:touch] Touch began at 360,824 after 0 moves on UIButton native-create
+2027-01-02 12:10:50.078 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:touch] Touch ended at 360,824 after 0 moves on UIButton native-create
+2027-01-02 12:10:54.498 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:touch] Touch began at 269,809 after 0 moves on UIStackView
+2027-01-02 12:10:54.835 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:bridge] TEMP screen none covered false before home
+2027-01-02 12:10:56.150 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste false, count 35
+2027-01-02 12:10:56.184 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:focus] Writing began in page-title
+2027-01-02 12:10:56.998 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste false, count 37
+2027-01-02 12:11:03.011 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:touch] Touch began at 21,187 after 0 moves on UIView
+2027-01-02 12:11:03.044 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:touch] Touch ended at 21,187 after 0 moves on UIView
+2027-01-02 12:11:03.426 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 38
+2027-01-02 12:11:09.366 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 39
+2027-01-02 12:11:09.367 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 39
+2027-01-02 12:11:09.368 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 39
+2027-01-02 12:11:09.368 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 39
+2027-01-02 12:11:09.369 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP paste called
+2027-01-02 12:11:09.421 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP words 15 after 0.050277 s, first true
+2027-01-02 12:11:09.477 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 39
+2027-01-02 12:11:46.337 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 40
+2027-01-02 12:11:46.338 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 40
+2027-01-02 12:11:46.338 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 40
+2027-01-02 12:11:46.339 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 40
+2027-01-02 12:11:46.339 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP paste called
+2027-01-02 12:11:46.364 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP words 7 after 0.024044 s, first true
+2027-01-02 12:11:46.433 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 40
+2027-01-02 12:12:11.836 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 41
+2027-01-02 12:12:11.837 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 41
+2027-01-02 12:12:11.837 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 41
+2027-01-02 12:12:11.838 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 41
+2027-01-02 12:12:11.838 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP paste called
+2027-01-02 12:12:11.859 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP words 7 after 0.020191 s, first true
+2027-01-02 12:12:11.962 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 41
+2027-01-02 12:12:13.546 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 42
+2027-01-02 12:12:13.554 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 42
+2027-01-02 12:12:13.554 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 42
+2027-01-02 12:12:13.556 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 42
+2027-01-02 12:12:13.568 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP paste called
+2027-01-02 12:12:13.573 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 42
+2027-01-02 12:12:13.650 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP words 12 after 0.081719 s, first true
+2027-01-02 12:12:38.087 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP words 11 after 0.024028 s, first true
+2027-01-02 12:12:58.014 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 44
+2027-01-02 12:12:58.086 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 44
+2027-01-02 12:12:58.090 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 44
+2027-01-02 12:12:58.090 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 44
+2027-01-02 12:12:58.090 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP paste called
+2027-01-02 12:12:58.094 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 44
+2027-01-02 12:12:58.117 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP words 1 after 0.025727 s, first true
+2027-01-02 12:13:23.984 F  Based[10523:448dd] [com.friedrich-ulrich.based.next:still] The app stood still for 4.9 s
+2027-01-02 12:13:32.515 F  Based[10523:448dd] [com.friedrich-ulrich.based.next:still] The app stood still for 5.4 s
+2027-01-02 12:13:42.714 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 45
+2027-01-02 12:13:42.715 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 45
+2027-01-02 12:13:42.715 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 45
+2027-01-02 12:13:42.716 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 45
+2027-01-02 12:13:42.716 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP paste called
+2027-01-02 12:13:42.738 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP words 1 after 0.021949 s, first true
+2027-01-02 12:13:42.813 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 45
+2027-01-02 12:14:10.849 F  Based[10523:448dd] [com.friedrich-ulrich.based.next:still] The app stood still for 11.9 s
+2027-01-02 12:14:56.216 F  Based[10523:448dd] [com.friedrich-ulrich.based.next:still] The app stood still for 37.8 s
+2027-01-02 12:15:16.406 F  Based[10523:448dd] [com.friedrich-ulrich.based.next:still] The app stood still for 16.0 s
+2027-01-02 12:15:24.659 F  Based[10523:448dd] [com.friedrich-ulrich.based.next:still] The app stood still for 6.2 s
+2027-01-02 12:15:38.315 F  Based[10523:448dd] [com.friedrich-ulrich.based.next:still] The app stood still for 9.3 s
+2027-01-02 12:15:49.439 F  Based[10523:448dd] [com.friedrich-ulrich.based.next:still] The app stood still for 7.0 s
+2027-01-02 12:16:10.468 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 46
+2027-01-02 12:16:10.469 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 46
+2027-01-02 12:16:10.470 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 46
+2027-01-02 12:16:10.471 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 46
+2027-01-02 12:16:10.472 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP paste called
+2027-01-02 12:16:10.511 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP words 1 after 0.036854 s, first true
+2027-01-02 12:16:10.569 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 46
+2027-01-02 12:16:40.097 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 47
+2027-01-02 12:16:40.098 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 47
+2027-01-02 12:16:40.098 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 47
+2027-01-02 12:16:40.099 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 47
+2027-01-02 12:16:40.099 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP paste called
+2027-01-02 12:16:40.114 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP words 1 after 0.015065 s, first true
+2027-01-02 12:16:40.199 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste true, count 47
+2027-01-02 12:17:04.541 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:focus] Writing ended in page-title
+2027-01-02 12:17:04.790 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:focus]   by __CFNOTIFICATIONCENTER_IS_CALLING_OUT_TO_AN_OBSERVER__ + 120 < ___CFXRegistrationPost_block_invoke + 88 < _CFXRegistrationPost + 408 < _CFXNotificationPost + 696 < -[NSNotificationCenter postNotificationName:object:userInfo:] + 88 < -[UITextView _notifyDidEndEditing] + 116 < -[UITextView _cleanUpForResignFirstResponder] + 92 < -[UITextView resignFirstResponder] + 96
+2027-01-02 12:17:04.790 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:focus]   by -[UITextViewAccessibility resignFirstResponder] + 56 < -[UIResponder becomeFirstResponder] + 604 < -[UIView(Hierarchy) becomeFirstResponder] + 104 < -[UITextView becomeFirstResponder] + 268 < $s5Based10PageScreenC11viewDidLoadyyFySScfU0_ + 200 < $s5Based10PageHeaderC8textView_18shouldChangeTextIn011replacementH0SbSo06UITextE0C_So8_NSR < $s5Based10PageHeaderC8textView_18shouldChangeTextIn011replacementH0SbSo06UITextE0C_So8_NSR < -[UITextView keyboardInput:shouldInsertText:isMarkedText:] + 192
+2027-01-02 12:17:04.791 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:focus]   by -[UITextViewAccessibility keyboardInput:shouldInsertText:isMarkedText:] + 124 < -[_UIKeyboardStateManager callShouldInsertText:onDelegate:] + 140 < -[_UIKeyboardStateManager callShouldInsertText:] + 84 < -[_UIKeyboardStateManagerAccessibility callShouldInsertText:] + 80 < -[_UIKeyboardStateManager addInputString:withFlags:withInputManagerHint:withInputSource:ex < -[_UIKeyboardStateManager handleStringInput:withFlags:withInputManagerHint:executionContex < -[_UIKeyboardStateManager handleKeyWithString:forKeyEvent:executionContext:] + 792 < -[_UIKeyboardStateManager performOperations:withTextInputSource:] + 36
+2027-01-02 12:17:04.791 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:focus]   by -[_UIKeyboardStateManager handleKeyEvent:executionContext:] + 2672 < __42-[_UIKeyboardStateManager handleKeyEvent:]_block_invoke + 36 < -[UIKeyboardTaskEntry execute:] + 208 < -[UIKeyboardTaskQueue continueExecutionOnMainThread] + 416 < -[UIKeyboardTaskQueue addTask:breadcrumb:] + 112 < -[_UIKeyboardStateManager handleKeyEvent:] + 420 < -[UIApplication _handleUnicodeEvent:] + 296 < __dispatchPreprocessedEventFromEventQueue + 5052
+2027-01-02 12:17:04.926 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:focus] Writing began in page-text
+2027-01-02 12:17:07.444 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:touch] Touch began at 25,124 after 0 moves on UIView
+2027-01-02 12:17:07.511 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:touch] Touch ended at 25,124 after 0 moves on UIView
+2027-01-02 12:17:07.523 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:focus] Writing ended in page-text
+2027-01-02 12:17:07.541 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:focus]   by __CFNOTIFICATIONCENTER_IS_CALLING_OUT_TO_AN_OBSERVER__ + 120 < ___CFXRegistrationPost_block_invoke + 88 < _CFXRegistrationPost + 408 < _CFXNotificationPost + 696 < -[NSNotificationCenter postNotificationName:object:userInfo:] + 88 < -[UITextView _notifyDidEndEditing] + 116 < -[UITextView _cleanUpForResignFirstResponder] + 92 < -[UITextView resignFirstResponder] + 96
+2027-01-02 12:17:07.541 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:focus]   by -[UITextViewAccessibility resignFirstResponder] + 56 < -[UIResponder becomeFirstResponder] + 604 < -[UIView(Hierarchy) becomeFirstResponder] + 104 < -[UITextView becomeFirstResponder] + 268 < -[UITextInteractionAssistant(UITextInteractionAssistant_Internal) setFirstResponderIfNeces < -[UITextSelectionInteraction _checkForRepeatedTap:gestureLocationOut:] + 204 < -[UITextSelectionInteraction _handleMultiTapGesture:] + 880 < -[UIApplication sendAction:to:from:forEvent:] + 96
+2027-01-02 12:17:07.547 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:focus]   by -[UITextMultiTapRecognizer onStateUpdate:] + 164 < -[UIGestureRecognizerTarget _sendActionWithGestureRecognizer:] + 76 < _UIGestureRecognizerSendTargetActions + 92 < _UIGestureRecognizerSendActions + 304 < -[UIGestureRecognizer _updateGestureForActiveEvents] + 328 < -[UIGestureRecognizer gestureNode:didUpdatePhase:] + 304 < GFGestureNodeDefaultValue + 3904 < _swift_stdlib_malloc_size + 22392
+2027-01-02 12:17:07.548 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:focus]   by __swift_memcpy24_8 + 19400 < GFGestureNodeCoordinatorCreate + 2036 < -[UIGestureEnvironment _updateForEvent:window:] + 480 < -[UIWindow sendEvent:] + 3412 < -[UIApplication sendEvent:] + 384 < -[UIApplicationAccessibility sendEvent:] + 100 < __dispatchPreprocessedEventFromEventQueue + 1112 < __processEventQueue + 4916
+2027-01-02 12:17:07.575 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste false, count 52
+2027-01-02 12:17:07.589 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:focus] Writing began in page-title
+2027-01-02 12:17:07.844 F  Based[10523:4455c] [com.friedrich-ulrich.based.next:paste] TEMP may paste false, count 54

@@ -1,0 +1,21 @@
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTempStress]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:428: error: -[BasedUITests.BasedUITests testTempStress] : XCTAssertTrue failed - No new row in turn 1
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:430: error: -[BasedUITests.BasedUITests testTempStress] : Failed to synthesize event: Not hittable: StaticText, {{108.0, 488.3}, {132.0, 44.0}}, identifier: 'table-cell-3-1', label: 'Row 4, column 2, What', value: Paper
+Test Case '-[BasedUITests.BasedUITests testTempStress]' failed (872.499 seconds).
+Test Suite 'BasedUITests' failed at 2027-01-02 11:54:41.679.
+Test Suite 'BasedUITests.xctest' failed at 2027-01-02 11:54:41.680.
+Test Suite 'Selected tests' failed at 2027-01-02 11:54:41.681.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testPasteInTitle]' started.
+Test Case '-[BasedUITests.BasedUITests testPasteInTitle]' passed (280.765 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTable]' started.
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (453.130 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testPasteInTitle]' started.
+Test Case '-[BasedUITests.BasedUITests testPasteInTitle]' passed (416.597 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTable]' started.
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (497.660 seconds).
+** TEST EXECUTE SUCCEEDED **
