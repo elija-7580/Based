@@ -277,7 +277,7 @@ private fun PageHead(shell: Shell, doc: PageDoc, model: PageModel, editable: Boo
             Box(Modifier.size(72.dp).clickable(null, null, editable, "Change icon", Role.Button, open).semantics { contentDescription = "Page icon"; testTag = "page-icon" }, Alignment.CenterStart) {
                 if (sign != null) Image(sign, null, Modifier.size(64.dp).clip(RoundedCornerShape(12.dp))) else model.icon?.let { Words(it, style = Type.huge.copy(fontSize = 50.sp, lineHeight = 64.sp), lines = 1) }
             }
-        } else if (editable && writing) Row(Modifier.press { choosing = true }.heightIn(min = 44.dp).semantics { testTag = "page-icon" }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { SignView("face.smiling", size = 18.dp, color = palette.quiet); Words("Add icon", style = Type.sub, color = palette.quiet) }
+        } else if (editable && writing) Row(Modifier.press { choosing = true }.heightIn(min = Finger).semantics { testTag = "page-icon" }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { SignView("face.smiling", size = 18.dp, color = palette.quiet); Words("Add icon", style = Type.sub, color = palette.quiet) }
         val quiet = palette.quiet
         // Return leaves the title: what stood behind the caret goes on in the text.
         fun leave() {
@@ -349,7 +349,7 @@ private fun Suggestions(shell: Shell, rows: List<PageSuggestion>, most: Dp, pick
 
 @Composable
 internal fun PanelLine(label: String, symbol: String?, modifier: Modifier, color: Color = palette.text, on: Boolean = false, swatch: Pair<Color, Color>? = null, act: () -> Unit) =
-    Row(modifier.clip(RoundedCornerShape(12.dp)).background(if (on) palette.well else Color.Transparent).press(act = act).heightIn(min = 46.dp).padding(horizontal = 10.dp).semantics { selected = on }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    Row(modifier.clip(RoundedCornerShape(12.dp)).background(if (on) palette.well else Color.Transparent).press(act = act).heightIn(min = Finger).padding(horizontal = 10.dp).semantics { selected = on }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         if (swatch != null) SwatchView(swatch) else if (symbol == null) Spacer(Modifier.size(20.dp)) else SignView(symbol, size = 20.dp, color = if (color == palette.text) palette.quiet else color)
         Words(label, style = Type.sub.medium(), color = color, lines = 1)
     }
@@ -388,7 +388,7 @@ private fun ColorPanel(shell: Shell, most: Dp, choose: (String) -> Unit) = Plate
     }
 }
 @Composable
-private fun Swatch(name: String, what: String, act: () -> Unit, content: @Composable () -> Unit) = Box(Modifier.press(act = act).size(44.dp).semantics { contentDescription = name.replaceFirstChar(Char::uppercase) + " " + what }, Alignment.Center) { content() }
+private fun Swatch(name: String, what: String, act: () -> Unit, content: @Composable () -> Unit) = Box(Modifier.press(act = act).size(Finger).semantics { contentDescription = name.replaceFirstChar(Char::uppercase) + " " + what }, Alignment.Center) { content() }
 
 /** What can be done with the text at the caret. It slides, the way out stays at its end. */
 @Composable

@@ -2,7 +2,7 @@
 // die Einstellungen des Hauptagenten liegen als Records im Store (AgentStore); geplant und gerechnet wird im
 // Hauptthread (tasks/runtime.ts), weil Engine und API-Schlüssel dort leben. Jede Liste, die sich ändert (lokal, anderer
 // Tab, Sync), geht als `agents`-Ereignis an alle Clients.
-import { briefText, fixed, fromNamed, said } from "@based/brain";
+import { briefText, fixed, fromOpen, said } from "@based/brain";
 import { dueRule, dueState, finishedSince, personalPriorities, projectOnlyRows, type BriefingSource, type FinishedQuery } from "@based/brain/home";
 import { WORKSPACE_EVENT, workspaceEventByID, workspaceEventIndex, workspaceEventsOfTask, workspaceCalendarRevision, importAppointments, workspaceEvents, changeWorkspaceEvent, type EventChange } from "@based/brain/calendar";
 import { canonicalEqual, ensureWorkspaceRuns, isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type JSONValue, type NotionComment, type StoreChange, type WorkspaceStore } from "@based/core";
@@ -434,7 +434,7 @@ export class AgentHost {
       case "deleteAgent": case "deleteSquad": case "saveTeam": case "deletePlan": case "trashProject": case "deleteSchedule": case "removeMilestone": return this.remove(a);
       case "createSquad": return this.checked(() => s.createSquad(a.input));
       case "updateSquad": return this.checked(() => s.updateSquad(a.id, a.patch));
-      case "say": return this.checked(() => s.say(said(a.text), { ...(a.foreign ? { foreign: true } : {}), ...(a.id ? { id: a.id } : {}), ...(a.context ? { context: fromNamed(this.store, a.context, said) } : {}), ...(a.keepDecisions ? { keepDecisions: true } : {}), ...(a.via ? { via: a.via } : {}) }));
+      case "say": return this.checked(() => s.say(said(a.text), { ...(a.foreign ? { foreign: true } : {}), ...(a.id ? { id: a.id } : {}), ...(a.context ? { context: fromOpen(this.store, a.context) } : {}), ...(a.keepDecisions ? { keepDecisions: true } : {}), ...(a.via ? { via: a.via } : {}) }));
       case "conversation": return s.conversation();
       case "assign": return this.checked(() => s.assign(a.to, said(a.task), a.projectID ? { projectID: a.projectID } : {}));
       case "projectWorkflow": return this.checked(() => changeProjectWorkflow(s, a.action));

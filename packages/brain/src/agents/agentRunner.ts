@@ -9,6 +9,7 @@ import { callRules, companyCheck, companyPolicies } from "./companyPolicy.js";
 import { canonicalEqual, makeRecordID, objectLink } from "@based/core";
 import { briefText, constant, EMPTY, fixed, from, type Brief } from "./brief.js";
 import { readsConversation, readsOverview, runSystem } from "./runBrief.js";
+import { shownView } from "./openView.js";
 import { withoutOthers, type Withhold } from "./withheld.js";
 import { ASK_LEAD, consultLead, PART_SYSTEM, questionForLead } from "./teamQuestion.js";
 import { CHECK_IN_ID, CHECK_IN_ROLE, changesDuringCheckIn, inHours, isCheckIn, saysNothing } from "./checkIn.js";
@@ -829,7 +830,8 @@ export class AgentRunner {
       const pack = b.contextPack ? await b.contextPack(runID).catch(() => EMPTY) : EMPTY;
       const canAskLead = run.data.squadPart && project?.data.lead?.squadID === run.data.squadID
         && !!project?.data.lead?.squadID && !run.data.taskID && !run.data.squadQuestion && !resume;
-      const system = await withoutOthers(runSystem({ run, project, before, pack, inquiry, hints: [
+      const open = await shownView(run.data, withhold);
+      const system = await withoutOthers(runSystem({ run, project, before, pack, open, inquiry, hints: [
         run.data.squadPart ? constant(PART_SYSTEM) : EMPTY, canAskLead ? constant(ASK_LEAD) : EMPTY, keeps ? constant(KEEPS_DECISIONS) : EMPTY] }), withhold);
       const overview = !resume && b.briefing && readsOverview(run.data) ? await b.briefing(runID, this.now()) : undefined;
       const daily = overview && { ...overview, text: await withoutOthers(overview.text, withhold) };

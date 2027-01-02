@@ -67,6 +67,11 @@ wie viele fehlen und mit welcher Kennung ein Werkzeug sie liest ([withheld.ts](.
 Ein Gespräch verliert seine Verbindungen so nie. Für das Lesen per Werkzeug gelten die Rückfragen bei fremdem Text.
 Ergebnisse vorheriger Schritte gehören zum Auftrag und zählen.
 
+**Gerade Offenes.** Seite, Ansicht oder Markierung, die die App von selbst an eine Nachricht hängt, sind kein Auftrag und
+nehmen dem Gespräch kein Recht. Stammt etwas darin von anderen, liest das Modell statt Name und Text nur die Kennung
+([openView.ts](../../packages/brain/src/agents/openView.ts)). Was jemand selbst schreibt oder anhängt, zählt weiter zum
+Auftrag.
+
 Ein Auftrag besteht aus Textstücken, die ihren Record nennen ([brief.ts](../../packages/brain/src/agents/brief.ts)).
 Ein bloßer `string` passt nicht in den Typ; fester Text von Based ist als solcher geschrieben. Der Server prüft genau
 diese Stücke: wenn der Lauf ankommt, und für Projekt, Seiten, Erinnerungen, vorherige Schritte, Gespräch und
@@ -80,7 +85,8 @@ bleibt er fremd. Zieht ein anderes Konto etwas hinein, gilt es ganz als dessen B
 verknüpften Titel zählen, sagt dieselbe Funktion, die den Auftrag schreibt (`taskRowFacts`). Ob ein Text neu ist,
 entscheidet jedes Zeichen. Vermerke gelöschter Records behält der Server 90 Tage, falls sie jemand zurückholt.
 
-Was ein Lauf selbst anlegt, erbt beides, ebenso die nächste Aufgabe einer Wiederholung. Die Herkunft eines Textes endet, wenn der Besitzer ihn ganz ersetzt hat. Nach
+Was ein Lauf selbst anlegt, erbt beides, ebenso die nächste Aufgabe einer Wiederholung. Eine Erinnerung nennt ihren Lauf
+und erbt deshalb auch, wenn eine App sie gespeichert hat. Die Herkunft eines Textes endet, wenn der Besitzer ihn ganz ersetzt hat. Nach
 einer Teiländerung bleibt sie. Dafür speichert der Server Prüfsummen von Wörtern und kurzen Wortfolgen, keinen Text
 (`server_work_source`). Gleiche Wortfolgen im neuen Text zählen vorsichtshalber weiter als fremd.
 
@@ -94,10 +100,11 @@ die Regeln und Rückfragen des Agenten.
 
 Das gilt für API-Schlüssel und Abo gleich, und der Server prüft es vor jedem Werkzeugaufruf neu. Nur der Besitzer kann
 eine Aktion mit diesen Verbindungen erlauben. Seine App führt Läufe anderer Auslöser nicht aus. Läufe mit fremder
-Herkunft führt sie ohne persönliche Verbindungen aus. Öffnet sie dafür eine Sitzung mit einem Abo, nennt sie den Lauf, und
-der Server bestimmt die Werkzeuge der Sitzung. Eine ältere App, die das nicht kann, bekommt solche Läufe nicht; der Grund
-steht am Lauf. Kennt der
-Server einen Lauf noch nicht, fragt die App nach dem Abgleich erneut, sobald weitere Konten mitgewirkt haben. Websuche,
+Herkunft führt sie mit den Rechten aus, die ihr der Server nennt (`personal`, `computes`). Öffnet sie dafür eine Sitzung
+mit einem Abo, nennt sie den Lauf, und der Server bestimmt die Werkzeuge der Sitzung. Läuft die Sitzung auf einem anderen
+Server, etwa dem lokalen eines Macs, kennt der den Lauf nicht: Dann gibt die App die genannten Rechte mit. Sie kann damit
+nur einschränken. Ein Server, der das nicht kann, führt einen eingeschränkten Lauf nicht aus. Eine ältere App, die es
+nicht kann, bekommt solche Läufe nicht; der Grund steht am Lauf. Kennt der Server einen Lauf noch nicht, fragt die App nach dem Abgleich erneut, sobald weitere Konten mitgewirkt haben. Websuche,
 GitHub und Based Calendar gehören dem Workspace und bleiben. Ohne weitere Konten, Gäste und Links ändert sich nichts.
 [Verbindungen](../../apps/server/test/run-connections.test.ts) · [Auslöser](../../apps/server/test/run-trigger.test.ts) ·
 [Herkunft](../../apps/server/test/run-provenance.test.ts) · [Schutzstellen](../../apps/server/test/run-guards.test.ts) ·
@@ -107,7 +114,7 @@ GitHub und Based Calendar gehören dem Workspace und bleiben. Ohne weitere Konte
 
 Fehlt einem Lauf das Recht zu rechnen, startet Claude Code ohne eigene Befehle, Dateiwerkzeuge, Verbindungen und
 Projektordner. Es bleiben die Werkzeuge von Based. Für Codex und andere Programme lässt sich das nicht sicher
-einstellen, sie starten dafür nicht. Eine Meldung nennt Claude-Abo, API-Schlüssel oder einen neuen Chat als Weg. Das gilt
+einstellen, sie starten dafür nicht. Eine Meldung nennt Claude-Abo, API-Schlüssel oder eine eigene Nachricht im Chat als Weg. Das gilt
 auch für Sitzungen, die eine App öffnet. Text ohne Konto ändert daran nichts, und Läufe des Besitzers und der
 Solo-Betrieb bleiben, wie sie sind. [Tests](../../packages/brain/test/company-policy.test.ts)
 

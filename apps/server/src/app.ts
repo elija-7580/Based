@@ -835,7 +835,7 @@ export function createApp(opts: AppOptions): App {
   modelStart.unref();
   const disposeCoding = opts.coding && registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost, sync.store, run => {
     if (!runAccess.allowed(run)) return { refused: "This run can't start: the account that asked for it has no access any more." };
-    if (!runAccess.untouched && !getRecord(sync.store, RUN_TYPE, run)) return { refused: "This run has not reached the server yet. Try again in a moment." };
+    if (!runAccess.untouched && !getRecord(sync.store, RUN_TYPE, run)) return { refused: "This run has not reached the server yet. Try again in a moment.", unknown: true };
     return { personal: runAccess.personal(run), computes: runAccess.computes(run) };
   });
   // Sprachnotizen bekommen Text und Titel am Server, auch ohne geöffnete App (ffmpeg + whisper.cpp).
@@ -894,6 +894,11 @@ export function createApp(opts: AppOptions): App {
     const unseen = typeof run === "string" && limits !== true && await showsOthers(run, memberOf(members, caller)?.id);
     return handle(() => claimRun(input.claim, caller, unseen));
   });
+  /** What a run may use that the app of the account `mine` runs. */
+  const rightsOf = (run: string, mine: string | undefined) => {
+    const others = runAccess.accounts(run).filter(account => account !== mine);
+    return { personal: !others.length, computes: others.every(account => account === NOBODY) };
+  };
   // What an app is about to give the model of this run. The answer says for each piece whether to leave it out.
   router.add("POST", "/agents/v1/runs/reads", ({ body, caller }) => handle(() => {
     const input = parseJSON(body) as { run?: unknown; pieces?: unknown; request?: unknown } | null, brief = briefFrom(input?.pieces), run = input?.run;
@@ -901,7 +906,7 @@ export function createApp(opts: AppOptions): App {
     if (!runAccess.allowed(run)) return error("Run access revoked", 403);
     if (input?.request === true) runAccess.noteBrief(run, brief);
     const withheld = input?.request === true ? [] : runAccess.withhold(run, brief), mine = memberOf(members, caller)?.id;
-    return json({ withheld, personal: !runAccess.accounts(run).some(account => account !== mine) });
+    return json({ withheld, ...rightsOf(run, mine) });
   }));
   const claimRun = (input: { run?: unknown; attempt?: unknown; limits?: unknown } | null, caller: Caller<unknown> | undefined, unseen: boolean) => {
     if (typeof input?.run === "string" && !runAccess.allowed(input.run)) return json({ granted: false });
@@ -911,15 +916,14 @@ export function createApp(opts: AppOptions): App {
     // An app runs work with its own sign-in. It never lends that to a run another account asked for. Where another
     // account only wrote in the task or plan, the app leaves its personal connections out; an older app cannot.
     const mine = memberOf(members, caller)?.id, run = typeof input?.run === "string" ? input.run : undefined;
-    const others = (accounts: readonly string[]) => accounts.some(account => account !== mine);
-    const limited = run !== undefined && others(runAccess.accounts(run));
-    if (run !== undefined && others(runAccess.askers(run))) return json({ granted: false });
+    const rights = run === undefined ? undefined : rightsOf(run, mine), limited = rights?.personal === false;
+    if (run !== undefined && runAccess.askers(run).some(account => account !== mine)) return json({ granted: false });
     if (run !== undefined && input?.limits !== true && (limited || unseen)) {
       if (!scheduler.executes && requests.run(run)?.data.status === "queued" && requests.run(run)?.data.result !== APP_TOO_OLD) requests.updateRun(run, { result: APP_TOO_OLD });
       return json({ granted: false, reason: APP_TOO_OLD });
     }
     const answer = claims.claim(input);
-    return json({ granted: answer === true, ...(answer === "uncertain" ? { uncertain: true } : {}), ...(limited ? { personal: false } : {}), ...(runAccess.untouched && !everShared.check() ? {} : { reads: true }) });
+    return json({ granted: answer === true, ...(answer === "uncertain" ? { uncertain: true } : {}), ...(limited ? rights : {}), ...(runAccess.untouched && !everShared.check() ? {} : { reads: true }) });
   };
   pictures.register(router, () => scheduler.executes && !opts.agentPinnedOnly && !sync.store.isReadOnly, async () => {
     const choice = resolveServerModel(await providerStatus());

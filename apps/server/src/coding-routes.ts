@@ -67,17 +67,20 @@ function waitParam(url: URL, max: number): number {
   return Number.isFinite(raw) && raw > 0 ? Math.min(raw, max) : 0;
 }
 
-/** Was ein Lauf darf, für den eine App eine Sitzung öffnet (run-access.ts). `undefined`: der Lauf beginnt hier nicht, mit Grund. */
-export type SessionRights = (run: string) => { refused: string } | { personal: boolean; computes: boolean };
+/** Was ein Lauf darf, für den eine App eine Sitzung öffnet (run-access.ts). `refused`: er beginnt hier nicht, mit Grund. `unknown`: dieser Server hat ihn nicht. */
+export type SessionRights = (run: string) => { refused: string; unknown?: true } | { personal: boolean; computes: boolean };
 
-/** Der Lauf aus der Anfrage. Die App kann ihn nur weiter einschränken, nie freigeben. */
+/**
+ * Der Lauf aus der Anfrage. Die App kann ihn nur weiter einschränken, nie freigeben. Gehört er einem anderen Server
+ * (`elsewhere`, etwa beim lokalen Server eines Macs), gilt, was die App von dort weiß.
+ */
 function sessionRun(input: unknown, rights: SessionRights | undefined): { run?: SessionRun; contained?: true } {
   if (input === undefined) return {};
-  const { id, personal } = (typeof input === "object" && input ? input : {}) as { id?: unknown; personal?: unknown };
+  const { id, personal, computes, elsewhere } = (typeof input === "object" && input ? input : {}) as Partial<Record<keyof SessionRun, unknown>>;
   if (typeof id !== "string" || !id) throw new CodingError("run needs an id", 400);
-  const given = rights?.(id);
-  if (given && "refused" in given) throw new CodingError(given.refused, 403);
-  return { run: { id, personal: personal !== false && given?.personal !== false }, ...(given?.computes === false ? { contained: true } : {}) };
+  const given = rights?.(id), known = given && !("refused" in given) ? given : undefined;
+  if (given && "refused" in given && !(given.unknown && elsewhere === true)) throw new CodingError(given.refused, 403);
+  return { run: { id, personal: personal !== false && known?.personal !== false }, ...(computes === false || known?.computes === false ? { contained: true } : {}) };
 }
 
 export function registerCodingRoutes(router: Router, coding: CodingSessions, log: Logger, longPollMs = CODING_LONG_POLL_MS, host?: CodingHost, store?: WorkspaceStore, rights?: SessionRights) {

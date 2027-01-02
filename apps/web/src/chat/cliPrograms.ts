@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { CodingClient, CodexChatEngine } from "@based/brain";
 import type { EngineOptions, ModelChoice } from "./aiConfig.js";
+import { syncConfig } from "../shell/storage.js";
+import { sessionRunAt } from "../tasks/runClaims.js";
 import type { ServerRuntime } from "./serverRuntime.js";
 
 export interface ProgramHost {
@@ -66,7 +68,7 @@ export class ProgramSessions {
     }
     return new CodexChatEngine({
       backend, sessions: pool.sessions, key: o.key, level: "auto", policy: o.policy,
-      system: o.system, onReconnect: o.onReconnect, ...(o.connections && { connections: "chat" as const }), ...(o.run && { run: o.run }),
+      system: o.system, onReconnect: o.onReconnect, ...(o.connections && { connections: "chat" as const }), ...(o.run && { run: sessionRunAt(o.run, host.url, syncConfig.get()?.url) }),
       plan: { name: program.name, label: program.name + " · " + program.location, status: async () => {
         if (choice.model === "claude") return backend.claude();
         if (choice.model === "chatgpt") return backend.chatgpt();

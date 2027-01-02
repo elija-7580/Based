@@ -110,8 +110,6 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /** A sheet with fields, described by the workspace (apps/web/src/mobile/nativeForm.ts). Every change goes back at once, and what
  *  the workspace makes of it comes here again: no field decides anything itself. */
@@ -228,8 +226,8 @@ class Spots {
     val typed = mutableStateMapOf<String, String>()
     /** The workspace knows every letter, so that "Save" leaves nothing out. A comma behind it is no news, and would take the word about it away. */
     fun type(id: String, text: String, tell: (String) -> Unit) { val old = typed[id].orEmpty(); if (old != text) { typed[id] = text; if (old.trim(*Apart) != text.trim(*Apart)) tell(text) } }
-    private val gates = HashMap<String, Mutex>()
-    fun gate(id: String) = gates.getOrPut(id) { Mutex() }
+    private val gates = HashMap<String, PeopleGate>()
+    fun gate(id: String) = gates.getOrPut(id) { PeopleGate() }
 }
 
 /** Every area without a screen of its own: agents, settings, connections, Drive, people. The workspace reads what the area holds

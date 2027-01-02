@@ -5,7 +5,7 @@ import type { SqlDatabase, SqlitePersistence } from "@based/sync";
 import type { AuditActor } from "./audit.js";
 import { isWork, schemaTexts, WorkOrigins, workflowTexts } from "./work-origin.js";
 import { formulaTexts, isRow, pieceTexts } from "./work-text.js";
-import { storedBrief, UNKNOWN, type Brief, type Origin, type TextOrigins, combineToolHosts, dataOf, RUN_TYPE, SCHEDULE_TYPE, TASK_TYPE, taskRowFacts, type RunData, type ScheduleData, type ToolHost, COMPANY_POLICY_ID, githubIssueRowID, listRecords, MAIN_AGENT_ID, type AgentData, type TaskData, type AgentRunner, type AgentStore } from "@based/brain";
+import { storedBrief, UNKNOWN, type Brief, type Origin, type TextOrigins, combineToolHosts, dataOf, isConversationTurn, RUN_TYPE, SCHEDULE_TYPE, TASK_TYPE, taskRowFacts, type RunData, type ScheduleData, type ToolHost, COMPANY_POLICY_ID, githubIssueRowID, listRecords, MAIN_AGENT_ID, type AgentData, type TaskData, type AgentRunner, type AgentStore } from "@based/brain";
 import { canonicalEqual, type Block, type Database, type WireRecord, type WorkspaceStore } from "@based/core";
 
 /** What another account may change without having a say in what the run does. Everything else counts. */
@@ -26,6 +26,8 @@ export function steeringAccount(actor: AuditActor): string | undefined {
   return actor.account ?? (actor.kind === "unknown" ? NOBODY : undefined) ?? (actor.kind === "guest" || actor.kind === "link" ? `${actor.kind}:${actor.id ?? ""}` : undefined);
 }
 
+/** A link to a run, as a memory carries it. */
+const RUN_LINK = /based:\/\/run\/([0-9a-f-]{36})/gi;
 /** Deeper than a task's text goes into its request (taskRows.ts). */
 const TASK_DEPTH = 8;
 /** A task with more blocks is not searched to the end. */
@@ -69,6 +71,7 @@ export class RunAccess {
       const who = actor();
       this.noteTexts(records, who);
       this.noteRuns(blocks.filter(block => block.parent === "w" && (block.type === RUN_TYPE || block.type === SCHEDULE_TYPE)), blocks, who, steeringAccount(who), this.committed);
+      this.noteMemories(blocks);
     });
   }
 
@@ -98,6 +101,21 @@ export class RunAccess {
     this.noteWork((made ? blocks.filter(block => isWork(block) && made.has(block.id)) : work).filter(block => !requests.includes(block)), sources, askers, own);
     this.noteTyped(touched.filter(block => !isWork(block)), blocks, sources, own);
     if (sources.length) this.noteTrackers(records, sources);
+  }
+
+  /**
+   * What an app saves for a run arrives in the owner's name. A memory names its run (attribution.ts), so it stays the text
+   * of whoever the run worked for. Its title can arrive before the line with the run.
+   */
+  private noteMemories(blocks: readonly Block[]) {
+    for (const block of blocks) {
+      const runs = [...JSON.stringify(block.text ?? "").matchAll(RUN_LINK)].map(match => match[1]!);
+      if (!runs.length || !block.parent.startsWith("b:") || this.committed(block.id)) continue;
+      const id = block.parent.slice(2), row = blocks.find(other => other.id === id) ?? this.committed(id), sources = this.accountsOf(runs);
+      if (!sources.length || !text(row?.props?.memoryAgentID)) continue;
+      const saved = new Map([...this.within([block.parent]), ...blocks.filter(other => other.parent === block.parent), row!].map(other => [other.id, other]));
+      for (const part of saved.values()) this.origins.typed(part, undefined, sources, false, false);
+    }
   }
 
   private noteWork(blocks: readonly Block[], sources: readonly string[], askers: readonly string[] | undefined, own: boolean) {
@@ -204,10 +222,13 @@ export class RunAccess {
       && (asked.has(id) || (text(projectID) && asked.has(githubIssueRowID(projectID, issue.repo, issue.number))))) ? [NOBODY] : [];
   }
 
-  /** What the run itself carries. An older app does not say where it is from. */
+  /**
+   * What the run itself carries. An older app does not say where it is from. In a conversation `system` is only what the
+   * owner had open while writing: no request, so it costs nothing and is left out instead (openView.ts).
+   */
   private ownTexts(run: RunData): string[] {
     const origins = run.textOrigins as { instructions?: TextOrigins; system?: TextOrigins } | undefined;
-    return (["instructions", "system"] as const).flatMap(field => {
+    return (isConversationTurn(run) ? ["instructions"] as const : ["instructions", "system"] as const).flatMap(field => {
       const value = run[field];
       if (!text(value) || !value) return [];
       const brief = storedBrief(value, origins?.[field]);

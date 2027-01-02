@@ -6,7 +6,7 @@ import { chmodSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AgentStore, CodingSessions, fixed, MAIN_AGENT_ID, type AcpMcpServer, type ChatConnections, type NewRun } from "@based/brain";
+import { AgentStore, CodingSessions, CONNECTIONS_OFF, fixed, MAIN_AGENT_ID, PROJECT_OFF, type AcpMcpServer, type ChatConnections, type NewRun } from "@based/brain";
 import { spawnAgent } from "@based/brain/acp-node";
 import type { Block, WorkspaceStore } from "@based/core";
 import { afterEach, expect, it, vi } from "vitest";
@@ -42,7 +42,7 @@ const SUBJECT = "Private offer 4711", REFUSED = "Unknown tool mail_list";
 const PLANS = ["chatgpt", "claude"] as const;
 type Plan = (typeof PLANS)[number];
 const open: { close(): Promise<void> }[] = [];
-afterEach(async () => { syncConfig.set(undefined); for (const app of open.splice(0)) await app.close(); });
+afterEach(async () => { vi.unstubAllGlobals(); syncConfig.set(undefined); for (const app of open.splice(0)) await app.close(); });
 const temp = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), name)));
 
 /** Nachgestellte CLIs, beide angemeldet. */
@@ -91,26 +91,29 @@ async function runs(app: App) {
   return { own: run({}), anonymous, shared: run({ taskRowID: shared }) };
 }
 
-/** Die App, soweit ein Lauf sie braucht: Zusage holen, Engine bauen, Modell fragen. */
-async function answer(target: { url: string; token: string }, kind: Plan, runID: string): Promise<{ granted: unknown; text: string }> {
+/**
+ * Die App, soweit ein Lauf sie braucht: Zusage holen, Engine bauen, Modell fragen. `sessions`: der Server mit der Sitzung,
+ * etwa der lokale dieses Macs; ohne Angabe derselbe.
+ */
+async function answer(target: { url: string; token: string }, kind: Plan, runID: string, sessions = target): Promise<{ granted: unknown; text: string; limits: string | undefined }> {
   syncConfig.set(target);
   const client = { getState: () => ({ agents: { main: {}, runs: [] } }), subscribe: () => () => undefined, chatToolSpecs: async () => ({ specs: [], write: [] }), agents: async () => undefined } as unknown as StoreClient;
-  const config = new AiConfig({ server: () => target } as never);
+  const config = new AiConfig({ server: () => sessions } as never);
   config.taskModel = () => ({ kind, model: "auto", ref: kind + "/auto", usable: true }) as never;
   const runtime = new TasksRuntime(client, config, () => undefined), granted = await runtime["reserve"](runID, "0.0", "app");
   const engine = await runtime["agentEngine"]({ runID, agentID: MAIN_AGENT_ID, policy: { mode: "free" } });
   let text = "";
   for await (const event of engine!.run({ system: "", prompt: "mcp-call mail_list {}" }, new AbortController().signal)) if (event.type === "text") text += event.text;
-  return { granted, text };
+  return { granted, text, limits: await runtime.agents["o"].backend.limits?.(runID) };
 }
 
 it.each(PLANS)("keeps the mailbox out of a run with others' text that the app runs on a %s plan", async kind => {
   const s = await world(), ids = await runs(s.app);
   const anonymous = await answer(s.target, kind, ids.anonymous);
-  expect(anonymous).toEqual({ granted: true, text: REFUSED });
+  expect(anonymous).toEqual({ granted: true, text: REFUSED, limits: CONNECTIONS_OFF });
   // With a guest's text, a session gets no files and commands either. Codex can't work without them and says so.
   const shared = answer(s.target, kind, ids.shared);
-  if (kind === "claude") expect(await shared).toEqual({ granted: true, text: REFUSED });
+  if (kind === "claude") expect(await shared).toEqual({ granted: true, text: REFUSED, limits: PROJECT_OFF });
   else await expect(shared).rejects.toThrow("Use your Claude plan or an API key");
   const own = await answer(s.target, kind, ids.own);
   expect(own.granted).toBe(true);
@@ -127,4 +130,63 @@ it("lets the server decide about the session, whatever the app says", async () =
   expect((await create({ id: ids.anonymous }, "codex")).status).toBe(201);
   expect((await create({ id: "missing" })).status).toBe(403);
   expect((await create({})).status).toBe(400);
+});
+
+// MARK: Die Sitzung läuft auf dem lokalen Server dieses Macs, den Lauf kennt nur der geteilte
+
+/** Der geteilte Server, der lokale und was dessen Sitzungen bekamen. `shared`: Auch am lokalen war schon jemand anderes. */
+async function twoServers(shared = false) {
+  const remote = await world(), ids = await runs(remote.app), mac = await world();
+  if (shared) await runs(mac.app);
+  const opened: { contained: boolean; mode: string | undefined }[] = [], prompted: string[] = [], create = mac.coding.create.bind(mac.coding), prompt = mac.coding.prompt.bind(mac.coding);
+  mac.coding.create = async input => { opened.push({ contained: input.contained === true, mode: input.mode }); return create(input); };
+  mac.coding.prompt = (id, text, ...rest) => { prompted.push(text); return prompt(id, text, ...rest); };
+  return { ids, opened, prompted, ask: (kind: Plan, run: string) => answer(remote.target, kind, run, mac.target), mac };
+}
+/** Ein lokaler Server von früher: Er übergeht, was er am Lauf nicht kennt. */
+function older(url: string, keep: (run: Record<string, unknown>) => object | undefined) {
+  const real = globalThis.fetch;
+  vi.stubGlobal("fetch", (async (to: string, init?: RequestInit) => {
+    if (to !== url + "/coding/sessions" || init?.method !== "POST") return real(to, init);
+    const { run, ...rest } = JSON.parse(String(init.body)) as { run: Record<string, unknown> };
+    return real(to, { ...init, body: JSON.stringify({ ...rest, run: keep(run) }) });
+  }) as typeof fetch);
+}
+
+it.each(PLANS)("keeps others' text away from this Mac when its own server runs the session on a %s plan", async kind => {
+  const s = await twoServers();
+  const shared = s.ask(kind, s.ids.shared);
+  if (kind === "claude") {
+    expect(await shared).toEqual({ granted: true, text: REFUSED, limits: PROJECT_OFF });
+    expect(s.opened).toEqual([{ contained: true, mode: "free" }]);
+  } else {
+    await expect(shared).rejects.toThrow("Use your Claude plan or an API key");
+    expect(s.prompted).toEqual([]);
+  }
+  s.opened.splice(0);
+  expect(await s.ask(kind, s.ids.anonymous)).toEqual({ granted: true, text: REFUSED, limits: CONNECTIONS_OFF });
+  expect(s.opened).toEqual([{ contained: false, mode: "free" }]);
+}, 30_000);
+
+it.each(PLANS.flatMap(kind => [false, true].map(shared => [kind, shared] as const)))("runs the owner's own work on this Mac as before on a %s plan, other accounts there: %s", async (kind, shared) => {
+  const s = await twoServers(shared), own = await s.ask(kind, s.ids.own);
+  expect(own).toMatchObject({ granted: true, text: expect.stringContaining(SUBJECT) });
+  expect(own.limits).toBeUndefined();
+  expect(s.opened).toEqual([{ contained: false, mode: "free" }]);
+}, 30_000);
+
+it.each([["any run", () => undefined], ["what a run may compute", ({ id, personal }: Record<string, unknown>) => ({ id, personal })]] as const)("does not start a limited run on a local server that does not know %s", async (_, keep) => {
+  const s = await twoServers();
+  older(s.mac.target.url, keep);
+  await expect(s.ask("claude", s.ids.shared)).rejects.toThrow("too old");
+  expect(s.prompted).toEqual([]);
+  expect((await s.ask("claude", s.ids.own)).text).toContain(SUBJECT);
+}, 30_000);
+
+it("never lifts a limit the server itself knows, whatever the app says", async () => {
+  const s = await world(), ids = await runs(s.app), { post } = await server<Helpers>("test/helpers");
+  const create = async (run: object) => post(s.app.url + "/coding/sessions", { agent: "claude", cwd: s.coding.roots[0], purpose: "chat", run });
+  expect(await create({ id: ids.shared, personal: true, computes: true, elsewhere: true })).toMatchObject({ status: 201, body: { contained: true } });
+  expect((await create({ id: ids.own, personal: true, computes: false })).body).toMatchObject({ contained: true });
+  expect((await create({ id: ids.own, personal: true, computes: true })).body).not.toHaveProperty("contained");
 });

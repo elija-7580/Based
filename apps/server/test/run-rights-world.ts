@@ -7,11 +7,12 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AgentStore, CodingSessions, MAIN_AGENT_ID, said } from "@based/brain";
+import { AgentStore, CodingSessions, fromOpen, MAIN_AGENT_ID, said } from "@based/brain";
 import { changeWorkspaceEvent } from "@based/brain/calendar";
 import { spawnAgent } from "@based/brain/acp-node";
-import { addView, agentPerson, pv, setValue, updateView, type Block } from "@based/core";
+import { addView, agentPerson, plainText, pv, setValue, updateView, type Block } from "@based/core";
 import { expect } from "vitest";
+import { contextOfRoute, markedContext, viewContextPrompt, type ViewContext } from "../../web/src/chat/viewContext.js";
 import { ServerAgents } from "../src/agent-engine.js";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
 import { auth, get, post, startApp } from "./helpers.js";
@@ -98,11 +99,19 @@ export async function rightsWorld(access: Access) {
     expect((await post(url + "/github/v1/sync", { repo: REPO })).status).toBe(200);
     return server.tasks().find(x => x.data.githubIssue?.number === number)!.id;
   };
-  const ask = (text: string) => { const id = server.say(said(text)).id; return () => id; };
+  /** `open`: was die App an die Nachricht hängt, weil es gerade offen ist. */
+  const ask = (text: string, open?: ViewContext) => {
+    const prompt = open && viewContextPrompt({ context: open, dismissed: false });
+    const id = server.say(said(text), prompt ? { context: fromOpen(store, prompt) } : {}).id;
+    return () => id;
+  };
+  const titleOf = (id: string) => plainText(store.blocks.get(id)?.text);
+  const openPage = (id: string) => contextOfRoute({ name: "page", id }, new Map([[id, titleOf(id)]]))!;
+  const markedOn = (id: string, block: string) => markedContext({ id, title: titleOf(id) }, { blocks: [block], text: titleOf(block) });
   const assignRow = (row: string) => { setValue(store, row, t.person, pv("person", [agentPerson(MAIN_AGENT_ID)])); return () => server.runs().find(r => r.data.taskRowID === row)?.id; };
   const ofRoutine = (id: string) => () => server.runs().find(r => r.data.scheduleID === id)?.id;
   return {
-    app, server, store, t, projectID, box, settle, connect, issue, ask, assignRow, ofRoutine, code,
+    app, server, store, t, projectID, box, bodies, settle, connect, issue, ask, openPage, markedOn, assignRow, ofRoutine, code,
     /** Projekte mit Ordner: dort arbeitet die CLI. */
     useFolder: () => { folder = code; server.updateProject(projectID, { codeFolder: code }); },
     useRoot: () => { folder = undefined; },

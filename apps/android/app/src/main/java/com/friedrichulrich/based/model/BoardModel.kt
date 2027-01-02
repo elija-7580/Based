@@ -36,7 +36,10 @@ import kotlinx.serialization.Serializable
     @Serializable data class Row(val id: String, val label: String, val colors: List<Ink>)
     /** Another `key`: something else is chosen. */
     @Serializable data class Chosen(val key: Int = 0, val title: String, val rows: List<Row>, val actions: List<RowAction>)
-    @Serializable data class Slide(val at: Int, val of: Int, val title: String)
+    /** `box`: where the frame lies on the board, x, y, width and height. */
+    @Serializable data class Slide(val at: Int, val of: Int, val title: String, val box: List<Double>? = null) {
+        val frame: BoardRect? get() = box?.let(BoardRect::of)?.takeIf { it.w > 0 && it.h > 0 }
+    }
     /** The text being written. `at` is x, y, width and height on the board, all sizes are those at zoom 1. */
     @Serializable data class Edit(
         val key: Int, val kind: String, val at: List<Double>, val text: String, val size: Double, val weight: Int, val leading: Double, val pad: Double, val ink: String,
@@ -106,6 +109,16 @@ fun boardHandles(frame: BoardRect, sides: Boolean = min(frame.w, frame.h) >= 36)
     val corners = listOf(BoardPoint(frame.x, frame.y), BoardPoint(frame.right, frame.y), BoardPoint(frame.right, frame.bottom), BoardPoint(frame.x, frame.bottom))
     if (!sides) return corners
     return corners + listOf(BoardPoint(middle.x, frame.y), BoardPoint(frame.right, middle.y), BoardPoint(middle.x, frame.bottom), BoardPoint(frame.x, middle.y))
+}
+
+/** Where a finger meets an object without moving the board: its middle, or the middle of what `seen` shows of it. Null when that is nothing. */
+fun reach(box: BoardRect, seen: BoardRect): BoardPoint? = if (seen.holds(box.middle)) box.middle else box.cut(seen)?.middle
+
+/** What a screen reader finds. Whatever is on the screen (`here`) can be reached, the others only as far as they fill the list up to
+ *  `most`. Without a screen reader nobody asks for so many. */
+fun <T> heard(here: List<T>, there: List<T>, most: Int, listens: Boolean): List<T> {
+    val all = if (listens) here else here.take(most)
+    return if (all.size < most) all + there.take(most - all.size) else all
 }
 
 /** The zoom to write at: close enough to be read, and as far as the letters allow it no wider than the screen. `now` is the one

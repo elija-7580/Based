@@ -89,7 +89,7 @@ export function chatgptStatus(input: { agentEnabled: boolean; path: string | und
 
 // MARK: Chat-Engine über den Server
 
-const SERVER_TOO_OLD = "This run contains text from someone else, and this server is too old to keep your mail and calendar out of it. Update your server, or choose a model with an API key.";
+const SERVER_TOO_OLD = "This run contains text from someone else, and the server that should run it is too old to limit what it may use. Update Based there, or choose a model with an API key.";
 
 /** Was die Engine vom Server braucht (erfüllt `CodingClient`). */
 export interface CodexChatBackend {
@@ -235,8 +235,9 @@ export class CodexChatEngine implements ChatEngine {
       throw new AbortError();
     }
     if (view.state === "failed") throw new Error(`${this.agentName} could not start: ${view.error ?? "unknown error"}`);
-    // Ein älterer Server übergeht die Kennung und gäbe dem Lauf alle Werkzeuge.
-    if (this.o.run?.personal === false && view.run !== this.o.run.id) {
+    // Ein älterer Server übergeht, was er nicht kennt, und gäbe dem Lauf alle Werkzeuge, Dateien und Befehle.
+    const { run } = this.o;
+    if ((run?.personal === false && view.run !== run.id) || (run?.computes === false && view.contained !== true)) {
       await b.close(view.id).catch(() => undefined);
       throw new Error(SERVER_TOO_OLD);
     }
