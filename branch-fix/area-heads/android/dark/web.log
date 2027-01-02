@@ -3,10 +3,7 @@ Lockfile is up to date, resolution step is skipped
 Progress: resolved 1, reused 0, downloaded 0, added 0
 Packages: +629
 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-Progress: resolved 629, reused 624, downloaded 0, added 342
-Progress: resolved 629, reused 624, downloaded 0, added 618
-Progress: resolved 629, reused 624, downloaded 0, added 627
-Progress: resolved 629, reused 624, downloaded 0, added 628
+Progress: resolved 629, reused 624, downloaded 0, added 511
 Progress: resolved 629, reused 624, downloaded 0, added 629, done
 
 devDependencies:
@@ -27,17 +24,12 @@ devDependencies:
 │   to run scripts.                                                            │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-Done in 5.7s using pnpm v10.28.0
+Done in 3.2s using pnpm v10.28.0
 
 > @based/web@0.0.0 build /home/runner/work/Based/Based/apps/web
 > node --max-old-space-size=4096 node_modules/vite/bin/vite.js build
 
 [36mvite v6.4.6 [32mbuilding for production...[36m[39m
-[33m../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
-
-"// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
-
-in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.[39m
 [33m../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
 
 "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
@@ -45,6 +37,11 @@ in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contain
  * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
 
 in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.[39m
+[33m../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
+
+"// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+
+in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.[39m
 [33m../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
 
 "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
@@ -72,6 +69,18 @@ in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" cont
 "// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
 
 in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.[39m
+[33m../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
+
+"// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+
+in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.[39m
+[33m../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
+
+"/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+ * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+ * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+
+in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.[39m
 [33m../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
 
 "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
@@ -108,19 +117,7 @@ in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" cont
 "// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
 
 in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.[39m
-[33m../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
-
-"/** Anchors a pattern source. The interpolation lives here rather than at the call site because
- * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
- * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
-
-in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.[39m
-[33m../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
-
-"// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
-
-in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.[39m
-[32m✓[39m 4721 modules transformed.
+[32m✓[39m 4727 modules transformed.
 Initially, there are
 492 chunks, of which
 145 are below minChunkSize.
@@ -164,7 +161,7 @@ rendering chunks...
 (!) /home/runner/work/Based/Based/apps/web/src/inbox/capture.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/capture/outbox.ts, /home/runner/work/Based/Based/apps/web/src/inbox/CaptureDialog.tsx, /home/runner/work/Based/Based/apps/web/src/inbox/VoiceNote.tsx, /home/runner/work/Based/Based/apps/web/src/phone/PhoneCapture.tsx, dynamic import will not move module into another chunk.
 [39m
 [33m[plugin vite:reporter] 
-(!) /home/runner/work/Based/Based/apps/web/src/shell/reportUI.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/shell/ViewBoundary.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/App.tsx, /home/runner/work/Based/Based/apps/web/src/components/ReportProblem.tsx, /home/runner/work/Based/Based/apps/web/src/screens/settings/diagnostics.tsx, dynamic import will not move module into another chunk.
+(!) /home/runner/work/Based/Based/apps/web/src/shell/reportUI.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/shell/ViewBoundary.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/App.tsx, /home/runner/work/Based/Based/apps/web/src/components/ReportProblem.tsx, /home/runner/work/Based/Based/apps/web/src/screens/settings/diagnostics.tsx, /home/runner/work/Based/Based/apps/web/src/shell/ReportProblemHost.tsx, dynamic import will not move module into another chunk.
 [39m
 [33m[plugin vite:reporter] 
 (!) /home/runner/work/Based/Based/apps/web/src/mobile/nativeInbox.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx, /home/runner/work/Based/Based/apps/web/src/mobile/nativeFeel.ts, /home/runner/work/Based/Based/apps/web/src/mobile/nativePairing.ts, /home/runner/work/Based/Based/apps/web/src/mobile/nativeRecording.ts, /home/runner/work/Based/Based/apps/web/src/screens/settings/PhoneSection.tsx, dynamic import will not move module into another chunk.
@@ -329,376 +326,376 @@ computing gzip size...
 [2mdist/[22m[2massets/[22m[35maskCard-BSGEDtXn.css                                    [39m[1m[2m    27.94 kB[22m[1m[22m[2m │ gzip:     5.22 kB[22m
 [2mdist/[22m[2massets/[22m[35mkatex-BRni1ftn.css                                      [39m[1m[2m    30.26 kB[22m[1m[22m[2m │ gzip:     8.10 kB[22m
 [2mdist/[22m[2massets/[22m[35mHome-CSuyJ6eW.css                                       [39m[1m[2m    32.00 kB[22m[1m[22m[2m │ gzip:     5.78 kB[22m
-[2mdist/[22m[2massets/[22m[35mindex-BHdA6jk-.css                                      [39m[1m[2m   585.50 kB[22m[1m[22m[2m │ gzip:    98.35 kB[22m
-[2mdist/[22m[2massets/[22m[36mchunk-2Q5K7J3B-CzSCLONH.js                              [39m[1m[2m     0.20 kB[22m[1m[22m[2m │ gzip:     0.17 kB[22m
-[2mdist/[22m[2massets/[22m[36mlistHints-CEcz-U_2.js                                   [39m[1m[2m     0.29 kB[22m[1m[22m[2m │ gzip:     0.21 kB[22m
+[2mdist/[22m[2massets/[22m[35mindex-DlwPWRIO.css                                      [39m[1m[2m   586.36 kB[22m[1m[22m[2m │ gzip:    98.53 kB[22m
+[2mdist/[22m[2massets/[22m[36mchunk-2Q5K7J3B-lsgxlTqW.js                              [39m[1m[2m     0.20 kB[22m[1m[22m[2m │ gzip:     0.17 kB[22m
+[2mdist/[22m[2massets/[22m[36mlistHints-BCmNN_zm.js                                   [39m[1m[2m     0.29 kB[22m[1m[22m[2m │ gzip:     0.21 kB[22m
 [2mdist/[22m[2massets/[22m[36mteam-CRhP5G1C.js                                        [39m[1m[2m     0.29 kB[22m[1m[22m[2m │ gzip:     0.20 kB[22m
-[2mdist/[22m[2massets/[22m[36mFold-PWfVOtxp.js                                        [39m[1m[2m     0.30 kB[22m[1m[22m[2m │ gzip:     0.24 kB[22m
-[2mdist/[22m[2massets/[22m[36mchunk-JWPE2WC7-Ch7PS1h6.js                              [39m[1m[2m     0.30 kB[22m[1m[22m[2m │ gzip:     0.22 kB[22m
+[2mdist/[22m[2massets/[22m[36mFold-BHi_qSdX.js                                        [39m[1m[2m     0.30 kB[22m[1m[22m[2m │ gzip:     0.23 kB[22m
+[2mdist/[22m[2massets/[22m[36mchunk-JWPE2WC7-CzXTA0lc.js                              [39m[1m[2m     0.30 kB[22m[1m[22m[2m │ gzip:     0.21 kB[22m
 [2mdist/[22m[2massets/[22m[36mapp-ByiSUGWd.js                                         [39m[1m[2m     0.31 kB[22m[1m[22m[2m │ gzip:     0.23 kB[22m
-[2mdist/[22m[2massets/[22m[36mswimlanesDiagram-VR7AAH4N-Bx5S_TbX.js                   [39m[1m[2m     0.41 kB[22m[1m[22m[2m │ gzip:     0.31 kB[22m
-[2mdist/[22m[2massets/[22m[36mMenuBottomSheet-ChfAnMtQ.js                             [39m[1m[2m     0.72 kB[22m[1m[22m[2m │ gzip:     0.45 kB[22m
-[2mdist/[22m[2massets/[22m[36msizeCapture-INFHLROL-P7b4NL4O.js                        [39m[1m[2m     1.00 kB[22m[1m[22m[2m │ gzip:     0.57 kB[22m
-[2mdist/[22m[2massets/[22m[36mMeetingPrompt-w7UOEK0c.js                               [39m[1m[2m     1.18 kB[22m[1m[22m[2m │ gzip:     0.58 kB[22m
+[2mdist/[22m[2massets/[22m[36mswimlanesDiagram-VR7AAH4N-DIYp9k1u.js                   [39m[1m[2m     0.41 kB[22m[1m[22m[2m │ gzip:     0.30 kB[22m
+[2mdist/[22m[2massets/[22m[36mMenuBottomSheet-DSGI21TK.js                             [39m[1m[2m     0.72 kB[22m[1m[22m[2m │ gzip:     0.45 kB[22m
+[2mdist/[22m[2massets/[22m[36msizeCapture-INFHLROL-DIxZ38L2.js                        [39m[1m[2m     1.00 kB[22m[1m[22m[2m │ gzip:     0.57 kB[22m
+[2mdist/[22m[2massets/[22m[36mMeetingPrompt-WFElVxkC.js                               [39m[1m[2m     1.18 kB[22m[1m[22m[2m │ gzip:     0.58 kB[22m
 [2mdist/[22m[2massets/[22m[36mdist-js-DyIns2fo.js                                     [39m[1m[2m     1.23 kB[22m[1m[22m[2m │ gzip:     0.54 kB[22m
-[2mdist/[22m[2massets/[22m[36mSkeleton-CXgKxlod.js                                    [39m[1m[2m     1.33 kB[22m[1m[22m[2m │ gzip:     0.71 kB[22m
+[2mdist/[22m[2massets/[22m[36mSkeleton-CED63bTv.js                                    [39m[1m[2m     1.33 kB[22m[1m[22m[2m │ gzip:     0.71 kB[22m
 [2mdist/[22m[2massets/[22m[36mindex-DDqWfThJ.js                                       [39m[1m[2m     1.37 kB[22m[1m[22m[2m │ gzip:     0.57 kB[22m
-[2mdist/[22m[2massets/[22m[36museHighlightedOptionScroll-D8omLKNA.js                  [39m[1m[2m     1.38 kB[22m[1m[22m[2m │ gzip:     0.62 kB[22m
+[2mdist/[22m[2massets/[22m[36museHighlightedOptionScroll-Bmf-L4jF.js                  [39m[1m[2m     1.38 kB[22m[1m[22m[2m │ gzip:     0.62 kB[22m
 [2mdist/[22m[2massets/[22m[36mevent-D1yNZLn8.js                                       [39m[1m[2m     1.41 kB[22m[1m[22m[2m │ gzip:     0.67 kB[22m
-[2mdist/[22m[2massets/[22m[36mlink-preview-BbDQe3dG.js                                [39m[1m[2m     1.43 kB[22m[1m[22m[2m │ gzip:     0.78 kB[22m
+[2mdist/[22m[2massets/[22m[36mlink-preview-DB5RkBib.js                                [39m[1m[2m     1.43 kB[22m[1m[22m[2m │ gzip:     0.78 kB[22m
 [2mdist/[22m[2massets/[22m[36mdist-js-C5EOafEh.js                                     [39m[1m[2m     1.44 kB[22m[1m[22m[2m │ gzip:     0.50 kB[22m
-[2mdist/[22m[2massets/[22m[36moutbox-DGfLS5sF.js                                      [39m[1m[2m     1.46 kB[22m[1m[22m[2m │ gzip:     0.86 kB[22m
-[2mdist/[22m[2massets/[22m[36mNativeName-qDVZEPF8.js                                  [39m[1m[2m     1.47 kB[22m[1m[22m[2m │ gzip:     0.82 kB[22m
+[2mdist/[22m[2massets/[22m[36moutbox-BTQiNfqQ.js                                      [39m[1m[2m     1.46 kB[22m[1m[22m[2m │ gzip:     0.86 kB[22m
+[2mdist/[22m[2massets/[22m[36mNativeName-BVKbrc_d.js                                  [39m[1m[2m     1.47 kB[22m[1m[22m[2m │ gzip:     0.83 kB[22m
 [2mdist/[22m[2massets/[22m[36maskCard-D7lHBRwG.js                                     [39m[1m[2m     1.51 kB[22m[1m[22m[2m │ gzip:     0.76 kB[22m
-[2mdist/[22m[2massets/[22m[36mselectionPanel-B7ygC87C.js                              [39m[1m[2m     1.52 kB[22m[1m[22m[2m │ gzip:     0.77 kB[22m
-[2mdist/[22m[2massets/[22m[36museKeptDraft-jBNMJG4X.js                                [39m[1m[2m     1.57 kB[22m[1m[22m[2m │ gzip:     0.80 kB[22m
-[2mdist/[22m[2massets/[22m[36mlistKeys-mLrERGKS.js                                    [39m[1m[2m     1.59 kB[22m[1m[22m[2m │ gzip:     0.84 kB[22m
-[2mdist/[22m[2massets/[22m[36mrailroadDiagram-O6MQD6OU-C95_1BmJ.js                    [39m[1m[2m     1.61 kB[22m[1m[22m[2m │ gzip:     0.76 kB[22m
-[2mdist/[22m[2massets/[22m[36mdrawing-tlaxAhzF.js                                     [39m[1m[2m     1.65 kB[22m[1m[22m[2m │ gzip:     0.86 kB[22m
-[2mdist/[22m[2massets/[22m[36mcomposeMention-CTCwUitT.js                              [39m[1m[2m     1.66 kB[22m[1m[22m[2m │ gzip:     0.81 kB[22m
-[2mdist/[22m[2massets/[22m[36mmore-UPvaPNTQ.js                                        [39m[1m[2m     1.67 kB[22m[1m[22m[2m │ gzip:     0.84 kB[22m
-[2mdist/[22m[2massets/[22m[36mPanelSearchInput-BOZ7sX5K.js                            [39m[1m[2m     1.67 kB[22m[1m[22m[2m │ gzip:     1.03 kB[22m
-[2mdist/[22m[2massets/[22m[36mRunApproval-5GOoJaqu.js                                 [39m[1m[2m     1.68 kB[22m[1m[22m[2m │ gzip:     0.92 kB[22m
-[2mdist/[22m[2massets/[22m[36mrow-match-CYWENRPG.js                                   [39m[1m[2m     1.68 kB[22m[1m[22m[2m │ gzip:     0.87 kB[22m
-[2mdist/[22m[2massets/[22m[36mfieldlist-DRspI8gs.js                                   [39m[1m[2m     1.70 kB[22m[1m[22m[2m │ gzip:     0.75 kB[22m
-[2mdist/[22m[2massets/[22m[36mequation-DBEdEbWQ.js                                    [39m[1m[2m     1.72 kB[22m[1m[22m[2m │ gzip:     0.92 kB[22m
-[2mdist/[22m[2massets/[22m[36mDeleteAccount-BBYBc_lX.js                               [39m[1m[2m     1.74 kB[22m[1m[22m[2m │ gzip:     0.94 kB[22m
-[2mdist/[22m[2massets/[22m[36msupport-DhrP1YTQ.js                                     [39m[1m[2m     1.79 kB[22m[1m[22m[2m │ gzip:     0.97 kB[22m
-[2mdist/[22m[2massets/[22m[36mabnfDiagram-VCTEODGH-CL14lcyl.js                        [39m[1m[2m     1.81 kB[22m[1m[22m[2m │ gzip:     0.89 kB[22m
-[2mdist/[22m[2massets/[22m[36mmodalFocus-M7n-vWx4.js                                  [39m[1m[2m     1.85 kB[22m[1m[22m[2m │ gzip:     1.08 kB[22m
-[2mdist/[22m[2massets/[22m[36mcrashReport-CJGCcczR.js                                 [39m[1m[2m     1.87 kB[22m[1m[22m[2m │ gzip:     0.99 kB[22m
-[2mdist/[22m[2massets/[22m[36mchunk-F27PBJKO-C3lKkTV_.js                              [39m[1m[2m     1.89 kB[22m[1m[22m[2m │ gzip:     0.84 kB[22m
-[2mdist/[22m[2massets/[22m[36mMenuBottomSheetActionList-BWQErWOh.js                   [39m[1m[2m     1.89 kB[22m[1m[22m[2m │ gzip:     1.03 kB[22m
-[2mdist/[22m[2massets/[22m[36mticker-B1t27sPv.js                                      [39m[1m[2m     1.91 kB[22m[1m[22m[2m │ gzip:     1.00 kB[22m
-[2mdist/[22m[2massets/[22m[36mpegDiagram-XKGWAZYB-BzuCIq8L.js                         [39m[1m[2m     1.96 kB[22m[1m[22m[2m │ gzip:     0.92 kB[22m
-[2mdist/[22m[2massets/[22m[36mebnfDiagram-PWID7BFC-B4aIPEwS.js                        [39m[1m[2m     2.01 kB[22m[1m[22m[2m │ gzip:     0.88 kB[22m
-[2mdist/[22m[2massets/[22m[36mTooltip-B0wl5YFm.js                                     [39m[1m[2m     2.03 kB[22m[1m[22m[2m │ gzip:     0.93 kB[22m
-[2mdist/[22m[2massets/[22m[36mwatchInbox-B2pFKKrx.js                                  [39m[1m[2m     2.05 kB[22m[1m[22m[2m │ gzip:     1.05 kB[22m
+[2mdist/[22m[2massets/[22m[36mselectionPanel-CIoGTbXn.js                              [39m[1m[2m     1.52 kB[22m[1m[22m[2m │ gzip:     0.77 kB[22m
+[2mdist/[22m[2massets/[22m[36museKeptDraft-DEjlI_HR.js                                [39m[1m[2m     1.56 kB[22m[1m[22m[2m │ gzip:     0.80 kB[22m
+[2mdist/[22m[2massets/[22m[36mlistKeys-DX610ih6.js                                    [39m[1m[2m     1.59 kB[22m[1m[22m[2m │ gzip:     0.84 kB[22m
+[2mdist/[22m[2massets/[22m[36mrailroadDiagram-O6MQD6OU-Dd6-v0MX.js                    [39m[1m[2m     1.61 kB[22m[1m[22m[2m │ gzip:     0.76 kB[22m
+[2mdist/[22m[2massets/[22m[36mdrawing-CkT59AnB.js                                     [39m[1m[2m     1.65 kB[22m[1m[22m[2m │ gzip:     0.86 kB[22m
+[2mdist/[22m[2massets/[22m[36mcomposeMention-BEGcRqjc.js                              [39m[1m[2m     1.66 kB[22m[1m[22m[2m │ gzip:     0.81 kB[22m
+[2mdist/[22m[2massets/[22m[36mmore-BVUMEeEB.js                                        [39m[1m[2m     1.67 kB[22m[1m[22m[2m │ gzip:     0.84 kB[22m
+[2mdist/[22m[2massets/[22m[36mPanelSearchInput-SWg8kGRF.js                            [39m[1m[2m     1.67 kB[22m[1m[22m[2m │ gzip:     1.03 kB[22m
+[2mdist/[22m[2massets/[22m[36mRunApproval-BSie7Mie.js                                 [39m[1m[2m     1.68 kB[22m[1m[22m[2m │ gzip:     0.93 kB[22m
+[2mdist/[22m[2massets/[22m[36mrow-match-88VrFkSY.js                                   [39m[1m[2m     1.68 kB[22m[1m[22m[2m │ gzip:     0.87 kB[22m
+[2mdist/[22m[2massets/[22m[36mfieldlist-aCsTwuH-.js                                   [39m[1m[2m     1.70 kB[22m[1m[22m[2m │ gzip:     0.76 kB[22m
+[2mdist/[22m[2massets/[22m[36mequation-BGTk439V.js                                    [39m[1m[2m     1.72 kB[22m[1m[22m[2m │ gzip:     0.92 kB[22m
+[2mdist/[22m[2massets/[22m[36mDeleteAccount-DVNZaDzB.js                               [39m[1m[2m     1.74 kB[22m[1m[22m[2m │ gzip:     0.94 kB[22m
+[2mdist/[22m[2massets/[22m[36msupport-ChjG3ZFW.js                                     [39m[1m[2m     1.79 kB[22m[1m[22m[2m │ gzip:     0.97 kB[22m
+[2mdist/[22m[2massets/[22m[36mabnfDiagram-VCTEODGH-C9VNeGFJ.js                        [39m[1m[2m     1.81 kB[22m[1m[22m[2m │ gzip:     0.89 kB[22m
+[2mdist/[22m[2massets/[22m[36mmodalFocus-ET_06_px.js                                  [39m[1m[2m     1.85 kB[22m[1m[22m[2m │ gzip:     1.08 kB[22m
+[2mdist/[22m[2massets/[22m[36mcrashReport-CwcOWowV.js                                 [39m[1m[2m     1.87 kB[22m[1m[22m[2m │ gzip:     0.99 kB[22m
+[2mdist/[22m[2massets/[22m[36mchunk-F27PBJKO-CBONWjwo.js                              [39m[1m[2m     1.89 kB[22m[1m[22m[2m │ gzip:     0.84 kB[22m
+[2mdist/[22m[2massets/[22m[36mMenuBottomSheetActionList-BhkbIeJi.js                   [39m[1m[2m     1.89 kB[22m[1m[22m[2m │ gzip:     1.03 kB[22m
+[2mdist/[22m[2massets/[22m[36mticker-BeTRCB-O.js                                      [39m[1m[2m     1.91 kB[22m[1m[22m[2m │ gzip:     1.00 kB[22m
+[2mdist/[22m[2massets/[22m[36mpegDiagram-XKGWAZYB-BYFKCk9Z.js                         [39m[1m[2m     1.96 kB[22m[1m[22m[2m │ gzip:     0.93 kB[22m
+[2mdist/[22m[2massets/[22m[36mebnfDiagram-PWID7BFC-ngQ_C2Ze.js                        [39m[1m[2m     2.01 kB[22m[1m[22m[2m │ gzip:     0.88 kB[22m
+[2mdist/[22m[2massets/[22m[36mTooltip-CgEbpHm5.js                                     [39m[1m[2m     2.03 kB[22m[1m[22m[2m │ gzip:     0.93 kB[22m
+[2mdist/[22m[2massets/[22m[36mwatchInbox-Bnl8f1sl.js                                  [39m[1m[2m     2.05 kB[22m[1m[22m[2m │ gzip:     1.05 kB[22m
 [2mdist/[22m[2massets/[22m[36mdpi-B0-H9Naa.js                                         [39m[1m[2m     2.06 kB[22m[1m[22m[2m │ gzip:     0.48 kB[22m
-[2mdist/[22m[2massets/[22m[36mfiles-DzvTUk6Q.js                                       [39m[1m[2m     2.11 kB[22m[1m[22m[2m │ gzip:     0.88 kB[22m
+[2mdist/[22m[2massets/[22m[36mfiles-KS4VnkuG.js                                       [39m[1m[2m     2.11 kB[22m[1m[22m[2m │ gzip:     0.88 kB[22m
 [2mdist/[22m[2massets/[22m[36mdist-js-BPwaXg1R.js                                     [39m[1m[2m     2.13 kB[22m[1m[22m[2m │ gzip:     0.95 kB[22m
-[2mdist/[22m[2massets/[22m[36mwatchReview-CYcxrXQP.js                                 [39m[1m[2m     2.16 kB[22m[1m[22m[2m │ gzip:     1.10 kB[22m
-[2mdist/[22m[2massets/[22m[36mfields-Ci33Uh4K.js                                      [39m[1m[2m     2.16 kB[22m[1m[22m[2m │ gzip:     1.03 kB[22m
-[2mdist/[22m[2massets/[22m[36mnotify-CiE0IHOK.js                                      [39m[1m[2m     2.19 kB[22m[1m[22m[2m │ gzip:     1.18 kB[22m
+[2mdist/[22m[2massets/[22m[36mwatchReview-D-bDWpZn.js                                 [39m[1m[2m     2.16 kB[22m[1m[22m[2m │ gzip:     1.10 kB[22m
+[2mdist/[22m[2massets/[22m[36mfields-D89_Cyju.js                                      [39m[1m[2m     2.16 kB[22m[1m[22m[2m │ gzip:     1.03 kB[22m
+[2mdist/[22m[2massets/[22m[36mnotify-BWgWBabm.js                                      [39m[1m[2m     2.19 kB[22m[1m[22m[2m │ gzip:     1.18 kB[22m
 [2mdist/[22m[2massets/[22m[36mdist-js-OEMzSx9E.js                                     [39m[1m[2m     2.20 kB[22m[1m[22m[2m │ gzip:     0.81 kB[22m
-[2mdist/[22m[2massets/[22m[36mModelState-CPQ2psVh.js                                  [39m[1m[2m     2.22 kB[22m[1m[22m[2m │ gzip:     0.95 kB[22m
-[2mdist/[22m[2massets/[22m[36mbatchSelection-U13bkGHK.js                              [39m[1m[2m     2.22 kB[22m[1m[22m[2m │ gzip:     1.11 kB[22m
-[2mdist/[22m[2massets/[22m[36mGuestWaiting-DtSjTf6e.js                                [39m[1m[2m     2.29 kB[22m[1m[22m[2m │ gzip:     1.27 kB[22m
-[2mdist/[22m[2massets/[22m[36mGuestRevoked-DMfc-RTj.js                                [39m[1m[2m     2.30 kB[22m[1m[22m[2m │ gzip:     1.15 kB[22m
-[2mdist/[22m[2massets/[22m[36museTranscription-BWshl-Jg.js                            [39m[1m[2m     2.35 kB[22m[1m[22m[2m │ gzip:     1.12 kB[22m
-[2mdist/[22m[2massets/[22m[36mtext-BZMh_pws.js                                        [39m[1m[2m     2.40 kB[22m[1m[22m[2m │ gzip:     1.06 kB[22m
-[2mdist/[22m[2massets/[22m[36mSection-DnQhjgNu.js                                     [39m[1m[2m     2.40 kB[22m[1m[22m[2m │ gzip:     1.18 kB[22m
-[2mdist/[22m[2massets/[22m[36mTeamspaceDialog-Yh357RCb.js                             [39m[1m[2m     2.41 kB[22m[1m[22m[2m │ gzip:     1.25 kB[22m
-[2mdist/[22m[2massets/[22m[36mpersonalIssues-B8iFiMIM.js                              [39m[1m[2m     2.41 kB[22m[1m[22m[2m │ gzip:     1.37 kB[22m
-[2mdist/[22m[2massets/[22m[36mprojection-CzpS_YFR.js                                  [39m[1m[2m     2.42 kB[22m[1m[22m[2m │ gzip:     1.16 kB[22m
-[2mdist/[22m[2massets/[22m[36mdue-foWHa22J.js                                         [39m[1m[2m     2.43 kB[22m[1m[22m[2m │ gzip:     1.24 kB[22m
-[2mdist/[22m[2massets/[22m[36mpreUpdate-C-fy-fbp.js                                   [39m[1m[2m     2.47 kB[22m[1m[22m[2m │ gzip:     1.25 kB[22m
-[2mdist/[22m[2massets/[22m[36mmodel-Kn64Ob0A.js                                       [39m[1m[2m     2.53 kB[22m[1m[22m[2m │ gzip:     1.07 kB[22m
-[2mdist/[22m[2massets/[22m[36mDevOverlay-BZA_-JO8.js                                  [39m[1m[2m     2.54 kB[22m[1m[22m[2m │ gzip:     1.18 kB[22m
-[2mdist/[22m[2massets/[22m[36mRunWait-Dxhd6uF_.js                                     [39m[1m[2m     2.55 kB[22m[1m[22m[2m │ gzip:     1.29 kB[22m
-[2mdist/[22m[2massets/[22m[36mIssueReview-Co2poyfZ.js                                 [39m[1m[2m     2.55 kB[22m[1m[22m[2m │ gzip:     1.12 kB[22m
-[2mdist/[22m[2massets/[22m[36mmacAccounts-DmnTc5RZ.js                                 [39m[1m[2m     2.56 kB[22m[1m[22m[2m │ gzip:     1.29 kB[22m
-[2mdist/[22m[2massets/[22m[36mmentionText-BJQfoBw3.js                                 [39m[1m[2m     2.62 kB[22m[1m[22m[2m │ gzip:     1.26 kB[22m
-[2mdist/[22m[2massets/[22m[36mRunWritten-DojR8ZIe.js                                  [39m[1m[2m     2.63 kB[22m[1m[22m[2m │ gzip:     1.24 kB[22m
-[2mdist/[22m[2massets/[22m[36mreader-BrLcjd43.js                                      [39m[1m[2m     2.64 kB[22m[1m[22m[2m │ gzip:     1.35 kB[22m
-[2mdist/[22m[2massets/[22m[36mNativeFields-D9-HA3LR.js                                [39m[1m[2m     2.64 kB[22m[1m[22m[2m │ gzip:     1.42 kB[22m
-[2mdist/[22m[2massets/[22m[36mLogoIntro-Bel9epX_.js                                   [39m[1m[2m     2.66 kB[22m[1m[22m[2m │ gzip:     1.31 kB[22m
-[2mdist/[22m[2massets/[22m[36munassign-BZum1INE.js                                    [39m[1m[2m     2.68 kB[22m[1m[22m[2m │ gzip:     1.32 kB[22m
-[2mdist/[22m[2massets/[22m[36mNativeLibrary-DrQiMjxt.js                               [39m[1m[2m     2.68 kB[22m[1m[22m[2m │ gzip:     1.31 kB[22m
-[2mdist/[22m[2massets/[22m[36moffer-DtB0WTny.js                                       [39m[1m[2m     2.70 kB[22m[1m[22m[2m │ gzip:     1.34 kB[22m
-[2mdist/[22m[2massets/[22m[36mQuestionChoices-CKCAqAy_.js                             [39m[1m[2m     2.72 kB[22m[1m[22m[2m │ gzip:     1.30 kB[22m
-[2mdist/[22m[2massets/[22m[36mcrashReport-DoFDC_I8.js                                 [39m[1m[2m     2.72 kB[22m[1m[22m[2m │ gzip:     1.34 kB[22m
-[2mdist/[22m[2massets/[22m[36manywhereStart-DWr4Dj7D.js                               [39m[1m[2m     2.73 kB[22m[1m[22m[2m │ gzip:     1.29 kB[22m
-[2mdist/[22m[2massets/[22m[36mDevicePicker-CLoz3isJ.js                                [39m[1m[2m     2.73 kB[22m[1m[22m[2m │ gzip:     1.42 kB[22m
-[2mdist/[22m[2massets/[22m[36msynced-D2vZG7tb.js                                      [39m[1m[2m     2.75 kB[22m[1m[22m[2m │ gzip:     1.19 kB[22m
-[2mdist/[22m[2massets/[22m[36mFilePreview-CEVgiXa2.js                                 [39m[1m[2m     2.80 kB[22m[1m[22m[2m │ gzip:     1.19 kB[22m
-[2mdist/[22m[2massets/[22m[36mhaptics-Dba3UhTo.js                                     [39m[1m[2m     2.85 kB[22m[1m[22m[2m │ gzip:     1.02 kB[22m
-[2mdist/[22m[2massets/[22m[36manswerBlocks-DvIiZK1o.js                                [39m[1m[2m     2.86 kB[22m[1m[22m[2m │ gzip:     1.48 kB[22m
-[2mdist/[22m[2massets/[22m[36mopenWeb-k5XB7-NL.js                                     [39m[1m[2m     2.87 kB[22m[1m[22m[2m │ gzip:     1.55 kB[22m
-[2mdist/[22m[2massets/[22m[36mLinkedTask-DriFe1g8.js                                  [39m[1m[2m     2.88 kB[22m[1m[22m[2m │ gzip:     1.39 kB[22m
-[2mdist/[22m[2massets/[22m[36mevents-DrRaa_Bh.js                                      [39m[1m[2m     2.97 kB[22m[1m[22m[2m │ gzip:     1.17 kB[22m
-[2mdist/[22m[2massets/[22m[36mMeetings-C5dX9ubQ.js                                    [39m[1m[2m     3.03 kB[22m[1m[22m[2m │ gzip:     1.53 kB[22m
-[2mdist/[22m[2massets/[22m[36mEventReminders-6K-mU1rK.js                              [39m[1m[2m     3.07 kB[22m[1m[22m[2m │ gzip:     1.66 kB[22m
-[2mdist/[22m[2massets/[22m[36mpenWriting-CKYoBr79.js                                  [39m[1m[2m     3.08 kB[22m[1m[22m[2m │ gzip:     1.17 kB[22m
-[2mdist/[22m[2massets/[22m[36mRunRowBody-Bm2ZreDl.js                                  [39m[1m[2m     3.10 kB[22m[1m[22m[2m │ gzip:     1.61 kB[22m
-[2mdist/[22m[2massets/[22m[36mLink-ReXJKSIQ.js                                        [39m[1m[2m     3.11 kB[22m[1m[22m[2m │ gzip:     1.47 kB[22m
-[2mdist/[22m[2massets/[22m[36mConnectionForm-DuMuL0n1.js                              [39m[1m[2m     3.12 kB[22m[1m[22m[2m │ gzip:     1.31 kB[22m
-[2mdist/[22m[2massets/[22m[36mTerminalView-BhSJn0Dw.js                                [39m[1m[2m     3.23 kB[22m[1m[22m[2m │ gzip:     1.74 kB[22m
-[2mdist/[22m[2massets/[22m[36mwhisper-C7u6gq9H.js                                     [39m[1m[2m     3.32 kB[22m[1m[22m[2m │ gzip:     1.61 kB[22m
-[2mdist/[22m[2massets/[22m[36mfiling-BfqVNL-p.js                                      [39m[1m[2m     3.40 kB[22m[1m[22m[2m │ gzip:     1.72 kB[22m
+[2mdist/[22m[2massets/[22m[36mModelState-KDSDnKRQ.js                                  [39m[1m[2m     2.22 kB[22m[1m[22m[2m │ gzip:     0.95 kB[22m
+[2mdist/[22m[2massets/[22m[36mbatchSelection-CPSt1a4h.js                              [39m[1m[2m     2.22 kB[22m[1m[22m[2m │ gzip:     1.11 kB[22m
+[2mdist/[22m[2massets/[22m[36mGuestWaiting-0sR0xHOe.js                                [39m[1m[2m     2.29 kB[22m[1m[22m[2m │ gzip:     1.27 kB[22m
+[2mdist/[22m[2massets/[22m[36mGuestRevoked-QsoNstH8.js                                [39m[1m[2m     2.30 kB[22m[1m[22m[2m │ gzip:     1.15 kB[22m
+[2mdist/[22m[2massets/[22m[36museTranscription-BhQpXkeJ.js                            [39m[1m[2m     2.35 kB[22m[1m[22m[2m │ gzip:     1.12 kB[22m
+[2mdist/[22m[2massets/[22m[36mtext-Bp3AxO47.js                                        [39m[1m[2m     2.40 kB[22m[1m[22m[2m │ gzip:     1.06 kB[22m
+[2mdist/[22m[2massets/[22m[36mSection-C0GGWI61.js                                     [39m[1m[2m     2.40 kB[22m[1m[22m[2m │ gzip:     1.18 kB[22m
+[2mdist/[22m[2massets/[22m[36mTeamspaceDialog-znjAvgWb.js                             [39m[1m[2m     2.41 kB[22m[1m[22m[2m │ gzip:     1.25 kB[22m
+[2mdist/[22m[2massets/[22m[36mpersonalIssues-CsXkCd07.js                              [39m[1m[2m     2.41 kB[22m[1m[22m[2m │ gzip:     1.37 kB[22m
+[2mdist/[22m[2massets/[22m[36mprojection-Cs0BHLYL.js                                  [39m[1m[2m     2.42 kB[22m[1m[22m[2m │ gzip:     1.16 kB[22m
+[2mdist/[22m[2massets/[22m[36mdue-EL0SdQaL.js                                         [39m[1m[2m     2.43 kB[22m[1m[22m[2m │ gzip:     1.25 kB[22m
+[2mdist/[22m[2massets/[22m[36mpreUpdate-CNaohAQ_.js                                   [39m[1m[2m     2.47 kB[22m[1m[22m[2m │ gzip:     1.25 kB[22m
+[2mdist/[22m[2massets/[22m[36mmodel-BaWzc5h2.js                                       [39m[1m[2m     2.53 kB[22m[1m[22m[2m │ gzip:     1.07 kB[22m
+[2mdist/[22m[2massets/[22m[36mDevOverlay-D9dIo-NP.js                                  [39m[1m[2m     2.54 kB[22m[1m[22m[2m │ gzip:     1.18 kB[22m
+[2mdist/[22m[2massets/[22m[36mRunWait-DXmPVSaf.js                                     [39m[1m[2m     2.55 kB[22m[1m[22m[2m │ gzip:     1.30 kB[22m
+[2mdist/[22m[2massets/[22m[36mIssueReview-Bf6lEwnz.js                                 [39m[1m[2m     2.55 kB[22m[1m[22m[2m │ gzip:     1.12 kB[22m
+[2mdist/[22m[2massets/[22m[36mmacAccounts-CP9E6C0x.js                                 [39m[1m[2m     2.56 kB[22m[1m[22m[2m │ gzip:     1.29 kB[22m
+[2mdist/[22m[2massets/[22m[36mmentionText-BO4H3w4V.js                                 [39m[1m[2m     2.62 kB[22m[1m[22m[2m │ gzip:     1.27 kB[22m
+[2mdist/[22m[2massets/[22m[36mRunWritten-DFves_Sr.js                                  [39m[1m[2m     2.63 kB[22m[1m[22m[2m │ gzip:     1.24 kB[22m
+[2mdist/[22m[2massets/[22m[36mreader-BwX3_nO_.js                                      [39m[1m[2m     2.64 kB[22m[1m[22m[2m │ gzip:     1.35 kB[22m
+[2mdist/[22m[2massets/[22m[36mNativeFields-DhAh7J3E.js                                [39m[1m[2m     2.64 kB[22m[1m[22m[2m │ gzip:     1.42 kB[22m
+[2mdist/[22m[2massets/[22m[36mLogoIntro-C4XP7WBh.js                                   [39m[1m[2m     2.66 kB[22m[1m[22m[2m │ gzip:     1.31 kB[22m
+[2mdist/[22m[2massets/[22m[36munassign-LnGCPAaJ.js                                    [39m[1m[2m     2.68 kB[22m[1m[22m[2m │ gzip:     1.32 kB[22m
+[2mdist/[22m[2massets/[22m[36mNativeLibrary-DyzuqmRd.js                               [39m[1m[2m     2.68 kB[22m[1m[22m[2m │ gzip:     1.31 kB[22m
+[2mdist/[22m[2massets/[22m[36moffer-elBoieFC.js                                       [39m[1m[2m     2.70 kB[22m[1m[22m[2m │ gzip:     1.34 kB[22m
+[2mdist/[22m[2massets/[22m[36mQuestionChoices-CYoZQdx7.js                             [39m[1m[2m     2.72 kB[22m[1m[22m[2m │ gzip:     1.30 kB[22m
+[2mdist/[22m[2massets/[22m[36mcrashReport-DKTzohjs.js                                 [39m[1m[2m     2.72 kB[22m[1m[22m[2m │ gzip:     1.34 kB[22m
+[2mdist/[22m[2massets/[22m[36manywhereStart-CxDlX7em.js                               [39m[1m[2m     2.73 kB[22m[1m[22m[2m │ gzip:     1.29 kB[22m
+[2mdist/[22m[2massets/[22m[36mDevicePicker-B9eONdKB.js                                [39m[1m[2m     2.73 kB[22m[1m[22m[2m │ gzip:     1.42 kB[22m
+[2mdist/[22m[2massets/[22m[36msynced-D6Aw9a5t.js                                      [39m[1m[2m     2.75 kB[22m[1m[22m[2m │ gzip:     1.20 kB[22m
+[2mdist/[22m[2massets/[22m[36mFilePreview-YWbgACp3.js                                 [39m[1m[2m     2.76 kB[22m[1m[22m[2m │ gzip:     1.18 kB[22m
+[2mdist/[22m[2massets/[22m[36mhaptics-CPQchXvv.js                                     [39m[1m[2m     2.85 kB[22m[1m[22m[2m │ gzip:     1.03 kB[22m
+[2mdist/[22m[2massets/[22m[36manswerBlocks-CJA0ksLa.js                                [39m[1m[2m     2.86 kB[22m[1m[22m[2m │ gzip:     1.48 kB[22m
+[2mdist/[22m[2massets/[22m[36mopenWeb-BpY5fqhN.js                                     [39m[1m[2m     2.87 kB[22m[1m[22m[2m │ gzip:     1.55 kB[22m
+[2mdist/[22m[2massets/[22m[36mLinkedTask-Cs5Bn2nY.js                                  [39m[1m[2m     2.88 kB[22m[1m[22m[2m │ gzip:     1.39 kB[22m
+[2mdist/[22m[2massets/[22m[36mevents-CU1aRaMk.js                                      [39m[1m[2m     2.97 kB[22m[1m[22m[2m │ gzip:     1.17 kB[22m
+[2mdist/[22m[2massets/[22m[36mMeetings-B3BDQhji.js                                    [39m[1m[2m     3.03 kB[22m[1m[22m[2m │ gzip:     1.53 kB[22m
+[2mdist/[22m[2massets/[22m[36mEventReminders-D5gz9kmj.js                              [39m[1m[2m     3.07 kB[22m[1m[22m[2m │ gzip:     1.66 kB[22m
+[2mdist/[22m[2massets/[22m[36mpenWriting-AUxat7a7.js                                  [39m[1m[2m     3.08 kB[22m[1m[22m[2m │ gzip:     1.17 kB[22m
+[2mdist/[22m[2massets/[22m[36mRunRowBody-D9KZ6szW.js                                  [39m[1m[2m     3.10 kB[22m[1m[22m[2m │ gzip:     1.61 kB[22m
+[2mdist/[22m[2massets/[22m[36mLink-BvijPUYn.js                                        [39m[1m[2m     3.11 kB[22m[1m[22m[2m │ gzip:     1.47 kB[22m
+[2mdist/[22m[2massets/[22m[36mConnectionForm-Dd7REpBr.js                              [39m[1m[2m     3.12 kB[22m[1m[22m[2m │ gzip:     1.31 kB[22m
+[2mdist/[22m[2massets/[22m[36mTerminalView-DsJE5Fds.js                                [39m[1m[2m     3.23 kB[22m[1m[22m[2m │ gzip:     1.74 kB[22m
+[2mdist/[22m[2massets/[22m[36mwhisper-DAlDvv_K.js                                     [39m[1m[2m     3.32 kB[22m[1m[22m[2m │ gzip:     1.61 kB[22m
+[2mdist/[22m[2massets/[22m[36mfiling-DOnBCgCZ.js                                      [39m[1m[2m     3.40 kB[22m[1m[22m[2m │ gzip:     1.71 kB[22m
 [2mdist/[22m[2massets/[22m[36mindex-BUh95pvF.js                                       [39m[1m[2m     3.43 kB[22m[1m[22m[2m │ gzip:     1.35 kB[22m
-[2mdist/[22m[2massets/[22m[36mmedia-Dd35GjC2.js                                       [39m[1m[2m     3.45 kB[22m[1m[22m[2m │ gzip:     1.66 kB[22m
-[2mdist/[22m[2massets/[22m[36msrc-ByFIwmaq.js                                         [39m[1m[2m     3.47 kB[22m[1m[22m[2m │ gzip:     1.76 kB[22m
-[2mdist/[22m[2massets/[22m[36mcomputer-CpSpgf1G.js                                    [39m[1m[2m     3.55 kB[22m[1m[22m[2m │ gzip:     1.69 kB[22m
-[2mdist/[22m[2massets/[22m[36mObjectPicker-CN28epmt.js                                [39m[1m[2m     3.56 kB[22m[1m[22m[2m │ gzip:     1.87 kB[22m
-[2mdist/[22m[2massets/[22m[36mmermaid-TtL4bnTG.js                                     [39m[1m[2m     3.57 kB[22m[1m[22m[2m │ gzip:     1.71 kB[22m
-[2mdist/[22m[2massets/[22m[36mLibraryTabs-B6m9AwC-.js                                 [39m[1m[2m     3.59 kB[22m[1m[22m[2m │ gzip:     1.54 kB[22m
-[2mdist/[22m[2massets/[22m[36mBackgroundWork-DI2c6m8x.js                              [39m[1m[2m     3.63 kB[22m[1m[22m[2m │ gzip:     1.73 kB[22m
-[2mdist/[22m[2massets/[22m[36mBadge-CXe2LhZR.js                                       [39m[1m[2m     3.67 kB[22m[1m[22m[2m │ gzip:     1.58 kB[22m
-[2mdist/[22m[2massets/[22m[36mplayer-frVmYJ8q.js                                      [39m[1m[2m     3.68 kB[22m[1m[22m[2m │ gzip:     1.53 kB[22m
-[2mdist/[22m[2massets/[22m[36mnativeDraft-Ja2Gj84J.js                                 [39m[1m[2m     3.74 kB[22m[1m[22m[2m │ gzip:     1.87 kB[22m
-[2mdist/[22m[2massets/[22m[36mprint-BKP_eric.js                                       [39m[1m[2m     3.74 kB[22m[1m[22m[2m │ gzip:     1.52 kB[22m
+[2mdist/[22m[2massets/[22m[36mmedia-ObEwUuQs.js                                       [39m[1m[2m     3.45 kB[22m[1m[22m[2m │ gzip:     1.66 kB[22m
+[2mdist/[22m[2massets/[22m[36msrc-BIWtVx64.js                                         [39m[1m[2m     3.47 kB[22m[1m[22m[2m │ gzip:     1.76 kB[22m
+[2mdist/[22m[2massets/[22m[36mcomputer-Bfq3Q-0_.js                                    [39m[1m[2m     3.55 kB[22m[1m[22m[2m │ gzip:     1.69 kB[22m
+[2mdist/[22m[2massets/[22m[36mObjectPicker-D--50UhV.js                                [39m[1m[2m     3.56 kB[22m[1m[22m[2m │ gzip:     1.87 kB[22m
+[2mdist/[22m[2massets/[22m[36mmermaid-BM-ocUOL.js                                     [39m[1m[2m     3.57 kB[22m[1m[22m[2m │ gzip:     1.71 kB[22m
+[2mdist/[22m[2massets/[22m[36mLibraryTabs-C2xLqzAt.js                                 [39m[1m[2m     3.59 kB[22m[1m[22m[2m │ gzip:     1.54 kB[22m
+[2mdist/[22m[2massets/[22m[36mBackgroundWork-N5Ay0Urj.js                              [39m[1m[2m     3.63 kB[22m[1m[22m[2m │ gzip:     1.73 kB[22m
+[2mdist/[22m[2massets/[22m[36mBadge-BqDg6aTE.js                                       [39m[1m[2m     3.67 kB[22m[1m[22m[2m │ gzip:     1.58 kB[22m
+[2mdist/[22m[2massets/[22m[36mplayer-B-kBlIUC.js                                      [39m[1m[2m     3.68 kB[22m[1m[22m[2m │ gzip:     1.53 kB[22m
+[2mdist/[22m[2massets/[22m[36mnativeDraft-BkWSwKLM.js                                 [39m[1m[2m     3.74 kB[22m[1m[22m[2m │ gzip:     1.87 kB[22m
+[2mdist/[22m[2massets/[22m[36mprint-BG6MsI2M.js                                       [39m[1m[2m     3.74 kB[22m[1m[22m[2m │ gzip:     1.52 kB[22m
 [2mdist/[22m[2massets/[22m[36mpath-p37-lWmD.js                                        [39m[1m[2m     3.76 kB[22m[1m[22m[2m │ gzip:     0.92 kB[22m
-[2mdist/[22m[2massets/[22m[36mconversations-C22OuQ-K.js                               [39m[1m[2m     3.77 kB[22m[1m[22m[2m │ gzip:     1.91 kB[22m
-[2mdist/[22m[2massets/[22m[36mformDraft-B9o9EQ5k.js                                   [39m[1m[2m     3.77 kB[22m[1m[22m[2m │ gzip:     1.73 kB[22m
-[2mdist/[22m[2massets/[22m[36mclient-BBuX6jcK.js                                      [39m[1m[2m     3.80 kB[22m[1m[22m[2m │ gzip:     1.66 kB[22m
-[2mdist/[22m[2massets/[22m[36mpage-options-kM1RAFtn.js                                [39m[1m[2m     3.81 kB[22m[1m[22m[2m │ gzip:     1.56 kB[22m
-[2mdist/[22m[2massets/[22m[36mEmbedded-BNkGiURL.js                                    [39m[1m[2m     3.82 kB[22m[1m[22m[2m │ gzip:     1.76 kB[22m
-[2mdist/[22m[2massets/[22m[36mphone-CfmxTp1Q.js                                       [39m[1m[2m     3.84 kB[22m[1m[22m[2m │ gzip:     1.28 kB[22m
-[2mdist/[22m[2massets/[22m[36museComposeMention-d9DbX1x1.js                           [39m[1m[2m     3.94 kB[22m[1m[22m[2m │ gzip:     1.90 kB[22m
-[2mdist/[22m[2massets/[22m[36mFilingDialog-BbMwLeYi.js                                [39m[1m[2m     3.98 kB[22m[1m[22m[2m │ gzip:     1.72 kB[22m
-[2mdist/[22m[2massets/[22m[36mprojectThread-5FtuMr5j.js                               [39m[1m[2m     4.00 kB[22m[1m[22m[2m │ gzip:     1.89 kB[22m
-[2mdist/[22m[2massets/[22m[36mMemberAccount-Bxrzfg7D.js                               [39m[1m[2m     4.09 kB[22m[1m[22m[2m │ gzip:     1.75 kB[22m
-[2mdist/[22m[2massets/[22m[36mCloudFoldersGroup-ByZRKEN8.js                           [39m[1m[2m     4.15 kB[22m[1m[22m[2m │ gzip:     1.88 kB[22m
-[2mdist/[22m[2massets/[22m[36mcustomers-BAVoH2_g.js                                   [39m[1m[2m     4.17 kB[22m[1m[22m[2m │ gzip:     1.80 kB[22m
-[2mdist/[22m[2massets/[22m[36mplanIssue-DrpP8LTt.js                                   [39m[1m[2m     4.22 kB[22m[1m[22m[2m │ gzip:     2.05 kB[22m
-[2mdist/[22m[2massets/[22m[36mdiagram-Z3DM3KII-CdeP9QIt.js                            [39m[1m[2m     4.25 kB[22m[1m[22m[2m │ gzip:     1.86 kB[22m
-[2mdist/[22m[2massets/[22m[36mactivity-Dv_69C5s.js                                    [39m[1m[2m     4.26 kB[22m[1m[22m[2m │ gzip:     2.00 kB[22m
-[2mdist/[22m[2massets/[22m[36mmask-CbhkFj8Z.js                                        [39m[1m[2m     4.28 kB[22m[1m[22m[2m │ gzip:     2.01 kB[22m
-[2mdist/[22m[2massets/[22m[36mapps-B64RvRXq.js                                        [39m[1m[2m     4.32 kB[22m[1m[22m[2m │ gzip:     1.96 kB[22m
-[2mdist/[22m[2massets/[22m[36mTaskSession-BgGkDwZI.js                                 [39m[1m[2m     4.37 kB[22m[1m[22m[2m │ gzip:     2.05 kB[22m
-[2mdist/[22m[2massets/[22m[36mHomeMailReview-CCESiBw2.js                              [39m[1m[2m     4.44 kB[22m[1m[22m[2m │ gzip:     2.08 kB[22m
-[2mdist/[22m[2massets/[22m[36mmodelChoices-B45IVUXG.js                                [39m[1m[2m     4.45 kB[22m[1m[22m[2m │ gzip:     2.02 kB[22m
-[2mdist/[22m[2massets/[22m[36mattachmentTarget-D_yDWHIL.js                            [39m[1m[2m     4.45 kB[22m[1m[22m[2m │ gzip:     2.14 kB[22m
-[2mdist/[22m[2massets/[22m[36mBlockView-hhKB-tvU.js                                   [39m[1m[2m     4.61 kB[22m[1m[22m[2m │ gzip:     1.56 kB[22m
-[2mdist/[22m[2massets/[22m[36mAppsScreen-DEWQ1-9D.js                                  [39m[1m[2m     4.76 kB[22m[1m[22m[2m │ gzip:     2.09 kB[22m
-[2mdist/[22m[2massets/[22m[36mObjectActions-DHAyfQ2_.js                               [39m[1m[2m     4.86 kB[22m[1m[22m[2m │ gzip:     2.30 kB[22m
-[2mdist/[22m[2massets/[22m[36mCheckboxListItem-BYRtZtmK.js                            [39m[1m[2m     4.88 kB[22m[1m[22m[2m │ gzip:     2.25 kB[22m
-[2mdist/[22m[2massets/[22m[36mModelMissing-CpcyIAbv.js                                [39m[1m[2m     4.94 kB[22m[1m[22m[2m │ gzip:     2.41 kB[22m
-[2mdist/[22m[2massets/[22m[36manswerText-AC_0nCn6.js                                  [39m[1m[2m     4.98 kB[22m[1m[22m[2m │ gzip:     2.35 kB[22m
-[2mdist/[22m[2massets/[22m[36msteps-lri6E81K.js                                       [39m[1m[2m     5.00 kB[22m[1m[22m[2m │ gzip:     1.75 kB[22m
-[2mdist/[22m[2massets/[22m[36mvisibleHtml-uX1dLaGE.js                                 [39m[1m[2m     5.04 kB[22m[1m[22m[2m │ gzip:     2.56 kB[22m
+[2mdist/[22m[2massets/[22m[36mconversations-CMV2Qiy7.js                               [39m[1m[2m     3.77 kB[22m[1m[22m[2m │ gzip:     1.91 kB[22m
+[2mdist/[22m[2massets/[22m[36mformDraft-CAn3T2eg.js                                   [39m[1m[2m     3.77 kB[22m[1m[22m[2m │ gzip:     1.74 kB[22m
+[2mdist/[22m[2massets/[22m[36mclient-CozjYaPO.js                                      [39m[1m[2m     3.80 kB[22m[1m[22m[2m │ gzip:     1.66 kB[22m
+[2mdist/[22m[2massets/[22m[36mpage-options-RqTCs8s7.js                                [39m[1m[2m     3.81 kB[22m[1m[22m[2m │ gzip:     1.56 kB[22m
+[2mdist/[22m[2massets/[22m[36mEmbedded-DqWWVJDE.js                                    [39m[1m[2m     3.82 kB[22m[1m[22m[2m │ gzip:     1.76 kB[22m
+[2mdist/[22m[2massets/[22m[36mphone-BR-pi3Lz.js                                       [39m[1m[2m     3.84 kB[22m[1m[22m[2m │ gzip:     1.28 kB[22m
+[2mdist/[22m[2massets/[22m[36museComposeMention-DFiNGGV0.js                           [39m[1m[2m     3.94 kB[22m[1m[22m[2m │ gzip:     1.90 kB[22m
+[2mdist/[22m[2massets/[22m[36mFilingDialog-zaQxu8gm.js                                [39m[1m[2m     3.98 kB[22m[1m[22m[2m │ gzip:     1.72 kB[22m
+[2mdist/[22m[2massets/[22m[36mprojectThread-WTpS4BLW.js                               [39m[1m[2m     4.00 kB[22m[1m[22m[2m │ gzip:     1.89 kB[22m
+[2mdist/[22m[2massets/[22m[36mMemberAccount-CRJSD7zS.js                               [39m[1m[2m     4.09 kB[22m[1m[22m[2m │ gzip:     1.76 kB[22m
+[2mdist/[22m[2massets/[22m[36mCloudFoldersGroup-tPtG58l3.js                           [39m[1m[2m     4.15 kB[22m[1m[22m[2m │ gzip:     1.89 kB[22m
+[2mdist/[22m[2massets/[22m[36mcustomers-CKVXm92l.js                                   [39m[1m[2m     4.17 kB[22m[1m[22m[2m │ gzip:     1.80 kB[22m
+[2mdist/[22m[2massets/[22m[36mplanIssue-CMvj0Sp0.js                                   [39m[1m[2m     4.22 kB[22m[1m[22m[2m │ gzip:     2.05 kB[22m
+[2mdist/[22m[2massets/[22m[36mdiagram-Z3DM3KII-Duss4Mdr.js                            [39m[1m[2m     4.25 kB[22m[1m[22m[2m │ gzip:     1.86 kB[22m
+[2mdist/[22m[2massets/[22m[36mactivity-Ded8_vuV.js                                    [39m[1m[2m     4.26 kB[22m[1m[22m[2m │ gzip:     2.00 kB[22m
+[2mdist/[22m[2massets/[22m[36mmask-BcR_h99c.js                                        [39m[1m[2m     4.28 kB[22m[1m[22m[2m │ gzip:     2.01 kB[22m
+[2mdist/[22m[2massets/[22m[36mHomeMailReview-BZlwm6QZ.js                              [39m[1m[2m     4.30 kB[22m[1m[22m[2m │ gzip:     2.07 kB[22m
+[2mdist/[22m[2massets/[22m[36mapps-CQmTu8IZ.js                                        [39m[1m[2m     4.32 kB[22m[1m[22m[2m │ gzip:     1.96 kB[22m
+[2mdist/[22m[2massets/[22m[36mTaskSession-D8E3uc3d.js                                 [39m[1m[2m     4.37 kB[22m[1m[22m[2m │ gzip:     2.05 kB[22m
+[2mdist/[22m[2massets/[22m[36mmodelChoices-CpLu4kJ6.js                                [39m[1m[2m     4.45 kB[22m[1m[22m[2m │ gzip:     2.01 kB[22m
+[2mdist/[22m[2massets/[22m[36mattachmentTarget-nNF2tdfg.js                            [39m[1m[2m     4.45 kB[22m[1m[22m[2m │ gzip:     2.14 kB[22m
+[2mdist/[22m[2massets/[22m[36mBlockView-Cybo5r_e.js                                   [39m[1m[2m     4.61 kB[22m[1m[22m[2m │ gzip:     1.57 kB[22m
+[2mdist/[22m[2massets/[22m[36mAppsScreen-B8_eJ6zv.js                                  [39m[1m[2m     4.76 kB[22m[1m[22m[2m │ gzip:     2.10 kB[22m
+[2mdist/[22m[2massets/[22m[36mObjectActions-C80tJeFY.js                               [39m[1m[2m     4.86 kB[22m[1m[22m[2m │ gzip:     2.30 kB[22m
+[2mdist/[22m[2massets/[22m[36mCheckboxListItem-CPzZXVSM.js                            [39m[1m[2m     4.88 kB[22m[1m[22m[2m │ gzip:     2.25 kB[22m
+[2mdist/[22m[2massets/[22m[36mModelMissing-B3zEizzk.js                                [39m[1m[2m     4.94 kB[22m[1m[22m[2m │ gzip:     2.41 kB[22m
+[2mdist/[22m[2massets/[22m[36manswerText-nmn3Kbu0.js                                  [39m[1m[2m     4.98 kB[22m[1m[22m[2m │ gzip:     2.35 kB[22m
+[2mdist/[22m[2massets/[22m[36msteps-B1FtUrt7.js                                       [39m[1m[2m     5.00 kB[22m[1m[22m[2m │ gzip:     1.75 kB[22m
+[2mdist/[22m[2massets/[22m[36mvisibleHtml-Dpa_KG86.js                                 [39m[1m[2m     5.04 kB[22m[1m[22m[2m │ gzip:     2.56 kB[22m
 [2mdist/[22m[2massets/[22m[36mwebviewWindow-DjgeSX-_.js                               [39m[1m[2m     5.08 kB[22m[1m[22m[2m │ gzip:     1.52 kB[22m
-[2mdist/[22m[2massets/[22m[36mpieDiagram-E7YTZNPT-BFsvsaRw.js                         [39m[1m[2m     5.15 kB[22m[1m[22m[2m │ gzip:     2.19 kB[22m
-[2mdist/[22m[2massets/[22m[36mcalls-CxQoxgJG.js                                       [39m[1m[2m     5.16 kB[22m[1m[22m[2m │ gzip:     2.56 kB[22m
-[2mdist/[22m[2massets/[22m[36mAssignSource-PlnUUWeo.js                                [39m[1m[2m     5.19 kB[22m[1m[22m[2m │ gzip:     2.26 kB[22m
-[2mdist/[22m[2massets/[22m[36moauth-CpGHOtyu.js                                       [39m[1m[2m     5.25 kB[22m[1m[22m[2m │ gzip:     2.32 kB[22m
-[2mdist/[22m[2massets/[22m[36mmodel-CRSevLbC.js                                       [39m[1m[2m     5.33 kB[22m[1m[22m[2m │ gzip:     2.20 kB[22m
-[2mdist/[22m[2massets/[22m[36mmail-Bb2Ehh2q.js                                        [39m[1m[2m     5.36 kB[22m[1m[22m[2m │ gzip:     2.67 kB[22m
-[2mdist/[22m[2massets/[22m[36maddon-fit-2llLrSmr.js                                   [39m[1m[2m     5.38 kB[22m[1m[22m[2m │ gzip:     2.29 kB[22m
-[2mdist/[22m[2massets/[22m[36mMoveDialog-BambGPdt.js                                  [39m[1m[2m     5.46 kB[22m[1m[22m[2m │ gzip:     2.28 kB[22m
-[2mdist/[22m[2massets/[22m[36mTrash-DzJtaL0i.js                                       [39m[1m[2m     5.47 kB[22m[1m[22m[2m │ gzip:     2.42 kB[22m
-[2mdist/[22m[2massets/[22m[36mlinks-DoXnHmyv.js                                       [39m[1m[2m     5.47 kB[22m[1m[22m[2m │ gzip:     2.25 kB[22m
-[2mdist/[22m[2massets/[22m[36mredactSync-BOcnWpX8.js                                  [39m[1m[2m     5.53 kB[22m[1m[22m[2m │ gzip:     2.30 kB[22m
-[2mdist/[22m[2massets/[22m[36magentBrowser-hgND9Pzb.js                                [39m[1m[2m     5.56 kB[22m[1m[22m[2m │ gzip:     2.54 kB[22m
-[2mdist/[22m[2massets/[22m[36msettings-CSxFVJFu.js                                    [39m[1m[2m     5.60 kB[22m[1m[22m[2m │ gzip:     2.66 kB[22m
-[2mdist/[22m[2massets/[22m[36mVoiceStatus-CuOfdi80.js                                 [39m[1m[2m     5.64 kB[22m[1m[22m[2m │ gzip:     2.47 kB[22m
-[2mdist/[22m[2massets/[22m[36mWriteTargets-BJafreQV.js                                [39m[1m[2m     5.70 kB[22m[1m[22m[2m │ gzip:     2.33 kB[22m
-[2mdist/[22m[2massets/[22m[36mTwoFactorSetup-D10yONdI.js                              [39m[1m[2m     5.77 kB[22m[1m[22m[2m │ gzip:     2.70 kB[22m
-[2mdist/[22m[2massets/[22m[36mApprovalRequest-4qVilOCP.js                             [39m[1m[2m     5.90 kB[22m[1m[22m[2m │ gzip:     2.61 kB[22m
-[2mdist/[22m[2massets/[22m[36mNotionPreview-DdyoL8pC.js                               [39m[1m[2m     5.97 kB[22m[1m[22m[2m │ gzip:     2.68 kB[22m
-[2mdist/[22m[2massets/[22m[36massignees-BPQp-562.js                                   [39m[1m[2m     6.01 kB[22m[1m[22m[2m │ gzip:     2.66 kB[22m
-[2mdist/[22m[2massets/[22m[36mlibrary-kbkjCglF.js                                     [39m[1m[2m     6.13 kB[22m[1m[22m[2m │ gzip:     2.58 kB[22m
-[2mdist/[22m[2massets/[22m[36mrunReview-BsCNvqxc.js                                   [39m[1m[2m     6.14 kB[22m[1m[22m[2m │ gzip:     2.11 kB[22m
-[2mdist/[22m[2massets/[22m[36mgoogleCalendar-Cg3btF_R.js                              [39m[1m[2m     6.15 kB[22m[1m[22m[2m │ gzip:     2.44 kB[22m
-[2mdist/[22m[2massets/[22m[36mBanner-DqoVvWhK.js                                      [39m[1m[2m     6.15 kB[22m[1m[22m[2m │ gzip:     2.60 kB[22m
-[2mdist/[22m[2massets/[22m[36mwork-qwX3QazI.js                                        [39m[1m[2m     6.16 kB[22m[1m[22m[2m │ gzip:     3.01 kB[22m
-[2mdist/[22m[2massets/[22m[36mdiagram-UQ7AKVKN-DrYmhODS.js                            [39m[1m[2m     6.23 kB[22m[1m[22m[2m │ gzip:     2.68 kB[22m
-[2mdist/[22m[2massets/[22m[36mwindow-Bb2EnWyG.js                                      [39m[1m[2m     6.31 kB[22m[1m[22m[2m │ gzip:     2.89 kB[22m
-[2mdist/[22m[2massets/[22m[36mpageReplica-C-64y7oI.js                                 [39m[1m[2m     6.54 kB[22m[1m[22m[2m │ gzip:     2.60 kB[22m
-[2mdist/[22m[2massets/[22m[36mCliChats-CjVpGke3.js                                    [39m[1m[2m     6.62 kB[22m[1m[22m[2m │ gzip:     2.90 kB[22m
-[2mdist/[22m[2massets/[22m[36mWrittenPages-B-zX5XZM.js                                [39m[1m[2m     6.64 kB[22m[1m[22m[2m │ gzip:     2.86 kB[22m
-[2mdist/[22m[2massets/[22m[36mTaskCard-DRhr3Rh3.js                                    [39m[1m[2m     6.65 kB[22m[1m[22m[2m │ gzip:     2.37 kB[22m
-[2mdist/[22m[2massets/[22m[36mprojects-DIwKysyJ.js                                    [39m[1m[2m     6.89 kB[22m[1m[22m[2m │ gzip:     3.05 kB[22m
-[2mdist/[22m[2massets/[22m[36mmodel-65M4ULvu.js                                       [39m[1m[2m     6.89 kB[22m[1m[22m[2m │ gzip:     3.15 kB[22m
-[2mdist/[22m[2massets/[22m[36mtext-Dhy1DRIa.js                                        [39m[1m[2m     6.91 kB[22m[1m[22m[2m │ gzip:     3.32 kB[22m
-[2mdist/[22m[2massets/[22m[36mRunRow-Tff0J-gP.js                                      [39m[1m[2m     6.94 kB[22m[1m[22m[2m │ gzip:     3.14 kB[22m
+[2mdist/[22m[2massets/[22m[36mpieDiagram-E7YTZNPT-DSgnIvT0.js                         [39m[1m[2m     5.15 kB[22m[1m[22m[2m │ gzip:     2.19 kB[22m
+[2mdist/[22m[2massets/[22m[36mcalls-DvfRnsO9.js                                       [39m[1m[2m     5.16 kB[22m[1m[22m[2m │ gzip:     2.56 kB[22m
+[2mdist/[22m[2massets/[22m[36mAssignSource-wFWY3fik.js                                [39m[1m[2m     5.19 kB[22m[1m[22m[2m │ gzip:     2.26 kB[22m
+[2mdist/[22m[2massets/[22m[36moauth-D2QR7zaR.js                                       [39m[1m[2m     5.25 kB[22m[1m[22m[2m │ gzip:     2.32 kB[22m
+[2mdist/[22m[2massets/[22m[36mmodel-JBvhFoar.js                                       [39m[1m[2m     5.33 kB[22m[1m[22m[2m │ gzip:     2.20 kB[22m
+[2mdist/[22m[2massets/[22m[36mmail-BxACVMQD.js                                        [39m[1m[2m     5.36 kB[22m[1m[22m[2m │ gzip:     2.67 kB[22m
+[2mdist/[22m[2massets/[22m[36maddon-fit-DcpHSeaz.js                                   [39m[1m[2m     5.38 kB[22m[1m[22m[2m │ gzip:     2.29 kB[22m
+[2mdist/[22m[2massets/[22m[36mMoveDialog-dMEBlpVL.js                                  [39m[1m[2m     5.46 kB[22m[1m[22m[2m │ gzip:     2.28 kB[22m
+[2mdist/[22m[2massets/[22m[36mTrash-Bb_xwsZb.js                                       [39m[1m[2m     5.47 kB[22m[1m[22m[2m │ gzip:     2.42 kB[22m
+[2mdist/[22m[2massets/[22m[36mlinks-ZF5XQBkn.js                                       [39m[1m[2m     5.47 kB[22m[1m[22m[2m │ gzip:     2.26 kB[22m
+[2mdist/[22m[2massets/[22m[36mredactSync-BELixnlz.js                                  [39m[1m[2m     5.53 kB[22m[1m[22m[2m │ gzip:     2.30 kB[22m
+[2mdist/[22m[2massets/[22m[36magentBrowser-CaAUV_J0.js                                [39m[1m[2m     5.56 kB[22m[1m[22m[2m │ gzip:     2.54 kB[22m
+[2mdist/[22m[2massets/[22m[36msettings-ekrIxyPt.js                                    [39m[1m[2m     5.60 kB[22m[1m[22m[2m │ gzip:     2.66 kB[22m
+[2mdist/[22m[2massets/[22m[36mVoiceStatus-BszOWHta.js                                 [39m[1m[2m     5.64 kB[22m[1m[22m[2m │ gzip:     2.47 kB[22m
+[2mdist/[22m[2massets/[22m[36mWriteTargets-DmCtNsAb.js                                [39m[1m[2m     5.70 kB[22m[1m[22m[2m │ gzip:     2.33 kB[22m
+[2mdist/[22m[2massets/[22m[36mTwoFactorSetup-BvPwmS06.js                              [39m[1m[2m     5.77 kB[22m[1m[22m[2m │ gzip:     2.70 kB[22m
+[2mdist/[22m[2massets/[22m[36mApprovalRequest-DURMJ9B-.js                             [39m[1m[2m     5.90 kB[22m[1m[22m[2m │ gzip:     2.61 kB[22m
+[2mdist/[22m[2massets/[22m[36mNotionPreview-De7JOrdA.js                               [39m[1m[2m     5.97 kB[22m[1m[22m[2m │ gzip:     2.68 kB[22m
+[2mdist/[22m[2massets/[22m[36massignees-BVbU-9e1.js                                   [39m[1m[2m     6.01 kB[22m[1m[22m[2m │ gzip:     2.66 kB[22m
+[2mdist/[22m[2massets/[22m[36mlibrary-Be4OJhtU.js                                     [39m[1m[2m     6.13 kB[22m[1m[22m[2m │ gzip:     2.58 kB[22m
+[2mdist/[22m[2massets/[22m[36mrunReview-Ch4wZ6Br.js                                   [39m[1m[2m     6.14 kB[22m[1m[22m[2m │ gzip:     2.10 kB[22m
+[2mdist/[22m[2massets/[22m[36mgoogleCalendar-DWhKJXIN.js                              [39m[1m[2m     6.15 kB[22m[1m[22m[2m │ gzip:     2.45 kB[22m
+[2mdist/[22m[2massets/[22m[36mBanner-DCyFAiCC.js                                      [39m[1m[2m     6.15 kB[22m[1m[22m[2m │ gzip:     2.60 kB[22m
+[2mdist/[22m[2massets/[22m[36mwork-DbpT4KoR.js                                        [39m[1m[2m     6.22 kB[22m[1m[22m[2m │ gzip:     3.03 kB[22m
+[2mdist/[22m[2massets/[22m[36mdiagram-UQ7AKVKN-BL6YIbLE.js                            [39m[1m[2m     6.23 kB[22m[1m[22m[2m │ gzip:     2.68 kB[22m
+[2mdist/[22m[2massets/[22m[36mwindow-CcJoM2Z_.js                                      [39m[1m[2m     6.31 kB[22m[1m[22m[2m │ gzip:     2.89 kB[22m
+[2mdist/[22m[2massets/[22m[36mpageReplica-BQRn-VXu.js                                 [39m[1m[2m     6.54 kB[22m[1m[22m[2m │ gzip:     2.60 kB[22m
+[2mdist/[22m[2massets/[22m[36mCliChats-TJQWc5E1.js                                    [39m[1m[2m     6.62 kB[22m[1m[22m[2m │ gzip:     2.90 kB[22m
+[2mdist/[22m[2massets/[22m[36mWrittenPages-1U4Hq2e9.js                                [39m[1m[2m     6.64 kB[22m[1m[22m[2m │ gzip:     2.86 kB[22m
+[2mdist/[22m[2massets/[22m[36mTaskCard-m7jEG37x.js                                    [39m[1m[2m     6.65 kB[22m[1m[22m[2m │ gzip:     2.37 kB[22m
+[2mdist/[22m[2massets/[22m[36mprojects-CZSPMERy.js                                    [39m[1m[2m     6.89 kB[22m[1m[22m[2m │ gzip:     3.04 kB[22m
+[2mdist/[22m[2massets/[22m[36mmodel-CWwGOgLu.js                                       [39m[1m[2m     6.89 kB[22m[1m[22m[2m │ gzip:     3.15 kB[22m
+[2mdist/[22m[2massets/[22m[36mtext-Bb5Fx76E.js                                        [39m[1m[2m     6.91 kB[22m[1m[22m[2m │ gzip:     3.32 kB[22m
+[2mdist/[22m[2massets/[22m[36mRunRow-Bvb1FFZz.js                                      [39m[1m[2m     6.94 kB[22m[1m[22m[2m │ gzip:     3.14 kB[22m
 [2mdist/[22m[2massets/[22m[36mdist-js-BAoKMfcU.js                                     [39m[1m[2m     7.09 kB[22m[1m[22m[2m │ gzip:     1.82 kB[22m
-[2mdist/[22m[2massets/[22m[36msuggestions-CR9ZUKZZ.js                                 [39m[1m[2m     7.19 kB[22m[1m[22m[2m │ gzip:     3.39 kB[22m
-[2mdist/[22m[2massets/[22m[36mdriveEntries-DPHCNK-G.js                                [39m[1m[2m     7.28 kB[22m[1m[22m[2m │ gzip:     2.79 kB[22m
-[2mdist/[22m[2massets/[22m[36mrichText-Y86ZZe8j.js                                    [39m[1m[2m     7.39 kB[22m[1m[22m[2m │ gzip:     3.00 kB[22m
-[2mdist/[22m[2massets/[22m[36mnativeForm-B1eCgHvR.js                                  [39m[1m[2m     7.55 kB[22m[1m[22m[2m │ gzip:     3.39 kB[22m
-[2mdist/[22m[2massets/[22m[36mreading-D645sziI.js                                     [39m[1m[2m     7.73 kB[22m[1m[22m[2m │ gzip:     3.93 kB[22m
-[2mdist/[22m[2massets/[22m[36mreminders-wOgDPdU_.js                                   [39m[1m[2m     7.75 kB[22m[1m[22m[2m │ gzip:     3.21 kB[22m
-[2mdist/[22m[2massets/[22m[36mReportProblem-i4JjYGJC.js                               [39m[1m[2m     7.78 kB[22m[1m[22m[2m │ gzip:     2.94 kB[22m
-[2mdist/[22m[2massets/[22m[36mAcceptanceChecks-DfYpd4Jz.js                            [39m[1m[2m     7.90 kB[22m[1m[22m[2m │ gzip:     3.32 kB[22m
-[2mdist/[22m[2massets/[22m[36mPdfView-VgUEAXlJ.js                                     [39m[1m[2m     7.93 kB[22m[1m[22m[2m │ gzip:     3.36 kB[22m
-[2mdist/[22m[2massets/[22m[36maiTools-DT_PZMeW.js                                     [39m[1m[2m     7.98 kB[22m[1m[22m[2m │ gzip:     3.34 kB[22m
-[2mdist/[22m[2massets/[22m[36mrowGestures-CRFhqOFz.js                                 [39m[1m[2m     8.16 kB[22m[1m[22m[2m │ gzip:     3.27 kB[22m
-[2mdist/[22m[2massets/[22m[36mCallsScreen-BPuLzwxx.js                                 [39m[1m[2m     8.17 kB[22m[1m[22m[2m │ gzip:     3.32 kB[22m
-[2mdist/[22m[2massets/[22m[36mRequestComposer-CZdfa2_9.js                             [39m[1m[2m     8.33 kB[22m[1m[22m[2m │ gzip:     3.67 kB[22m
-[2mdist/[22m[2massets/[22m[36mAgentBrowserPanel-W39z356x.js                           [39m[1m[2m     8.33 kB[22m[1m[22m[2m │ gzip:     3.70 kB[22m
-[2mdist/[22m[2massets/[22m[36mhtml-CEZRJ7GO.js                                        [39m[1m[2m     8.33 kB[22m[1m[22m[2m │ gzip:     3.87 kB[22m
-[2mdist/[22m[2massets/[22m[36mdiagram-S7CK7UJ4-zK3cY3mq.js                            [39m[1m[2m     8.36 kB[22m[1m[22m[2m │ gzip:     3.73 kB[22m
-[2mdist/[22m[2massets/[22m[36mmarkdown-export-yLkfp_f6.js                             [39m[1m[2m     8.41 kB[22m[1m[22m[2m │ gzip:     3.56 kB[22m
-[2mdist/[22m[2massets/[22m[36mAnywherePanel-pjXSL5rA.js                               [39m[1m[2m     8.63 kB[22m[1m[22m[2m │ gzip:     3.04 kB[22m
-[2mdist/[22m[2massets/[22m[36museScrollableArea-DNhZwp_a.js                           [39m[1m[2m     8.68 kB[22m[1m[22m[2m │ gzip:     3.33 kB[22m
-[2mdist/[22m[2massets/[22m[36mPhoneApprovals-mSUwmGMx.js                              [39m[1m[2m     8.69 kB[22m[1m[22m[2m │ gzip:     3.71 kB[22m
-[2mdist/[22m[2massets/[22m[36mdraftText-CNO_0e59.js                                   [39m[1m[2m     8.99 kB[22m[1m[22m[2m │ gzip:     4.21 kB[22m
-[2mdist/[22m[2massets/[22m[36mTaskAssignment-DMlrmVVt.js                              [39m[1m[2m     9.06 kB[22m[1m[22m[2m │ gzip:     3.78 kB[22m
-[2mdist/[22m[2massets/[22m[36mschema-M54qPwbU.js                                      [39m[1m[2m     9.12 kB[22m[1m[22m[2m │ gzip:     3.19 kB[22m
-[2mdist/[22m[2massets/[22m[36mclipboard-3BchtiLF.js                                   [39m[1m[2m     9.19 kB[22m[1m[22m[2m │ gzip:     3.83 kB[22m
-[2mdist/[22m[2massets/[22m[36mItemSwipeLayer-CHuNziHL.js                              [39m[1m[2m     9.23 kB[22m[1m[22m[2m │ gzip:     3.64 kB[22m
-[2mdist/[22m[2massets/[22m[36mVersionHistory-CyQvI7Oe.js                              [39m[1m[2m     9.36 kB[22m[1m[22m[2m │ gzip:     4.03 kB[22m
-[2mdist/[22m[2massets/[22m[36mtrashItems-B9vmpVte.js                                  [39m[1m[2m     9.62 kB[22m[1m[22m[2m │ gzip:     3.70 kB[22m
-[2mdist/[22m[2massets/[22m[36mImageViewer-C9Upv0AE.js                                 [39m[1m[2m     9.65 kB[22m[1m[22m[2m │ gzip:     3.95 kB[22m
-[2mdist/[22m[2massets/[22m[36mPlannerControls-DsCqMM46.js                             [39m[1m[2m     9.69 kB[22m[1m[22m[2m │ gzip:     4.15 kB[22m
-[2mdist/[22m[2massets/[22m[36mWelcomeTour-B5TOpunG.js                                 [39m[1m[2m     9.75 kB[22m[1m[22m[2m │ gzip:     4.21 kB[22m
-[2mdist/[22m[2massets/[22m[36mConnected-B5mc3ClJ.js                                   [39m[1m[2m     9.88 kB[22m[1m[22m[2m │ gzip:     4.44 kB[22m
-[2mdist/[22m[2massets/[22m[36mNativeList-BTi6oL28.js                                  [39m[1m[2m     9.96 kB[22m[1m[22m[2m │ gzip:     4.38 kB[22m
-[2mdist/[22m[2massets/[22m[36mcynefinDiagram-5FMLGOSQ-B2B1iGQW.js                     [39m[1m[2m    10.10 kB[22m[1m[22m[2m │ gzip:     3.63 kB[22m
-[2mdist/[22m[2massets/[22m[36mstyle-DP9JE_fO.js                                       [39m[1m[2m    10.15 kB[22m[1m[22m[2m │ gzip:     4.40 kB[22m
-[2mdist/[22m[2massets/[22m[36mFirstDaysList-TOczC9du.js                               [39m[1m[2m    10.17 kB[22m[1m[22m[2m │ gzip:     4.29 kB[22m
-[2mdist/[22m[2massets/[22m[36mlayout-Ddqp1egE.js                                      [39m[1m[2m    10.30 kB[22m[1m[22m[2m │ gzip:     4.40 kB[22m
-[2mdist/[22m[2massets/[22m[36mstateDiagram-D77RDMKH-CUsGHNsG.js                       [39m[1m[2m    10.30 kB[22m[1m[22m[2m │ gzip:     3.60 kB[22m
-[2mdist/[22m[2massets/[22m[36mtabs-CmqcJVup.js                                        [39m[1m[2m    10.51 kB[22m[1m[22m[2m │ gzip:     4.64 kB[22m
-[2mdist/[22m[2massets/[22m[36mHostAgents-Durg6fW2.js                                  [39m[1m[2m    10.78 kB[22m[1m[22m[2m │ gzip:     4.50 kB[22m
-[2mdist/[22m[2massets/[22m[36mdiagram-VSXAHHWV-wtnBY20l.js                            [39m[1m[2m    10.82 kB[22m[1m[22m[2m │ gzip:     4.17 kB[22m
-[2mdist/[22m[2massets/[22m[36mcommand-D__aF6gi.js                                     [39m[1m[2m    10.83 kB[22m[1m[22m[2m │ gzip:     4.51 kB[22m
-[2mdist/[22m[2massets/[22m[36mWorkspaceStart-BMoUsV5c.js                              [39m[1m[2m    11.03 kB[22m[1m[22m[2m │ gzip:     4.31 kB[22m
-[2mdist/[22m[2massets/[22m[36mflat-QzW3VuD6.js                                        [39m[1m[2m    11.11 kB[22m[1m[22m[2m │ gzip:     4.32 kB[22m
-[2mdist/[22m[2massets/[22m[36mPriorityIcon-CpeE7pxa.js                                [39m[1m[2m    11.12 kB[22m[1m[22m[2m │ gzip:     4.65 kB[22m
-[2mdist/[22m[2massets/[22m[36mdagre-GXQ25YYZ-BQijyLvi.js                              [39m[1m[2m    11.12 kB[22m[1m[22m[2m │ gzip:     4.18 kB[22m
-[2mdist/[22m[2massets/[22m[36msetup-BIquQX1l.js                                       [39m[1m[2m    11.26 kB[22m[1m[22m[2m │ gzip:     4.57 kB[22m
-[2mdist/[22m[2massets/[22m[36mTemplatesScreen-Bla7W8Tc.js                             [39m[1m[2m    11.34 kB[22m[1m[22m[2m │ gzip:     4.33 kB[22m
-[2mdist/[22m[2massets/[22m[36mcloud-CfH-lEc1.js                                       [39m[1m[2m    11.51 kB[22m[1m[22m[2m │ gzip:     4.84 kB[22m
-[2mdist/[22m[2massets/[22m[36mFileView-YWa2HeUm.js                                    [39m[1m[2m    11.59 kB[22m[1m[22m[2m │ gzip:     4.66 kB[22m
-[2mdist/[22m[2massets/[22m[36mmerge-concurrent-z6bQYuOf.js                            [39m[1m[2m    11.63 kB[22m[1m[22m[2m │ gzip:     5.17 kB[22m
-[2mdist/[22m[2massets/[22m[36mTokenizerBottomSheet-CFyQ2x2b.js                        [39m[1m[2m    11.89 kB[22m[1m[22m[2m │ gzip:     4.54 kB[22m
+[2mdist/[22m[2massets/[22m[36msuggestions-BpiPqeXf.js                                 [39m[1m[2m     7.19 kB[22m[1m[22m[2m │ gzip:     3.39 kB[22m
+[2mdist/[22m[2massets/[22m[36mdriveEntries-E-hhnfAD.js                                [39m[1m[2m     7.28 kB[22m[1m[22m[2m │ gzip:     2.80 kB[22m
+[2mdist/[22m[2massets/[22m[36mrichText-DmB_FacP.js                                    [39m[1m[2m     7.39 kB[22m[1m[22m[2m │ gzip:     3.00 kB[22m
+[2mdist/[22m[2massets/[22m[36mnativeForm-DYkml55y.js                                  [39m[1m[2m     7.55 kB[22m[1m[22m[2m │ gzip:     3.39 kB[22m
+[2mdist/[22m[2massets/[22m[36mreading-B4ZVVyTl.js                                     [39m[1m[2m     7.73 kB[22m[1m[22m[2m │ gzip:     3.93 kB[22m
+[2mdist/[22m[2massets/[22m[36mreminders-BRGjAJIU.js                                   [39m[1m[2m     7.75 kB[22m[1m[22m[2m │ gzip:     3.20 kB[22m
+[2mdist/[22m[2massets/[22m[36mReportProblem-BhCnyfPl.js                               [39m[1m[2m     7.78 kB[22m[1m[22m[2m │ gzip:     2.94 kB[22m
+[2mdist/[22m[2massets/[22m[36mAcceptanceChecks-By82SBVf.js                            [39m[1m[2m     7.90 kB[22m[1m[22m[2m │ gzip:     3.32 kB[22m
+[2mdist/[22m[2massets/[22m[36mPdfView-CW4d_ibh.js                                     [39m[1m[2m     7.93 kB[22m[1m[22m[2m │ gzip:     3.36 kB[22m
+[2mdist/[22m[2massets/[22m[36maiTools-0J4iwDw3.js                                     [39m[1m[2m     7.98 kB[22m[1m[22m[2m │ gzip:     3.34 kB[22m
+[2mdist/[22m[2massets/[22m[36mrowGestures-BZkyQDC9.js                                 [39m[1m[2m     8.16 kB[22m[1m[22m[2m │ gzip:     3.27 kB[22m
+[2mdist/[22m[2massets/[22m[36mCallsScreen-B02bKvol.js                                 [39m[1m[2m     8.17 kB[22m[1m[22m[2m │ gzip:     3.32 kB[22m
+[2mdist/[22m[2massets/[22m[36mRequestComposer-C5TzmW9h.js                             [39m[1m[2m     8.33 kB[22m[1m[22m[2m │ gzip:     3.67 kB[22m
+[2mdist/[22m[2massets/[22m[36mAgentBrowserPanel-DCO2d4Vg.js                           [39m[1m[2m     8.33 kB[22m[1m[22m[2m │ gzip:     3.70 kB[22m
+[2mdist/[22m[2massets/[22m[36mhtml-DrM_y2K0.js                                        [39m[1m[2m     8.33 kB[22m[1m[22m[2m │ gzip:     3.87 kB[22m
+[2mdist/[22m[2massets/[22m[36mdiagram-S7CK7UJ4-DBk1TyvT.js                            [39m[1m[2m     8.36 kB[22m[1m[22m[2m │ gzip:     3.72 kB[22m
+[2mdist/[22m[2massets/[22m[36mmarkdown-export-_UFTudTr.js                             [39m[1m[2m     8.41 kB[22m[1m[22m[2m │ gzip:     3.56 kB[22m
+[2mdist/[22m[2massets/[22m[36mAnywherePanel-BAVHnima.js                               [39m[1m[2m     8.63 kB[22m[1m[22m[2m │ gzip:     3.04 kB[22m
+[2mdist/[22m[2massets/[22m[36museScrollableArea-DYBHkErj.js                           [39m[1m[2m     8.68 kB[22m[1m[22m[2m │ gzip:     3.33 kB[22m
+[2mdist/[22m[2massets/[22m[36mPhoneApprovals-zzyc5n5K.js                              [39m[1m[2m     8.69 kB[22m[1m[22m[2m │ gzip:     3.71 kB[22m
+[2mdist/[22m[2massets/[22m[36mdraftText-Xbyvwtud.js                                   [39m[1m[2m     8.99 kB[22m[1m[22m[2m │ gzip:     4.20 kB[22m
+[2mdist/[22m[2massets/[22m[36mTaskAssignment-_GbcNokr.js                              [39m[1m[2m     9.06 kB[22m[1m[22m[2m │ gzip:     3.78 kB[22m
+[2mdist/[22m[2massets/[22m[36mschema-BHx9COKo.js                                      [39m[1m[2m     9.12 kB[22m[1m[22m[2m │ gzip:     3.19 kB[22m
+[2mdist/[22m[2massets/[22m[36mclipboard-B5ZaZWFy.js                                   [39m[1m[2m     9.19 kB[22m[1m[22m[2m │ gzip:     3.83 kB[22m
+[2mdist/[22m[2massets/[22m[36mItemSwipeLayer-C00Vzk1R.js                              [39m[1m[2m     9.23 kB[22m[1m[22m[2m │ gzip:     3.64 kB[22m
+[2mdist/[22m[2massets/[22m[36mVersionHistory-CBexeYzi.js                              [39m[1m[2m     9.36 kB[22m[1m[22m[2m │ gzip:     4.03 kB[22m
+[2mdist/[22m[2massets/[22m[36mtrashItems-diasbaac.js                                  [39m[1m[2m     9.62 kB[22m[1m[22m[2m │ gzip:     3.70 kB[22m
+[2mdist/[22m[2massets/[22m[36mImageViewer-DSk6KiH5.js                                 [39m[1m[2m     9.65 kB[22m[1m[22m[2m │ gzip:     3.95 kB[22m
+[2mdist/[22m[2massets/[22m[36mPlannerControls-DzqGuJU5.js                             [39m[1m[2m     9.69 kB[22m[1m[22m[2m │ gzip:     4.15 kB[22m
+[2mdist/[22m[2massets/[22m[36mWelcomeTour-CJ-B8v8b.js                                 [39m[1m[2m     9.75 kB[22m[1m[22m[2m │ gzip:     4.21 kB[22m
+[2mdist/[22m[2massets/[22m[36mNativeList-3TB_Z9iU.js                                  [39m[1m[2m     9.96 kB[22m[1m[22m[2m │ gzip:     4.38 kB[22m
+[2mdist/[22m[2massets/[22m[36mConnected-BhJRCU5s.js                                   [39m[1m[2m     9.96 kB[22m[1m[22m[2m │ gzip:     4.47 kB[22m
+[2mdist/[22m[2massets/[22m[36mcynefinDiagram-5FMLGOSQ-Bcbp9NR5.js                     [39m[1m[2m    10.10 kB[22m[1m[22m[2m │ gzip:     3.63 kB[22m
+[2mdist/[22m[2massets/[22m[36mstyle-CoxT7b3S.js                                       [39m[1m[2m    10.15 kB[22m[1m[22m[2m │ gzip:     4.40 kB[22m
+[2mdist/[22m[2massets/[22m[36mFirstDaysList-DGRZ7u4y.js                               [39m[1m[2m    10.17 kB[22m[1m[22m[2m │ gzip:     4.29 kB[22m
+[2mdist/[22m[2massets/[22m[36mlayout-ZPjzVshA.js                                      [39m[1m[2m    10.30 kB[22m[1m[22m[2m │ gzip:     4.40 kB[22m
+[2mdist/[22m[2massets/[22m[36mstateDiagram-D77RDMKH-Drb-3I-P.js                       [39m[1m[2m    10.30 kB[22m[1m[22m[2m │ gzip:     3.60 kB[22m
+[2mdist/[22m[2massets/[22m[36mtabs-DP3_rCPj.js                                        [39m[1m[2m    10.51 kB[22m[1m[22m[2m │ gzip:     4.63 kB[22m
+[2mdist/[22m[2massets/[22m[36mHostAgents-czyUTzyr.js                                  [39m[1m[2m    10.78 kB[22m[1m[22m[2m │ gzip:     4.50 kB[22m
+[2mdist/[22m[2massets/[22m[36mdiagram-VSXAHHWV-BRCET48E.js                            [39m[1m[2m    10.82 kB[22m[1m[22m[2m │ gzip:     4.17 kB[22m
+[2mdist/[22m[2massets/[22m[36mcommand-DV12xb5J.js                                     [39m[1m[2m    10.83 kB[22m[1m[22m[2m │ gzip:     4.51 kB[22m
+[2mdist/[22m[2massets/[22m[36mWorkspaceStart-CkDBtThS.js                              [39m[1m[2m    11.03 kB[22m[1m[22m[2m │ gzip:     4.32 kB[22m
+[2mdist/[22m[2massets/[22m[36mflat-CwhdG3CH.js                                        [39m[1m[2m    11.11 kB[22m[1m[22m[2m │ gzip:     4.33 kB[22m
+[2mdist/[22m[2massets/[22m[36mPriorityIcon-CJy0ZDbJ.js                                [39m[1m[2m    11.12 kB[22m[1m[22m[2m │ gzip:     4.65 kB[22m
+[2mdist/[22m[2massets/[22m[36mdagre-GXQ25YYZ-KclMaETb.js                              [39m[1m[2m    11.12 kB[22m[1m[22m[2m │ gzip:     4.19 kB[22m
+[2mdist/[22m[2massets/[22m[36msetup-BHtrjpXD.js                                       [39m[1m[2m    11.26 kB[22m[1m[22m[2m │ gzip:     4.57 kB[22m
+[2mdist/[22m[2massets/[22m[36mTemplatesScreen-2CPDQ2fW.js                             [39m[1m[2m    11.34 kB[22m[1m[22m[2m │ gzip:     4.33 kB[22m
+[2mdist/[22m[2massets/[22m[36mcloud-fLXUd7Yf.js                                       [39m[1m[2m    11.51 kB[22m[1m[22m[2m │ gzip:     4.85 kB[22m
+[2mdist/[22m[2massets/[22m[36mFileView-BwE_1Nwa.js                                    [39m[1m[2m    11.59 kB[22m[1m[22m[2m │ gzip:     4.66 kB[22m
+[2mdist/[22m[2massets/[22m[36mmerge-concurrent-BqNQZbwN.js                            [39m[1m[2m    11.63 kB[22m[1m[22m[2m │ gzip:     5.17 kB[22m
+[2mdist/[22m[2massets/[22m[36mTokenizerBottomSheet-DRDOJmOm.js                        [39m[1m[2m    11.89 kB[22m[1m[22m[2m │ gzip:     4.54 kB[22m
 [2mdist/[22m[2massets/[22m[36mwindow-DEvC-KqG.js                                      [39m[1m[2m    12.05 kB[22m[1m[22m[2m │ gzip:     3.07 kB[22m
-[2mdist/[22m[2massets/[22m[36mpages-BuQFSiKn.js                                       [39m[1m[2m    12.10 kB[22m[1m[22m[2m │ gzip:     4.28 kB[22m
-[2mdist/[22m[2massets/[22m[36mpre-update-BL8UF44w.js                                  [39m[1m[2m    12.30 kB[22m[1m[22m[2m │ gzip:     5.09 kB[22m
-[2mdist/[22m[2massets/[22m[36mopenApprovals-CwYEwlyo.js                               [39m[1m[2m    12.39 kB[22m[1m[22m[2m │ gzip:     4.61 kB[22m
-[2mdist/[22m[2massets/[22m[36mReplyReview-BnLoz4Ec.js                                 [39m[1m[2m    12.48 kB[22m[1m[22m[2m │ gzip:     5.09 kB[22m
-[2mdist/[22m[2massets/[22m[36mModelPicker-T5Chw-N4.js                                 [39m[1m[2m    12.54 kB[22m[1m[22m[2m │ gzip:     5.00 kB[22m
-[2mdist/[22m[2massets/[22m[36mSecretForm-v_YKLwoI.js                                  [39m[1m[2m    12.94 kB[22m[1m[22m[2m │ gzip:     4.95 kB[22m
-[2mdist/[22m[2massets/[22m[36mforms-DF0gxsHD.js                                       [39m[1m[2m    13.02 kB[22m[1m[22m[2m │ gzip:     5.24 kB[22m
-[2mdist/[22m[2massets/[22m[36mProjects-Bl-CZqof.js                                    [39m[1m[2m    13.29 kB[22m[1m[22m[2m │ gzip:     5.30 kB[22m
-[2mdist/[22m[2massets/[22m[36mShare-CTV5NJRP.js                                       [39m[1m[2m    13.42 kB[22m[1m[22m[2m │ gzip:     5.08 kB[22m
-[2mdist/[22m[2massets/[22m[36mBeeper-ipGTn71G.js                                      [39m[1m[2m    13.64 kB[22m[1m[22m[2m │ gzip:     5.35 kB[22m
+[2mdist/[22m[2massets/[22m[36mpages-CNQ7wtoj.js                                       [39m[1m[2m    12.10 kB[22m[1m[22m[2m │ gzip:     4.28 kB[22m
+[2mdist/[22m[2massets/[22m[36mpre-update-DGuzPzeb.js                                  [39m[1m[2m    12.30 kB[22m[1m[22m[2m │ gzip:     5.09 kB[22m
+[2mdist/[22m[2massets/[22m[36mopenApprovals-BASOHLZw.js                               [39m[1m[2m    12.39 kB[22m[1m[22m[2m │ gzip:     4.61 kB[22m
+[2mdist/[22m[2massets/[22m[36mReplyReview-B2PwZaHw.js                                 [39m[1m[2m    12.48 kB[22m[1m[22m[2m │ gzip:     5.09 kB[22m
+[2mdist/[22m[2massets/[22m[36mModelPicker-CzkR1ikm.js                                 [39m[1m[2m    12.54 kB[22m[1m[22m[2m │ gzip:     5.00 kB[22m
+[2mdist/[22m[2massets/[22m[36mSecretForm-DBCOQLwQ.js                                  [39m[1m[2m    12.94 kB[22m[1m[22m[2m │ gzip:     4.96 kB[22m
+[2mdist/[22m[2massets/[22m[36mforms-GTSARqYM.js                                       [39m[1m[2m    13.02 kB[22m[1m[22m[2m │ gzip:     5.24 kB[22m
+[2mdist/[22m[2massets/[22m[36mProjects-xTfc0iqU.js                                    [39m[1m[2m    13.29 kB[22m[1m[22m[2m │ gzip:     5.30 kB[22m
+[2mdist/[22m[2massets/[22m[36mShare-CnrKGD2F.js                                       [39m[1m[2m    13.42 kB[22m[1m[22m[2m │ gzip:     5.08 kB[22m
+[2mdist/[22m[2massets/[22m[36mBeeper-DbAObzQ3.js                                      [39m[1m[2m    13.64 kB[22m[1m[22m[2m │ gzip:     5.35 kB[22m
 [2mdist/[22m[2massets/[22m[36mes-CgJtiJsK.js                                          [39m[1m[2m    13.75 kB[22m[1m[22m[2m │ gzip:     5.41 kB[22m
-[2mdist/[22m[2massets/[22m[36mmarkdown-BL0hTit2.js                                    [39m[1m[2m    14.21 kB[22m[1m[22m[2m │ gzip:     5.95 kB[22m
-[2mdist/[22m[2massets/[22m[36mnativePicture-DowWQVDs.js                               [39m[1m[2m    14.32 kB[22m[1m[22m[2m │ gzip:     5.81 kB[22m
-[2mdist/[22m[2massets/[22m[36mChatDock-8Pycjt_E.js                                    [39m[1m[2m    14.45 kB[22m[1m[22m[2m │ gzip:     6.15 kB[22m
-[2mdist/[22m[2massets/[22m[36mruntime-CzN_31gY.js                                     [39m[1m[2m    14.82 kB[22m[1m[22m[2m │ gzip:     6.42 kB[22m
-[2mdist/[22m[2massets/[22m[36mcaldavStore-BhjX8RzI.js                                 [39m[1m[2m    14.94 kB[22m[1m[22m[2m │ gzip:     5.13 kB[22m
-[2mdist/[22m[2massets/[22m[36mroutines-DCIDXx_7.js                                    [39m[1m[2m    15.16 kB[22m[1m[22m[2m │ gzip:     5.97 kB[22m
-[2mdist/[22m[2massets/[22m[36mPageDiscussion-Dxq-sLzU.js                              [39m[1m[2m    15.21 kB[22m[1m[22m[2m │ gzip:     6.10 kB[22m
-[2mdist/[22m[2massets/[22m[36mPhoneAsk-SStMM_fC.js                                    [39m[1m[2m    15.35 kB[22m[1m[22m[2m │ gzip:     6.93 kB[22m
-[2mdist/[22m[2massets/[22m[36mSignInSecurity-P0heqgVf.js                              [39m[1m[2m    15.36 kB[22m[1m[22m[2m │ gzip:     5.34 kB[22m
-[2mdist/[22m[2massets/[22m[36mchunk-SVP7TREG-CBIrpohl.js                              [39m[1m[2m    15.76 kB[22m[1m[22m[2m │ gzip:     4.43 kB[22m
-[2mdist/[22m[2massets/[22m[36mRoutineEditor-dJYK0Wdk.js                               [39m[1m[2m    15.91 kB[22m[1m[22m[2m │ gzip:     5.82 kB[22m
-[2mdist/[22m[2massets/[22m[36mcustomers-B2yN5lSR.js                                   [39m[1m[2m    15.98 kB[22m[1m[22m[2m │ gzip:     5.88 kB[22m
-[2mdist/[22m[2massets/[22m[36mstore-CZ5zeVxA.js                                       [39m[1m[2m    16.06 kB[22m[1m[22m[2m │ gzip:     6.52 kB[22m
-[2mdist/[22m[2massets/[22m[36mmeeting-ops-D9z2WUhZ.js                                 [39m[1m[2m    16.19 kB[22m[1m[22m[2m │ gzip:     5.88 kB[22m
-[2mdist/[22m[2massets/[22m[36mdiagram-VX7I27RA-Cd1e03Yu.js                            [39m[1m[2m    16.38 kB[22m[1m[22m[2m │ gzip:     5.83 kB[22m
-[2mdist/[22m[2massets/[22m[36mpermissionChoices-DBemZUeK.js                           [39m[1m[2m    17.25 kB[22m[1m[22m[2m │ gzip:     6.33 kB[22m
-[2mdist/[22m[2massets/[22m[36mishikawaDiagram-5VMMS53U-y-UNs3iS.js                    [39m[1m[2m    17.57 kB[22m[1m[22m[2m │ gzip:     6.68 kB[22m
-[2mdist/[22m[2massets/[22m[36mblocks-DRPC8zUl.js                                      [39m[1m[2m    17.66 kB[22m[1m[22m[2m │ gzip:     5.98 kB[22m
-[2mdist/[22m[2massets/[22m[36mForYouScreen-BW0cjfiw.js                                [39m[1m[2m    17.93 kB[22m[1m[22m[2m │ gzip:     6.71 kB[22m
-[2mdist/[22m[2massets/[22m[36mAgentDetail-DW1vSJDe.js                                 [39m[1m[2m    18.40 kB[22m[1m[22m[2m │ gzip:     7.01 kB[22m
-[2mdist/[22m[2massets/[22m[36mmodel-CKsHBNte.js                                       [39m[1m[2m    19.10 kB[22m[1m[22m[2m │ gzip:     7.15 kB[22m
-[2mdist/[22m[2massets/[22m[36mVoiceRecording-KcOS_TDO.js                              [39m[1m[2m    19.47 kB[22m[1m[22m[2m │ gzip:     6.55 kB[22m
-[2mdist/[22m[2massets/[22m[36mAIAppsSection-DR3FEcTb.js                               [39m[1m[2m    19.82 kB[22m[1m[22m[2m │ gzip:     7.55 kB[22m
-[2mdist/[22m[2massets/[22m[36mSwitch-QrI6NTrK.js                                      [39m[1m[2m    20.43 kB[22m[1m[22m[2m │ gzip:     7.75 kB[22m
-[2mdist/[22m[2massets/[22m[36mbookingTools-ClGd0Iuy.js                                [39m[1m[2m    20.62 kB[22m[1m[22m[2m │ gzip:     8.32 kB[22m
-[2mdist/[22m[2massets/[22m[36mkanban-definition-UXKFOSKX-C60aMXWz.js                  [39m[1m[2m    20.66 kB[22m[1m[22m[2m │ gzip:     7.27 kB[22m
-[2mdist/[22m[2massets/[22m[36mWelcome-DWdJzOTO.js                                     [39m[1m[2m    20.79 kB[22m[1m[22m[2m │ gzip:     8.35 kB[22m
-[2mdist/[22m[2massets/[22m[36mCloudBrowser-q6CNKgAm.js                                [39m[1m[2m    21.17 kB[22m[1m[22m[2m │ gzip:     8.10 kB[22m
-[2mdist/[22m[2massets/[22m[36mqr-BIryOGj4.js                                          [39m[1m[2m    21.44 kB[22m[1m[22m[2m │ gzip:     7.90 kB[22m
-[2mdist/[22m[2massets/[22m[36mengine-4BU3yZrE.js                                      [39m[1m[2m    22.61 kB[22m[1m[22m[2m │ gzip:     7.78 kB[22m
-[2mdist/[22m[2massets/[22m[36mformula-C7kbw4sn.js                                     [39m[1m[2m    22.87 kB[22m[1m[22m[2m │ gzip:     8.06 kB[22m
-[2mdist/[22m[2massets/[22m[36mzip-Dy_9VsKw.js                                         [39m[1m[2m    22.89 kB[22m[1m[22m[2m │ gzip:    10.01 kB[22m
-[2mdist/[22m[2massets/[22m[36mmindmap-definition-YA3MSWOX-fh4sMsIt.js                 [39m[1m[2m    23.28 kB[22m[1m[22m[2m │ gzip:     7.85 kB[22m
-[2mdist/[22m[2massets/[22m[36mProjectDetail-C0VIon0d.js                               [39m[1m[2m    23.40 kB[22m[1m[22m[2m │ gzip:     8.48 kB[22m
-[2mdist/[22m[2massets/[22m[36mjourneyDiagram-3NMN7TZE-D2uCQteb.js                     [39m[1m[2m    23.50 kB[22m[1m[22m[2m │ gzip:     8.32 kB[22m
-[2mdist/[22m[2massets/[22m[36mops-CIMt1rW6.js                                         [39m[1m[2m    24.27 kB[22m[1m[22m[2m │ gzip:     9.44 kB[22m
-[2mdist/[22m[2massets/[22m[36mcheckIn-De9zaDNt.js                                     [39m[1m[2m    24.42 kB[22m[1m[22m[2m │ gzip:     9.97 kB[22m
-[2mdist/[22m[2massets/[22m[36mAccounts-dIQgZ29u.js                                    [39m[1m[2m    24.79 kB[22m[1m[22m[2m │ gzip:     8.88 kB[22m
-[2mdist/[22m[2massets/[22m[36mAiSettingsSection-Bi6b2Cd1.js                           [39m[1m[2m    26.01 kB[22m[1m[22m[2m │ gzip:     9.01 kB[22m
-[2mdist/[22m[2massets/[22m[36mwardleyDiagram-VM6X3IG4-BfTMNAMt.js                     [39m[1m[2m    26.10 kB[22m[1m[22m[2m │ gzip:     6.94 kB[22m
-[2mdist/[22m[2massets/[22m[36mAppScreen-BPa4wib6.js                                   [39m[1m[2m    26.37 kB[22m[1m[22m[2m │ gzip:     9.56 kB[22m
-[2mdist/[22m[2massets/[22m[36mSelector-DTvcdrSG.js                                    [39m[1m[2m    27.24 kB[22m[1m[22m[2m │ gzip:     9.96 kB[22m
-[2mdist/[22m[2massets/[22m[36mProjectChat-BOYhyfNM.js                                 [39m[1m[2m    28.25 kB[22m[1m[22m[2m │ gzip:    11.04 kB[22m
-[2mdist/[22m[2massets/[22m[36mhost-yEim2vA3.js                                        [39m[1m[2m    28.56 kB[22m[1m[22m[2m │ gzip:    11.39 kB[22m
-[2mdist/[22m[2massets/[22m[36mmediaSlider-CW9IBFnc.js                                 [39m[1m[2m    29.20 kB[22m[1m[22m[2m │ gzip:    11.08 kB[22m
-[2mdist/[22m[2massets/[22m[36mAccountForm-Be-uiyfk.js                                 [39m[1m[2m    29.23 kB[22m[1m[22m[2m │ gzip:    10.86 kB[22m
-[2mdist/[22m[2massets/[22m[36mCodingScreen-CSThTVDj.js                                [39m[1m[2m    29.29 kB[22m[1m[22m[2m │ gzip:    10.69 kB[22m
-[2mdist/[22m[2massets/[22m[36mEventDialog-Cd3BgQXG.js                                 [39m[1m[2m    29.45 kB[22m[1m[22m[2m │ gzip:    11.24 kB[22m
-[2mdist/[22m[2massets/[22m[36mAiSetup-DEtxh4PZ.js                                     [39m[1m[2m    29.55 kB[22m[1m[22m[2m │ gzip:    11.80 kB[22m
-[2mdist/[22m[2massets/[22m[36mgitGraphDiagram-WWUBYQGX-CeF7dGap.js                    [39m[1m[2m    29.94 kB[22m[1m[22m[2m │ gzip:     8.88 kB[22m
-[2mdist/[22m[2massets/[22m[36merDiagram-RLTQ6QDP-n15RGc0C.js                          [39m[1m[2m    30.82 kB[22m[1m[22m[2m │ gzip:    10.58 kB[22m
-[2mdist/[22m[2massets/[22m[36mLibrary-D_83SRkQ.js                                     [39m[1m[2m    30.85 kB[22m[1m[22m[2m │ gzip:    11.09 kB[22m
-[2mdist/[22m[2massets/[22m[36mrequirementDiagram-BXWQKSXE-kg4eg4__.js                 [39m[1m[2m    31.13 kB[22m[1m[22m[2m │ gzip:     9.78 kB[22m
-[2mdist/[22m[2massets/[22m[36mtimeline-definition-24CTP7MA-D9U5squQ.js                [39m[1m[2m    31.32 kB[22m[1m[22m[2m │ gzip:    10.42 kB[22m
-[2mdist/[22m[2massets/[22m[36mGraph-DiAgARvj.js                                       [39m[1m[2m    32.80 kB[22m[1m[22m[2m │ gzip:    12.87 kB[22m
-[2mdist/[22m[2massets/[22m[36mquadrantDiagram-AXDQQJYC-DIPK8ivK.js                    [39m[1m[2m    34.43 kB[22m[1m[22m[2m │ gzip:    10.11 kB[22m
-[2mdist/[22m[2massets/[22m[36mCallScreen-1vUffSJr.js                                  [39m[1m[2m    35.36 kB[22m[1m[22m[2m │ gzip:    12.98 kB[22m
-[2mdist/[22m[2massets/[22m[36mlayout-m5um1uyR.js                                      [39m[1m[2m    35.44 kB[22m[1m[22m[2m │ gzip:    12.75 kB[22m
-[2mdist/[22m[2massets/[22m[36mshared-4QNX58OI.js                                      [39m[1m[2m    35.65 kB[22m[1m[22m[2m │ gzip:    12.93 kB[22m
-[2mdist/[22m[2massets/[22m[36mDesk-CHnnjojv.js                                        [39m[1m[2m    36.50 kB[22m[1m[22m[2m │ gzip:     8.30 kB[22m
-[2mdist/[22m[2massets/[22m[36mNativePanel-Dw3_bFtB.js                                 [39m[1m[2m    37.51 kB[22m[1m[22m[2m │ gzip:    13.17 kB[22m
-[2mdist/[22m[2massets/[22m[36msrc-uFEeR-NY.js                                         [39m[1m[2m    38.64 kB[22m[1m[22m[2m │ gzip:    14.40 kB[22m
-[2mdist/[22m[2massets/[22m[36mstateDiagram-v2-MP3YSRHH-CRqectQa.js                    [39m[1m[2m    38.77 kB[22m[1m[22m[2m │ gzip:    12.76 kB[22m
-[2mdist/[22m[2massets/[22m[36mtokenField-v9UoXlhi.js                                  [39m[1m[2m    39.68 kB[22m[1m[22m[2m │ gzip:    14.74 kB[22m
-[2mdist/[22m[2massets/[22m[36mshared-DFrQgfDa.js                                      [39m[1m[2m    40.03 kB[22m[1m[22m[2m │ gzip:    14.54 kB[22m
-[2mdist/[22m[2massets/[22m[36msankeyDiagram-P5KCCOFB-CyKBjz5j.js                      [39m[1m[2m    40.11 kB[22m[1m[22m[2m │ gzip:    15.15 kB[22m
-[2mdist/[22m[2massets/[22m[36mImportExport-BQ8F-3YS.js                                [39m[1m[2m    40.38 kB[22m[1m[22m[2m │ gzip:    13.36 kB[22m
-[2mdist/[22m[2massets/[22m[36mCustomerScreen-D6_MrI6_.js                              [39m[1m[2m    40.45 kB[22m[1m[22m[2m │ gzip:    13.59 kB[22m
+[2mdist/[22m[2massets/[22m[36mmarkdown-BjowUOgx.js                                    [39m[1m[2m    14.21 kB[22m[1m[22m[2m │ gzip:     5.95 kB[22m
+[2mdist/[22m[2massets/[22m[36mnativePicture-DBWlv6ml.js                               [39m[1m[2m    14.32 kB[22m[1m[22m[2m │ gzip:     5.81 kB[22m
+[2mdist/[22m[2massets/[22m[36mChatDock-CF0hn6PP.js                                    [39m[1m[2m    14.69 kB[22m[1m[22m[2m │ gzip:     6.22 kB[22m
+[2mdist/[22m[2massets/[22m[36mruntime-Ds80JnR_.js                                     [39m[1m[2m    14.82 kB[22m[1m[22m[2m │ gzip:     6.42 kB[22m
+[2mdist/[22m[2massets/[22m[36mcaldavStore-hwQ7rOnr.js                                 [39m[1m[2m    14.94 kB[22m[1m[22m[2m │ gzip:     5.12 kB[22m
+[2mdist/[22m[2massets/[22m[36mroutines-CrSMSfW7.js                                    [39m[1m[2m    15.16 kB[22m[1m[22m[2m │ gzip:     5.97 kB[22m
+[2mdist/[22m[2massets/[22m[36mPageDiscussion-CcJThjQZ.js                              [39m[1m[2m    15.21 kB[22m[1m[22m[2m │ gzip:     6.10 kB[22m
+[2mdist/[22m[2massets/[22m[36mPhoneAsk-D5QiNisC.js                                    [39m[1m[2m    15.35 kB[22m[1m[22m[2m │ gzip:     6.94 kB[22m
+[2mdist/[22m[2massets/[22m[36mSignInSecurity-Bzlvi_Fg.js                              [39m[1m[2m    15.36 kB[22m[1m[22m[2m │ gzip:     5.34 kB[22m
+[2mdist/[22m[2massets/[22m[36mchunk-SVP7TREG-CI-4axUv.js                              [39m[1m[2m    15.76 kB[22m[1m[22m[2m │ gzip:     4.43 kB[22m
+[2mdist/[22m[2massets/[22m[36mRoutineEditor-Dl6vQY7j.js                               [39m[1m[2m    15.91 kB[22m[1m[22m[2m │ gzip:     5.81 kB[22m
+[2mdist/[22m[2massets/[22m[36mcustomers-C_HmwUd2.js                                   [39m[1m[2m    15.98 kB[22m[1m[22m[2m │ gzip:     5.88 kB[22m
+[2mdist/[22m[2massets/[22m[36mstore-C_2CpdqE.js                                       [39m[1m[2m    16.06 kB[22m[1m[22m[2m │ gzip:     6.52 kB[22m
+[2mdist/[22m[2massets/[22m[36mmeeting-ops-F1iv4S5m.js                                 [39m[1m[2m    16.19 kB[22m[1m[22m[2m │ gzip:     5.88 kB[22m
+[2mdist/[22m[2massets/[22m[36mdiagram-VX7I27RA--dJW6rjb.js                            [39m[1m[2m    16.38 kB[22m[1m[22m[2m │ gzip:     5.83 kB[22m
+[2mdist/[22m[2massets/[22m[36mpermissionChoices-D-ISuv2T.js                           [39m[1m[2m    17.25 kB[22m[1m[22m[2m │ gzip:     6.33 kB[22m
+[2mdist/[22m[2massets/[22m[36mishikawaDiagram-5VMMS53U-sD8L6kpI.js                    [39m[1m[2m    17.57 kB[22m[1m[22m[2m │ gzip:     6.68 kB[22m
+[2mdist/[22m[2massets/[22m[36mblocks-BHzzDVtS.js                                      [39m[1m[2m    17.66 kB[22m[1m[22m[2m │ gzip:     5.99 kB[22m
+[2mdist/[22m[2massets/[22m[36mForYouScreen-D-AwHJoV.js                                [39m[1m[2m    17.93 kB[22m[1m[22m[2m │ gzip:     6.71 kB[22m
+[2mdist/[22m[2massets/[22m[36mAgentDetail--1Zjx04W.js                                 [39m[1m[2m    18.40 kB[22m[1m[22m[2m │ gzip:     7.01 kB[22m
+[2mdist/[22m[2massets/[22m[36mmodel-oNxFSBwR.js                                       [39m[1m[2m    19.10 kB[22m[1m[22m[2m │ gzip:     7.14 kB[22m
+[2mdist/[22m[2massets/[22m[36mVoiceRecording-CvsfICCN.js                              [39m[1m[2m    19.47 kB[22m[1m[22m[2m │ gzip:     6.55 kB[22m
+[2mdist/[22m[2massets/[22m[36mAIAppsSection-DVzYeOPW.js                               [39m[1m[2m    19.82 kB[22m[1m[22m[2m │ gzip:     7.55 kB[22m
+[2mdist/[22m[2massets/[22m[36mSwitch-BOe0ru7v.js                                      [39m[1m[2m    20.43 kB[22m[1m[22m[2m │ gzip:     7.75 kB[22m
+[2mdist/[22m[2massets/[22m[36mbookingTools-BckEbjse.js                                [39m[1m[2m    20.62 kB[22m[1m[22m[2m │ gzip:     8.32 kB[22m
+[2mdist/[22m[2massets/[22m[36mkanban-definition-UXKFOSKX-DnwiH5Xl.js                  [39m[1m[2m    20.66 kB[22m[1m[22m[2m │ gzip:     7.27 kB[22m
+[2mdist/[22m[2massets/[22m[36mWelcome-DzmNH7KK.js                                     [39m[1m[2m    20.75 kB[22m[1m[22m[2m │ gzip:     8.34 kB[22m
+[2mdist/[22m[2massets/[22m[36mCloudBrowser-Ds7PkF5L.js                                [39m[1m[2m    21.17 kB[22m[1m[22m[2m │ gzip:     8.11 kB[22m
+[2mdist/[22m[2massets/[22m[36mqr-BNxWg-ed.js                                          [39m[1m[2m    21.44 kB[22m[1m[22m[2m │ gzip:     7.90 kB[22m
+[2mdist/[22m[2massets/[22m[36mengine-El7aMMS_.js                                      [39m[1m[2m    22.61 kB[22m[1m[22m[2m │ gzip:     7.78 kB[22m
+[2mdist/[22m[2massets/[22m[36mformula-DJLM4GZ3.js                                     [39m[1m[2m    22.87 kB[22m[1m[22m[2m │ gzip:     8.06 kB[22m
+[2mdist/[22m[2massets/[22m[36mzip-Bd1EoZbA.js                                         [39m[1m[2m    22.89 kB[22m[1m[22m[2m │ gzip:    10.01 kB[22m
+[2mdist/[22m[2massets/[22m[36mmindmap-definition-YA3MSWOX-BXb2O1wc.js                 [39m[1m[2m    23.28 kB[22m[1m[22m[2m │ gzip:     7.85 kB[22m
+[2mdist/[22m[2massets/[22m[36mProjectDetail-DWZHz-uX.js                               [39m[1m[2m    23.40 kB[22m[1m[22m[2m │ gzip:     8.49 kB[22m
+[2mdist/[22m[2massets/[22m[36mjourneyDiagram-3NMN7TZE-BYcSUeKU.js                     [39m[1m[2m    23.50 kB[22m[1m[22m[2m │ gzip:     8.32 kB[22m
+[2mdist/[22m[2massets/[22m[36mops-CURJWRln.js                                         [39m[1m[2m    24.27 kB[22m[1m[22m[2m │ gzip:     9.44 kB[22m
+[2mdist/[22m[2massets/[22m[36mcheckIn-D2Q5hvqn.js                                     [39m[1m[2m    24.42 kB[22m[1m[22m[2m │ gzip:     9.97 kB[22m
+[2mdist/[22m[2massets/[22m[36mAccounts-W5ACEyYF.js                                    [39m[1m[2m    24.79 kB[22m[1m[22m[2m │ gzip:     8.88 kB[22m
+[2mdist/[22m[2massets/[22m[36mAiSettingsSection-CMze5dlg.js                           [39m[1m[2m    26.01 kB[22m[1m[22m[2m │ gzip:     9.01 kB[22m
+[2mdist/[22m[2massets/[22m[36mwardleyDiagram-VM6X3IG4-oinN4wKA.js                     [39m[1m[2m    26.10 kB[22m[1m[22m[2m │ gzip:     6.94 kB[22m
+[2mdist/[22m[2massets/[22m[36mAppScreen-DY23s9mx.js                                   [39m[1m[2m    26.37 kB[22m[1m[22m[2m │ gzip:     9.56 kB[22m
+[2mdist/[22m[2massets/[22m[36mSelector-BWWeKONC.js                                    [39m[1m[2m    27.25 kB[22m[1m[22m[2m │ gzip:     9.97 kB[22m
+[2mdist/[22m[2massets/[22m[36mProjectChat-BiwLu5dw.js                                 [39m[1m[2m    28.25 kB[22m[1m[22m[2m │ gzip:    11.04 kB[22m
+[2mdist/[22m[2massets/[22m[36mhost-C8_PUm59.js                                        [39m[1m[2m    28.56 kB[22m[1m[22m[2m │ gzip:    11.39 kB[22m
+[2mdist/[22m[2massets/[22m[36mmediaSlider-D-UvLXgJ.js                                 [39m[1m[2m    29.20 kB[22m[1m[22m[2m │ gzip:    11.08 kB[22m
+[2mdist/[22m[2massets/[22m[36mAccountForm-CPtFd8P8.js                                 [39m[1m[2m    29.23 kB[22m[1m[22m[2m │ gzip:    10.87 kB[22m
+[2mdist/[22m[2massets/[22m[36mCodingScreen-BAUQv_o3.js                                [39m[1m[2m    29.28 kB[22m[1m[22m[2m │ gzip:    10.68 kB[22m
+[2mdist/[22m[2massets/[22m[36mEventDialog-JSc68bom.js                                 [39m[1m[2m    29.45 kB[22m[1m[22m[2m │ gzip:    11.24 kB[22m
+[2mdist/[22m[2massets/[22m[36mAiSetup-CjOnwoiU.js                                     [39m[1m[2m    29.55 kB[22m[1m[22m[2m │ gzip:    11.80 kB[22m
+[2mdist/[22m[2massets/[22m[36mgitGraphDiagram-WWUBYQGX-f-7q4JQw.js                    [39m[1m[2m    29.94 kB[22m[1m[22m[2m │ gzip:     8.87 kB[22m
+[2mdist/[22m[2massets/[22m[36merDiagram-RLTQ6QDP-BHW1Ltt4.js                          [39m[1m[2m    30.82 kB[22m[1m[22m[2m │ gzip:    10.58 kB[22m
+[2mdist/[22m[2massets/[22m[36mLibrary-D4YBwdIf.js                                     [39m[1m[2m    30.85 kB[22m[1m[22m[2m │ gzip:    11.09 kB[22m
+[2mdist/[22m[2massets/[22m[36mrequirementDiagram-BXWQKSXE-DSVJ-Qb6.js                 [39m[1m[2m    31.13 kB[22m[1m[22m[2m │ gzip:     9.78 kB[22m
+[2mdist/[22m[2massets/[22m[36mtimeline-definition-24CTP7MA-BcDQ-c5f.js                [39m[1m[2m    31.32 kB[22m[1m[22m[2m │ gzip:    10.42 kB[22m
+[2mdist/[22m[2massets/[22m[36mGraph-BIqVg5cs.js                                       [39m[1m[2m    32.80 kB[22m[1m[22m[2m │ gzip:    12.88 kB[22m
+[2mdist/[22m[2massets/[22m[36mquadrantDiagram-AXDQQJYC-Cb2sp-yp.js                    [39m[1m[2m    34.43 kB[22m[1m[22m[2m │ gzip:    10.11 kB[22m
+[2mdist/[22m[2massets/[22m[36mCallScreen-DLRRUCd9.js                                  [39m[1m[2m    35.36 kB[22m[1m[22m[2m │ gzip:    12.97 kB[22m
+[2mdist/[22m[2massets/[22m[36mlayout-8Qes-Azd.js                                      [39m[1m[2m    35.44 kB[22m[1m[22m[2m │ gzip:    12.75 kB[22m
+[2mdist/[22m[2massets/[22m[36mshared-Ci1mn0xX.js                                      [39m[1m[2m    35.65 kB[22m[1m[22m[2m │ gzip:    12.93 kB[22m
+[2mdist/[22m[2massets/[22m[36mDesk-R9kEv_TC.js                                        [39m[1m[2m    36.50 kB[22m[1m[22m[2m │ gzip:     8.30 kB[22m
+[2mdist/[22m[2massets/[22m[36mNativePanel-BAsHDa1v.js                                 [39m[1m[2m    37.51 kB[22m[1m[22m[2m │ gzip:    13.17 kB[22m
+[2mdist/[22m[2massets/[22m[36msrc-CJeWIuOL.js                                         [39m[1m[2m    38.64 kB[22m[1m[22m[2m │ gzip:    14.41 kB[22m
+[2mdist/[22m[2massets/[22m[36mstateDiagram-v2-MP3YSRHH-BMPOH3kU.js                    [39m[1m[2m    38.77 kB[22m[1m[22m[2m │ gzip:    12.76 kB[22m
+[2mdist/[22m[2massets/[22m[36mtokenField-CPSc_Nwt.js                                  [39m[1m[2m    39.68 kB[22m[1m[22m[2m │ gzip:    14.73 kB[22m
+[2mdist/[22m[2massets/[22m[36mshared-FVktvIEp.js                                      [39m[1m[2m    40.03 kB[22m[1m[22m[2m │ gzip:    14.55 kB[22m
+[2mdist/[22m[2massets/[22m[36msankeyDiagram-P5KCCOFB-BAtM9Mjr.js                      [39m[1m[2m    40.11 kB[22m[1m[22m[2m │ gzip:    15.15 kB[22m
+[2mdist/[22m[2massets/[22m[36mImportExport-DxX8bfO9.js                                [39m[1m[2m    40.38 kB[22m[1m[22m[2m │ gzip:    13.36 kB[22m
+[2mdist/[22m[2massets/[22m[36mCustomerScreen-CgMRiB4y.js                              [39m[1m[2m    40.45 kB[22m[1m[22m[2m │ gzip:    13.58 kB[22m
 [2mdist/[22m[2massets/[22m[36md3-scale-BMAWQHGv.js                                    [39m[1m[2m    41.33 kB[22m[1m[22m[2m │ gzip:    15.14 kB[22m
-[2mdist/[22m[2massets/[22m[36mrunner-CXPCrxFZ.js                                      [39m[1m[2m    41.40 kB[22m[1m[22m[2m │ gzip:    14.73 kB[22m
-[2mdist/[22m[2massets/[22m[36mvennDiagram-4TSXK5OY-_QHKkR4O.js                        [39m[1m[2m    42.37 kB[22m[1m[22m[2m │ gzip:    15.81 kB[22m
-[2mdist/[22m[2massets/[22m[36mDriveScreen--eEylGeE.js                                 [39m[1m[2m    42.62 kB[22m[1m[22m[2m │ gzip:    15.38 kB[22m
-[2mdist/[22m[2massets/[22m[36mengine-DNJ8jn7u.js                                      [39m[1m[2m    42.70 kB[22m[1m[22m[2m │ gzip:    16.11 kB[22m
-[2mdist/[22m[2massets/[22m[36mblockDiagram-I7D4REHJ-DMb1mt5-.js                       [39m[1m[2m    43.05 kB[22m[1m[22m[2m │ gzip:    13.88 kB[22m
-[2mdist/[22m[2massets/[22m[36mxychartDiagram-S5SC5T6Z-DFJCmX0r.js                     [39m[1m[2m    43.16 kB[22m[1m[22m[2m │ gzip:    12.09 kB[22m
-[2mdist/[22m[2massets/[22m[36mTasksScreen-BHwfTw_2.js                                 [39m[1m[2m    43.26 kB[22m[1m[22m[2m │ gzip:    15.54 kB[22m
-[2mdist/[22m[2massets/[22m[36mpageParts-C6DeCuZi.js                                   [39m[1m[2m    43.62 kB[22m[1m[22m[2m │ gzip:    15.80 kB[22m
-[2mdist/[22m[2massets/[22m[36mMissingPage-DdMHVRm9.js                                 [39m[1m[2m    43.73 kB[22m[1m[22m[2m │ gzip:    13.78 kB[22m
-[2mdist/[22m[2massets/[22m[36mComposer-ClTnc6b0.js                                    [39m[1m[2m    45.47 kB[22m[1m[22m[2m │ gzip:    17.25 kB[22m
-[2mdist/[22m[2massets/[22m[36mclassDiagram-v2-VYDZK3BY-sMlYzFpv.js                    [39m[1m[2m    49.70 kB[22m[1m[22m[2m │ gzip:    15.88 kB[22m
-[2mdist/[22m[2massets/[22m[36mConnectionIcon-ClzWBcBt.js                              [39m[1m[2m    51.02 kB[22m[1m[22m[2m │ gzip:    22.67 kB[22m
-[2mdist/[22m[2massets/[22m[36mprotocol-picRrZ53.js                                    [39m[1m[2m    51.77 kB[22m[1m[22m[2m │ gzip:    17.00 kB[22m
-[2mdist/[22m[2massets/[22m[36mganttDiagram-EL5Y4UJY-D9Oi2_H1.js                       [39m[1m[2m    52.46 kB[22m[1m[22m[2m │ gzip:    18.01 kB[22m
-[2mdist/[22m[2massets/[22m[36mcontroller-De2Q7ekl.js                                  [39m[1m[2m    53.08 kB[22m[1m[22m[2m │ gzip:    18.87 kB[22m
-[2mdist/[22m[2massets/[22m[36mNotificationsScreen-D2wpplF8.js                         [39m[1m[2m    55.77 kB[22m[1m[22m[2m │ gzip:    19.86 kB[22m
-[2mdist/[22m[2massets/[22m[36mdatabase-ops--0ISGvkh.js                                [39m[1m[2m    58.35 kB[22m[1m[22m[2m │ gzip:    19.08 kB[22m
-[2mdist/[22m[2massets/[22m[36mPhoneBar-CkqmdTDu.js                                    [39m[1m[2m    58.99 kB[22m[1m[22m[2m │ gzip:    20.80 kB[22m
-[2mdist/[22m[2massets/[22m[36mflowDiagram-HODETNUW-Ddia16Z-.js                        [39m[1m[2m    62.46 kB[22m[1m[22m[2m │ gzip:    19.98 kB[22m
-[2mdist/[22m[2massets/[22m[36mgoogleWorkspace-McN4LGRC.js                             [39m[1m[2m    65.07 kB[22m[1m[22m[2m │ gzip:    20.33 kB[22m
-[2mdist/[22m[2massets/[22m[36mc4Diagram-7LVT6UL2-CuS_vcuV.js                          [39m[1m[2m    65.56 kB[22m[1m[22m[2m │ gzip:    18.83 kB[22m
+[2mdist/[22m[2massets/[22m[36mrunner-ChWRLbDn.js                                      [39m[1m[2m    41.40 kB[22m[1m[22m[2m │ gzip:    14.73 kB[22m
+[2mdist/[22m[2massets/[22m[36mvennDiagram-4TSXK5OY-BfoP-HQJ.js                        [39m[1m[2m    42.37 kB[22m[1m[22m[2m │ gzip:    15.81 kB[22m
+[2mdist/[22m[2massets/[22m[36mDriveScreen-Chq6zmO7.js                                 [39m[1m[2m    42.56 kB[22m[1m[22m[2m │ gzip:    15.38 kB[22m
+[2mdist/[22m[2massets/[22m[36mengine-CMuUtkrF.js                                      [39m[1m[2m    42.70 kB[22m[1m[22m[2m │ gzip:    16.11 kB[22m
+[2mdist/[22m[2massets/[22m[36mblockDiagram-I7D4REHJ-C4IpxKUV.js                       [39m[1m[2m    43.05 kB[22m[1m[22m[2m │ gzip:    13.88 kB[22m
+[2mdist/[22m[2massets/[22m[36mxychartDiagram-S5SC5T6Z-hM4EKUFQ.js                     [39m[1m[2m    43.16 kB[22m[1m[22m[2m │ gzip:    12.09 kB[22m
+[2mdist/[22m[2massets/[22m[36mTasksScreen-BgITikqp.js                                 [39m[1m[2m    43.26 kB[22m[1m[22m[2m │ gzip:    15.54 kB[22m
+[2mdist/[22m[2massets/[22m[36mMissingPage-Dnke7R3l.js                                 [39m[1m[2m    43.73 kB[22m[1m[22m[2m │ gzip:    13.79 kB[22m
+[2mdist/[22m[2massets/[22m[36mpageParts-DSJ6jNxd.js                                   [39m[1m[2m    43.90 kB[22m[1m[22m[2m │ gzip:    15.95 kB[22m
+[2mdist/[22m[2massets/[22m[36mComposer-DDyY7aRs.js                                    [39m[1m[2m    45.47 kB[22m[1m[22m[2m │ gzip:    17.26 kB[22m
+[2mdist/[22m[2massets/[22m[36mclassDiagram-v2-VYDZK3BY-tmUtAk-f.js                    [39m[1m[2m    49.70 kB[22m[1m[22m[2m │ gzip:    15.88 kB[22m
+[2mdist/[22m[2massets/[22m[36mConnectionIcon-CkQpEet-.js                              [39m[1m[2m    51.02 kB[22m[1m[22m[2m │ gzip:    22.67 kB[22m
+[2mdist/[22m[2massets/[22m[36mprotocol-C3lg-9HF.js                                    [39m[1m[2m    51.77 kB[22m[1m[22m[2m │ gzip:    17.00 kB[22m
+[2mdist/[22m[2massets/[22m[36mganttDiagram-EL5Y4UJY-DXPuS58D.js                       [39m[1m[2m    52.46 kB[22m[1m[22m[2m │ gzip:    18.01 kB[22m
+[2mdist/[22m[2massets/[22m[36mcontroller-BqJ_oN4P.js                                  [39m[1m[2m    53.08 kB[22m[1m[22m[2m │ gzip:    18.87 kB[22m
+[2mdist/[22m[2massets/[22m[36mNotificationsScreen-BBZzc8u4.js                         [39m[1m[2m    55.77 kB[22m[1m[22m[2m │ gzip:    19.86 kB[22m
+[2mdist/[22m[2massets/[22m[36mdatabase-ops-CN8iuyBq.js                                [39m[1m[2m    58.35 kB[22m[1m[22m[2m │ gzip:    19.08 kB[22m
+[2mdist/[22m[2massets/[22m[36mPhoneBar-C37qEonI.js                                    [39m[1m[2m    58.95 kB[22m[1m[22m[2m │ gzip:    20.80 kB[22m
+[2mdist/[22m[2massets/[22m[36mflowDiagram-HODETNUW-DUweRp_x.js                        [39m[1m[2m    62.46 kB[22m[1m[22m[2m │ gzip:    19.98 kB[22m
+[2mdist/[22m[2massets/[22m[36mgoogleWorkspace-BMXFWk7O.js                             [39m[1m[2m    65.07 kB[22m[1m[22m[2m │ gzip:    20.33 kB[22m
+[2mdist/[22m[2massets/[22m[36mc4Diagram-7LVT6UL2-Btc9uel-.js                          [39m[1m[2m    65.56 kB[22m[1m[22m[2m │ gzip:    18.83 kB[22m
 [2mdist/[22m[2massets/[22m[36mland-DoZwhtu9.js                                        [39m[1m[2m    65.70 kB[22m[1m[22m[2m │ gzip:    25.34 kB[22m
-[2mdist/[22m[2massets/[22m[36mCustomersScreen-WKGSPkqm.js                             [39m[1m[2m    67.37 kB[22m[1m[22m[2m │ gzip:    22.20 kB[22m
-[2mdist/[22m[2massets/[22m[36mBottomSheet-DOSU6onx.js                                 [39m[1m[2m    72.44 kB[22m[1m[22m[2m │ gzip:    25.24 kB[22m
-[2mdist/[22m[2massets/[22m[36mcommit-C5oy53t_.js                                      [39m[1m[2m    72.52 kB[22m[1m[22m[2m │ gzip:    24.54 kB[22m
-[2mdist/[22m[2massets/[22m[36mUxUpgradeDemo-6T3Ets4N.js                               [39m[1m[2m    75.69 kB[22m[1m[22m[2m │ gzip:    20.21 kB[22m
-[2mdist/[22m[2massets/[22m[36maiConfig-EH5uap0E.js                                    [39m[1m[2m    78.77 kB[22m[1m[22m[2m │ gzip:    25.65 kB[22m
-[2mdist/[22m[2massets/[22m[36mcose-bilkent-JH36ORCC-vwNPDifQ.js                       [39m[1m[2m    81.72 kB[22m[1m[22m[2m │ gzip:    22.48 kB[22m
-[2mdist/[22m[2massets/[22m[36mruntime-ByELeglP.js                                     [39m[1m[2m    94.16 kB[22m[1m[22m[2m │ gzip:    33.99 kB[22m
-[2mdist/[22m[2massets/[22m[36mtable-database-BIdj7cyE.js                              [39m[1m[2m    94.38 kB[22m[1m[22m[2m │ gzip:    36.38 kB[22m
-[2mdist/[22m[2massets/[22m[36mgithubIssueRowID-DSJyUXmd.js                            [39m[1m[2m    99.21 kB[22m[1m[22m[2m │ gzip:    28.13 kB[22m
-[2mdist/[22m[2massets/[22m[36mConnectionsScreen-DPGSfM28.js                           [39m[1m[2m   104.41 kB[22m[1m[22m[2m │ gzip:    34.05 kB[22m
-[2mdist/[22m[2massets/[22m[36mCalendarScreen-BwDCkyZU.js                              [39m[1m[2m   109.79 kB[22m[1m[22m[2m │ gzip:    39.64 kB[22m
-[2mdist/[22m[2massets/[22m[36mcalendar-ops-BURXF1-n.js                                [39m[1m[2m   114.24 kB[22m[1m[22m[2m │ gzip:    41.07 kB[22m
-[2mdist/[22m[2massets/[22m[36mHome-DgLfe8hp.js                                        [39m[1m[2m   116.63 kB[22m[1m[22m[2m │ gzip:    40.96 kB[22m
-[2mdist/[22m[2massets/[22m[36mswimlanes-42K2YHIH-C3zDE88W.js                          [39m[1m[2m   117.12 kB[22m[1m[22m[2m │ gzip:    42.84 kB[22m
-[2mdist/[22m[2massets/[22m[36msequenceDiagram-WJ2MYXX4-BlWuTzlo.js                    [39m[1m[2m   117.46 kB[22m[1m[22m[2m │ gzip:    31.28 kB[22m
-[2mdist/[22m[2massets/[22m[36mFormView-BGTsCLlQ.js                                    [39m[1m[2m   127.69 kB[22m[1m[22m[2m │ gzip:    43.66 kB[22m
-[2mdist/[22m[2massets/[22m[36mjsQR-Cnka2QlZ.js                                        [39m[1m[2m   130.72 kB[22m[1m[22m[2m │ gzip:    47.46 kB[22m
-[2mdist/[22m[2massets/[22m[36mbuilder-DioGgEt5.js                                     [39m[1m[2m   134.87 kB[22m[1m[22m[2m │ gzip:    43.20 kB[22m
-[2mdist/[22m[2massets/[22m[36mPageView-Ck_KBiyo.js                                    [39m[1m[2m   139.39 kB[22m[1m[22m[2m │ gzip:    50.87 kB[22m
-[2mdist/[22m[2massets/[22m[36mstore-TDAlQF3b.js                                       [39m[1m[2m   140.19 kB[22m[1m[22m[2m │ gzip:    48.04 kB[22m
-[2mdist/[22m[2massets/[22m[36mTeamScreen-Bv7wQIgK.js                                  [39m[1m[2m   148.11 kB[22m[1m[22m[2m │ gzip:    50.63 kB[22m
-[2mdist/[22m[2massets/[22m[36mChatView-JvqUy2T0.js                                    [39m[1m[2m   152.02 kB[22m[1m[22m[2m │ gzip:    54.03 kB[22m
-[2mdist/[22m[2massets/[22m[36marchitectureDiagram-5GKGNRK7-JnAN0xeM.js                [39m[1m[2m   152.02 kB[22m[1m[22m[2m │ gzip:    43.22 kB[22m
-[2mdist/[22m[2massets/[22m[36mMailScreen-BBNHrPkN.js                                  [39m[1m[2m   173.39 kB[22m[1m[22m[2m │ gzip:    57.34 kB[22m
-[2mdist/[22m[2massets/[22m[36mSettings-D-ZBR5mG.js                                    [39m[1m[2m   205.95 kB[22m[1m[22m[2m │ gzip:    67.85 kB[22m
-[2mdist/[22m[2massets/[22m[36mmcp-CwakNulA.js                                         [39m[1m[2m   240.15 kB[22m[1m[22m[2m │ gzip:    75.64 kB[22m
+[2mdist/[22m[2massets/[22m[36mCustomersScreen-BnsYNw5g.js                             [39m[1m[2m    67.37 kB[22m[1m[22m[2m │ gzip:    22.20 kB[22m
+[2mdist/[22m[2massets/[22m[36mBottomSheet-BHkTwEii.js                                 [39m[1m[2m    72.44 kB[22m[1m[22m[2m │ gzip:    25.24 kB[22m
+[2mdist/[22m[2massets/[22m[36mcommit-qrOkNUKE.js                                      [39m[1m[2m    72.52 kB[22m[1m[22m[2m │ gzip:    24.54 kB[22m
+[2mdist/[22m[2massets/[22m[36mUxUpgradeDemo-CtAn0DGU.js                               [39m[1m[2m    75.69 kB[22m[1m[22m[2m │ gzip:    20.21 kB[22m
+[2mdist/[22m[2massets/[22m[36maiConfig-Blczwt6c.js                                    [39m[1m[2m    78.77 kB[22m[1m[22m[2m │ gzip:    25.65 kB[22m
+[2mdist/[22m[2massets/[22m[36mcose-bilkent-JH36ORCC-bO4eRZyG.js                       [39m[1m[2m    81.72 kB[22m[1m[22m[2m │ gzip:    22.48 kB[22m
+[2mdist/[22m[2massets/[22m[36mruntime-BQg-XUY5.js                                     [39m[1m[2m    94.16 kB[22m[1m[22m[2m │ gzip:    33.99 kB[22m
+[2mdist/[22m[2massets/[22m[36mtable-database-D7-oWSTK.js                              [39m[1m[2m    94.38 kB[22m[1m[22m[2m │ gzip:    36.39 kB[22m
+[2mdist/[22m[2massets/[22m[36mgithubIssueRowID-B8EfeKCV.js                            [39m[1m[2m    99.21 kB[22m[1m[22m[2m │ gzip:    28.13 kB[22m
+[2mdist/[22m[2massets/[22m[36mConnectionsScreen-DIu9gbZh.js                           [39m[1m[2m   104.41 kB[22m[1m[22m[2m │ gzip:    34.05 kB[22m
+[2mdist/[22m[2massets/[22m[36mCalendarScreen-BhMjpl1B.js                              [39m[1m[2m   109.79 kB[22m[1m[22m[2m │ gzip:    39.65 kB[22m
+[2mdist/[22m[2massets/[22m[36mcalendar-ops-CVLEee3o.js                                [39m[1m[2m   114.24 kB[22m[1m[22m[2m │ gzip:    41.07 kB[22m
+[2mdist/[22m[2massets/[22m[36mHome-L6UGfQZF.js                                        [39m[1m[2m   116.63 kB[22m[1m[22m[2m │ gzip:    40.97 kB[22m
+[2mdist/[22m[2massets/[22m[36mswimlanes-42K2YHIH-DDLbCk6d.js                          [39m[1m[2m   117.12 kB[22m[1m[22m[2m │ gzip:    42.84 kB[22m
+[2mdist/[22m[2massets/[22m[36msequenceDiagram-WJ2MYXX4-CdCRla8f.js                    [39m[1m[2m   117.46 kB[22m[1m[22m[2m │ gzip:    31.28 kB[22m
+[2mdist/[22m[2massets/[22m[36mFormView--0bJCXHH.js                                    [39m[1m[2m   127.69 kB[22m[1m[22m[2m │ gzip:    43.67 kB[22m
+[2mdist/[22m[2massets/[22m[36mjsQR-B3vDa_Jh.js                                        [39m[1m[2m   130.72 kB[22m[1m[22m[2m │ gzip:    47.46 kB[22m
+[2mdist/[22m[2massets/[22m[36mbuilder-J2d9b7zt.js                                     [39m[1m[2m   134.87 kB[22m[1m[22m[2m │ gzip:    43.20 kB[22m
+[2mdist/[22m[2massets/[22m[36mPageView-DVJvSiXB.js                                    [39m[1m[2m   139.36 kB[22m[1m[22m[2m │ gzip:    50.85 kB[22m
+[2mdist/[22m[2massets/[22m[36mstore-CNLF50P4.js                                       [39m[1m[2m   140.19 kB[22m[1m[22m[2m │ gzip:    48.03 kB[22m
+[2mdist/[22m[2massets/[22m[36mTeamScreen-BQd9BTJi.js                                  [39m[1m[2m   148.11 kB[22m[1m[22m[2m │ gzip:    50.62 kB[22m
+[2mdist/[22m[2massets/[22m[36mChatView-pqHrLjSo.js                                    [39m[1m[2m   152.01 kB[22m[1m[22m[2m │ gzip:    54.03 kB[22m
+[2mdist/[22m[2massets/[22m[36marchitectureDiagram-5GKGNRK7-Djzl0Hzw.js                [39m[1m[2m   152.02 kB[22m[1m[22m[2m │ gzip:    43.22 kB[22m
+[2mdist/[22m[2massets/[22m[36mMailScreen-PEl-k-Yt.js                                  [39m[1m[2m   173.39 kB[22m[1m[22m[2m │ gzip:    57.35 kB[22m
+[2mdist/[22m[2massets/[22m[36mSettings-qS9HffA9.js                                    [39m[1m[2m   205.90 kB[22m[1m[22m[2m │ gzip:    67.84 kB[22m
+[2mdist/[22m[2massets/[22m[36mmcp-D7gInjv1.js                                         [39m[1m[2m   240.15 kB[22m[1m[22m[2m │ gzip:    75.65 kB[22m
 [2mdist/[22m[2massets/[22m[36mkatex-Be3d8Y4U.js                                       [39m[1m[2m   261.90 kB[22m[1m[22m[2m │ gzip:    77.93 kB[22m
-[2mdist/[22m[2massets/[22m[36msrc-DzfuLxWW.js                                         [39m[1m[2m   285.68 kB[22m[1m[22m[2m │ gzip:   101.65 kB[22m
-[2mdist/[22m[2massets/[22m[36mChatMessages-BtcjFJVC.js                                [39m[1m[2m   308.22 kB[22m[1m[22m[2m │ gzip:   107.50 kB[22m
-[2mdist/[22m[2massets/[22m[36mSystemFields-CRYzh23V.js                                [39m[1m[2m   331.89 kB[22m[1m[22m[2m │ gzip:   108.33 kB[22m
+[2mdist/[22m[2massets/[22m[36msrc-MxhkkGQC.js                                         [39m[1m[2m   285.68 kB[22m[1m[22m[2m │ gzip:   101.65 kB[22m
+[2mdist/[22m[2massets/[22m[36mChatMessages-C_KSS870.js                                [39m[1m[2m   308.22 kB[22m[1m[22m[2m │ gzip:   107.51 kB[22m
+[2mdist/[22m[2massets/[22m[36mSystemFields-BraSNjHT.js                                [39m[1m[2m   331.89 kB[22m[1m[22m[2m │ gzip:   108.33 kB[22m
 [2mdist/[22m[2massets/[22m[36mxterm-BqvuqXEL.js                                       [39m[1m[2m   332.63 kB[22m[1m[22m[2m │ gzip:    84.18 kB[22m
-[2mdist/[22m[2massets/[22m[36mcollab-61pH3tcZ.js                                      [39m[1m[2m   426.45 kB[22m[1m[22m[2m │ gzip:   138.97 kB[22m
+[2mdist/[22m[2massets/[22m[36mcollab-TArB2l96.js                                      [39m[1m[2m   426.45 kB[22m[1m[22m[2m │ gzip:   138.97 kB[22m
 [2mdist/[22m[2massets/[22m[36mpdf-DvU2puER.js                                         [39m[1m[2m   446.07 kB[22m[1m[22m[2m │ gzip:   130.66 kB[22m
 [2mdist/[22m[2massets/[22m[36mcytoscape.esm-Bw5aGq32.js                               [39m[1m[2m   451.17 kB[22m[1m[22m[2m │ gzip:   144.50 kB[22m
-[2mdist/[22m[2massets/[22m[36mchunk-POPQ4Y6H-Cq2aPLGy.js                              [39m[1m[33m   678.74 kB[39m[22m[2m │ gzip:   166.28 kB[22m
-[2mdist/[22m[2massets/[22m[36mcynefin-OW5HDTMX-DlEBvOLX.js                            [39m[1m[33m   691.48 kB[39m[22m[2m │ gzip:   155.43 kB[22m
+[2mdist/[22m[2massets/[22m[36mchunk-POPQ4Y6H-CwGw2EQ2.js                              [39m[1m[33m   678.74 kB[39m[22m[2m │ gzip:   166.28 kB[22m
+[2mdist/[22m[2massets/[22m[36mcynefin-OW5HDTMX-CnN9-Mih.js                            [39m[1m[33m   691.48 kB[39m[22m[2m │ gzip:   155.43 kB[22m
 [2mdist/[22m[2massets/[22m[36mphosphor-data-BGdRuJyI.js                               [39m[1m[33m   694.34 kB[39m[22m[2m │ gzip:   193.94 kB[22m
-[2mdist/[22m[2massets/[22m[36mindex-BkGnUCZB.js                                       [39m[1m[33m 1,638.66 kB[39m[22m[2m │ gzip:   541.66 kB[22m
+[2mdist/[22m[2massets/[22m[36mindex-4-mzWFJy.js                                       [39m[1m[33m 1,642.40 kB[39m[22m[2m │ gzip:   542.86 kB[22m
 [33m
 (!) Some chunks are larger than 500 kB after minification. Consider:
 - Using dynamic import() to code-split the application
 - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
-[32m✓ built in 41.79s[39m
+[32m✓ built in 56.89s[39m
