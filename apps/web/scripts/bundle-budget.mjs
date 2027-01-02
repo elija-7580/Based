@@ -34,12 +34,15 @@
 // abgelehnte Eingaben auch offline zu sichern: mit ihm und 928, 956, 972, 1005 sind es 238,9 kB; Worker-Grenze 246 → 242 kB.
 // 02.01.2027: PR 1001 kommt inzwischen mit weniger aus: mit ihm, 928, 972, 1005 und 1006 sind es 224,1 kB – Worker-Grenze
 // 242 → 228 kB, damit ein versehentlicher Import der Abfragen (rund 15 kB) auffällt.
+// 02.01.2027: main steht nach PR 1006 und 1012 bei 530,7 kB Start-JS (am meisten trägt shell/penInk.ts bei, die Ablage der
+// Stiftschrift), die frühen Treffer in Quick Find (PR 969) bringen 0,3 kB: 531,0 kB, drei Byte unter der Grenze. Ein fester
+// Import zu viel war nicht dabei; JS-Grenze 531 → 532 kB. Nächster Kandidat zum Nachladen: penInk.ts, die Einstellung ist aus.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { withEagerChunks } from "./eager-chunks.mjs";
 
-const BUDGET_KB = { js: 531, css: 97, worker: 228 };
+const BUDGET_KB = { js: 532, css: 97, worker: 228 };
 /** Auf eine Stelle aufgerundet: Was über der Grenze liegt, steht auch so da (nicht „254 kB (budget 254 kB) OVER“). */
 const shown = (kb) => (Math.ceil(kb * 10) / 10).toFixed(1);
 const dir = new URL("../dist/assets/", import.meta.url).pathname;

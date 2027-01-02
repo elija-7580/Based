@@ -112,6 +112,8 @@ Inhalte über Suche, Typen und Verweise finden, Objekte erwähnen und aus Treffe
 
 Scheitert die Suche in Quick Find, steht der Grund über den Treffern, mit „Retry“. Hilft auch das nicht, rät der Hinweis, Offenes zu sichern und Based dann neu zu laden. Einen Knopf dafür gibt es nicht, weil er ungesicherte Eingaben mitnähme. [Code](../../apps/web/src/components/LoadProblem.tsx) · [Prüfung](../../apps/web/e2e/find.spec.ts)
 
+Entwicklungsbranch · Mit „Fast start (beta)“ zeigt ⌘K sofort passende Titel und Zeilen, der Text der Seiten folgt. Unverlinkte Erwähnungen gibt es dort jetzt auch. Beides lädt nicht mehr den ganzen Workspace in den Speicher. Standardmäßig aus, auf beta nicht sichtbar. Der Browser-Test läuft in Chromium; WebKit hat im Testprofil keinen dauerhaften Speicher. [Code](../../apps/web/src/worker/searchIndexes.ts) · [Prüfung](../../apps/web/e2e/find-fast-start.spec.ts)
+
 Einstieg und Belege · [search](../../packages/core/src/search) · [find.spec.ts](../../apps/web/e2e/find.spec.ts) · [semantic-search.spec.ts](../../apps/web/e2e/semantic-search.spec.ts) · [library-types.spec.ts](../../apps/web/e2e/library-types.spec.ts) · [library-matching.spec.ts](../../apps/web/e2e/library-matching.spec.ts) · [object-mention.spec.ts](../../apps/web/e2e/object-mention.spec.ts)
 
 Tickets · [#631](https://github.com/elija-7580/Based/issues/631) · [#632](https://github.com/elija-7580/Based/issues/632) · [#789](https://github.com/elija-7580/Based/issues/789) · [#979](https://github.com/elija-7580/Based/issues/979)

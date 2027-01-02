@@ -1,6 +1,7 @@
 // BSD-90: unverlinkte Erwähnungen (wie Obsidian/Swift UnlinkedMentions): Stellen, an denen der Titel einer Seite als
 // reiner Text vorkommt (ganze Wörter, Groß/klein egal, Titel ab 3 Zeichen), außerhalb der Seite selbst und nicht in
 // schon verlinkten Läufen; `linkUnlinkedMention` macht aus der Stelle eine Seiten-Erwähnung (ein Undo-Schritt).
+import { runAtOnce, type Work } from "../backup/steps.js";
 import type { Block, RichText } from "../model/records.js";
 import { isTrashed, titleOf } from "../query/engine.js";
 import { containingPage } from "./links.js";
@@ -22,7 +23,11 @@ type Run = { t?: string; mention?: unknown; [k: string]: unknown };
 const runsOf = (t: RichText | undefined): Run[] => (t === undefined ? [] : typeof t === "string" ? [{ t }] : (t as Run[]));
 const PAGE_TYPES = new Set(["page", "databasePage", "databaseInline", "meeting", "transcript"]);
 
-export function unlinkedMentions(store: WorkspaceStore, pageID: string, limit = 50): UnlinkedMention[] {
+export function unlinkedMentions(store: WorkspaceStore, pageID: string, limit?: number): UnlinkedMention[] {
+  return runAtOnce(unlinkedMentionSteps(store, pageID, limit));
+}
+
+export function* unlinkedMentionSteps(store: WorkspaceStore, pageID: string, limit = 50): Work<UnlinkedMention[]> {
   const title = titleOf(store, pageID).trim();
   // Ohne eigenen Titel heißt eine Seite nur in der Anzeige „Untitled“: Danach zu suchen fände jedes solche Wort (28.12.2026).
   if (title.length < 3 || title === "Untitled") return [];
@@ -32,18 +37,21 @@ export function unlinkedMentions(store: WorkspaceStore, pageID: string, limit = 
   // ASCII-Buchstaben, Ziffern und Leerzeichen – steht unverändert im JSON, Groß/Klein egal); geprüft wird wie immer
   // hier. Hat der Titel kein solches Stück, laufen alle Blöcke durch.
   const piece = (title.match(/[A-Za-z0-9 ]{3,}/g) ?? []).map((s) => s.trim()).filter((s) => s.length >= 3).sort((a, b) => b.length - a.length)[0];
-  store.scanBlocks(piece ? [piece] : [], (b) => {
-    if (out.length >= limit) return;
+  const matched = new Set<string>();
+  yield* store.scanSteps(piece ? [piece] : [], (b) => {
+    if (out.length >= limit || matched.has(b.id)) return;
     if (!b.text || PAGE_TYPES.has(b.type) || b.parent.startsWith("d:")) return;
     let offset = 0;
     const full = runsOf(b.text).map((r) => r.t ?? "").join("");
     if (!full.toLowerCase().includes(title.toLowerCase())) return;
-    const page = containingPage(store, b.id);
-    if (!page || page === pageID || isTrashed(store, b.id)) return;
+    if (!b.parent.startsWith("b:") || b.trashedAt !== undefined) return;
+    const parent = b.parent.slice(2), page = containingPage(store, parent);
+    if (!page || page === pageID || isTrashed(store, parent)) return;
     for (const r of runsOf(b.text)) {
       const t = r.t ?? "";
       if (!r.mention) {
         for (const m of t.matchAll(re)) {
+          matched.add(b.id);
           const start = offset + m.index!;
           out.push({ blockID: b.id, pageID: page, start, length: m[0].length, snippet: snippet(full, start, m[0].length) });
         }

@@ -49,7 +49,7 @@ export { agreeRelations, relationLimitViolations, relationsBetween, setRelation,
 export { PRIVATE, topmost, createPage, createTeamspace, deleteForever, deleteTeamspace, duplicatePages, renameTeamspace, setTeamspaceIcon, dropPages, emptyTrash, hasPageTitle, insertPage, isDescendant, isPageLike, movePages, renamePage, restorePages, sameSection, sectionOf, setFavorite, sortKeys, subtree, trashPages, trashedPages } from "./store/pages.js";
 export { renameWorkspace, setWorkspaceIcon } from "./store/pages.js";
 export { breakCycles, cyclicBlocks, nestedPages, orphanCandidates, orphanedBlocks, RECOVERED_BLOCKS_PAGE_ID, rescueOrphans } from "./store/orphans.js";
-export { linkUnlinkedMention, unlinkedMentions, type UnlinkedMention } from "./store/unlinked.js";
+export { linkUnlinkedMention, unlinkedMentions, unlinkedMentionSteps, type UnlinkedMention } from "./store/unlinked.js";
 export type { CreatePageOptions, DropZone, InsertPosition, PageDestination, SectionID } from "./store/pages.js";
 // Library, Seitengraph (Shell-Parität)
 export * from "./model/domains.js";

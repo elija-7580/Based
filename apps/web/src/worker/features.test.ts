@@ -21,13 +21,13 @@ vi.mock("./features.js", async (original) => { await gate.opened; return origina
 const hosts: StoreHost[] = [];
 afterEach(() => { hosts.splice(0).forEach((h) => h.stop()); });
 
-function setup(fetch?: typeof globalThis.fetch, seeded = true) {
+function setup(fetch?: typeof globalThis.fetch, seeded = true, lazy = false) {
   const db = openNodeDatabase(":memory:");
   const pageID = seeded ? createPage(openWorkspace(db, { device: { get: () => "dev", set: () => undefined } }).store, { title: "Home" }) : "";
   const events: Event[] = [];
   const host = new StoreHost({
     post: (e) => events.push(structuredClone(e)),
-    open: async ({ device }) => ({ ...openWorkspace(db, { device }), persistent: true }),
+    open: async ({ device }) => ({ ...openWorkspace(db, { device, lazy }), persistent: true }),
     ...(fetch ? { fetch } : {}),
   });
   hosts.push(host);
@@ -107,6 +107,28 @@ describe("Store-Worker: nachgeladene Bereiche", () => {
     load.mockRestore();
     await send({ type: "search", query: "zeppelin" });
     await vi.waitFor(() => expect(answer(6)).toMatchObject({ ok: true, result: { hits: [{ pageID }] } }));
+  });
+
+  it("„Fast start“, und der Teil lädt nicht: Titel, Volltext und Erwähnungen melden den Fehler, danach gehen sie wieder", async () => {
+    const { host, events, send, pageID, block } = setup(undefined, true, true);
+    const load = vi.spyOn(host, "loadFeatures").mockRejectedValue(new Error("offline"));
+    await send({ type: "init" });
+    await send({ type: "applyLocal", pageID, upserts: [block("B1", "zeppelin")], deletions: [] });
+    expect(host.ws!.store.isPartial).toBe(true);
+    await send({ type: "search", query: "" });
+    await send({ type: "search", query: "Home", early: true, tab: "a" });
+    await send({ type: "search", query: "zeppelin", tab: "b" });
+    await send({ type: "unlinkedMentions", pageID });
+    const answer = (id: number) => events.find((e) => e.type === "reply" && e.id === id);
+    await vi.waitFor(() => expect(replyIDs(events)).toEqual(expect.arrayContaining([3, 4, 5, 6])));
+    expect(answer(3)).toMatchObject({ ok: true, result: { hits: [] } });
+    for (const id of [4, 5, 6]) expect(answer(id)).toMatchObject({ ok: false, error: expect.stringContaining("couldn't load") });
+    load.mockRestore();
+    await send({ type: "search", query: "zeppelin" });
+    await send({ type: "unlinkedMentions", pageID });
+    await vi.waitFor(() => expect(replyIDs(events)).toEqual(expect.arrayContaining([7, 8])));
+    expect(answer(7)).toMatchObject({ ok: true, result: { hits: [{ pageID }] } });
+    expect(answer(8)).toMatchObject({ ok: true });
   });
 
   it("Quick Find vor dem Ende des Ladens: Öffnen antwortet weiter, die Antwort kommt mit dem Index", async () => {
