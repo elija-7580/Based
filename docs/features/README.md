@@ -266,6 +266,8 @@ Tickets · [#641](https://github.com/elija-7580/Based/issues/641) · [#662](http
 
 ## Pläne und Routinen
 
+Ein Prüflauf kann erfolgreich enden und trotzdem Nacharbeit verlangen. Der [Plangraph](../../packages/brain/src/agents/graph.ts) prüft beim Start von Folgeschritten den Laufstatus. Die [manuellen Nachweise](../../apps/web/src/team/AcceptanceChecks.tsx) gelten im Web nur im geöffneten Tab. [Tests der Nachweise](../../apps/web/src/team/AcceptanceChecks.test.tsx) · [Tests der Rückgabe](../../packages/brain/test/agents-delegation.test.ts)
+
 Entwicklungsbranch · Planvorschau, Zielprojekt, fehlende Skills, Zyklen, Versionswechsel während eines Laufs und feste Routinenbindung sind geprüft. Deaktivierte Fassungen verhindern neue Starts und lassen alte Pläne bestehen. [Code](../../apps/web/src/team/ProjectWorkflows.tsx) · [Prüfung](../../packages/brain/test/workflows.test.ts)
 
 Schritte planen, Abläufe wiederverwenden, Läufe zeitgesteuert ausführen und Ergebnisse als Seiten öffnen. Wiederaufnahme hängt von Gerät und Konto ab.
@@ -384,7 +386,7 @@ Tickets · [#621](https://github.com/elija-7580/Based/issues/621) · [#646](http
 
 Einstellungen suchen, Sprache und Darstellung anpassen, Tastatur und reduzierte Bewegung verwenden. Größen und Kontrast je Plattform prüfen.
 
-Einstieg und Belege · [Settings.tsx](../../apps/web/src/screens/Settings.tsx) · [ui](../../packages/ui) · [design-tokens](../../packages/design-tokens) · [settings-search.spec.ts](../../apps/web/e2e/settings-search.spec.ts) · [settings-region.spec.ts](../../apps/web/e2e/settings-region.spec.ts) · [keyboard.spec.ts](../../apps/web/e2e/keyboard.spec.ts) · [a11y.spec.ts](../../apps/web/e2e/a11y.spec.ts) · [motion.spec.ts](../../apps/web/e2e/motion.spec.ts) · [theme.spec.ts](../../apps/web/e2e/theme.spec.ts)
+Einstieg und Belege · [Settings.tsx](../../apps/web/src/screens/Settings.tsx) · [ui](../../packages/ui) · [design-tokens](../../packages/design-tokens) · [settings-search.spec.ts](../../apps/web/e2e/settings-search.spec.ts) · [settings-region.spec.ts](../../apps/web/e2e/settings-region.spec.ts) · [keyboard.spec.ts](../../apps/web/e2e/keyboard.spec.ts) · [a11y.spec.ts](../../apps/web/e2e/a11y.spec.ts) · [motion.spec.ts](../../apps/web/e2e/motion.spec.ts) · [theme.spec.ts](../../apps/web/e2e/theme.spec.ts) · [native-feel.spec.ts](../../apps/web/e2e/native-feel.spec.ts)
 
 Tickets · [#596](https://github.com/elija-7580/Based/issues/596) · [#605](https://github.com/elija-7580/Based/issues/605) · [#653](https://github.com/elija-7580/Based/issues/653) · [#850](https://github.com/elija-7580/Based/issues/850) · [#859](https://github.com/elija-7580/Based/issues/859) · [#895](https://github.com/elija-7580/Based/issues/895)
 
@@ -399,6 +401,8 @@ Tickets · [#607](https://github.com/elija-7580/Based/issues/607) · [#623](http
 ## Website
 
 Produktseiten, Dokumentation und Warteliste veröffentlichen. Die öffentliche Website ist von privaten Workspaces getrennt.
+
+Auf der [Preisseite](../../apps/website/src/next/pages/more.mjs) lassen sich drei Beispielkombinationen oder einzelne Abos auswählen und die Sitzplätze je Tool anpassen. Der [Rechner](../../apps/website/src/next/client/site.mjs) zeigt monatliche und jährliche Listenpreise vor Steuern, ohne Server- und KI-Kosten. Nur auf der Website mit JavaScript. [Browsertest](../../apps/web/e2e/website-pricing.spec.ts)
 
 Einstieg und Belege · [src](../../apps/website/src) · [site.test.mjs](../../apps/website/test/site.test.mjs)
 
