@@ -3,6 +3,7 @@
 
 import { Suspense, useSyncExternalStore } from "react";
 import { ReportProblemDialog } from "../components/viewParts.js";
+import { PartLoading } from "./part.js";
 import { closeReport, reportUI } from "./reportUI.js";
 import { ViewBoundary } from "./ViewBoundary.js";
 
@@ -12,6 +13,6 @@ const isOpen = () => reportUI.get().phase !== "idle";
 export function ReportProblemHost({ onOpenDiagnostics }: { onOpenDiagnostics: () => void }) {
   const open = useSyncExternalStore(reportUI.subscribe, isOpen);
   return <ViewBoundary area="ReportProblemDialog" quiet={!open} reset={open} close={closeReport}>
-    <Suspense fallback={null}><ReportProblemDialog onOpenDiagnostics={onOpenDiagnostics} /></Suspense>
+    <Suspense fallback={open ? <PartLoading /> : null}><ReportProblemDialog onOpenDiagnostics={onOpenDiagnostics} /></Suspense>
   </ViewBoundary>;
 }

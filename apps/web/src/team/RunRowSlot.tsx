@@ -5,7 +5,7 @@
 // (team/RunRow.tsx). Dieser Teil liegt im Start-Paket und bleibt deshalb klein: der Abschnitt selbst hängt an Chat und
 // Agenten und wird erst für eine solche Zeile nachgeladen (BSD-595: die Beta lädt keinen Chat- oder Agenten-Code).
 import { Suspense, useEffect, useState, type ReactNode } from "react";
-import { part, sidePart } from "../shell/part.js";
+import { part, PartLoading, sidePart } from "../shell/part.js";
 import { nativeRows, symbolLead, useNativePart } from "../mobile/nativeScreens.js";
 import { ViewBoundary } from "../shell/ViewBoundary.js";
 import { LoadFailure } from "../shell/useSnapshot.js";
@@ -52,7 +52,7 @@ export function RunBody({ rowID, readOnly, onOpenPage, children }: RunBodyProps)
   if (runID === undefined && c) return null;
   if (!c || !runID) return <>{children}</>;
   // Ohne den Kopf des Laufs steht der Text der Seite trotzdem da.
-  return <ViewBoundary area="Run text" quiet idle={children}><Suspense fallback={null}><Lead client={c} runID={runID} readOnly={readOnly} onOpenPage={onOpenPage}>{children}</Lead></Suspense></ViewBoundary>;
+  return <ViewBoundary area="Run text" quiet idle={children}><Suspense fallback={<PartLoading />}><Lead client={c} runID={runID} readOnly={readOnly} onOpenPage={onOpenPage}>{children}</Lead></Suspense></ViewBoundary>;
 }
 
 /** Für Zeilen der Datenbank „Runs“: der Lauf dahinter. Für jede andere Zeile nichts. */

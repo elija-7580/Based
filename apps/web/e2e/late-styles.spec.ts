@@ -200,3 +200,16 @@ test("ein gescheitertes Seitenteil nimmt der Ansicht keinen Platz weg", async ({
   await expect(failed).toBeVisible();
   expect((await failed.boundingBox())!.height).toBeLessThan(812 / 3);
 });
+
+test("ein hängender Dialog zeigt nach dem Öffnen einen Ladehinweis, vorher nichts", async ({ page }) => {
+  await page.route(/\/assets\/ReportProblem-[^/]*\.js/, () => undefined);
+  await page.goto("/#trash");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const waiting = page.locator(".shell > .part-loading");
+  await expect(waiting).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+Shift+b");
+  await expect.poll(() => waiting.evaluate((e) => getComputedStyle(e, "::after").opacity)).toBe("1");
+  expect(await waiting.evaluate((e) => e.getBoundingClientRect().width)).toBeLessThan(300);
+  // Nur der Hinweis liegt über der Ansicht.
+  await expect(page.getByRole("main").getByRole("heading", { name: "Trash" }).first()).toBeVisible();
+});
