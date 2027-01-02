@@ -369,7 +369,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
 
   const act = useCallback((f: () => Promise<unknown> | unknown) => {
     setError(undefined);
-    Promise.resolve()
+    return Promise.resolve()
       .then(f)
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   }, []);
@@ -457,7 +457,11 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const waiting = snap && detailItems.find((it) => it.needs && it.runID && snap.runs.some((r) => r.id === it.runID && r.data.taskID === taskID));
     return {
       projects: snap?.projects,
-      onAnswer: (o, context) => context ? rt.runner.answer(taskID, o, context) : act(() => rt.runner.answer(taskID, o)),
+      onAnswer: (o, context) => {
+        const answer = () => rt.runner.answer(taskID, o, context);
+        // Eine abgewiesene Abnahme bringt ein neues Ergebnis mit: Die Karte entsteht neu, ihre eigene Meldung wäre weg.
+        return context && !("resultKey" in context) ? answer() : act(answer);
+      },
       onConfirm: () => act(() => rt.runner.confirm(taskID)),
       onFile: () => act(() => rt.runner.dismiss(taskID)), onUndo: () => act(() => rt.runner.undo(taskID)),
       onReview: waiting ? () => setSelectedKey(waiting.key) : undefined,
