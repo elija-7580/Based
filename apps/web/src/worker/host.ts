@@ -12,7 +12,7 @@ import {
   deleteForever,
   deleteTeamspace,
   duplicatePages,
-  libraryItems, setLibraryType,
+  setLibraryType,
   buildRowMatcher, rowMatch, setRowMatch, clearRowMatch,
   renameTeamspace,
   setTeamspaceIcon,
@@ -42,8 +42,6 @@ import {
   renamePage,
   renameWorkspace,
   setWorkspaceIcon,
-  unlinkedMentions,
-  unlinkedMentionSteps,
   restorePages,
   type SearchIndex,
   setFavorite,
@@ -102,7 +100,8 @@ import type { DriveHost } from "./drive.js";
 import type { BrainHost } from "./brain.js";
 import type { domain, localModels } from "@based/brain";
 import { nextMessage } from "./nextMessage.js";
-import { placeOf, quickFindHits, SearchIndexes, UnlinkedQueue } from "./searchIndexes.js";
+import type { SearchIndexes } from "./searchIndexes.js";
+import { UnlinkedQueue } from "./unlinkedQueue.js";
 import { type ImportedAssets, BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, type MeetingListItem, type StoreInfo } from "./protocol.js";
 import { keepCopy, stillValid } from "./unsaved.js";
 import type { UnsavedEdit } from "./unsavedEdits.js";
@@ -177,6 +176,8 @@ const ASSET_URL_MIGRATED = "migration.assetURLBlocks";
 
 /** Dauer eines Stücks, Ruhe nach einer Anfrage, Leerlauf bis der Volltext verfällt. */
 const SLICE_MS = 10, QUIET_MS = 60, INDEX_IDLE_MS = 10 * 60_000;
+const CLOSED = "Based closed this workspace.";
+const PART_MISSING = "Part of Based couldn't load. Check your connection, then reload this window.";
 
 type IndexLane = "title" | "content";
 type IndexWaiter = { ready: () => void; fail: (error: unknown) => void };
@@ -244,6 +245,7 @@ export class StoreHost {
   /** Offene Datenbankseiten, deren Zeilen ohne Inhalt verschickt sind, je mit den Zeilen, deren Inhalt nachgeholt ist (`rowContents`). */
   private flatPages = new Map<string, Set<string>>();
   private pageDelta = new Map<string, { upserts: Map<RecordKeyString, WireRecord>; deletions: Set<RecordKeyString>; corrected?: Set<RecordKeyString> }>();
+  /** Entsteht beim ersten Gebrauch (`searchParts`). Was sich davor ändert, liest es aus dem Store. */
   private indexes: SearchIndexes | undefined;
   /** Fenster → seine wartende Suche. */
   private pendingSearch = new Map<string, number>();
@@ -315,7 +317,7 @@ export class StoreHost {
   }
 
   private get f(): Features {
-    if (!this.features) throw new Error("Part of Based couldn't load. Check your connection, then reload this window.");
+    if (!this.features) throw new Error(PART_MISSING);
     return this.features;
   }
 
@@ -440,7 +442,7 @@ export class StoreHost {
         case "customers": reply(await this.f.customersRequest(this.store, msg.q)); break;
         case "unlinkedMentions":
           if (this.store.isPartial) { this.unlinked.add(msg.pageID, msg.id); this.prepareSoon(QUIET_MS); }
-          else reply(unlinkedMentions(this.store, msg.pageID).map(m => this.mentionTitle(m)));
+          else reply(this.f.unlinkedMentions(this.store, msg.pageID).map(m => this.mentionTitle(m)));
           break;
         case "applyLocal":
           this.history?.finishOpened(msg.pageID); // der Stand vor der Änderung steht im Verlauf, bevor sie gespeichert ist
@@ -465,6 +467,7 @@ export class StoreHost {
         case "importAsset": reply(await this.importAsset(msg.run, msg.bytes, msg.name, msg.mime)); break;
         case "hybridStructure": reply(this.hybridStructure(await transfer(), msg.wire, msg.parent, msg.assets)); break;
         case "hybridPending": reply(this.f.hybridPending(this.store)); break;
+        case "importPlaces": { const { resolveImportPlaces } = await transfer(); reply(msg.places.map((p) => resolveImportPlaces(this.store, p))); break; }
         case "hybridContent": reply(this.hybridContent(await transfer(), msg.batch, msg.assets)); break;
         case "discardImport": reply(await this.discardImport(msg.run)); break;
         case "exportTemplate": reply(await (await transfer()).exportTemplate(this.store, msg.template, this.exportAssets())); break;
@@ -472,7 +475,7 @@ export class StoreHost {
         case "exportPage": reply(await (await transfer()).exportPage(this.store, msg.pageID, msg.format, this.exportAssets(), msg.html)); break;
         case "exportWorkspace": later(transfer().then((t) => t.exportWorkspace(this.store, msg.format, this.exportAssets(), msg.html, (work) => this.inSlices(op, work)))); break;
         case "printPage": reply(await (await transfer()).printPage(this.store, msg.pageID, this.exportAssets(), msg.css)); break;
-        case "library": reply(libraryItems(this.store, msg.includeCRM)); break;
+        case "library": reply(this.f.libraryItems(this.store, msg.includeCRM)); break;
         case "graph": answer(this.graphWork(msg.filter)); break;
         case "history": reply(this.historyAction(msg.action)); break;
         case "assetPut": reply(await this.assetPut(msg.bytes, msg.name, msg.mime)); break;
@@ -499,8 +502,10 @@ export class StoreHost {
         case "apartTake": this.apart?.bound(msg); reply(this.apart?.take(msg.keys) ?? []); break;
         case "apartDone": this.apart?.done(msg.keys); reply(true); break;
         case "liveTextSent":
-          this.ws?.persistence.sentLive(msg.texts, msg.confirmed);
-          reply(true);
+          msg.at = Date.now();
+          // Der Reihe nach: Wartet der Text davor noch auf Platz, gäbe es hier nichts, worauf sich das bezieht.
+          if (this.held.length || !this.noteSent(msg)) this.held.push(msg);
+          else reply(true);
           break;
         case "liveTextWaiting":
           if (msg.waiting) this.liveTextTabs.add(msg.tab);
@@ -574,6 +579,8 @@ export class StoreHost {
     }
     const ws = this.ws;
     if (!ws || !this.sync) return false;
+    // Platte voll: Was hier getippt wurde, wartet noch und steht in keinem Change-Log.
+    if (ws.store.isReadOnly || this.held.length > 0) return true;
     // Serverstand unklar (weg, anderer Server, aus einer Sicherung) oder der ganze Stand geht erst noch hinaus: der
     // Text des Servers kann älter sein als der hiesige.
     if (this.sync.serverChange || this.syncState === "offline" || this.syncState === "error" || ws.persistence.metaInt(PUSH_ALL_KEY) > 0) return true;
@@ -681,7 +688,6 @@ export class StoreHost {
     };
     this.ws = await this.opts.open({ device: deviceStore, ...(sync?.url ? { syncURL: sync.url } : {}), ...(opfs === undefined ? {} : { opfs }), ...(propertyRecords === undefined ? {} : { propertyRecords }), ...(lazy ? { lazy: true } : {}) });
     const store = this.ws.store;
-    this.indexes = new SearchIndexes(store);
     // BSD-579: „me“ heißt „der Besitzer des Workspaces“ (docs/data-format.md) – ein Gast schreibt unter seiner Kennung
     if (userID) store.userID = userID;
     // ADR 0017 Stufe B: festhalten, wer doch den ganzen Workspace in den Speicher holt (Diagnose, Zeitmess-Test).
@@ -695,7 +701,6 @@ export class StoreHost {
     // Es gibt einen Server, er ist nur gerade nicht lesbar: kein neuer Workspace daneben (InitParams.syncUnread).
     if (created && syncUnread) {
       this.ws = undefined;
-      this.indexes = undefined;
       throw new Error("Based couldn't read the settings of your sync server, and this device has no copy of the workspace yet. Reload this window to try again.");
     }
     if (created) homePageID = createWelcomePage(store);
@@ -732,7 +737,7 @@ export class StoreHost {
     if (this.assets.status().failed > 0) this.assets.dropFailed(assetIDsInStore(store));
     this.startHistory();
     this.writes = recoverWrites(store, (readOnly) => {
-      const waiting = this.held.length > 0;
+      const waiting = this.held.some((m) => m.type === "applyLocal");
       const all = readOnly || this.saveHeld();
       this.postStatus();
       const full = diskFull(store.writeFailure?.message);
@@ -1927,12 +1932,12 @@ export class StoreHost {
   findPages(query: string, limit = 8): PageInfo[] {
     const store = this.store;
     if (!query.trim()) return [];
-    const found = (store.isPartial ? this.indexes!.titles() : this.searchIndex()).run(query, { limit, filters: { titleOnly: true } }) ?? [];
+    const found = (store.isPartial ? this.searchParts().titles() : this.searchIndex()).run(query, { limit, filters: { titleOnly: true } }) ?? [];
     const out: PageInfo[] = [];
     for (const h of found) {
       const info = this.pageInfo(h.pageID);
       if (!info || info.trashed || this.isRelationRow(h.pageID)) continue;
-      const path = placeOf(store, h.pageID).join(" / ");
+      const path = this.f.placeOf(store, h.pageID).join(" / ");
       if (path) info.path = path;
       out.push(info);
     }
@@ -2015,7 +2020,7 @@ export class StoreHost {
    * Der getippte Text zählt damit weiter als ungespeichert (Nachfrage beim Schließen, Sicherung im Journal) und wird
    * nachgeholt, sobald Schreiben wieder geht. Reihenfolge bleibt erhalten.
    */
-  private held: Extract<RequestMessage, { type: "applyLocal" }>[] = [];
+  private held: Extract<RequestMessage, { type: "applyLocal" | "liveTextSent" }>[] = [];
 
   /**
    * Nur der Text widerspricht sich, weil gerade etwas von einem anderen Gerät kam oder das Fenster über Yjs schreibt:
@@ -2044,6 +2049,13 @@ export class StoreHost {
       const { text: _, ...rest } = r.data;
       return { kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord;
     }) };
+  }
+
+  /** `false`: Die Datei nimmt gerade nichts an, es wartet mit den Änderungen (`held`). */
+  private noteSent(msg: Extract<RequestMessage, { type: "liveTextSent" }>): boolean {
+    if (this.ws?.store.isReadOnly) return false;
+    this.ws?.persistence.sentLive(msg.texts, msg.confirmed, msg.at);
+    return true;
   }
 
   /** `false`: nicht gespeichert, weil die Datei kein Schreiben annimmt. Der Store ist dann unverändert. */
@@ -2166,7 +2178,7 @@ export class StoreHost {
       const msg = this.held[0]!;
       let answer: Event;
       try {
-        if (!this.edit(msg)) return all;
+        if (!(msg.type === "liveTextSent" ? this.noteSent(msg) : this.edit(msg))) return all;
         answer = { type: "reply", id: msg.id, ok: true, result: true };
       } catch (e) {
         answer = { type: "reply", id: msg.id, ok: false, error: plainError(e) };
@@ -2355,9 +2367,13 @@ export class StoreHost {
 
   // MARK: Quick Find
 
+  private searchParts(): SearchIndexes {
+    return (this.indexes ??= new this.f.SearchIndexes(this.store));
+  }
+
   searchIndex(): SearchIndex {
     this.keepContent();
-    return this.indexes!.content();
+    return this.searchParts().content();
   }
 
   private indexIdleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -2378,7 +2394,7 @@ export class StoreHost {
   private readonly prepared: Record<IndexLane, IndexWaiter[]> = { title: [], content: [] };
 
   private whenPrepared(lane: IndexLane, ready: () => void, fail: IndexWaiter["fail"]): void {
-    if (this.stopped || !this.indexes) return fail(new Error(this.stopped ? "Based closed this workspace." : "not initialised"));
+    if (this.stopped || !this.ws) return fail(new Error(this.stopped ? CLOSED : "not initialised"));
     const waiter = { ready, fail };
     this.prepared[lane].push(lane === "content" ? waiter : { fail, ready: () => {
       if (this.store.isPartial || this.indexes?.contentReady) return ready();
@@ -2400,15 +2416,18 @@ export class StoreHost {
   }
 
   private prepareStep(): void {
-    const indexes = this.indexes;
-    if (this.stopped || !indexes) return;
+    if (this.stopped || !this.ws) return;
     const { title, content } = this.prepared;
     const urgent = title.length > 0 || content.length > 0;
     const end = performance.now() + SLICE_MS;
     if (!urgent) {
       if (performance.now() - this.lastRequest < QUIET_MS) return this.prepareSoon(QUIET_MS);
       if (this.syncState === "syncing") return this.prepareSoon(1000);
-      if (!this.features) return void this.loadFeatures().then(() => this.prepareSoon(0), () => this.scanUnlinked());
+    }
+    // Der Index selbst liegt in features.ts. Lädt es nicht, erfahren Wartende das sofort, und der nächste Aufruf versucht es neu.
+    if (!this.features) return void this.loadFeatures().then(() => this.prepareSoon(0), () => { this.failPrepared(PART_MISSING); this.scanUnlinked(); });
+    const indexes = this.searchParts();
+    if (!urgent) {
       try {
         const scans = this.scans();
         while (!scans.next().done) if (performance.now() >= end) return this.prepareSoon(0);
@@ -2442,6 +2461,10 @@ export class StoreHost {
     this.prepareSoon(0);
   }
 
+  private failPrepared(reason: string): void {
+    for (const waiters of Object.values(this.prepared)) for (const waiter of waiters.splice(0)) waiter.fail(new Error(reason));
+  }
+
   private cancelSearch(id: number) {
     this.opts.post({ type: "reply", id, ok: false, error: "cancelled", cancelled: true });
   }
@@ -2458,7 +2481,7 @@ export class StoreHost {
     if (this.pendingSearch.size || this.prepared.title.length || this.prepared.content.length ||
       performance.now() - this.lastRequest < QUIET_MS) return this.prepareSoon(QUIET_MS);
     void this.unlinked.scan(
-      async pageID => (await this.inSlices("unlinkedMentions", unlinkedMentionSteps(this.store, pageID))).map(m => this.mentionTitle(m)),
+      async pageID => (await this.inSlices("unlinkedMentions", this.f.unlinkedMentionSteps(this.store, pageID))).map(m => this.mentionTitle(m)),
       (ids, result) => { for (const id of ids) this.opts.post({ type: "reply", id, ok: true, result }); },
       (ids, error) => { for (const id of ids) this.opts.post({ type: "reply", id, ok: false, error: plainError(error) }); },
     ).then(() => { if (this.unlinked.waitingForScan) this.prepareSoon(0); });
@@ -2508,11 +2531,11 @@ export class StoreHost {
       if (isCancelled) opts.isCancelled = isCancelled;
       if (filters) opts.filters = filters;
       if (sort) opts.sort = sort;
-      index = contentPending ? this.indexes!.titles() : this.searchIndex();
+      index = contentPending ? this.searchParts().titles() : this.searchIndex();
       found = index.run(query, opts);
       if (!found) return undefined;
     }
-    const hits = quickFindHits(store, found, query, id => this.isRelationRow(id), store.isPartial ? index?.blocks : undefined);
+    const hits = found.length === 0 ? [] : this.f.quickFindHits(store, found, query, id => this.isRelationRow(id), store.isPartial ? index?.blocks : undefined);
     return { query, hits, took: performance.now() - t0, ...(contentPending ? { contentPending: true } : {}) };
   }
 
@@ -2782,9 +2805,8 @@ export class StoreHost {
     clearTimeout(this.prepareTimer);
     clearTimeout(this.indexIdleTimer);
     clearTimeout(this.filesTimer);
-    const closed = new Error("Based closed this workspace.");
-    for (const waiters of Object.values(this.prepared)) for (const waiter of waiters.splice(0)) waiter.fail(closed);
-    for (const id of this.pendingSearch.values()) this.opts.post({ type: "reply", id, ok: false, error: closed.message });
+    this.failPrepared(CLOSED);
+    for (const id of this.pendingSearch.values()) this.opts.post({ type: "reply", id, ok: false, error: CLOSED });
     this.pendingSearch.clear();
     this.unlinked.stop();
     this.outlineLane.stop();

@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
 // Die offene Auswahlliste meint den Wert, nicht die Stelle: das Feld kann sich hinter ihr neu zeichnen.
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { closeLayers } from "../src/native/layer.js";
-import { openSelect } from "../src/native/select.js";
+import { installSelects, openSelect } from "../src/native/select.js";
 
 const make = (...values: string[]) => {
   document.body.innerHTML = `<select>${values.map((v) => `<option value="${v}">${v}</option>`).join("")}</select>`;
@@ -41,4 +41,17 @@ it("gibt es den Wert nicht mehr oder ist er gesperrt, geschieht nichts", () => {
   pick("C");
   expect(select.value).toBe("A");
   expect(seen).toEqual([]);
+});
+it("auf iOS gehört der Tipp allein der Liste des Systems, sonst stünden zwei übereinander", () => {
+  const { select } = make("A", "B"), stop = installSelects();
+  const press = () => { const e = new MouseEvent("mousedown", { bubbles: true, cancelable: true }); select.dispatchEvent(e); return e.defaultPrevented; };
+  try {
+    vi.stubGlobal("CSS", { supports: (name: string) => name === "-webkit-touch-callout" });
+    expect(press()).toBe(false);
+    expect(document.activeElement).not.toBe(select);
+    expect(document.querySelector("[role=listbox]")).toBeNull();
+    vi.stubGlobal("CSS", { supports: () => false });
+    expect(press()).toBe(true);
+    expect(document.querySelector("[role=listbox]")).not.toBeNull();
+  } finally { stop(); vi.unstubAllGlobals(); }
 });

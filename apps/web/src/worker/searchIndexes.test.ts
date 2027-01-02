@@ -57,6 +57,7 @@ async function open(lazy: boolean) {
     void host.handle({ ...request, id });
   });
   await call({ type: "init" });
+  await host.loadFeatures(); // Hier fragen Tests den Index direkt, am Warten der Anfragen vorbei
   return { host, call, store: host.ws!.store };
 }
 

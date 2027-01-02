@@ -26,6 +26,8 @@ export interface SecretKV {
   add(key: string, value: unknown): Promise<void>;
   set(key: string, value: unknown): Promise<void>;
   delete(key: string): Promise<void>;
+  /** Löscht den Eintrag nur, wenn `test` auf ihn zutrifft. Lesen und Löschen sind ein Schritt: Dazwischen schreibt niemand. */
+  deleteIf(key: string, test: (value: unknown) => boolean): Promise<void>;
 }
 
 interface Sealed {
@@ -171,6 +173,7 @@ export function memoryKV(): SecretKV & { map: Map<string, unknown> } {
     },
     set: async (k, v) => void map.set(k, v),
     delete: async (k) => void map.delete(k),
+    deleteIf: async (k, test) => { if (map.has(k) && test(map.get(k))) map.delete(k); },
   };
 }
 
@@ -295,5 +298,10 @@ export function indexedDBKV(name = "based-secrets", opts: IndexedDBKVOptions = {
     add: async (k, v) => void (await run("readwrite", (s) => s.add(v, k))),
     set: async (k, v) => void (await run("readwrite", (s) => s.put(v, k))),
     delete: async (k) => void (await run("readwrite", (s) => s.delete(k))),
+    deleteIf: async (k, test) => void (await run("readwrite", (s) => {
+      const read = s.get(k) as IDBRequest<unknown>;
+      read.onsuccess = () => { if (read.result !== undefined && test(read.result)) s.delete(k); };
+      return read;
+    })),
   };
 }

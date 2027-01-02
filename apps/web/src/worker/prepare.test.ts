@@ -46,7 +46,7 @@ async function setup(opts: Partial<HostOptions> & { lazy?: boolean } = {}) {
     }
   };
   await call({ type: "init" });
-  const state = () => (host as unknown as { indexes: { contentState?: { index: SearchIndex; steps?: unknown; dirty: Set<string> } } }).indexes.contentState;
+  const state = () => (host as unknown as { indexes?: { contentState?: { index: SearchIndex; steps?: unknown; dirty: Set<string> } } }).indexes?.contentState;
   const index = () => state()?.index;
   /** Der Index ist begonnen, aber noch nicht fertig. */
   const building = () => state()?.steps !== undefined;

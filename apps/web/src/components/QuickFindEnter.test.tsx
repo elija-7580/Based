@@ -20,7 +20,7 @@ vi.mock("../shell/objectDirectory.js", async (load) => {
   return { ...all, contactRows: (...a: Parameters<typeof all.contactRows>) => contacts.rows ?? all.contactRows(...a), objectDirectory: () => ({ search: () => contacts.found ?? Promise.resolve([]) }) };
 });
 
-const run = async (hits: unknown[], commands?: () => { id: string; label: string; keywords: string[] }[], desktop = false) => {
+const run = async (hits: unknown[], commands?: () => { id: string; label: string; keywords: string[] }[], desktop = false, query = "prepare quarterly numbers") => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Element.prototype.scrollIntoView = () => undefined;
@@ -38,7 +38,7 @@ const run = async (hits: unknown[], commands?: () => { id: string; label: string
   await act(async () => root.render(<QuickFind {...(desktop ? { desktop, objects: {} as never } : {})} client={client} titles={state.titles} recent={[]} onOpen={onOpen} onClose={() => undefined} onCommand={onCommand} />));
   const input = document.querySelector<HTMLInputElement>("input")!;
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "prepare quarterly numbers");
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, query);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
   const enter = () => act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
@@ -62,6 +62,18 @@ it("ein gefundener Treffer öffnet sich wie bisher von selbst", async () => {
   expect(t.onOpen).toHaveBeenCalledWith("p1", undefined);
   expect(t.onCommand).not.toHaveBeenCalled();
   await t.done();
+});
+
+it("ein genauer Treffer markiert im Titel kein ähnliches Wort, ein ungefährer schon (#680)", async () => {
+  for (const desktop of [false, true]) {
+    const t = await run([
+      { pageID: "p1", title: "Pages and writing", path: "", kind: "page", snippet: "Die Säge liegt im Keller" },
+      { pageID: "p2", title: "Your page", path: "", kind: "page", approx: true },
+    ], () => [], desktop, "Säge");
+    const marks = [...document.querySelectorAll('[role="option"]')].map((o) => [...o.querySelectorAll("mark")].map((m) => m.textContent));
+    expect(marks).toEqual([["Säge"], ["page"]]);
+    await t.done();
+  }
 });
 
 it("ein neuer Stand der Agenten steht in der offenen Suche sofort unter den Befehlen", async () => {
