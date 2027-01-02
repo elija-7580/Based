@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test as base, type Page } from "@playwright/test";
+import { inWorkspace } from "./persistent-workspace.js";
 import { seedRows } from "./editor-helpers.js";
 import { classicHome } from "./classic-home.js";
 import { fillWorkspace } from "./full-workspace.js";
@@ -8,13 +9,10 @@ import { fillWorkspace } from "./full-workspace.js";
 // WebKit bietet OPFS nur mit einem persistenten Profil. Playwright legt für "" pro Test ein temporäres Profil an.
 const test = base.extend({
   page: async ({ playwright, browserName, baseURL }, use) => {
-    const context = await playwright[browserName].launchPersistentContext("", { baseURL: baseURL! });
-    try {
-      await context.addInitScript(() => localStorage.setItem("based.ai", "true"));
-      await use(context.pages()[0] ?? await context.newPage());
-    } finally {
-      await context.close();
-    }
+    await inWorkspace(playwright[browserName], baseURL!, async page => {
+      await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+      await use(page);
+    });
   },
 });
 
@@ -25,7 +23,7 @@ const AREAS = ["home", "tasks", "team", "mail", "calendar", "library", "notifica
 const button = (page: Page) => page.getByTestId("agent-button");
 
 async function open(page: Page, hash: string, theme = "light") {
-  await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+  await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
   await page.goto("/#" + hash);
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.waitForFunction(() => "__basedTasks" in globalThis);
@@ -45,6 +43,7 @@ const covered = (page: Page) => page.evaluate(() => {
     return { left: r.left, right: r.right, width: r.width, top, bottom };
   };
   return [...document.querySelectorAll<HTMLElement>("main button, main a[href], main input, main textarea")].filter((el) => {
+    if (el.closest(".agent-tab")) return false;
     const r = shown(el);
     return r.width > 0 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && r.width < 600 && r.left < at.right && r.right > at.left && r.top < Math.min(at.bottom, r.bottom) && r.bottom > at.top;
   }).map((el) => el.getAttribute("aria-label") || el.textContent || el.tagName);
@@ -60,25 +59,28 @@ async function neverCovers(page: Page, area: string) {
   }
 }
 const shot = async (page: Page, name: string, browserName: string) => {
-  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-agent-button-${name}.png` });
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ animations: "disabled", path: `test-results/screens/web-agent-button-${name}.png` });
 };
 
 for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
-  test(`Der Hauptagent steht in jedem Bereich unten rechts und verdeckt keinen Knopf (${width} × ${height})`, async ({ page, browserName }) => {
+  test(`Der Hauptagent sitzt im Home-Feld oder mittig im aktiven Bereich und verdeckt keinen Knopf (${width} × ${height})`, async ({ page, browserName }) => {
     await classicHome(page);
     await page.setViewportSize({ width, height });
     await open(page, "home");
-    let place: unknown;
     for (const area of AREAS) {
       await page.evaluate((h) => { location.hash = h; }, area);
       await expect(page.locator(".shell")).toHaveAttribute("data-route", area);
       await expect(button(page)).toBeVisible();
       await expect(page.locator(".screen-loading")).toHaveCount(0);
-      const box = await button(page).boundingBox();
-      // Die Ecke bleibt dieselbe, das Wort darauf richtet sich nach dem Bereich.
-      const corner = { right: box!.x + box!.width, bottom: box!.y + box!.height };
-      place ??= corner;
-      expect(corner, area).toEqual(place);
+      if (area === "home") {
+        await expect(page.locator(".home-dock .composer-field .agent-tab")).toHaveCount(1);
+      } else {
+        await expect.poll(() => page.locator(".agent-tab").evaluate(el => {
+          const pane = document.querySelector(".main .panel[data-active], .main .panel:not([data-pane])") ?? document.querySelector("main")!;
+          const r = el.getBoundingClientRect(), p = pane.getBoundingClientRect();
+          return Math.abs(r.x + r.width / 2 - p.x - p.width / 2) + Math.max(0, innerHeight - r.bottom - 16);
+        }), { message: area }).toBeLessThan(1);
+      }
       await shot(page, `${area}-${width}`, browserName);
       await neverCovers(page, area);
     }
@@ -128,7 +130,7 @@ for (const theme of ["light", "dark"]) {
     // Das eigene Feld des Projekts ist dafür weg.
     await expect(page.getByRole("textbox", { name: /Tell Based about/ })).toHaveCount(0);
     await shot(page, `project-${theme}`, browserName);
-    await expect(button(page)).toHaveText("Ask about this project");
+    await expect(button(page)).toHaveAccessibleName("Ask about this project");
     await button(page).click();
     const dock = page.getByTestId("chat-dock"), field = dock.getByRole("textbox", { name: "Message the main agent" });
     await expect(field).toBeFocused();
@@ -148,7 +150,8 @@ for (const theme of ["light", "dark"]) {
     await page.keyboard.press("ControlOrMeta+j");
     await expect(page.getByRole("button", { name: "Main agent is working" })).toBeVisible();
     await shot(page, `working-${theme}`, browserName);
-    await expect(page.getByRole("button", { name: "Ask about this project" })).toBeVisible();
+    await expect(page.locator(".agent-tab")).toContainText("Answer ready");
+    await expect(page.locator(".agent-tab .based-agent-mark")).toHaveAttribute("data-shape", "done");
     await button(page).click();
     await expect(dock.getByText("Next step: pick a date for the test evening.")).toBeVisible();
     await shot(page, `open-${theme}`, browserName);
@@ -203,4 +206,261 @@ test("Tasks → Requests zeigt nur noch die Liste, kein Feld", async ({ page, br
   await expect(page.getByTestId("tasks-screen").getByRole("textbox")).toHaveCount(0);
   await expect(button(page)).toBeVisible();
   await shot(page, "requests", browserName);
+});
+
+type TalkHarness = {
+  __basedTasks: { useTalkScript(script: unknown[], tools: unknown[], delay: number): void };
+  voiceTest: { starts: number; stops: number; aborts: number; read: string[]; quiet: number; late?: () => void };
+};
+
+test("Home grows its existing field into the conversation and keeps the agenda and projects clear", async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await open(page, "home");
+  await page.evaluate(() => (globalThis as unknown as TalkHarness).__basedTasks.useTalkScript([{ text: "The call is at noon." }], [], 0));
+  const home = page.getByTestId("home"), dock = home.getByTestId("chat-dock");
+  const field = dock.getByRole("textbox", { name: "Message the main agent" });
+  await button(page).click();
+  await expect(field).toBeFocused();
+  await expect(dock).not.toHaveAttribute("data-floating");
+  await field.fill("When is the call?");
+  await field.press("Enter");
+  await expect(dock.getByTestId("assistant-message")).toContainText("at noon");
+  await field.fill("Keep this draft");
+  for (const [width, height] of [[1280, 820], [900, 600], [760, 600]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(home.locator(".composer-input:visible")).toHaveCount(1);
+    await expect.poll(() => dock.evaluate(el => {
+      const area = el.closest(".home")!, bottom = el.getBoundingClientRect();
+      const clipped = (name: string) => {
+        const part = area.querySelector(name)!.getBoundingClientRect();
+        const section = area.querySelector(".home-sections")!.getBoundingClientRect();
+        return Math.min(part.bottom, section.height ? section.bottom : innerHeight) > bottom.top + 1
+          && part.left < bottom.right - 1 && part.right > bottom.left + 1;
+      };
+      return !clipped(".home-main") && !clipped(".home-side") && bottom.bottom <= innerHeight && bottom.height < innerHeight / 2;
+    }), { message: "The conversation has its own row at " + width }).toBe(true);
+    await expect(field).toBeInViewport();
+    await shot(page, "inline-" + width, browserName);
+  }
+  await page.keyboard.press("Escape");
+  await expect(button(page)).toBeFocused();
+  await expect(home.locator("#home-ask")).toHaveValue("Keep this draft");
+});
+
+test("An upcoming event reaches the user without a prompt, keeps the draft and can be postponed", async ({ page, browserName }) => {
+  await open(page, "home");
+  const field = page.locator("#home-ask");
+  await field.fill("Keep this draft");
+  await page.evaluate(async () => {
+    const client = (globalThis as unknown as { __based: { client: { agents(action: unknown): Promise<unknown> } } }).__based.client;
+    const now = Date.now();
+    await client.agents({ op: "inboxSync", extra: { events: [
+      { id: "garden", title: "Garden planning", startMs: now + 8 * 60_000, endMs: now + 38 * 60_000, allDay: false, calendar: "Work" },
+    ] } });
+  });
+  await expect(button(page)).toHaveAccessibleName("Main agent · Calendar reminder");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("Keep this draft");
+  await expect(page.getByTestId("chat-panel")).toHaveCount(0);
+  await expect(page.locator(".agent-tab")).not.toContainText("Garden planning");
+  await page.evaluate(() => { location.hash = "tasks"; });
+  await expect(page.locator(".agent-tab")).toContainText("Calendar reminder");
+  await shot(page, "reminder", browserName);
+  await button(page).click();
+  const note = page.getByTestId("agent-reminder");
+  await expect(note).toContainText("Garden planning");
+  await expect(note.getByRole("button", { name: "Open calendar" })).toBeVisible();
+  await expect(page.getByTestId("user-message")).toHaveCount(0);
+  await note.getByRole("button", { name: "In 5 minutes" }).click();
+  await expect(note).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(button(page)).toHaveAccessibleName("Ask about your tasks");
+  await page.evaluate(() => { location.hash = "home"; });
+  await expect(field).toHaveValue("Keep this draft");
+});
+
+test("A quick action follows its view, can be interrupted, and does not post the draft", async ({ page }) => {
+  await open(page, "tasks");
+  const tab = page.locator(".agent-tab");
+  await expect(tab.locator(".based-agent-mark")).toHaveAttribute("data-shape", "tasks");
+  await page.evaluate(() => (globalThis as unknown as TalkHarness).__basedTasks.useTalkScript([{ wait: 4500 }, { text: "Late plan" }], [], 0));
+  await button(page).click();
+  const panel = page.getByTestId("chat-dock"), field = panel.getByRole("textbox", { name: "Message the main agent" });
+  await field.fill("Save for later");
+  await page.keyboard.press("Escape");
+  await expect(button(page)).toBeFocused();
+  const plan = tab.getByRole("button", { name: "Plan my day" });
+  await plan.hover();
+  await expect(tab.locator(".based-agent-mark")).toHaveAttribute("data-shape", "calendar");
+  await plan.press("Enter");
+  await expect(tab).toHaveAttribute("data-state", "running");
+  await tab.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(tab).toContainText("Stopped");
+  await button(page).click();
+  await expect(field).toHaveValue("Save for later");
+  await expect(panel.getByTestId("user-message")).toHaveCount(1);
+  await expect(panel.getByTestId("user-message")).toContainText("Plan my day");
+  await expect(panel).not.toContainText("Late plan");
+});
+
+test("Hide persists, settings restore the node, reduced motion keeps the calendar still", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, "calendar");
+  const tab = page.locator(".agent-tab");
+  await button(page).hover();
+  await expect(tab.getByRole("button", { name: "Find a time" })).toBeVisible();
+  expect(await tab.evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === "running").length)).toBe(0);
+  await button(page).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Hide main agent" }).click();
+  await expect(tab).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(tab).toHaveCount(0);
+  await page.evaluate(() => { location.hash = "prefs-agent-work"; });
+  await page.getByRole("switch", { name: "Show the main agent at the bottom" }).click();
+  await expect(button(page)).toBeVisible();
+  const reminders = page.getByRole("switch", { name: "Show reminders on the agent" });
+  await expect(reminders).toBeChecked();
+  await reminders.click();
+  await expect(reminders).not.toBeChecked();
+  await expect(button(page)).toBeVisible();
+  await button(page).press("Enter");
+  await expect(page.getByTestId("chat-dock")).toHaveAttribute("data-node");
+  await page.getByTestId("chat-panel").getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Hide main agent" }).click();
+  await expect(page.getByTestId("chat-panel")).toHaveCount(0);
+  await expect(tab).toHaveCount(0);
+});
+
+async function voice(page: Page) {
+  await page.addInitScript(() => {
+    const target = globalThis as unknown as TalkHarness;
+    const mock = globalThis as Record<string, unknown>;
+    target.voiceTest = { starts: 0, stops: 0, aborts: 0, read: [], quiet: 0 };
+    const stats = target.voiceTest;
+    mock.SpeechRecognition = mock.webkitSpeechRecognition = class {
+      onstart?: () => void;
+      onresult?: (event: unknown) => void;
+      onend?: () => void;
+      start() {
+        stats.starts++;
+        const result = this.onresult, ended = this.onend;
+        stats.late = () => { result?.({ results: [{ isFinal: true, 0: { transcript: "Never send this" } }] }); ended?.(); };
+        this.onstart?.();
+        this.onresult?.({ results: [{ isFinal: false, 0: { transcript: "Preview only" } }] });
+      }
+      stop() {
+        stats.stops++;
+        this.onresult?.({ results: [{ isFinal: true, 0: { transcript: "What is next?" } }] });
+        this.onend?.();
+      }
+      abort() { stats.aborts++; }
+    };
+    Object.defineProperty(globalThis, "SpeechSynthesisUtterance", { configurable: true, value: class { constructor(public text: string) {} } });
+    Object.defineProperty(globalThis, "speechSynthesis", { configurable: true, value: {
+      getVoices: () => [{ localService: true, lang: navigator.language }], cancel: () => { stats.quiet++; }, speak: (line: { text: string }) => stats.read.push(line.text),
+    } });
+  });
+  await open(page, "tasks");
+  await expect(button(page)).toBeVisible();
+  await page.evaluate(() => (globalThis as unknown as TalkHarness).__basedTasks.useTalkScript([{ text: "Meet at noon. Then work." }], [], 0));
+}
+
+const talkKey = "ControlOrMeta+Shift+Space";
+test("Voice shortcut confirms the service, sends only final speech and silences the matching answer", async ({ page }) => {
+  await voice(page);
+  await page.keyboard.press(talkKey);
+  const dock = page.getByTestId("chat-dock"), field = dock.getByRole("textbox", { name: "Message the main agent" });
+  const start = dock.getByRole("button", { name: "Start talking" });
+  await expect(start).toBeVisible();
+  expect(await page.evaluate(() => (globalThis as unknown as TalkHarness).voiceTest.starts)).toBe(0);
+  await field.fill("Keep my draft");
+  await start.click();
+  await expect(dock.getByTestId("voice-status")).toContainText("Preview only");
+  await expect(dock.getByTestId("dictate")).toBeDisabled();
+  await field.press("Enter");
+  await expect(field).toHaveValue("Keep my draft");
+  await expect(dock.getByTestId("user-message")).toHaveCount(0);
+  await page.keyboard.press(talkKey);
+  await expect(dock.getByTestId("user-message")).toHaveText(["What is next?"]);
+  await expect(field).toHaveValue("Keep my draft");
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as TalkHarness).voiceTest.read)).toEqual(["Meet at noon."]);
+  await page.keyboard.press(talkKey);
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as TalkHarness).voiceTest.quiet)).toBe(1);
+  await expect(dock.getByTestId("dictate")).toBeEnabled();
+  await expect(dock.getByTestId("assistant-message")).toContainText("Then work.");
+  await page.keyboard.press(talkKey);
+  await expect(dock.getByTestId("voice-status")).toContainText("Preview only");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => (globalThis as unknown as TalkHarness).voiceTest.late?.());
+  await expect(field).toHaveValue("Keep my draft");
+  await expect(dock.getByTestId("user-message")).toHaveCount(1);
+  expect(await page.evaluate(() => (globalThis as unknown as TalkHarness).voiceTest.aborts)).toBe(1);
+});
+
+test("Closing the voice panel aborts the microphone and ignores late recognition", async ({ page }) => {
+  await voice(page);
+  await button(page).click();
+  await page.getByTestId("agent-talk").click();
+  await page.getByRole("button", { name: "Start talking" }).click();
+  await expect(page.getByTestId("voice-status")).toContainText("Preview only");
+  await page.getByRole("button", { name: "Close chat" }).click();
+  await expect(button(page)).toBeVisible();
+  await page.evaluate(() => (globalThis as unknown as TalkHarness).voiceTest.late?.());
+  expect(await page.evaluate(() => (globalThis as unknown as TalkHarness).voiceTest.aborts)).toBe(1);
+  await button(page).click();
+  await expect(page.getByTestId("main-conversation")).toBeAttached();
+  await expect(page.getByTestId("user-message")).toHaveCount(0);
+});
+
+test("The node returns to the pending decision and leaves the approval on its own turn", async ({ page }) => {
+  await open(page, "tasks");
+  await page.evaluate(() => (globalThis as unknown as TalkHarness).__basedTasks.useTalkScript([
+    { tool: "create_page", input: { title: "Test checklist", markdown: "- Check dates" } },
+    { text: "The checklist is ready." },
+  ], [], 0));
+  await button(page).click();
+  const dock = page.getByTestId("chat-dock"), field = dock.getByRole("textbox", { name: "Message the main agent" });
+  await field.fill("Make a checklist");
+  await field.press("Enter");
+  await expect(dock.getByTestId("run-approval")).toBeVisible();
+  const id = await dock.locator(".talk-turn").first().getAttribute("data-object");
+  await dock.getByRole("button", { name: "Close chat" }).click();
+  await expect(button(page)).toHaveAccessibleName("Main agent needs you");
+  await expect(page.locator(".based-agent-mark")).toHaveAttribute("data-shape", "ask");
+  await page.locator(".agent-tab").getByRole("button", { name: "Review", exact: true }).click();
+  const approval = dock.getByTestId("run-approval");
+  await expect(approval).toBeInViewport();
+  await expect(dock.locator(".talk-turn").first()).toHaveAttribute("data-object", id!);
+  await approval.getByRole("button", { name: /^Allow/ }).first().click();
+  await expect(dock.getByText("The checklist is ready.")).toBeVisible();
+  await expect(approval).toHaveCount(0);
+  await expect(dock.locator(".talk-turn")).toHaveCount(1);
+});
+
+test("Quiet mode reverses on approach and the same input stays focused while typing", async ({ page }) => {
+  await open(page, "calendar");
+  const tab = page.locator(".agent-tab"), offer = tab.getByRole("button", { name: "Find a time" });
+  await expect(offer).toBeVisible();
+  await expect(page.getByRole("button", { name: "New event" }).first()).toBeVisible();
+  const scroll = page.locator("main").evaluate(el => {
+    const list = [...el.querySelectorAll<HTMLElement>("*")].find(node => /auto|scroll/.test(getComputedStyle(node).overflowY)
+      && node.clientHeight > 160 && node.scrollHeight - node.clientHeight > 160);
+    if (!list) return false;
+    list.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 94 }));
+    list.scrollTop += 94;
+    return true;
+  });
+  expect(await scroll).toBe(true);
+  await expect(tab).toHaveAttribute("data-quiet");
+  await button(page).hover();
+  await expect(offer).toBeVisible();
+  await button(page).click();
+  const dock = page.getByTestId("chat-dock");
+  await expect(dock).toHaveAttribute("data-node");
+  const field = dock.getByRole("textbox", { name: "Message the main agent" });
+  await field.fill("No plans yet");
+  await expect(field).toBeFocused();
+  await dock.getByRole("button", { name: "Open as side panel" }).click();
+  await expect(field).toHaveValue("No plans yet");
 });

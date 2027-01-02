@@ -5,11 +5,22 @@ Aber halt Open Source und mit den eigenen Agents und mit dem eigenen privaten Ko
 Gespräch, das auf jedem Gerät weitergeht, und Arbeit, die daneben läuft. Ansicht: Chat → „Main agent“ (`#chat/main`), auch
 im Panel (⌘J).
 
-- **Überall unten rechts** (`apps/web/src/chat/AgentButton.tsx`). Der Reiter sagt, worum es geht (`chat/askAbout.ts`), und öffnet das Gespräch neben dem, was offen ist. Was
-  das ist, steht im Feld über dem Text („Looking at …“, abwählbar) und geht mit der Nachricht mit (`chat/viewContext.ts`). Die eigenen
+- **Direkt in der Ansicht** (`apps/web/src/chat/AgentButton.tsx`, 02.01.2027). Auf Home geht das Zeichen in der Eingabe am Fuß auf.
+  Dort bekommt das Gespräch seine eigene Zeile. Projekte und Termine bleiben erreichbar. In anderen Bereichen sitzt es
+  am unteren Rand der aktiven Spalte. „Ask“ öffnet das Gespräch. Eine angebotene zweite Aktion startet direkt,
+  z. B. „Draft reply“ für die offene Mail. Über die Kopfzeile geht es ins Seitenpanel oder in die Vollansicht.
+  Rechtsklick oder „More“ → „Hide main agent“ blendet das Zeichen auf diesem Gerät aus. Settings → Agents zeigt es wieder.
+  Die [Sprachtaste](voice-call.md) funktioniert auch bei ausgeblendetem Zeichen. Was der Agent sehen darf,
+  steht im Feld über dem Text („Looking at …“, abwählbar) und geht mit der Nachricht mit (`chat/viewContext.ts`). Die eigenen
   Felder unter Tasks → Requests und auf der Projektseite (am Rechner) sind dafür weg; Requests bleibt als Liste. Ein Auftrag aus
   einem offenen Projekt trägt dessen Kennung (`project_id`) und steht damit auch auf der Projektseite. Am Telefon führen Chat →
   „Main agent“ und „Ask Based“ dorthin, wo sie es vorher taten.
+- **Er kommt von sich aus zurück.** Auch ohne laufendes Gespräch weist das Zeichen auf Rückfragen, anstehende Termine,
+  fällige Aufgaben, Antworten und fehlgeschlagene Läufe im Eingang hin. Es nennt nur den Anlass. Der Klick zeigt Details
+  mit dem Weg zum Eintrag. „Later“ verschiebt den Hinweis im aktuellen Fenster um fünf Minuten bei Terminen und sonst
+  um 15 Minuten. Der Eintrag bleibt offen. Der Hinweis respektiert stumme Kategorien und Agenten und braucht weder
+  einen neuen Modellaufruf noch Zugriff aufs Mikrofon. „Show reminders on the agent“ lässt sich in Settings → Agents
+  unabhängig von „Check in on its own“ ausschalten. Bei aktiven Check-ins gilt ihr Zeitfenster auch für die Hinweise.
 - **Eine Sicht über Läufe, kein eigenes Transkript.** Jede Nachricht ist ein Lauf (`kind: "chat"`,
   `conversation: "main"`, angelegt mit `AgentStore.say`). Zwei Geräte schreiben so nie in denselben Verlauf, und eine
   Nachricht ohne Netz geht nicht verloren. Ausgeführt wird sie wie jeder Lauf: am Server, wenn einer verbunden ist, sonst
@@ -24,7 +35,8 @@ im Panel (⌘J).
   eine Antwort (oder die davor) von fremdem Text ab, liest das Modell sie nicht mit; ein bloßes „Ja“ darauf wird dann nicht
   gemerkt. Der Schalter „Remember what I decide“ gilt je Gerät und reist als `keepDecisions` mit der Nachricht.
 - **Hintergrund.** Das Werkzeug `start_background_task` legt einen gewöhnlichen Lauf an (Hauptagent, eigener Agent oder
-  Squad), höchstens acht je Nachricht. Er steht im Gespräch und bringt dort sein Ergebnis zurück. Außerhalb einer Antwort
+  Squad), höchstens acht je Nachricht. Seine Karte bleibt am Beginn des Auftrags. Sie zeigt den zuständigen Agenten, das Projekt, den Stand
+  und das Ergebnis. „Task history“ klappt den Verlauf auf. `cardOrder` ändert nur die Reihenfolge der Anzeige. Außerhalb einer Antwort
   lehnt das Werkzeug ab; andere MCP-Apps sehen es nicht.
 - **Rückfragen.** Es gelten die Regeln des Hauptagenten. Senden und Löschen brauchen immer ein Ja. Hängt die Antwort von
   fremdem Text ab (Mail, Web, GitHub, auch weiter oben im Gespräch), fragt jede Änderung, auch bei „Work freely“. Die
@@ -32,7 +44,7 @@ im Panel (⌘J).
 - **Er meldet sich.** Eingeschaltet (im Gespräch oder Settings → Agents → „Check in on its own“, ab Werk aus) sieht er alle
   paar Stunden nach Mail, Terminen, Aufgaben und Läufen und schreibt nur, wenn etwas jemanden braucht (`checkIn.ts`). Er liest
   dabei nur, fragt nichts und ändert nichts; über ein Abo sperrt der Server das Schreiben (`RunRules.lookOnly`). Kam seit dem
-  letzten Mal nichts dazu, fragt er kein Modell. Der Reiter sagt dann „Main agent wrote to you“, im Eingang steht es einmal.
+  letzten Mal nichts dazu, fragt er kein Modell. Das Zeichen meldet dann „Main agent wrote to you“, im Eingang steht es einmal.
   Das Morning Briefing (Routinen) geht ebenfalls ins Gespräch; je Routine wählbar unter „Result“.
 - **Per Mail** (Settings → Agents → „Email your main agent“, ab Werk aus). Er bekommt eine Adresse eines verbundenen Kontos, gewöhnlich
   mit Zusatz: `name+agent@…`. Was du von einem verbundenen Konto dorthin schickst oder weiterleitest, steht als deine Nachricht im

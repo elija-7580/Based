@@ -1,6 +1,8 @@
 // BSD-160: Einstellungen des Hauptagenten auf der Seite „Agents“ – Planer-Modell, Budget (€ pro Monat, Grenze
 // pro Auftrag ohne Rückfrage, Kurs USD→€), Berechtigungen (Modus + Regeln wie Claude Code), gelernte Korrekturen,
 // Zeitpläne. Gespeichert als Record im Workspace (synct), nicht im Browser.
+import { showAgentNode, showAgentReminders } from "../shell/storage.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { Icon } from "../icons.js";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { runUndoable } from "../shell/pageUndo.js";
@@ -55,6 +57,9 @@ const hoursLabel = (id: string) => {
 };
 
 export function AgentSettingsSection({ client, state, navigate }: SettingsSectionProps) {
+  const phone = useIsPhone();
+  const node = useSyncExternalStore(showAgentNode.subscribe, showAgentNode.get);
+  const reminders = useSyncExternalStore(showAgentReminders.subscribe, showAgentReminders.get);
   const snap = state.agents;
   // BSD-243 Teil 3b: laufen Zeitpläne auch bei geschlossener App (Server mit Modellzugang)?
   const serverRuns = useServerRuns();
@@ -106,6 +111,12 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
           <BasedPicker label="What the main agent may do alone" brief value={main.permissions.mode} onChange={(v) => void save({ mode: v as PermissionMode })}
             options={PERMISSIONS.map((p) => ({ id: p.mode, label: p.name, description: p.desc }))} />
         </Row>
+        {!phone && <Row label="Show the main agent at the bottom">
+          <Switch label="Show the main agent at the bottom" isLabelHidden value={node} onChange={showAgentNode.set} />
+        </Row>}
+        {!phone && node && <Row label="Show reminders on the agent" hint="Uses your Inbox for decisions, deadlines and upcoming events. Nothing is sent to a model.">
+          <Switch label="Show reminders on the agent" isLabelHidden value={reminders} onChange={showAgentReminders.set} />
+        </Row>}
         <Row label="Check in on its own" hint="Reads your mail, calendar and tasks and writes to you only when something needs you. Changes nothing.">
           <Switch label="Check in on its own" isLabelHidden value={checks.enabled} onChange={(enabled) => check({ enabled })} />
         </Row>

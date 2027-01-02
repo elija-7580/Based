@@ -200,6 +200,9 @@ for (const via of ["sidebar", "shortcut"]) for (const [width, height] of [[900, 
     const dock = page.getByTestId("chat-dock");
     await expect(dock).toBeVisible();
     await expect(dock.getByTestId("chat-context-chip")).toHaveAccessibleName("Page “Garden”");
+    await expect(dock).toHaveAttribute("data-node");
+    await dock.getByRole("button", { name: "Open as side panel" }).click();
+    await expect(dock).not.toHaveAttribute("data-node");
     if (width === 900) await expect(dock).toHaveAttribute("data-floating");
     else await expect(dock).not.toHaveAttribute("data-floating");
     // A pointer press outside a floating panel dismisses it before Chat opens.

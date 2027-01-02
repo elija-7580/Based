@@ -45,4 +45,4 @@ html:not([data-phone]) .portfolio-next > .portfolio-sub:first-child { margin-blo
 .project-page-connected:not(:has(.connected-group)) .connected-head > .t-section { display: none; }
 
 /* Das Eingabefeld endet über dem Reiter „Ask about this project“: sonst läge „Set up a model“ darunter. */
-html[data-agent-button]:not([data-phone]) .project-page-dock { padding-block-end: calc(var(--control-md) + var(--space-2)); }
+html[data-agent-button]:not([data-phone]) .project-page-dock { padding-block-end: var(--agent-reserve); }

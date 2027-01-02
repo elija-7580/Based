@@ -403,6 +403,8 @@ const isNewPageFormat = (v: unknown): v is NewPageFormat => {
 export const newPageFormat = devicePref<NewPageFormat>("based.newPageFormat", { font: "default", smallText: false, fullWidth: false }, isNewPageFormat);
 const isBool = (v: unknown): v is boolean => typeof v === "boolean";
 /** BSD-168: Rechtschreibprüfung beim Schreiben (Standard an, wie Swift). */
+export const showAgentNode = devicePref<boolean>("based.agentNode", true, isBool);
+export const showAgentReminders = devicePref<boolean>("based.agentReminders", true, isBool);
 export const spellCheckPref = devicePref<boolean>("based.spellCheck", true, isBool);
 /** BSD-373: Breite des Side Peek in px (pro Gerät); `undefined` = Standardbreite. */
 export const peekWidthPref = devicePref<number | undefined>("based.peekWidth", undefined, (v): v is number | undefined => v === undefined || (typeof v === "number" && Number.isFinite(v) && v > 0));

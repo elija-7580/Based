@@ -27,6 +27,7 @@ async function setup(page: Page, theme = "light") {
     await route.fulfill({ json, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" } });
   });
   await page.goto("/#prefs-sync");
+  await page.locator('[data-testid="based-root"][data-ready]').waitFor();
   await page.getByLabel("Server URL").fill("https://home.example");
   await page.getByLabel("Token", { exact: true }).fill("token-for-test");
   await page.getByRole("button", { name: "Connect", exact: true }).click();

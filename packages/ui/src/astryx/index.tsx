@@ -22,6 +22,7 @@ import { buttonVariant, dialogPurpose, fieldStatus, menuEntries, menuItems, type
 
 export { buttonVariant, dialogPurpose, fieldStatus, menuItems, pickerText } from "./variants.js";
 export type { BasedButtonVariant, BasedMenuItem, BasedPickerOption } from "./variants.js";
+export { BasedAgentMark, type AgentShape } from "./agentMark.js";
 export { BasedChip, type BasedChipProps } from "./chip.js";
 export { BasedNavRow, type BasedNavRowDrop, type BasedNavRowProps } from "./navrow.js";
 export { BasedOfferCard, BasedOfferGrid, BasedShapePicture, type BasedDeskTone, type BasedOfferCardProps, type BasedShape } from "./offer.js";

@@ -497,3 +497,21 @@
 .based-selection-panel:focus-within > .based-selection-keys { visibility: hidden; }
 /* Auch am Tablet: Der Stift schreibt dort oft neben einer Tastatur. Am Telefon nicht. */
 :root[data-phone] .based-selection-keys { display: none; }
+
+.based-agent-mark {
+  display: inline-grid; flex: none; place-items: center; vertical-align: middle; width: var(--control-sm); height: var(--control-sm);
+  border-radius: var(--radius-control); background: var(--ink); color: var(--bg);
+  transition: background-color var(--duration) var(--ease-out), color var(--duration) var(--ease-out);
+}
+.based-agent-mark[data-working] { background: var(--button); color: var(--button-ink); }
+.based-agent-mark[data-shape="ask"] { background: var(--desk-sun); color: var(--board-note-ink); }
+.based-agent-mark[data-shape="done"] { background: var(--desk-mint); color: var(--board-note-ink); }
+.based-agent-mark > span { position: relative; width: var(--icon-md); height: var(--icon-md); }
+.based-agent-mark i {
+  position: absolute; left: 16.6667%; top: 44.5833%; width: 66.6667%; height: 10.8333%;
+  border-radius: var(--radius-pill); background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .based-agent-mark i { transition: transform var(--duration-page) var(--ease-page); }
+  .based-agent-mark > span { transform: var(--node-look, none); transition: transform var(--duration-fast) var(--ease-out); }
+}

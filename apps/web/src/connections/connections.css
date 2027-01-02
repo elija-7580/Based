@@ -23,7 +23,7 @@
 .conn-text .t-desc[data-services] { white-space: normal; overflow-wrap: anywhere; }
 .conn-text strong { user-select: none; }
 /* „Connect“ steht in jeder Karte rechts, also auch dort, wo der Hauptagent sitzt: Die Seite endet über ihm (wie die Einstellungen). */
-html[data-agent-button]:not([data-phone]) .conn-screen { margin-bottom: calc(var(--control-md) + var(--space-1)); padding-bottom: 0; }
+html[data-agent-button]:not([data-phone]) .conn-screen { margin-bottom: var(--agent-reserve); padding-bottom: 0; }
 .conn-unread { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .conn-unread p { margin: 0; }
 /* Zustand: Punkt und Wort. Farbe trägt nie allein – das Wort steht immer daneben. */

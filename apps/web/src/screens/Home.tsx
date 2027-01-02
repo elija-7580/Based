@@ -47,6 +47,7 @@ import { ago, WorkStage, type StageView } from "../home/WorkStage.js";
 import { RequestView, StepView } from "../home/RequestView.js";
 import { projectMap, type MapStep, type ProjectsWork } from "../home/mapSteps.js";
 import { requestContext } from "../chat/requestContext.js";
+import { homeConversation, homeSlot } from "../chat/agentNode.js";
 import { useHomeInput } from "../chat/chatInput.js";
 import { useProjectDelivery } from "../chat/projectDelivery.js";
 import { PlannerControls } from "../home/PlannerControls.js";
@@ -866,7 +867,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   });
   // `:focus-within` als Attribut: im CSS dieser Regel (overview.css) kostete es in Safari bei jedem Fokuswechsel der App.
   const dockRef = useRef<HTMLDivElement>(null);
-  const markDock = () => { const el = dockRef.current; el?.toggleAttribute("data-focus", el.contains(document.activeElement)); };
+  const markDock = () => { const el = dockRef.current; el?.toggleAttribute("data-focus", el.contains(document.activeElement) && !document.activeElement?.closest(".home-agent-slot")); };
   useLayoutEffect(markDock);
   const closePreview = () => {
     const home = homeRef.current;
@@ -1173,6 +1174,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : answering ? "Queue a message" : "Ask Based…"}
         modelPicker={phone ? null : planner}
         notice={<>
+          {ai && !phone && paneActive && <span className="home-agent-slot" ref={homeSlot.mount} />}
           {projectDelivery?.notice}
           {!phone && !waitingShown && !following && !fixedModel && !destination?.agent && <ModelState context="planner" inField ready={ui.ready} onSetup={onNavigate} />}
         </>} />}
@@ -1318,6 +1320,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     <div className="home-bottom" ref={bottomRef}>
       {error ? <p className="t-desc home-error" role="alert">{error}</p> : null}
       {phone && selected && !following ? null : dock}
+      {ai && !phone && paneActive && <div className="home-conversation" ref={homeConversation.mount} />}
     </div>
   );
   // Termin und Anordnung stehen an der Stelle des Tages, nicht in einem Fenster darüber (Elija 22.12.2026)
@@ -1334,8 +1337,13 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       onFocusCapture={(e) => mark(e.target)} onPointerDownCapture={(e) => mark(e.target)} onScrollCapture={(e) => markRolling(e.target)}>
      <div className="home-inner">
       {headActions}
-      {!phone && <div className="home-top">{greet}</div>}
-      {phone && beside && !nativeScreens() ? beside : phone ? <>{beside}{dayColumn}{selected || step ? <>{stageArea}{bottom}</> : error ? <p className="t-desc home-error" role="alert">{error}</p> : null}</> : <>{stageArea}{bottom}{beside ?? dayColumn}</>}
+      {phone && beside && !nativeScreens() ? beside : phone ? <>{beside}{dayColumn}{selected || step ? <>{stageArea}{bottom}</> : error ? <p className="t-desc home-error" role="alert">{error}</p> : null}</> : <>
+        <div className="home-sections">
+          <div className="home-top">{greet}</div>
+          {stageArea}{beside ?? dayColumn}
+        </div>
+        {bottom}
+      </>}
      </div>
 
       {phone && captureForm}

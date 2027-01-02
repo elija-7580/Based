@@ -6,6 +6,7 @@
 // ihre Mitschrift kommt aus dem Chat dieses Laufs. Aufträge im Hintergrund und die von Home stehen mit darin.
 import { isProjectTurn, soundsDecisive, withChat, checkInSettings, agentName, CHECK_IN_ROLE, conversationEntries, deviceTimeZone, isRunFinished, toMs, type AgentSnapshot, type ChatInfo, type ConversationEntry, type ConversationTeam, type Rec, type RunData, type StoredChatEvent } from "@based/brain";
 import { pastedSecret, type PastedSecret, type SavedSecret } from "@based/brain/secrets";
+import { liveEntries } from "@based/brain/home";
 import { dateAndTime } from "../shell/format.js";
 import { BasedMenu, BasedButton, BasedIconButton, BasedInlineStatus, BasedLinkRow } from "@based/ui/astryx";
 import { circleOf, StatusCircle } from "@based/ui";
@@ -40,7 +41,10 @@ import { reviewRun } from "../team/runReview.js";
 import type { StoreClient } from "../worker/client.js";
 import { askAbout } from "./askAbout.js";
 import { ArtifactText } from "./ArtifactWorkspace.js";
-import { unreadTalk } from "./AgentButton.js";
+import { useAgentVoice } from "./useAgentVoice.js";
+import { targetLabel, targetRoute } from "../inbox/model.js";
+import { agentReminder, remindLater } from "./agentReminder.js";
+import { cardOrder, unreadTalk } from "./agentNode.js";
 import { AnswerHooksContext, AnswerMarkdown, ChatMessages, type AnswerHooks, type MessageActions } from "./ChatMessages.js";
 import { fillComposer } from "./ChatTools.js";
 import { RequestEntry } from "./RequestEntry.js";
@@ -56,7 +60,8 @@ const STEP = 20;
 const ACTIONS: MessageActions = { busy: false };
 const none = () => undefined;
 
-export function MainConversation({ client, chats, compact, inputID, autoFocus, context, onNavigate, onSetup, onFilled }: {
+export function MainConversation({ client, focusRun, reminderID, active = true, chats, compact, inputID, autoFocus, context, onNavigate, onSetup, onFilled }: {
+  focusRun?: string | undefined; reminderID?: string | undefined; active?: boolean;
   client: StoreClient; chats: readonly ChatInfo[]; compact: boolean; inputID: string; autoFocus: boolean;
   /** Die offene Ansicht im Panel: steht im Feld und geht mit der Nachricht mit. */
   context?: ReactNode; onNavigate: (r: Route) => void; onSetup: () => void;
@@ -78,12 +83,14 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
   const writable = state.ready && state.status.state !== "readonly" && !isGuest();
   const entries = useMemo(() => {
     const live = snap ? conversationEntries(snap.runs, snap.tasks) : [];
-    if (!older) return live;
+    if (!older) return cardOrder(live);
     // Der Abgleich liefert nur das Neueste; Älteres bleibt, wie es geladen wurde.
     const known = new Set(live.map((e) => e.id));
-    return [...older.filter((e) => !known.has(e.id)), ...live].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+    return cardOrder([...older.filter((e) => !known.has(e.id)), ...live]);
   }, [snap, older]);
-  const shown = entries.slice(-limit);
+  const jump = focusRun ? entries.findIndex(entry => entry.id === focusRun) : -1;
+  const count = jump < 0 ? limit : Math.max(limit, entries.length - jump);
+  const shown = entries.slice(-count);
   const turns = entries.flatMap((e) => (e.kind === "turn" ? [e.run] : []));
   const open = turns.filter((r) => !isRunFinished(r.data.status));
   const answering = open.find((r) => r.data.status !== "queued") ?? open[0];
@@ -94,6 +101,14 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
   const ready = !!snap;
   const asking = ui.approvals.some((a) => shown.some((e) => e.id === a.runID || (e.kind === "background" && e.team?.parts.some(part => part.id === a.runID))));
   const { messages, away, latest, settle } = useChatScroll("main", ready, false, mine, asking, client);
+  useLayoutEffect(() => {
+    if (!focusRun || jump < 0) return;
+    const frame = requestAnimationFrame(() => {
+      const row = messages.current?.querySelector<HTMLElement>('[data-object="run:' + CSS.escape(focusRun) + '"]');
+      (row?.querySelector('.talk-approval, [data-testid="run-approval"]') ?? row?.querySelector(".thread-actions") ?? row)?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusRun, jump >= 0, asking, messages]);
   const steady = useRef(settle);
   steady.current = settle;
   const grow = useCallback(() => steady.current(), []);
@@ -104,14 +119,14 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
     before.current = messages.current ? messages.current.scrollHeight - messages.current.scrollTop : undefined;
     try {
       if (!older) setOlder(await client.agents<ConversationEntry[]>({ op: "conversation" }));
-      setLimit((n) => n + STEP);
+      setLimit(count + STEP);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
   useLayoutEffect(() => {
     if (before.current !== undefined && messages.current) messages.current.scrollTop = messages.current.scrollHeight - before.current;
     before.current = undefined;
   }, [limit]);
-  const more = entries.length > limit || (!older && turns.length >= STEP);
+  const more = entries.length > count || (!older && turns.length >= STEP);
 
   const act = (id: string, action: () => Promise<unknown>) => {
     if (pending || !writable) return;
@@ -126,7 +141,9 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
     if (unread && writable && !document.hidden) void client.agents({ op: "inboxSeen", ids: unread.split(" ") }).catch(() => undefined);
   }, [client, unread, writable, now]);
   // Einmal anbieten; ein „Not now“ gilt auf allen Geräten, danach steht der Schalter in den Einstellungen.
-  const offer = writable && !!snap && ui.ready && !answering && !snap.checkIn;
+  const [paused, setPaused] = useState<string>();
+  const reminder = reminderID && writable && paused !== reminderID ? agentReminder(client, snap, now, reminderID)?.note : undefined;
+  const offer = !reminderID && writable && !!snap && ui.ready && !answering && !snap.checkIn;
   const checkIn = (enabled: boolean) => act("check-in", () => client.agents({ op: "setCheckIn", patch: { enabled }, timeZone: deviceTimeZone() }));
 
   // Fragen zum Anfang passen zu dem, was offen ist, solange es mitgeht.
@@ -199,6 +216,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
   useEffect(() => { onFilled?.(filled); return () => onFilled?.(undefined); }, [filled, onFilled]);
   // Am Telefon passt die Modellwahl nicht neben die Knöpfe im Feld, dort steht sie darüber.
   const phone = useIsPhone();
+  const voice = useAgentVoice(client, active && writable && !phone, !!context, snap);
   const model = writable && snap ? <>
     <PlannerControls ready={ui.ready} client={client} snap={snap} projectID="" setProject={none} hideProject setup={onSetup} onError={setError} onSaving={setSaving} />
     {measured && <ContextRing events={measured} selected={selected} recorded={latestRun?.data.modelRef} />}
@@ -218,7 +236,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
           ? <Turn key={e.id + ":" + (e.run.data.chatID ?? "")} run={e.run} client={client} snap={snap} approvals={ui.approvals} agents={rt.agents} info={chats.find((c) => c.id === e.run.data.chatID)}
               onReading={e.id === latestTurn ? report : undefined} waits={answering !== undefined && answering.id !== e.id} now={now} writable={writable} onHandedOver={writable && e.id === latestTurn ? goOn : undefined} onGrow={grow} onNavigate={onNavigate} onError={setError} />
           : e.kind === "background" && e.run.data.projectID && isProjectTurn(e.run.data)
-          ? <section key={e.id} className="talk-task" aria-label={"Background task: " + e.run.data.title}>
+          ? <section key={e.id} className="talk-task" data-object={"run:" + e.id} aria-label={"Background task: " + e.run.data.title}>
             <RequestEntry {...{ client, projectName, writable, act, onNavigate }} runner={rt.runner} disabled={!!pending}
               busy={pending === e.id || !!e.team?.parts.some(part => part.id === pending)}
               entry={projectRunEntry(e.run, e.team)} />
@@ -242,6 +260,19 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
               entry={{ key: e.id, request: e.task, runs: snap.runs.filter((r) => r.data.taskID === e.task.id && r.data.kind !== "chat" && r.data.kind !== "main"), updatedAt: e.task.data.updatedAt, needsYou: e.task.data.state === "question" || e.task.data.state === "proposal" }} />)}
       </div> : null}
       {writable && snap && <LocalBrief now={now} snap={snap} onNavigate={onNavigate} />}
+      {reminder && <aside className="talk-offer" data-testid="agent-reminder">
+        <p className="t-desc"><strong>{reminder.data.title}</strong>{reminder.data.subject && " · " + reminder.data.subject}</p>
+        <span><BasedButton label={targetLabel(reminder.data.target)} variant="secondary" onClick={() => {
+          const to = targetRoute(reminder.data.target);
+          if (!to) return;
+          void client.agents({ op: "inboxSeen", ids: [reminder.id] }).catch(() => undefined);
+          onNavigate(to);
+        }} />
+        <BasedButton label={reminder.data.kind === "event" ? "In 5 minutes" : "In 15 minutes"} variant="ghost" onClick={() => {
+          remindLater(client, reminder);
+          setPaused(reminder.id);
+        }} /></span>
+      </aside>}
       {offer ? <aside className="talk-offer" data-testid="check-in-offer">
         <p className="t-desc">Check your mail, calendar and tasks every few hours? It writes here only when something needs you.</p>
         <span><BasedButton label="Turn on" variant="secondary" onClick={() => checkIn(true)} disabled={!!pending} />
@@ -253,6 +284,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
         : <BasedIconButton label="Jump to latest" icon={<Icon name="down" size={16} />} onClick={latest} />}
     </aside> : null}
     <div className="chat-composer">
+      {voice.status}
       {memoryNote && <BasedInlineStatus message={memoryNote} action={<BasedButton label="Review memories" variant="ghost" onClick={() => onNavigate({ name: "team", tab: "memory" })} />} />}
       {error ? <p className="chat-error t-desc" role="alert">{error}</p> : null}
       {phone && model ? <div className="chat-contexts">{model}</div> : null}
@@ -264,7 +296,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
         autoFocus={autoFocus} disabled={!writable || saving} busy={!!answering} {...(answering ? { onStop: () => void rt.stopRun(answering.id).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))) } : {})}
         placeholder={!state.ready ? "Connecting…" : !writable ? "This workspace is read-only" : answering ? "Queue a message" : compact ? "Message your main agent" : "Ask, or hand over a task"}
         notice={context} onDraftChange={setDraft} submitRequest={again}
-        tools={assistant} modelPicker={phone ? null : model}
+        sendDisabled={voice.capturing} voiceActive={voice.active} tools={<>{assistant}{voice.button}</>} modelPicker={phone ? null : model}
         onSubmit={say} />
     </div>
   </>;
@@ -347,9 +379,20 @@ const Background = memo(function Background(p: RunProps & { follow: (() => void)
   const label = d.role === CHECK_IN_ROLE ? "Check-in" : d.title || run.name;
   // Ein Wochentag reicht im Verlauf nicht: derselbe Termin kommt Woche für Woche wieder.
   const when = d.kind === "schedule" ? dateAndTime(toMs(d.endedAt ?? d.startedAt), p.now) : "";
-  const meta = [status === "done" ? "" : WORD[status] ?? status, when].filter(Boolean).join(" · ");
+  const [expanded, setExpanded] = useState(false);
+  const history = expanded ? [run, ...p.team?.parts ?? []].flatMap(item =>
+    liveEntries(item, item.data.taskID ? p.snap.tasks.find(t => t.id === item.data.taskID) : undefined)
+      .map(line => ({ ...line, agent: agentName(item.data.agentID, p.snap.agents ?? []) }))
+  ).sort((a, b) => a.atMs - b.atMs) : [];
+  const project = d.projectID ? p.snap.projects.find(item => item.id === d.projectID)?.name : undefined;
+  const meta = [agentName(d.agentID, p.snap.agents ?? []), project, status === "done" ? "" : WORD[status] ?? status, when].filter(Boolean).join(" · ");
   return <section className="talk-task" aria-label={`Background task: ${label}${when ? " · " + when : ""}`} data-object={"run:" + run.id} data-status={status}>
     <BasedLinkRow label={label} icon={<StatusCircle state={circleOf(status)} size={16} />} meta={meta} onClick={() => onNavigate({ name: "agent", id: run.id })} />
+    <BasedLinkRow label="Task history" expanded={expanded} icon={<Icon name={expanded ? "down" : "right"} size={16} />} onClick={() => setExpanded(!expanded)} />
+    {expanded && <ol className="talk-history t-meta" aria-label="Task history">
+      {history.map((event, index) => <li key={index}><time>{dateAndTime(event.atMs, p.now)}</time> · {event.agent} · {event.verb} {event.text}</li>)}
+    </ol>}
+    {d.pendingEffect && <p className="t-desc" role="status">Check the outcome of the external action before trying again.</p>}
     {finished ? null : <RunWait run={d} now={p.now} />}
     <Approvals {...p} />
     {p.team?.parts.map(part => <div className="talk-part" key={part.id} data-object={"run:" + part.id}>

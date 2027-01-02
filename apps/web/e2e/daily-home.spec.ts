@@ -213,8 +213,11 @@ test("a full Home: one line per task, US dates, nothing under the agent tab, but
   const last = list.locator("[data-testid=home-row], [data-testid=home-more]").last();
   await expect.poll(async () => {
     const row = (await last.boundingBox())!, over = (await tab.boundingBox())!;
-    return row.y + row.height <= over.y + 1;
+    // The trigger shares Home's field in the left column. The agenda may use the full height on the right.
+    return row.x >= over.x + over.width || row.x + row.width <= over.x ||
+      row.y + row.height <= over.y + 1 || row.y >= over.y + over.height;
   }).toBe(true);
+  await expect(last).toBeInViewport();
   // On a wide screen the buttons end with the column, on a narrow one a single button stays beside its text.
   for (const width of [1728, 900]) {
     await page.setViewportSize({ width, height: 1000 });

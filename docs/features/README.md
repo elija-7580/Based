@@ -204,6 +204,8 @@ Tickets · [#675](https://github.com/elija-7580/Based/issues/675) · [#685](http
 
 ## Besprechungen und Sprache
 
+**Sprechen mit dem Hauptagenten** · In der Desktopansicht startet ⌘⇧Leertaste oder Strg+Umschalt+Leertaste nach Auswahl des Sprachdienstes die Aufnahme. Erneut drücken sendet die erkannten Worte. Esc verwirft die Aufnahme oder beendet die Wiedergabe. Der Mikrofonknopf „Dictate“ schreibt weiter nur im Entwurf. Eine Antwort bleibt auch ohne Sprachausgabe im Gespräch lesbar. Keine systemweite Taste, kein fortlaufender Anruf. Erkennung und Wiedergabe in den Browsertests sind simuliert. [Ablauf](../../apps/web/src/chat/useAgentVoice.tsx) · [Prüfung](../../apps/web/e2e/agent-button.spec.ts)
+
 Die [Vorarbeit für Sprachanrufe](../voice-call.md) enthält nur einen getesteten Gesprächsablauf. Es gibt keinen Anrufknopf und keine Anbindung an Mikrofon oder Wiedergabe. [Ablauftest](../../apps/web/src/chat/call.test.ts)
 
 Aufnahme starten, transkribieren und zusammenfassen. Notizen und Folgeaufgaben prüfen. Diktat im Chat kann lokal oder über den Server laufen. Es lässt sich auch beim ersten Besuch gleich nach dem Laden starten (Beleg: [mac-access.spec.ts](../../apps/web/e2e/mac-access.spec.ts) mit nachgestellter Mac-Hülle und [sharedDictation.test.tsx](../../apps/web/src/components/sharedDictation.test.tsx), echte Mac- und iPhone-App nicht geprüft).
@@ -243,6 +245,10 @@ Einstieg und Belege · [connections](../../apps/web/src/connections) · [connect
 Tickets · [#586](https://github.com/elija-7580/Based/issues/586) · [#587](https://github.com/elija-7580/Based/issues/587) · [#629](https://github.com/elija-7580/Based/issues/629) · [#731](https://github.com/elija-7580/Based/issues/731) · [#824](https://github.com/elija-7580/Based/issues/824) · [#840](https://github.com/elija-7580/Based/issues/840)
 
 ## Chat und Anhänge
+
+**Hinweise des Hauptagenten** · In der Desktopansicht meldet das Zeichen auch ohne vorherige Anfrage eine anstehende Entscheidung, einen Termin oder eine fällige Aufgabe aus dem Eingang. Erst auf Klick erscheinen Einzelheiten und der Weg zur Quelle. „Later“ verschiebt den Hinweis in diesem Fenster bei Terminen um fünf Minuten, sonst um 15 Minuten. Stumme Kategorien und die Ruhezeiten aktiver Check-ins gelten auch hier. „Show reminders on the agent“ in Settings → Agents schaltet diese Hinweise separat aus. [Auswahl](../../apps/web/src/chat/agentReminder.ts) · [Prüfung](../../apps/web/src/chat/agentReminder.test.ts) · [Bedienung](../../apps/web/e2e/agent-button.spec.ts)
+
+**Hauptagent am Rechner** · Bei eingeschalteter KI öffnet das Zeichen im Home-Feld und am unteren Rand der aktiven Ansicht dasselbe Gespräch. Auf Home ersetzt die geöffnete Leiste das Eingabefeld in einer eigenen Zeile. „Ask“ öffnet das Gespräch. Die zweite Aktion beauftragt den Agenten direkt mit dem angezeigten Kontext. Freigaben bleiben an der zugehörigen Karte. Rechtsklick oder „More“ blendet das Zeichen aus. Settings → Agents blendet es wieder ein. Am Telefon bleibt der Zugang über Chat. [Zeichen](../../apps/web/src/chat/AgentButton.tsx) · [Karten](../../apps/web/src/chat/MainConversation.tsx) · [Prüfung](../../apps/web/e2e/agent-button.spec.ts)
 
 Entwicklungsbranch · Das Eingabefeld zeigt nur Bedienbares in einer Zeile unter dem Text: links Anhang und Zeitplan, rechts Projekt, Modell und Rechte. Der Kontextring erscheint ab mehr als 50 Prozent. [Code](../../apps/web/src/components/Composer.tsx) · [Prüfung](../../apps/web/e2e/composer-context.spec.ts)
 

@@ -45,12 +45,14 @@ höchstens **eine** Zeile mit Umschalter, Filter und Suche.
 Seite, die sonst keinen Knopf in der Kopfzeile hat. `primary` (Blau) trägt nur die eine Entscheidung: „Allow“, „Send“,
 der Abschluss eines Dialogs; sie steht rechts, die Absage links daneben. Wer nur weiterführt („Open run“), ist nie blau. Selten Gebrauchtes ist `ghost` oder steht im Menü.
 In Ruhe steht an keinem Knopf eine Taste (Elijá, 24. 12. 2026); sie erscheint, solange ⌘ gehalten wird, nie als Zeile am Ende einer Liste. Kein Knopf schwebt allein
-im Inhalt: er gehört in die Kopfzeile oder an die Überschrift seines Abschnitts. Die eine Ausnahme ist der Hauptagent unten
-rechts (`AgentButton`, Elijá, 28. 12. 2026): ein Reiter am unteren Rand, auf jeder Seite an derselben Ecke, `md`, `bg` mit Kante
-`control-edge`, oben rund, ohne Schatten. Er sagt in Worten, worum es geht („Ask about this project“, `chat/askAbout.ts`, nie der
-Titel). Arbeitet er oder braucht er ein Ja, steht dort der Kreis mit „Main agent is working“ oder „Main agent needs you“ (dann
-`accent-soft`). Kein rundes Zeichen mit Gesicht: Das gehört Notion. Listen lassen am Ende Platz für ihn (`html[data-agent-button]` in `chat.css`); ein neuer Rollbereich, der bis in die Ecke reicht, kommt dort dazu.
-Kein Bereich hat daneben ein eigenes Feld für den Hauptagenten, nur Home.
+im Inhalt: er gehört in die Kopfzeile oder an die Überschrift seines Abschnitts. Eine Ausnahme ist das Zeichen des Hauptagenten (Entwurf 2, 2. 1. 2027). Es steht unten mittig in der aktiven
+Arbeitsfläche. Auf Home gehört es zum vorhandenen Feld. Sonst stehen „Ask“ und höchstens ein Angebot für die offene Ansicht
+daneben. Beim Schreiben und Abwärtsrollen bleibt das Zeichen allein. Der Hintergrund ist `surface-card`, mit `radius-xl`
+und `shadow-float`. Listen lassen Platz dafür. Im Kontextmenü und im Gespräch lässt es sich dauerhaft ausblenden.
+Auf Home wächst das Feld am Fuß zum Gespräch. Der Bereich darüber bleibt separat scrollbar und die Tagesliste bedienbar.
+Bei einer offenen Entscheidung, einem Termin oder einer Frist zeigt das Zeichen den Anlass. Details erscheinen erst auf Klick.
+Längere Arbeit kann ins Seitenpanel oder in die Vollansicht wechseln.
+Antworten und Freigaben bleiben beim jeweiligen Lauf. Ein Angebot verändert nie den vorhandenen Entwurf.
 
 **6 · Felder.** Weiß mit feiner Kante; Fokus zeichnet `focus-ring`. Mehrere Zeilen eines Blatts (Mail schreiben) trennt
 eine Linie, die Felder darin haben keinen eigenen Rahmen.
@@ -888,6 +890,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Textdatei bearbeiten** | `FileView` (`apps/web/src/drive/FileView.tsx`, Drive, seit 13. 12. 2026, Codex-Review F18) | Nur Text- und Code-Dateien bis 2 MB: „Edit“ (Kappe Enter) im Kopf. Bearbeiten sieht aus wie die Anzeige: dieselbe Fläche `surface-raised`, Schrift `font-mono`/`code`, kein Rahmen, Fokusrahmen an der Fläche. Im Kopf „Cancel“ (Ghost, Esc) und „Save“ (`primary`, ⌘S/⌘↵). Esc mit Änderungen warnt einmal per Meldung, beim zweiten Mal verwirft es. Speichern ersetzt den Inhalt derselben Datei (wie `drive_write_text`) |
 | **Ankreuzfeld** | `BasedCheck` (seit 11. 12. 2026) | Kästchen 16 mit Label `ui`, optional Beschreibung `description`; die Zeile ist `md` hoch und ganz anklickbar. Für mehrere unabhängige Angaben in einer Liste (Mitglieder eines Squads) und für eine Angabe, die erst mit dem Formular gilt („Use on all my devices“, `connections/ShareCheck.tsx`: immer die letzte Zeile vor den Knöpfen). „An/aus“ einer Einstellung bleibt der Schalter |
 | **Bereich in der Leiste** | `.workspace-nav .rail-btn` (`apps/web/src/components/Sidebar.tsx`, seit 22. 12. 2026) | Eine Zeile je Bereich: Höhe `md`, Radius `radius-md`, Icon 18, Name `ui`/500. Überfahren `surface-raised`, der offene Bereich `selected`, Name 600, Icon gefüllt in `accent`. Unterseiten stehen seit 24. 12. 2026 nicht mehr darunter, sondern in der Spalte des Bereichs. „More“ öffnet die selteneren Bereiche als `BasedMenu`; der offene davon steht auf dem Platz von „More“ (`.rail-more-open`), „More“ daneben als Symbol. Eingeklappt: `.rail` mit Icon-Knöpfen 40 und Tooltip, auf Wunsch mit Namen (Einstellungen → Sidebar) |
+| **Zeichen des Hauptagenten** | `BasedAgentMark` | Drei Striche auf Tinte zeigen Bereich, Arbeit (Blau), Rückfrage (Sonnengelb) oder Abschluss. Im `BasedIconButton` mit Namen und Tooltip. Arbeit und Rückfrage auch in Worten, nie ein Gesicht. |
 | **Stand** | `StatusCircle`, `circleOf` (`packages/ui/src/StatusCircle.tsx`, seit 22. 12. 2026) | Kreis 18 (14 bis 16 in dichten Fußzeilen): `open`, `running`, `needs`, `done`, `failed`, `stopped`. `circleOf(status)` übersetzt den Stand eines Laufs, Plans oder Agenten. Für Hilfsmittel unsichtbar; das Wort steht daneben. Keine Bewegung |
 | **Priorität** | `PriorityIcon`, `priorityOf` (`packages/ui/src/PriorityIcon.tsx`, seit 22. 12. 2026) | 16, in `ink`, leere Balken in `ring`: `low`, `medium`, `high`, `urgent`. Immer mit dem Wort daneben. In Datenbanken gilt es für das Feld „Priority“ mit diesen vier Namen; andere Optionen behalten die neutrale Marke. |
 | **Fortschritt** | `ProgressCircle` (ebd.) | Ring 20 mit Bogen in `ink` auf `selected`; `part` von 0 bis 1. Daneben steht „1 of 4“ |
@@ -1005,7 +1008,9 @@ Vier Arten. Jede Einblendung in Based ist eine davon.
 - Nichts verschiebt den Inhalt darunter. Was aufgeht, liegt darüber (`openLayer`/`showMenu`, Top Layer).
 - Ein Menü öffnet an der linken Kante seines Auslösers, `overlay-gap` (4 px) darunter; reicht der Platz nicht,
   darüber. Es bleibt 8 px vom Fensterrand.
-- Nur Deckkraft und Position, `ease-out`, keine Skalierung, kein Federn (Ausnahme: Logo-Intro).
+- Nur Deckkraft und Position, `ease-out`, keine Skalierung, kein Federn (Ausnahmen: Logo-Intro und Hauptagent).
+  Das Agentenzeichen und seine Fläche wechseln die Form mit unterbrechbaren Transformationsschritten.
+  In Ruhe steht beides still, bei Arbeit ein kurzer Ausschlag. Reduzierte Bewegung zeigt sofort den Endzustand.
 - Es gibt drei Animationen: `fade-in`, `rise-in`, `pulse` (laufende Aufnahme, laufender Agent). Neue `@keyframes`
   legt niemand an.
 - Was beim Überfahren erscheint (Griff, „Open“, Werkzeuge einer Zeile), blendet in 120 ms ein und nimmt vorher

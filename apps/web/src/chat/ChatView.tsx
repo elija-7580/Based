@@ -69,6 +69,7 @@ import { pastedSecret, type PastedSecret, type SavedSecret, type SecretAsk } fro
 import { SecretForm, useSecrets } from "../secrets/SecretForm.js";
 import { secretsClient } from "../secrets/client.js";
 import { ChatScope } from "./ChatScope.js";
+import { showAgentNode } from "../shell/storage.js";
 import { MainConversation } from "./MainConversation.js";
 import { onOpenChatPanel, openChatPanel, type PanelTarget } from "./panel.js";
 import { useCarriedContext } from "./chatTransfer.js";
@@ -247,6 +248,9 @@ export interface ChatViewProps {
   mode: "panel" | "page";
   pageRoute?: Route;
   panelTarget?: PanelTarget;
+  focusRun?: string | undefined;
+  reminderID?: string | undefined;
+  onDock?: (() => void) | undefined;
   /** Das Panel ist von selbst da (Bereichswechsel, Start): das Eingabefeld holt sich den Fokus erst, wenn man hier etwas anfasst. */
   quiet?: boolean;
   onClose?: () => void;
@@ -257,7 +261,7 @@ export interface ChatViewProps {
 /** iPhone-App: was im Bereich Chat dastand, als man ihn zuletzt verließ, und zu welchem Eintrag im Verlauf es gehört. */
 let left: { route: Route; pane: ChatPane; fromList: boolean } | undefined;
 
-export function ChatView({ client, history, controller, chats, list, mode, pageRoute, panelTarget, quiet = false, onClose, onToggleMode, onImport, config = aiConfig() }: ChatViewProps) {
+export function ChatView({ client, history, controller, chats, list, mode, pageRoute, panelTarget, focusRun, reminderID, onDock, quiet = false, onClose, onToggleMode, onImport, config = aiConfig() }: ChatViewProps) {
   const s = useSyncExternalStore(controller.subscribe, controller.getState);
   const ai = useSyncExternalStore(config.subscribe, config.getState);
   const [comparing, setComparing] = useState(false);
@@ -769,6 +773,7 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
   const usage = pane === "chat" ? [own && total, filled].filter(Boolean).join(" · ") : "";
   const moreItems: BasedMenuItem[] = [
     ...(inTalk ? [
+      ...(onDock ? [{ label: "Hide main agent", onSelect: () => { showAgentNode.set(false); onClose?.(); } }] : []),
       { label: "Other chats", onSelect: () => setPane("history") },
       { label: "New chat", onSelect: startNew },
     ] : []),
@@ -800,7 +805,7 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
     {...(talkRun ? { end: <StatusCircle state={talkRun.data.status === "needsYou" ? "needs" : "running"} size={16} /> } : {})} /> : null;
   const talkInput = `${inputID}-main`;
   const goTo = (r: Route) => { if (history) history.navigate(r); else window.location.hash = routeToHash(r); };
-  const talkView = <AnswerHooksContext.Provider value={PLAIN_ANSWER}><MainConversation client={client} chats={chats} compact={compact} inputID={talkInput} autoFocus={!untouched.current && !globalThis.document?.documentElement.hasAttribute("data-phone")}
+  const talkView = <AnswerHooksContext.Provider value={PLAIN_ANSWER}><MainConversation client={client} focusRun={focusRun} reminderID={reminderID} active={active} chats={chats} compact={compact} inputID={talkInput} autoFocus={!untouched.current && !globalThis.document?.documentElement.hasAttribute("data-phone")}
     context={context} onNavigate={goTo} onSetup={chatSettings} onFilled={setTalkFilled} /></AnswerHooksContext.Provider>;
   const projects = agents?.projects.filter(p => p.data.status === "active" || p.id === projectID);
   const choices = <>
@@ -888,6 +893,7 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
             : inTalk || nothingNew ? null : compact ? <BasedIconButton label="New chat" tooltip="New chat" icon={<Icon name="plus" size={18} />} onClick={startNew} />
             : <BasedButton label="New chat" icon={<Icon name="plus" size={16} />} onClick={startNew} />}
           {showSettings ? null : <BasedMenu label="More" icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={moreItems} />}
+          {inTalk && onDock && <BasedIconButton variant="ghost" label="Open as side panel" icon={<Icon name="sidebar" size={18} />} onClick={onDock} />}
           {size}{close}
         </span>
       </header>}

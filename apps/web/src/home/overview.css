@@ -204,11 +204,42 @@ html[data-agent-button]:not([data-phone]) .home .home-main > .home-list { paddin
 @container home (min-width: 84rem) {
   html:not([data-phone]) .home .home-inner { --home-day: 24rem; }
 }
+/* Das Hauptgespräch ersetzt die Eingabe am Fuß. Beide Spalten bleiben bedienbar, auch im geteilten Fenster. */
+.home-sections { display: contents; }
+.home-conversation:empty, .home-bottom:has(.home-conversation:not(:empty)) .home-dock { display: none; }
+html:not([data-phone]) .home .home-inner:has(.home-conversation:not(:empty)) {
+  .home-side { grid-row: 2; padding-block-end: var(--space-3); scroll-padding-block-end: var(--space-3); }
+  .home-bottom { position: static; background: none; padding-block-start: var(--space-2); }
+}
+@container home (max-width: 38rem) {
+  html:not([data-phone]) .home .home-inner:has(.home-conversation:not(:empty)) {
+    grid-template-rows: minmax(0, 1fr) auto;
+    .home-sections { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+    .home-bottom { grid-row: 2; }
+  }
+}
+.home-conversation .chat-dock[data-home] {
+  position: relative; inset: auto; border: 0; width: 100%; height: auto; max-height: 48dvh;
+  .chat-view, .chat-body, .chat-scroll { flex-basis: auto; }
+  .chat-head { border-top: 1px solid var(--line); border-bottom: 0; min-height: var(--control-lg); padding-inline: var(--space-1) 0; }
+  .chat-title { font-size: var(--type-ui-size); }
+  .chat-scroll { padding: var(--space-1) var(--space-2) var(--space-3); max-height: 24dvh; }
+  .chat-composer { padding: 0; overflow-y: auto; max-height: 32dvh; flex-shrink: 0; }
+  .chat-scroll:has(.talk-first):not(:has(.talk-offer, .talk > *, .talk-first ~ :not(.talk))) { display: none; }
+  .talk-first { display: none; }
+  .composer-field { box-shadow: inset 0 0 0 1px var(--control-edge), var(--shadow-float); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-conversation .chat-head, .home-conversation .chat-scroll {
+    transition: opacity var(--duration-fast) var(--ease-out), transform var(--duration) var(--ease-out);
+    @starting-style { opacity: 0; transform: translateY(var(--space-2)); }
+  }
+}
 /* Niedrige Fenster: solange niemand schreibt, ist das Eingabefeld eine Zeile; Projekt und Modell kommen mit dem Fokus. */
 @media (max-height: 43rem) {
   /* Der Zustand steht als Eigenschaft am Feld selbst: mit Nachfahren hinter `:not(:has(…))` rechnete Safari die ganze Seite neu. */
   html:not([data-phone]) .home .home-dock:not([data-focus], :has([aria-expanded="true"], .composer-input:not(:placeholder-shown))) {
-    --dock-planner: none; --dock-status: none; --dock-flow: row wrap; --dock-align: center; --dock-pad: var(--space-1);
+    --dock-layout: flex; --dock-planner: none; --dock-status: none; --dock-flow: row wrap; --dock-align: center; --dock-pad: var(--space-1);
     --dock-input: 1; --dock-input-width: auto; --dock-input-min: 0; --dock-bar: none;
   }
   html:not([data-phone]) .home .home-dock {
