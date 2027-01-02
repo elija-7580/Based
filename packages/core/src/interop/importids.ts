@@ -177,11 +177,21 @@ export function contentFingerprint(b: Block): string {
   return versionHash(utf8.encode(canonicalStringify(c).replaceAll("/", "\\/")));
 }
 
+/** Steht vor dem Fingerabdruck eines Blocks, den der Import nicht zuordnen konnte und deshalb stehen ließ (#622). */
+const UNDECIDED = "kept:";
+const storedFingerprint = (b: Block): string | undefined => { const v = (b as Record<string, unknown>)[IMPORT_FINGERPRINT_KEY]; return typeof v === "string" ? v : undefined; };
+
 /** Der Fingerabdruck, den der letzte Import gespeichert hat. */
 export function importFingerprint(b: Block): string | undefined {
-  const v = (b as Record<string, unknown>)[IMPORT_FINGERPRINT_KEY];
-  return typeof v === "string" ? v : undefined;
+  const v = storedFingerprint(b);
+  return v?.startsWith(UNDECIDED) ? v.slice(UNDECIDED.length) : v;
 }
+
+/** Ob die Quelle den Block noch kennt, war nicht zu klären: dass er im nächsten Import fehlt, heißt nicht, dass er weg ist. */
+export const isUndecided = (b: Block): boolean => storedFingerprint(b)?.startsWith(UNDECIDED) === true;
+
+/** Fingerabdruck mit diesem Vermerk. Schreibt ein Import den Block wieder selbst, entfällt er. */
+export const undecidedFingerprint = (b: Block): string | undefined => { const f = importFingerprint(b); return f === undefined ? undefined : UNDECIDED + f; };
 
 /** Früher importiert und seitdem in Based geändert (false ohne Fingerabdruck). */
 export function changedSinceImport(b: Block): boolean {

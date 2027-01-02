@@ -7,7 +7,7 @@ import { DEFAULT_MAX_ASSET_BYTES, formatBytes } from "./asset-size.js";
 import type { Block, BlockProps, Database, DatabaseView, PropertyValue, RichText } from "../model/records.js";
 import { keyBetween, keysBetween } from "../sortkeys.js";
 import { keyOf, type Tx, type WorkspaceStore } from "../store/store.js";
-import { changedSinceImport, IMPORT_FINGERPRINT_KEY, IMPORT_SOURCE_KEY, importFingerprint, isDerivedID } from "./importids.js";
+import { changedSinceImport, IMPORT_FINGERPRINT_KEY, IMPORT_SOURCE_KEY, importFingerprint, isDerivedID, isUndecided, undecidedFingerprint } from "./importids.js";
 import { blockChanged, databaseUntouched, importedBlockFingerprint, isDatabaseContainer, keptText, joinedCopies, joinedText, keptTotal, reimportDatabases, type KeptCount } from "./reimport-merge.js";
 
 export type AssetRef = NonNullable<BlockProps["asset"]>;
@@ -202,6 +202,7 @@ export interface ImportBuilderWire {
   storedAssets: number;
   createdBy: string | null;
   present?: string[];
+  undecided?: string[];
   partialRows?: [string, PartialRows][];
   sourceGroups?: SourceGroup[];
   places?: ImportPlaces;
@@ -234,6 +235,8 @@ export class ImportBuilder {
   readonly complete = new Set<string>();
   /** Kennungen, die es in der Quelle noch gibt, obwohl dieser Import sie nicht schreibt: kein Aufräumen. */
   readonly present = new Set<string>();
+  /** Nicht zuzuordnen und deshalb behalten: bleibt auch in späteren Importen stehen. */
+  readonly undecided = new Set<string>();
   /** Datenbanken, deren Zeilen dieser Import nicht alle kennt: fehlende bleiben in Based. */
   readonly partialRows = new Map<string, PartialRows>();
   /** Datenbanken mit mehreren Quellen; welche davon die Seite zeigt, kann wechseln. */
@@ -440,7 +443,7 @@ export class ImportBuilder {
     return {
       blocks: this.blocks, databases: this.databases, views: this.views, roots: this.roots, complete: [...this.complete],
       warnings: this.warnings, notes: this.notes, pendingAssets: [...this.pendingAssets].map(([id, f]): [string, Pending] => [id, { name: f.name, mime: f.mime, data: f.data ?? f.load?.() ?? new Uint8Array(0) }]), storedAssets: this.storedAssets, createdBy: this.createdBy,
-      present: [...this.present], partialRows: [...this.partialRows], sourceGroups: this.sourceGroups,
+      present: [...this.present], undecided: [...this.undecided], partialRows: [...this.partialRows], sourceGroups: this.sourceGroups,
       ...(this.places.size > 0 ? { places: Object.fromEntries(this.places) } : {}),
     };
   }
@@ -458,6 +461,7 @@ export class ImportBuilder {
     for (const [id, p] of w.pendingAssets) b.pendingAssets.set(id, p);
     b.storedAssets = w.storedAssets;
     for (const id of w.present ?? []) b.present.add(id);
+    for (const id of w.undecided ?? []) b.undecided.add(id);
     for (const [id, kind] of w.partialRows ?? []) b.partialRows.set(id, kind);
     b.sourceGroups.push(...(w.sourceGroups ?? []));
     for (const [text, to] of Object.entries(w.places ?? {})) b.places.set(text, to);
@@ -598,7 +602,7 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
   const importedIDs = new Set(builder.blocks.map((b) => b.id));
   let reimported = 0;
   /** Was bleibt, wie es in Based steht: Ziele der Hinweise im Bericht. */
-  const keptLocal: string[] = [], keptAdded: string[] = [], keptUnlisted: string[] = [];
+  const keptLocal: string[] = [], keptAdded: string[] = [], keptUnlisted: string[] = [], keptUndecided: string[] = [];
   const joined = joinedCopies(store, builder);
   let keptChanges: KeptCount | undefined, keptAdditions: KeptCount | undefined;
   store.transact(name, (tx) => {
@@ -648,15 +652,20 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
       tx.put({ kind: "block", data: cleanBlock(b) });
       written.push(b.id);
     }
+    for (const id of builder.undecided) {
+      const mark = importedIDs.has(id) ? undefined : undecidedFingerprint(store.blocks.get(id)!);
+      if (mark !== undefined) tx.update(id, (x) => { (x as Record<string, unknown>)[IMPORT_FINGERPRINT_KEY] = mark; });
+    }
     // Reimport: aus der Quelle Verschwundenes entfernen – aber nur, was der Import selbst geschrieben hat und seitdem
     // niemand geändert hat (BSD-32). In Based hinzugefügte oder geänderte Blöcke bleiben.
     if (reimported > 0) {
       for (const p of builder.complete) {
         if (p !== "w" && !p.startsWith("b:") && !p.startsWith("d:")) continue;
         for (const cid of [...store.children(p)]) {
-          if (importedIDs.has(cid) || builder.present.has(cid)) continue;
+          if (importedIDs.has(cid) || builder.present.has(cid) || builder.undecided.has(cid)) continue;
           const c = store.blocks.get(cid);
           if (!c || c.trashedAt !== undefined) continue;
+          if (isUndecided(c)) { keptUndecided.push(cid); continue; }
           // Eine fehlende Vorlage kann auch nur nicht mehr lesbar sein: sie bleibt, wie eigene.
           if (c.props?.isTemplate === true) continue;
           if (isPageLike(c) || p.startsWith("d:")) {
@@ -670,6 +679,9 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
             tx.update(cid, (x) => { x.trashedAt = now; });
           } else if (!isUnchangedImport(store, cid)) {
             (wasImported(store, cid) ? keptLocal : keptAdded).push(cid);
+          } else if (isTrashable(store, c)) {
+            // Eine Datenbank geht wie eine Seite mit ihren Zeilen in den Papierkorb: gelöscht ließe sie diese ohne Ort zurück.
+            tx.update(cid, (x) => { x.trashedAt = now; });
           } else {
             removeSubtreeKeepingPages(store, cid, now, tx);
           }
@@ -700,6 +712,7 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
   tell(keptLocal, (n) => `Kept ${n} block${n === 1 ? "" : "s"} changed in Based since the last import (not overwritten).`);
   tell(joined.map((x) => x.original.id), () => joinedText(joined), "database");
   tell(keptUnlisted, (n) => `Kept ${n} row${n === 1 ? "" : "s"} from an earlier import that this export doesn't list completely.`);
+  tell(keptUndecided, (n) => `Kept ${n} page${n === 1 ? "" : "s"} or database${n === 1 ? "" : "s"} that an earlier import couldn’t match to the source.`);
   if (reimported > 0) report.warnings.unshift(`Updated ${reimported - keptLocal.length} existing blocks from an earlier import.`);
   return report;
 }

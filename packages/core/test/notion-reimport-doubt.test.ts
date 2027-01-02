@@ -5,7 +5,8 @@
 // Datenbanken unterscheidet ihr Inhalt, und der Bericht zählt, was zugeordnet oder neu angelegt wurde. Alles erfunden.
 import { describe, expect, it } from "vitest";
 import { commitImport, derivedID, ImportBuilder, makeBlock, MemoryPersistence, plainText, WorkspaceStore, type Database, type DatabaseView, type PropertyValue } from "../src/index.js";
-import { hex, kids, row, titles, uuid } from "./fixtures/earlier-import.js";
+import { importedBlockFingerprint } from "../src/interop/reimport-merge.js";
+import { hex, kids, reachable, row, titles, uuid } from "./fixtures/earlier-import.js";
 import { loadMarkdown as load } from "./fixtures/notion-zip.js";
 import { cpuTime, expectWithinBudget } from "./perf-budget.js";
 
@@ -210,6 +211,57 @@ describe("Gleichnamige Datenbanken: der Inhalt entscheidet", () => {
       expect(trashed(s)).toBe(0);
       expect(r.warnings.some((w) => w.startsWith("1 database was added as new"))).toBe(true);
     }
+  });
+
+  describe("als Tabelle in einer Seite", () => {
+    const HOME = uuid(9);
+    /** Seite „Werk“ mit der Tabelle darin, wie `main` sie las. */
+    const inPage = (rows: string[]) => {
+      const e = earlier([{ page: 2, rows }]), s = e.s;
+      const b = new ImportBuilder({ now: () => 1000 });
+      b.add(makeBlock({ id: HOME, type: "page", parent: "w", text: "Werk" }, 1000), true);
+      b.markComplete("b:" + HOME);
+      commitImport(s, b);
+      s.transact("t", (tx) => { tx.remove(`block:${uuid(2)}` as never); tx.update(e.block(2), (x) => { x.type = "databaseInline"; x.parent = "b:" + HOME; (x as unknown as Record<string, unknown>).importFingerprint = importedBlockFingerprint(x); }); });
+      return e;
+    };
+    const page = (body: string, files: Record<string, string> = {}) => ({ [`Werk ${hex(9)}.md`]: `# Werk\n\n${body}\n`, ...files });
+    const table = (rows: string[]) => page(`[Aufgaben](Werk/Aufgaben%20${hex(2)}_all.csv)`, { [`Werk/Aufgaben ${hex(2)}_all.csv`]: `Name,Bed\n${rows.map((r) => `${r},x\n`).join("")}` });
+    const orphans = (s: WorkspaceStore) => [...s.blocks.values()].filter((b) => b.parent !== "w" && !(b.parent.startsWith("d:") ? s.databases.has(b.parent.slice(2)) : s.blocks.has(b.parent.slice(2)))).length;
+
+    it("nicht erkannt: die bisherige bleibt mit ihren Zeilen in der Seite stehen", () => {
+      const { s, db } = inPage(["Milch", "Brot"]);
+      for (let n = 0; n < 2; n++) {
+        const { r } = load(table(["Auto", "Haus"]), s);
+        expect(r.warnings.some((w) => w.startsWith(n === 0 ? "1 database was added as new" : "Kept 1 page or database that an earlier import"))).toBe(true);
+        expect([contents(s), trashed(s), orphans(s)]).toEqual([["Auto+Haus", "Brot+Milch"], 0, 0]);
+        expect(reachable(s).databases).toContain(db(2));
+      }
+    });
+
+    it("nicht erkannt, und ihre Seite fehlt in der Quelle: auch die Seite bleibt", () => {
+      const { s, db } = inPage(["Milch", "Brot"]);
+      const body = { [`Haus ${hex(8)}.md`]: `# Haus\n\n[Aufgaben](Haus/Aufgaben%20${hex(5)}_all.csv)\n`, [`Haus/Aufgaben ${hex(5)}_all.csv`]: "Name,Bed\nAuto,x\n" };
+      // Die Seite liegt in „Haus“, dessen Inhalt der Import vollständig kennt.
+      s.transact("t", (tx) => { tx.put({ kind: "block", data: makeBlock({ id: uuid(8), type: "page", parent: "w", sk: "zz", text: "Haus" }, 1000) }); tx.update(HOME, (b) => { b.parent = "b:" + uuid(8); (b as unknown as Record<string, unknown>).importFingerprint = importedBlockFingerprint(b); }); });
+      for (let n = 0; n < 2; n++) {
+        load(body, s);
+        expect([trashed(s), orphans(s)]).toEqual([0, 0]);
+        expect(reachable(s).databases).toContain(db(2));
+      }
+      // Steht die Seite wieder in der Quelle, folgt sie ihr wie jede unveränderte.
+      load({ ...body, [`Haus/Werk ${hex(9)}.md`]: "# Werk neu\n" }, s);
+      expect(plainText(s.blocks.get(HOME)!.text)).toBe("Werk neu");
+    });
+
+    it("in Notion entfernt: sie kommt mit ihren Zeilen in den Papierkorb und bleibt wiederherstellbar", () => {
+      const { s, db, block } = inPage(["Milch", "Brot"]);
+      load(page("Nur Text"), s);
+      expect(orphans(s)).toBe(0);
+      expect(s.blocks.get(block(2))?.trashedAt).toBeDefined();
+      expect(titles(s, "d:" + db(2)).sort()).toEqual(["Brot", "Milch"]);
+      expect(reachable(s).texts).toEqual(["Werk", "Nur Text"]);
+    });
   });
 
   it("einmal erkannt, bleibt es dieselbe Datenbank, auch wenn sich danach alle Zeilen ändern", () => {

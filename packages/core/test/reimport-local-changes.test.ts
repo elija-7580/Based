@@ -395,7 +395,7 @@ describe.each([false, true])("erneuter Import einer Datenbank (Spalten als Recor
     expect(prop(s, "st")!.options!.map((o) => o.id)).toEqual(["a", "c", "b", own]);
   });
 
-  it("eingebettete Datenbank fehlt in der Quelle: geht unverändert, bleibt mit eigenen Zeilen, Spalten oder Ansichten", () => {
+  it("eingebettete Datenbank fehlt in der Quelle: geht unverändert in den Papierkorb, bleibt mit eigenen Zeilen, Spalten oder Ansichten", () => {
     const PAGE = "50000000-0000-4000-8000-000000000001";
     const page = (s: WorkspaceStore, withDB: boolean) => {
       const b = new ImportBuilder({ now: () => T });
@@ -411,7 +411,7 @@ describe.each([false, true])("erneuter Import einer Datenbank (Spalten als Recor
       b.markComplete("b:" + PAGE);
       return commitImport(s, b);
     };
-    const left = (change: (s: WorkspaceStore) => void) => { const s = fresh(); page(s, true); change(s); page(s, false); return s.databases.has(D) && s.blocks.has(C); };
+    const left = (change: (s: WorkspaceStore) => void) => { const s = fresh(); page(s, true); change(s); page(s, false); return s.databases.has(D) && s.blocks.get(C)?.trashedAt === undefined; };
     expect(left(() => {})).toBe(false);
     expect(left((s) => { addRow(s, D, { title: "Mine" }); })).toBe(true);
     expect(left((s) => { setValue(s, R(1), "legs", { number: { _0: 4 } } as unknown as PropertyValue); })).toBe(true);
