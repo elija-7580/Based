@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
+import { classicHome } from "./classic-home.js";
 
 // Ein Projekt (Elija 22.12.2026: „zu einer Sache machen“): das Agenten-Projekt auf Home und die Option „Project“ im
 // Bereich Tasks sind dasselbe, sobald sie gleich heißen – ohne „Connect“ und ohne dass etwas umgeschrieben wird.
@@ -29,7 +30,7 @@ const tracker = (page: Page) => page.getByTestId("tasks-tracker");
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const inDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const shown = (d: Date) => `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+const shown = (d: Date) => `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
 
 async function addTask(page: Page, title: string) {
   await tracker(page).getByRole("button", { name: "New", exact: true }).last().click();
@@ -76,6 +77,7 @@ async function setDue(page: Page, title: string, day: Date) {
 }
 
 test("Ein Projekt: Aufgabe mit gleichnamiger Option steht ohne „Connect“ auf der Projektseite und auf Home, Tasks führt zum Projekt", async ({ page }) => {
+  await classicHome(page);
   await openHome(page);
   const project = await agents<{ id: string }>(page, { op: "createProject", name: "Launch", goal: "Ship the new site" });
   await openTasks(page);
@@ -86,7 +88,7 @@ test("Ein Projekt: Aufgabe mit gleichnamiger Option steht ohne „Connect“ auf
   // Tasks → Projects: die Option ist das Projekt und führt dorthin
   const projects = page.getByTestId("area-sidebar").getByRole("region", { name: "Projects" });
   await projects.getByRole("button", { name: /^Launch/ }).click();
-  await expect(page.getByTestId("tasks-count")).toHaveText("Launch · 1 open");
+  await expect(page.getByTestId("tasks-count")).toHaveText("Launch");
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: /Open project/ }).click();
   await expect(page.getByTestId("project-detail")).toBeVisible();
@@ -104,13 +106,13 @@ test("Ein Projekt: Aufgabe mit gleichnamiger Option steht ohne „Connect“ auf
   // No intermediate unfiltered Tasks entry. Both history directions retain the selected option.
   await tasks.getByRole("button", { name: "Open in Tasks", exact: true }).click();
   await expect(page).toHaveURL(/#tasks~project\/.+/);
-  await expect(page.getByTestId("tasks-count")).toHaveText("Launch · 1 open");
+  await expect(page.getByTestId("tasks-count")).toHaveText("Launch");
   const filtered = page.url();
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`#project-${project.id}`));
   await page.goForward();
   await expect(page).toHaveURL(filtered);
-  await expect(page.getByTestId("tasks-count")).toHaveText("Launch · 1 open");
+  await expect(page.getByTestId("tasks-count")).toHaveText("Launch");
   await page.goBack();
   await expect(tasks).toContainText("Write the press release");
 
@@ -205,8 +207,8 @@ test("Roadmap: Meilensteine anlegen, Aufgaben stehen unter dem richtigen, erledi
   const milestones = roadmap.getByTestId("roadmap-milestone");
   await expect(milestones).toHaveCount(2);
   await expect(milestones.nth(0)).toContainText("Beta is out");
-  await expect(milestones.nth(0)).toContainText(`${shown(inDays(5))} · 0/1 · On track`);
-  await expect(milestones.nth(1)).toContainText(`${shown(inDays(20))} · 0/1 · On track`);
+  await expect(milestones.nth(0)).toContainText(`${shown(inDays(5))} · 0/1`);
+  await expect(milestones.nth(1)).toContainText(`${shown(inDays(20))} · 0/1`);
   await expect(roadmap.getByTestId("roadmap-group")).toContainText("No date");
 
   // aufklappen mit der Tastatur: die Aufgaben stehen unter dem richtigen Meilenstein
@@ -228,8 +230,8 @@ test("Roadmap: Meilensteine anlegen, Aufgaben stehen unter dem richtigen, erledi
   await change.getByRole("textbox", { name: /Date/ }).fill(ymd(inDays(12)));
   await page.keyboard.press("Enter");
   await expect(change).toHaveCount(0);
-  await expect(milestones.nth(0)).toContainText(`${shown(inDays(12))} · 0/2 · On track`);
-  await expect(milestones.nth(1)).toContainText(`${shown(inDays(20))} · On track`);
+  await expect(milestones.nth(0)).toContainText(`${shown(inDays(12))} · 0/2`);
+  await expect(milestones.nth(1)).toContainText(`${shown(inDays(20))}`);
 
   // umbenennen und erledigt markieren
   await milestones.nth(0).getByRole("button", { name: "More for Beta is out" }).click();

@@ -244,6 +244,10 @@ describe("Connections als Records", () => {
     for (const a of names) expect(names.filter((b) => b !== a && b.startsWith(a)), a).toEqual([]);
   });
 
+  it("Katalog: jeder Zweck passt in eine Zeile der Karte", () => {
+    for (const e of MCP_CATALOG) expect(e.purpose.length, `${e.name}: ${e.purpose}`).toBeLessThanOrEqual(45);
+  });
+
   it("Katalog: IDs eindeutig, HTTP-Einträge mit https, OAuth-Einträge (noch) nicht verbindbar", () => {
     expect(new Set(MCP_CATALOG.map((e) => e.id)).size).toBe(MCP_CATALOG.length);
     for (const e of MCP_CATALOG) if (e.url) expect(e.url).toMatch(/^https:\/\//);

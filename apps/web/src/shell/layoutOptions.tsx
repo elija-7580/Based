@@ -2,13 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useSyncExternalStore } from "react";
 import { BasedButton, BasedCheck, BasedSwitcher } from "@based/ui/astryx";
+import { chooseHome, classicHome } from "../home/dailyHome.js";
 
 export interface LayoutOptions {
   actions: "compact" | "regular" | "large";
   create: boolean;
   railLabels: boolean;
   calendar: boolean;
-  /** Opt-in desktop overview. Keep existing workspaces and phone layouts intact. */
+  /** `true` is a choice. `false` is not: home/dailyHome.ts decides then, and shows Daily Home unless classic was chosen. */
   daily: boolean;
   briefing: boolean;
   progress: boolean;
@@ -83,14 +84,14 @@ export const workViews = [{ id: "all", label: "All" }, { id: "agents", label: "A
 /** „Customize this page“ auf Today. In den Einstellungen stehen dieselben Angaben als Schalter (screens/settings/sections.tsx). */
 export function LayoutOptionsPanel() {
   const prefs = useLayoutOptions();
-  const check = (id: "daily" | "calendar" | "progress" | "briefing" | "recent" | "lastMeeting" | "projects", label: string) =>
+  const classic = useSyncExternalStore(classicHome.subscribe, classicHome.get);
+  const check = (id: "calendar" | "progress" | "briefing" | "recent" | "lastMeeting" | "projects", label: string) =>
     <BasedCheck label={label} checked={prefs[id]} onChange={on => updateLayout({ [id]: on })} />;
   return <section className="layout-options" data-testid="overview-layout">
-    {check("daily", "Daily Home on desktop")}
+    <BasedCheck label="Daily Home on desktop" checked={prefs.daily || !classic} onChange={on => chooseHome(on ? "daily" : "classic")} />
     <strong className="t-label">Work list</strong>
     <BasedSwitcher label="Default work view" items={workViews} value={prefs.view}
       onChange={v => updateLayout({ view: v === "agents" || v === "tasks" ? v : "all" })} />
-    <p className="t-desc">Decisions that need you stay visible in every view.</p>
     {check("calendar", "Calendar and events")}
     {check("briefing", "Daily briefing")}
     {check("progress", "Work progress")}

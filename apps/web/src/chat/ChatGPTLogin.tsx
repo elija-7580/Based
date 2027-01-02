@@ -77,7 +77,7 @@ export function ChatGPTLogin({ target, local, onReady }: { target: Target; local
     } catch (e) { fail(e); }
   }
   return <>
-    <p className="t-desc">{code ? "Enter this one-time code only at auth.openai.com. This window updates automatically."
+    <p className="t-desc">{code ? "Enter this one-time code only at auth.openai.com."
       : local ? "Sign in to ChatGPT on this Mac." : "Your ChatGPT program on the server handles sign-in for your own use."}</p>
     {code && <code className="ai-command">{code}</code>}
     <div className="ai-actions">

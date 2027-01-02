@@ -49,8 +49,8 @@ export function MeetingTasks({ client, state, personID, email, onNavigate }: {
                 <small className="t-desc" title={task.source}>{task.source}</small>
               </p>
             </RowLink>
-            <BasedButton label="View source" variant="ghost" ariaLabel={`View source for ${task.title}`}
-              onClick={() => { setJump(task.callID, { taskID: task.taskID, sourceExpected: true }); onNavigate({ name: "call", id: task.callID }); }} />
+            <span className="cust-quiet"><BasedButton label="View source" variant="ghost" ariaLabel={`View source for ${task.title}`}
+              onClick={() => { setJump(task.callID, { taskID: task.taskID, sourceExpected: true }); onNavigate({ name: "call", id: task.callID }); }} /></span>
           </li>
         ))}
       </ul>

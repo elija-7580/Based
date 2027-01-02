@@ -84,7 +84,8 @@ it("offers partial Gmail label membership actions only for a single Gmail accoun
     click(button("Labels"));
     await vi.waitFor(() => expect(document.body.textContent).toContain("Some messages"));
     click(button("Add to all"));
-    await vi.waitFor(() => expect(document.body.textContent).toContain("Applied"));
+    await vi.waitFor(() => expect(document.body.textContent).not.toContain("Some messages"));
+    expect(button("Remove")).toBeDefined();
     expect(JSON.parse(String(send.mock.calls[1]![1]!.body))).toEqual({ ids: ["m1", "m2"], change: { label: "Customer", add: true } });
     click(button("Done"));
     expect(refresh).toHaveBeenCalledOnce();

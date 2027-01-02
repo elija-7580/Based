@@ -160,29 +160,31 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
   const searchLabel = meetings ? "Search meetings" : "Search voice notes";
 
   const newMeeting = [
-    { label: "New meeting notes", description: "Start with notes only", onSelect: () => void create(false, false) },
-    { label: "Record a meeting", description: "Transcript when you stop, summary when you ask for it", onSelect: () => void create(false, true), disabled: !canRecord },
+    { label: "New meeting notes", onSelect: () => void create(false, false) },
+    { label: "Record a meeting", onSelect: () => void create(false, true), disabled: !canRecord },
   ];
-  const recordVoice = { label: "Record a voice note", description: "Capture an idea by talking", onSelect: toggleVoiceNote, disabled: !canRecord };
-  const importFileItem = { label: "Import a recording", description: "An audio file from your phone or another app", onSelect: () => picker.current?.click() };
+  // Solange die leere Liste genau diesen Knopf zeigt, steht er nicht noch einmal im Kopf. „New meeting“ bietet dort vier Wege und bleibt.
+  const offered = !meetings && !!calls && !rows.length && !searching && !failed;
+  const recordVoice = { label: "Record a voice note", onSelect: toggleVoiceNote, disabled: !canRecord };
+  const importFileItem = { label: "Import a recording", onSelect: () => picker.current?.click() };
 
   return (
     <div className="content" data-testid="calls-screen" data-loaded={calls ? "" : undefined} ref={root} data-arrow-nav="off">
       <AreaKeys testID="calls-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: ACTION_KEYS.search, label: "search" }, { keys: "1 / 2", label: "meetings, voice notes" }]} />
       <CallsSidebar client={client} state={state} calls={calls ?? []} onNavigate={onNavigate} />
       <div className="column">
-        <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="calls-count">{calls ? countLabel((calls ?? []).filter((c) => matchesFilter(c, filter)).length, filter) : ""}</p>}
+        <AreaActions count={<p className="sr-only" data-testid="calls-count">{calls ? countLabel((calls ?? []).filter((c) => matchesFilter(c, filter)).length, filter) : ""}</p>}
           // Die Hauptaktion legt an, was die Liste zeigt; das andere steht daneben im Menü (25.12.2026).
-          main={readOnly ? undefined : meetings ? { label: "New meeting", items: [...newMeeting, recordVoice, importFileItem] }
+          main={readOnly || offered ? undefined : meetings ? { label: "New meeting", items: [...newMeeting, recordVoice, importFileItem] }
             : canRecord ? { label: "Record", icon: <Icon name="mic" size={16} />, onClick: toggleVoiceNote }
             : { label: "Import a recording", onClick: () => picker.current?.click() }}
           more={readOnly || meetings ? undefined : canRecord ? [importFileItem, ...newMeeting] : newMeeting} />
-        <BasedToolbar label="Recordings tools" className="based-tools calls-bar">
+        {calls && !calls.length && !query ? null : <BasedToolbar label="Recordings tools" className="based-tools calls-bar">
           {/* Meetings und Voice notes wählt man in der Spalte oder, ohne sie, im Umschalter des Kopfs (AreaTopbar): nur einmal. */}
           <span className="based-tools-search calls-search">
             <BasedField label={searchLabel} labelHidden type="search" placeholder={searchLabel} value={query} onChange={setQuery} />
           </span>
-        </BasedToolbar>
+        </BasedToolbar>}
         <input ref={picker} type="file" accept="audio/*,video/mp4,video/webm" hidden data-testid="calls-file"
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importFile(f); }} />
         {error ? <p className="t-desc" role="alert">{error}</p> : null}
@@ -201,15 +203,13 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
           <p className="t-desc" aria-busy="true">{meetings ? "Loading meetings…" : "Loading voice notes…"}</p>
         ) : meetings && !rows.length && !searching && !pending ? (
           <BasedEmpty testID="calls-empty" figure={<EmptyDesk area="meetings" />} title="No meetings yet"
-            description="Start with an agenda or open a calendar event from Home. Recording is optional."
             {...(readOnly ? {} : { action: { label: "New meeting notes", onClick: () => void create(false, false) } })} />
         ) : !rows.length && !searching && !pending ? (
           <BasedEmpty testID="calls-empty" figure={<EmptyDesk area="meetings" />} title="No voice notes yet"
-            description="Capture an idea by talking. It appears here with its transcript."
-            {...(readOnly ? {} : { action: canRecord ? { label: "Record a voice note", onClick: toggleVoiceNote } : { label: "Import a recording", onClick: () => picker.current?.click() } })} />
+            {...(readOnly ? {} : { action: canRecord ? { label: "Record a voice note", keys: ACTION_KEYS.create, onClick: toggleVoiceNote } : { label: "Import a recording", keys: ACTION_KEYS.create, onClick: () => picker.current?.click() } })} />
         ) : rows.length === 0 && !pending ? (
           <p className="t-desc calls-empty" data-testid="calls-none">
-            No {meetings ? "meetings" : "voice notes"} match “{q}”. The search looks at names, notes, summaries and transcripts.{" "}
+            No {meetings ? "meetings" : "voice notes"} match “{q}”.{" "}
             {elsewhere ? <BasedButton label={`Show ${countLabel(elsewhere, other)}`} variant="ghost" onClick={() => setFilter(other)} /> : null}
             <BasedButton label="Clear search" variant="ghost" onClick={() => setQuery("")} />
           </p>
@@ -237,7 +237,7 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
                             ) : r.summary ? <span className="t-desc" title={r.summary}>{r.summary}</span> : null}
                           </span>
                           {badge ? <span className="calls-badge" data-status={r.status}>{badge}</span> : null}
-                          <span className="t-meta calls-meta">{[speakers, duration, rowTime(r.atMs, g.bucket)].filter(Boolean).join(" · ")}</span>
+                          <span className="t-meta calls-meta" title={speakers || undefined}>{[duration, rowTime(r.atMs, g.bucket)].filter(Boolean).join(" · ")}</span>
                         </a>
                       </li>
                     );

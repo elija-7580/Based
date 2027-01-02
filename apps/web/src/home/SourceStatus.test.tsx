@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { connectIntent } from "../connections/intent.js";
 import { mount } from "../shell/testDom.js";
-import { calendarHealth, mailHealth, SourceStatus } from "./SourceStatus.js";
+import { CalendarStatus, calendarTrouble, MailStatus, mailTrouble } from "./SourceStatus.js";
 
 const now = +new Date(2026, 11, 29, 11, 0);
 const ready = { availability: "ready", offline: false, serverStarting: false, accounts: [] } as const;
@@ -14,7 +14,7 @@ const synced = { state: "connected", syncedAt: now } as const;
 const dav = { loaded: true, accounts: [], problems: [] };
 const links = { loaded: true, loading: false, calendars: [] };
 const source = { fetchedAt: now - 60_000 };
-let mail: Parameters<typeof mailHealth>[0] & { localOff?: boolean } = ready;
+let mail: Parameters<typeof mailTrouble>[0] = ready;
 const listeners = new Set<() => void>();
 const store = {
   getState: () => mail,
@@ -32,87 +32,71 @@ afterEach(() => {
   expect(listeners.size).toBe(0);
 });
 
-it("uses the oldest complete timestamp and never assigns a subscription's time to CalDAV", () => {
-  const earlier = { ...synced, syncedAt: now - 120_000 };
-  expect(mailHealth({ ...ready, accounts: [synced, earlier] }, now).label).toBe("Mail synced 10:58");
-  expect(mailHealth({ ...ready, accounts: [synced, { state: "connected" }] }, now).label).toBe("Mail connected");
-  expect(mailHealth({ ...ready, accounts: [{ ...synced, syncedAt: now + 1 }] }, now).label).toBe("Mail connected");
-  const cal = { ...links, calendars: [{ fetchedAt: now }, source] };
-  expect(calendarHealth(cal, dav, now).label).toBe("Calendar synced 10:59");
-  expect(calendarHealth(cal, { ...dav, accounts: [{}] }, now).label).toBe("Calendar connected");
-  expect(calendarHealth({ ...links, calendars: [{ fetchedAt: +new Date(2025, 11, 29) }] }, dav, now))
-    .toMatchObject({ state: "open", label: expect.stringContaining("2025") });
+it("says nothing about a mailbox that works, is missing, paused or still connecting", () => {
+  for (const accounts of [[], [synced], [{ state: "connected" }], [{ state: "paused" }], [{ state: "connecting" }]] as const)
+    expect(mailTrouble({ ...ready, accounts }, now)).toBeUndefined();
+  expect(mailTrouble({ ...ready, availability: "no-server" }, now)).toBeUndefined();
+  expect(mailTrouble({ ...ready, serverStarting: true }, now)).toBeUndefined();
 });
 
-it("keeps unavailable, missing, loading and partially paused sources distinct", () => {
-  expect(mailHealth(ready, now).label).toBe("No mail account");
-  expect(mailHealth({ ...ready, unread: "private" }, now).label).toBe("Mail unavailable");
-  expect(mailHealth({ ...ready, accounts: [synced, { state: "reconnect" }] }, now).state).toBe("failed");
-  expect(mailHealth({ ...ready, accounts: [synced, { state: "paused" }] }, now).label).toBe("Some mail paused");
-  expect(mailHealth({ ...ready, accounts: [{ state: "connecting" }] }, now).state).toBe("running");
-  expect(calendarHealth(links, { ...dav, problems: [{ pending: true }] }, now).state).toBe("running");
-  expect(calendarHealth({ ...links, calendars: [source, { paused: true }] }, dav, now).label).toBe("Some calendars paused");
-  expect(calendarHealth({ ...links, unreadable: true }, dav, now).state).toBe("failed");
+it("names each mail fault with its way out", () => {
+  expect(mailTrouble({ ...ready, unread: "private" }, now)?.label).toBe("Mail unavailable");
+  expect(mailTrouble({ ...ready, availability: "server-too-old" }, now)?.label).toBe("Mail needs a server update");
+  expect(mailTrouble({ ...ready, accounts: [synced, { state: "reconnect" }] }, now)).toEqual({ label: "Mail disconnected", action: "Reconnect" });
+  // The account that is behind counts, not the newest one.
+  expect(mailTrouble({ ...ready, accounts: [synced, { ...synced, syncedAt: +new Date(2025, 11, 29) }] }, now)?.label).toBe("Mail last synced Dec 29, 2025");
 });
 
-it("reflects live changes, hides raw errors and routes to the relevant connection without changing it", () => {
+it("tells apart a free day, loading, no calendar, paused and failed (#707)", () => {
+  expect(calendarTrouble({ ...links, calendars: [source] }, dav, now)).toBeUndefined();
+  expect(calendarTrouble({ ...links, loading: true, loaded: false }, dav, now)).toMatchObject({ label: "Loading calendars…", quiet: true });
+  expect(calendarTrouble(links, dav, now)).toEqual({ label: "No calendar connected", action: "Connect calendar", quiet: true });
+  expect(calendarTrouble({ ...links, calendars: [{ ...source, paused: true }] }, dav, now)).toMatchObject({ label: "Calendars paused", quiet: true });
+  expect(calendarTrouble({ ...links, calendars: [{ ...source, error: "private URL" }] }, dav, now)).toEqual({ label: "Calendar sync incomplete", action: "Check connection" });
+  expect(calendarTrouble({ ...links, calendars: [{ fetchedAt: +new Date(2025, 11, 29) }] }, dav, now)?.label).toContain("2025");
+  expect(calendarTrouble({ ...links, calendars: [source] }, dav, now, true)?.label).toBe("Can’t check server calendars");
+});
+
+it("reflects live changes, hides raw errors and routes to the relevant connection", () => {
   const go = vi.fn();
-  const props = { cal: links, accounts: dav, showCalendar: true, now, onNavigate: go };
-  const view = mount(<SourceStatus {...props} />);
+  mail = { ...ready, accounts: [synced] };
+  const view = mount(<MailStatus now={now} onNavigate={go} />);
   try {
-    view.press("No calendar connected. Open Connections");
-    expect(connectIntent.take()).toBe("part:calendar");
-    expect(go).toHaveBeenLastCalledWith({ name: "connections" });
-    mail = { ...ready, accounts: [synced], offline: true, error: "private inbox" };
+    expect(view.host.innerHTML).toBe("");
+    mail = { ...mail, offline: true, error: "private inbox" };
     flushSync(() => listeners.forEach(f => f()));
-    view.press("Mail offline. Open Connections");
+    expect(view.host.innerHTML).not.toContain("private");
+    view.press("Mail offline. Check connection");
     expect(connectIntent.take()).toBe("part:mail");
     expect(go).toHaveBeenLastCalledWith({ name: "connections" });
-    view.render(<SourceStatus {...props} showCalendar={false} />);
-    expect(view.text()).not.toContain("calendar");
-    view.render(<SourceStatus {...props} showCalendar={false} cal={{ ...links, calendars: [{ ...source, error: "private URL" }] }} />);
-    expect(view.text()).toContain("Calendar sync incomplete");
-    expect(view.host.innerHTML).not.toContain("private");
-    mail = { ...ready, accounts: [synced] };
-    flushSync(() => listeners.forEach(f => f()));
-    expect(view.text()).toContain("Mail synced 11:00");
-    expect(view.text()).not.toContain("offline");
-  } finally { view.unmount(); }
-});
-
-it("takes a missing server to the actual setup and protects guest and beta sessions", () => {
-  const go = vi.fn();
-  const render = () => <SourceStatus cal={links} accounts={dav} now={now} showCalendar onNavigate={go} />;
-  mail = { ...ready, availability: "no-server" };
-  const view = mount(render());
-  try {
-    view.press("Mail needs a server. Open Sync & server");
-    expect(go).toHaveBeenLastCalledWith({ name: "settings", page: "sync" });
-    mail = { ...mail, localOff: true };
-    view.render(render());
-    view.press("Mail needs a server. Open Mail");
-    expect(go).toHaveBeenLastCalledWith({ name: "mail" });
-    expect(connectIntent.take()).toBeUndefined();
     gates.guest = true;
-    view.render(render());
+    view.render(<MailStatus now={now} onNavigate={go} />);
     expect(view.host.innerHTML).toBe("");
+    // Im Beta-Build ohne diese Bereiche: kein Hinweis auf Mail und kein Knopf, der nirgends hinführt.
     gates.guest = false;
     gates.beta = true;
-    view.render(render());
+    view.render(<MailStatus now={now} onNavigate={go} />);
     expect(view.host.innerHTML).toBe("");
+    view.render(<CalendarStatus cal={links} accounts={dav} now={now} onNavigate={go} empty />);
+    expect(view.text()).toContain("No calendar connected");
+    expect(view.host.querySelector("button")).toBeNull();
   } finally { view.unmount(); }
 });
 
-it("does not mistake unreachable shared calendars for a complete or empty list", () => {
+it("shows a calendar fault always and the quiet reasons only on an empty day", () => {
   const go = vi.fn();
-  gates.unreachable = true;
-  const view = mount(<SourceStatus cal={{ ...links, calendars: [source] }} accounts={dav} now={now} showCalendar onNavigate={go} />);
+  const show = (cal: Parameters<typeof calendarTrouble>[0], empty: boolean) => <CalendarStatus cal={cal} accounts={dav} now={now} onNavigate={go} empty={empty} />;
+  const view = mount(show(links, false));
   try {
-    view.press("Can’t check server calendars. Open Connections");
+    expect(view.host.innerHTML).toBe("");
+    view.render(show(links, true));
+    view.press("No calendar connected. Connect calendar");
     expect(connectIntent.take()).toBe("part:calendar");
-    expect(view.text()).not.toContain("synced");
-    gates.unreachable = false;
+    view.render(show({ ...links, calendars: [source] }, true));
+    expect(view.text()).toBe("Nothing scheduled");
+    gates.unreachable = true;
     flushSync(() => listeners.forEach(f => f()));
-    expect(view.text()).toContain("Calendar synced 10:59");
+    view.render(show({ ...links, calendars: [source] }, false));
+    expect(view.text()).toContain("Can’t check server calendars");
   } finally { view.unmount(); }
 });

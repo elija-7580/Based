@@ -60,16 +60,15 @@ function LabelsDialog({ ids, store, email, onClose }: { ids: string[]; store: Ma
         <p role="alert" className="mail-form-alert">{error}</p>
         <BasedButton label="Refresh" onClick={() => { setError(""); setBusy(true); setAttempt(n => n + 1); }} />
       </div>}
-      {!busy && !error && !visible.length && <p className="t-desc">{labels.length ? "No matching labels." : "No custom labels are visible over IMAP. Check your label settings in Gmail."}</p>}
+      {!busy && !error && !visible.length && <p className="t-desc">{labels.length ? "No matching labels." : "No labels yet. Gmail must show them in IMAP."}</p>}
       {!!visible.length && <ul className="mail-archive-list" aria-label="Available labels">
         {visible.map(({ name, state }) => <li key={name} className="mail-review-tools">
-          <span className="t-meta"><bdi>{name}</bdi> · {state === "all" ? "Applied" : state === "some" ? "Some messages" : "Not applied"}</span>
+          <span className="t-meta"><bdi>{name}</bdi>{state === "some" ? " · Some messages" : ""}</span>
           {state !== "all" && <BasedButton label={state === "some" ? "Add to all" : "Add"} ariaLabel={"Add " + name} disabled={busy || !!error} onClick={() => void change(name, true)} />}
           {state !== "none" && <BasedButton label="Remove" ariaLabel={"Remove " + name} variant="ghost" disabled={busy || !!error} onClick={() => void change(name, false)} />}
         </li>)}
       </ul>}
       <div className="mail-review-tools">
-        <span className="t-meta">Changes sync directly to Gmail.</span>
         <BasedButton label="Done" disabled={busy && changed} onClick={close} />
       </div>
     </div>

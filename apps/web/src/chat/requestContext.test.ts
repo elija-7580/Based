@@ -18,6 +18,10 @@ it("uses each project's own lead and access, including two projects with the sam
   expect(requestContext(snap, a.id)?.label).toBe("Editor · local/editor · Plan first");
   expect(requestContext(snap, b.id)?.label).toBe("Main agent · Ask every time");
   expect(requestContext(snap, "")?.label).toBe("Main agent · Ask every time");
+  // Am Feld steht nur, was vom Üblichen abweicht (`note`): ein anderes Recht nie verschwiegen, das übliche nie ausgeschrieben.
+  expect(requestContext(snap, a.id)).toMatchObject({ unusual: "Plan first", note: "Editor · Plan first" });
+  expect(requestContext(snap, b.id)).toMatchObject({ unusual: "Ask every time", note: "Ask every time" });
+  expect(requestContext(setup().snapshot(), "")).toMatchObject({ unusual: "", note: "" });
   expect(requestContext({ ...snap, agents: [] }, a.id)).toBeUndefined();
   expect(requestContext(snap, "missing")).toBeUndefined();
 });

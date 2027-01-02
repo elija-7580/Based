@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import type { InboxRow } from "@based/brain";
 import { describe, expect, it } from "vitest";
-import { forYouDateLine, forYouKey, inboxCircle, inboxCountLabel, inboxKey, inboxLines, inboxText, moveSelection, refreshWaitLabel, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
+import { forYouKey, inboxCircle, inboxKey, inboxLines, inboxText, moveSelection, refreshWaitLabel, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
 
 const NOW = new Date(2026, 11, 11, 15, 0).getTime();
 const row = (key: string, agoMs: number): InboxRow => {
@@ -58,12 +58,7 @@ describe("Liste der Benachrichtigungen", () => {
   });
 
   it("Beschriftungen", () => {
-    expect(inboxCountLabel(0, 0)).toBe("No notifications");
-    expect(inboxCountLabel(4, 0)).toBe("All read");
-    expect(inboxCountLabel(4, 3)).toBe("3 unread");
-    expect(forYouDateLine(NOW, 2)).toBe("Friday 11 December");
-    expect(forYouDateLine(NOW, 0)).toBe("Friday 11 December · Nothing needs you right now");
-    expect(refreshWaitLabel(41.2 * 60_000)).toBe("Suggestions can be refreshed once an hour. Next in 42 min.");
+    expect(refreshWaitLabel(41.2 * 60_000)).toBe("Suggestions refresh once an hour. Next in 42 min.");
   });
 
   it("For you: dieselben Tasten wie Notifications, dazu D, R und 1–4", () => {
@@ -80,9 +75,16 @@ describe("Liste der Benachrichtigungen", () => {
 });
 
 it("Eingang: oben worum es geht, darunter was passiert ist", () => {
-  expect(inboxText({ title: "Main agent finished", subject: "Draft the plan", body: "Three phases" })).toEqual({ title: "Draft the plan", detail: "Main agent finished · Three phases" });
+  const run = (name: string, kind: string, body?: string) => inboxText({ title: `${name} ${kind === "runFailed" ? "could not finish" : "finished"}`, subject: "Draft the plan", kind, actor: { name }, ...(body ? { body } : {}) }).detail;
+  expect(run("Main agent", "runFinished", "Three phases")).toBe("Three phases");
+  expect(run("Main agent", "runFinished")).toBe("Main agent finished");
+  expect(run("Writer", "runFinished", "Three phases")).toBe("Writer · Three phases");
+  expect(run("Main agent", "runFailed", "The model did not answer.")).toBe("Failed · The model did not answer.");
+  expect(run("Writer", "runFailed")).toBe("Writer failed");
+  expect(inboxText({ title: "Lamp oil", kind: "capture", body: "Note · Inbox" })).toEqual({ title: "Lamp oil", detail: "Note" });
   expect(inboxText({ title: "Morning briefing finished", body: "3 meetings" })).toEqual({ title: "Morning briefing finished", detail: "3 meetings" });
   expect(inboxText({ title: "Writer needs your approval", subject: "Send the issue", body: "Wants to create page", kind: "needsYou", actor: { name: "Writer" } })).toEqual({ title: "Send the issue", detail: "Writer wants to create page" });
+  expect(inboxText({ title: "Main agent needs your approval", subject: "Send the issue", body: "Wants to create page", kind: "needsYou", actor: { name: "Main agent" } }).detail).toBe("Wants to create page");
   expect(inboxText({ title: "Idea" })).toEqual({ title: "Idea" });
 });
 

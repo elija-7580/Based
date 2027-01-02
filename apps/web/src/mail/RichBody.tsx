@@ -149,7 +149,7 @@ export function RichBody({ html, onChange, disabled = false, autoFocus = false, 
       <div className="mail-rich-bar" role="toolbar" aria-label="Format" onPointerDown={(e) => { if (!(e.target as HTMLElement).closest("input")) e.preventDefault(); }}>
         {MARKS.map((m) => <BasedIconButton key={m.command} label={m.label} tooltip={m.key ? `${m.label} (${m.key})` : m.label} icon={<Icon name={m.icon} size={16} />} pressed={!!on[m.command]} disabled={disabled} onClick={() => apply(m.command)} testID={`mail-format-${m.command}`} />)}
         <BasedMenu label="Text size" icon={<Icon name="textSize" size={16} />} variant="ghost" items={RICH_SIZES.map((z) => ({ label: z.label, disabled, onSelect: () => applyAt("fontSize", z.value) }))} />
-        <BasedMenu label="Text colour" icon={<Icon name="palette" size={16} />} variant="ghost" items={RICH_COLORS.map((c) => ({ label: c.label, disabled, onSelect: () => applyAt("foreColor", c.value) }))} />
+        <BasedMenu label="Text color" icon={<Icon name="palette" size={16} />} variant="ghost" items={RICH_COLORS.map((c) => ({ label: c.label, disabled, onSelect: () => applyAt("foreColor", c.value) }))} />
         <BasedIconButton label="Quote" tooltip="Quote" icon={<Icon name="quote" size={16} />} pressed={!!on.quote} disabled={disabled} onClick={quote} testID="mail-format-quote" />
         <BasedIconButton label="Link" tooltip="Link" icon={<Icon name="link" size={16} />} pressed={!!on.link || link !== undefined} disabled={disabled} onClick={() => (link === undefined ? openLink() : setLink(undefined))} testID="mail-format-link" />
         <BasedIconButton label="Image" tooltip="Image in the text" icon={<Icon name="image" size={16} />} disabled={disabled} onClick={() => files.current?.click()} testID="mail-format-image" />
@@ -158,7 +158,7 @@ export function RichBody({ html, onChange, disabled = false, autoFocus = false, 
       </div>
       {link !== undefined ? (
         <div className="mail-rich-link" data-testid="mail-format-link-row" onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setLink(undefined); restore(); } }}>
-          <BasedField label="Link address" labelHidden value={link} onChange={(v) => { setLink(v); setLinkError(undefined); }} placeholder="https://… or name@example.com" autoComplete="off" autoFocus onEnter={saveLink} {...(linkError ? { error: linkError } : {})} />
+          <BasedField label="Link address" labelHidden value={link} onChange={(v) => { setLink(v); setLinkError(undefined); }} placeholder="https:// or an email address" autoComplete="off" autoFocus onEnter={saveLink} {...(linkError ? { error: linkError } : {})} />
           <BasedButton label={link.trim() ? "Apply" : "Remove link"} variant="secondary" onClick={saveLink} />
         </div>
       ) : null}

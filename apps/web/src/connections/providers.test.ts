@@ -130,10 +130,10 @@ describe("Was schon verbunden ist (K3)", () => {
     expect(offerStatus({ id: "tool:notion" }, offers, [item("t", "tool:notion", { state: "unavailable" })])).toBeUndefined();
   });
 
-  it("nach dem Verbinden sagt ein Satz, wo es wirkt und wo man es wieder trennt", () => {
-    expect(afterConnect(offers.find((o) => o.id === "calendar:google")!)).toBe("It now works in Calendar and Home. Manage or remove it in its row.");
-    expect(afterConnect(offers.find((o) => o.id === "tool:notion")!)).toBe("It now works in Chat and agents. Manage or remove it in its row.");
-    expect(afterConnect({})).toBe("Manage or remove it in its row.");
+  it("nach dem Verbinden sagt ein Satz, wo es wirkt, und sonst nichts", () => {
+    expect(afterConnect(offers.find((o) => o.id === "calendar:google")!)).toBe("It now works in Calendar and Home.");
+    expect(afterConnect(offers.find((o) => o.id === "tool:notion")!)).toBe("It now works in Chat and agents.");
+    expect(afterConnect({})).toBe("");
   });
 
   it("ein API-Key am Gerät sagt, ob der Server (Agenten im Hintergrund) denselben Anbieter hat", () => {

@@ -25,8 +25,8 @@ test("Calendar zeigt seine eigene Spalte neben der Leiste, der Seitenbaum bleibt
   const nav = (await page.locator("nav.sidebar").boundingBox())!;
   const box = (await area.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(nav.x + nav.width - 1);
-  // Zeilen sind 32 px hoch (Standardgröße md)
-  expect((await area.getByRole("button", { name: "Connect a calendar" }).boundingBox())!.height).toBe(32);
+  // Der Weg zu weiteren Kalendern steht als Plus im Kopf der Liste, nicht als abgeschnittene Zeile.
+  await expect(area.getByRole("region", { name: "Calendars" }).getByRole("button", { name: "Connect a calendar" })).toBeVisible();
 
   // Tastatur: aus „More“ nach unten in die Liste der Kalender, mit den Pfeilen durch die Zeilen, Enter wählt
   // Warten, bis der lokale Kalender geladen ist. Dann jede Zeile per Pfeiltaste erreichen.
@@ -40,7 +40,8 @@ test("Calendar zeigt seine eigene Spalte neben der Leiste, der Seitenbaum bleibt
   await page.keyboard.press("ArrowDown");
   await expect(places.getByRole("button", { name: "Voice notes", exact: true })).toBeFocused();
   await local.focus();
-  await page.keyboard.press("ArrowDown");
+  // Auf dem Mac springt Tab in WebKit nur mit ⌥ auch auf Knöpfe.
+  await page.keyboard.press(process.platform === "darwin" && test.info().project.name === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab");
   await expect(area.getByRole("button", { name: "Connect a calendar" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#prefs-my-connections$/);
@@ -120,7 +121,9 @@ test("Aufbau: People an eigener Position, Drive unter More, ein Seitenkopf für 
   await ready(page, "#library");
   const rail = page.getByTestId("rail");
   const head = page.getByTestId("area-topbar");
-  await expect(head.getByRole("navigation", { name: "Breadcrumb" })).toHaveText(/^\s*Library\s*$/);
+  // Die Spalte heißt wie der Bereich, der Kopf nennt den Ort darin (elements.md v13, Punkt 4)
+  await expect(page.getByTestId("area-column-head")).toHaveText("Library");
+  await expect(head.getByRole("navigation", { name: "Breadcrumb" })).toHaveText(/^\s*Pages\s*$/);
   await expect(page.getByTestId("library").getByRole("button", { name: "Customers" })).toHaveCount(0);
   // Drive gehört zur Library: es steht in ihrer Spalte, in der Leiste bleibt Library markiert
   await openMoreArea(page, "drive");
@@ -211,3 +214,27 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByLabel("Page title")).toHaveValue("EcoCoat");
   });
 }
+
+test("Agents bei 900 px: die Reiter stehen in jeder Ansicht am selben Platz, leer steht eine Aktion nur einmal da", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+  await page.setViewportSize(SIZES[1]!);
+  await ready(page, "#team");
+  const strip = page.getByTestId("team-tabs").getByRole("tab", { name: "Agents", exact: true });
+  // Weiter hinten rollt die Reihe zum offenen Reiter; die Höhe gilt überall, die linke Kante, solange nichts rollt.
+  const place = async () => { const b = (await strip.boundingBox())!; return [b.x, b.y].map(Math.round); };
+  await expect(strip).toBeVisible();
+  const first = await place();
+  for (const tab of ["squads", "routines", "runs", "skills", "memory", "plans", "analytics", "runtimes"]) {
+    await page.evaluate((t) => { location.hash = "team-" + t; }, tab);
+    await expect(page.getByTestId("area-topbar").locator("h1")).toHaveText(new RegExp(tab, "i"));
+    if (["plans", "analytics", "runtimes"].includes(tab)) await expect.poll(async () => (await place())[1], tab).toBe(first[1]);
+    else await expect.poll(place, tab).toEqual(first);
+  }
+  for (const [tab, label] of [["squads", "New squad"], ["plans", "New plan"]] as const) {
+    await page.evaluate((t) => { location.hash = "team-" + t; }, tab);
+    await expect(page.getByRole("button", { name: new RegExp("^" + label) })).toHaveCount(1);
+    await page.keyboard.press("n");
+    await expect(page.getByRole("form").first()).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+});

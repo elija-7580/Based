@@ -4,11 +4,13 @@
 // Bereiche „Notifications“ und „For you“: was die Oberfläche rechnet – rein, ohne DOM. Die Liste mit Datums-Gruppen,
 // wohin eine Zeile führt, welche Taste was tut, und die Auswahl nach „erledigt“. Die Daten selbst kommen aus
 // @based/brain (inbox/).
-import { dateText } from "@based/core";
 import { dateBucket, type InboxCategory, type InboxRow, type NotificationTarget, type SuggestionAbout, type SuggestionData } from "@based/brain";
 import type { CircleState } from "@based/ui";
 import type { IconName } from "../icons.js";
 import type { Route } from "../shell/router.js";
+
+/** Name des Hauptagenten, wie ihn die Meldungen tragen. */
+const MAIN = "Main agent";
 
 export type InboxLine = { kind: "divider"; label: string } | { kind: "row"; row: InboxRow };
 
@@ -160,27 +162,26 @@ export function selectionAfterDone(keys: readonly string[], gone: string): strin
   return keys[i + 1] ?? keys[i - 1];
 }
 
-/** Zwei Zeilen je Eintrag: oben worum es geht, darunter was passiert ist („Main agent finished · Three phases …“). */
+/**
+ * Zwei Zeilen je Eintrag: oben worum es geht, darunter in einem Satzteil, was es ergab. Dass der Hauptagent fertig ist,
+ * sagen schon Zeichen und Platz; ein anderer Agent steht mit Namen davor (elements.md v13, Punkt 15).
+ */
 export function inboxText(h: { title: string; subject?: string; body?: string; kind?: string; actor?: { name: string } }): { title: string; detail?: string } {
   // „Writer wants to create a page“ statt „Writer needs your approval · Wants to create a page“
-  if (h.kind === "needsYou" && h.subject && h.actor && h.body?.startsWith("Wants to ")) return { title: h.subject, detail: `${h.actor.name} w${h.body.slice(1)}` };
-  const detail = [h.subject ? h.title : undefined, h.body].filter(Boolean).join(" · ");
+  if (h.kind === "needsYou" && h.subject && h.actor && h.body?.startsWith("Wants to ")) return { title: h.subject, detail: h.actor.name === MAIN ? h.body : `${h.actor.name} w${h.body.slice(1)}` };
+  const ran = h.kind === "runFinished" || h.kind === "runFailed";
+  if (ran && h.subject && h.actor) {
+    const other = h.actor.name === MAIN ? undefined : h.actor.name;
+    const parts = h.kind === "runFailed" ? [other ? `${other} failed` : "Failed", h.body] : h.body ? [other, h.body] : [h.title];
+    return { title: h.subject, detail: parts.filter(Boolean).join(" · ") };
+  }
+  // „Note · Inbox“: wo es liegt, sieht man
+  const body = h.kind === "capture" ? h.body?.replace(/ · Inbox$/, "") : h.body;
+  const detail = [h.subject ? h.title : undefined, body].filter(Boolean).join(" · ");
   return { title: h.subject ?? h.title, ...(detail ? { detail } : {}) };
-}
-
-/** „3 unread“, „All read“, „No notifications“ – die Zahl neben dem Titel. */
-export function inboxCountLabel(total: number, unread: number): string {
-  if (total === 0) return "No notifications";
-  return unread === 0 ? "All read" : `${unread} unread`;
-}
-
-/** „Thursday 11 December“, wenn nichts wartet mit dem Zusatz dahinter. */
-export function forYouDateLine(nowMs: number, waiting: number): string {
-  const date = dateText(nowMs, { weekday: "long", day: "numeric", month: "long" });
-  return waiting === 0 ? `${date} · Nothing needs you right now` : date;
 }
 
 /** „in 42 min“ – wann „Refresh“ wieder geht. */
 export function refreshWaitLabel(waitMs: number): string {
-  return `Suggestions can be refreshed once an hour. Next in ${Math.max(1, Math.ceil(waitMs / 60_000))} min.`;
+  return `Suggestions refresh once an hour. Next in ${Math.max(1, Math.ceil(waitMs / 60_000))} min.`;
 }

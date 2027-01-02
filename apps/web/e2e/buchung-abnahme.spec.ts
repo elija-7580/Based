@@ -54,7 +54,7 @@ function at(n: number, hour: number, minute = 0, zone = ZONE): number {
 }
 const ymd = (n: number) => { const p = parts(at(n, 12), ZONE); return `${p.year}${String(p.month).padStart(2, "0")}${String(p.day).padStart(2, "0")}`; };
 const clock = (ms: number, zone = ZONE) => new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit" }).format(ms);
-const dayLabel = (n: number) => new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, weekday: "short", day: "numeric", month: "short" }).format(at(n, 12));
+const dayLabel = (n: number) => new Intl.DateTimeFormat("en-US", { timeZone: ZONE, weekday: "short", day: "numeric", month: "short" }).format(at(n, 12));
 
 // MARK: Besitzer und Fremder
 
@@ -321,7 +321,7 @@ test("Ohne öffentliche Adresse des Servers sagt der Dialog in einem Satz, was f
     // Ohne Server: der nächste Schritt steht da, kein toter Knopf.
     await openCalendar(page);
     let dialog = await openBooking(page);
-    await expect(dialog).toContainText("Connect your workspace in Sync & server to create a booking link. You can still copy times as text.");
+    await expect(dialog).toContainText("Booking links need your Based server.");
     await expect(dialog.getByRole("button", { name: "Create link" })).toHaveCount(0);
     await dialog.getByRole("button", { name: "Done" }).click();
 
@@ -329,7 +329,7 @@ test("Ohne öffentliche Adresse des Servers sagt der Dialog in einem Satz, was f
     await openCalendar(page);
     await page.getByRole("button", { name: "Next week" }).click();
     dialog = await openBooking(page);
-    const missing = dialog.getByText("To create a booking link, turn on the public share gate on your Based server and set its HTTPS address (BASED_SHARE_URL).");
+    const missing = dialog.getByText("Booking links need the public share gate and its HTTPS address (BASED_SHARE_URL) on your Based server.");
     await expect(missing).toBeVisible({ timeout: 20_000 });
     // Ein Satz, kein Knopf ins Leere, keine Felder für einen Link, den es nicht geben kann.
     await expect(dialog.getByRole("button", { name: "Create link" })).toHaveCount(0);
@@ -468,7 +468,7 @@ test("Routine „Before a calendar event“: ein lokaler Termin und einer aus ei
   // Die Routine zeigt ihre Läufe in der Oberfläche.
   await page.goto("/#team");
   await page.getByTestId("team-tab-routines").click();
-  await expect(row).toContainText("Last run: done");
+  await expect(row.locator(".routine-last")).toHaveAttribute("data-status", "done");
   await owner.close();
 });
 

@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { fillWorkspace } from "./full-workspace.js";
+import { classicHome } from "./classic-home.js";
 
 // Das Eingabefeld an Based auf Home und im Chat daneben (Elijá, 25. 12. 2026): langer Text stand in einer schmalen Spalte neben
 // den Knöpfen, Senden links in einer zweiten Zeile, oben war die erste Zeile angeschnitten. Im Panel rechts blieb vom Modell
@@ -50,26 +51,39 @@ async function wellFormed(field: Locator, height: number, message: string) {
       tall: box.height > limit,
       beside: buttons.filter((b) => b.getBoundingClientRect().top < a.bottom - 1).length,
       outside: buttons.filter((b) => { const r = b.getBoundingClientRect(); return r.left < box.left || r.right > box.right + 0.5 || r.bottom > box.bottom + 0.5; }).length,
+      rows: new Set(buttons.map((b) => { const r = b.getBoundingClientRect(); return Math.round((r.top + r.height / 2) / 8); })).size > 2 ? "more than two rows" : "",
       sendRight: box.right - send.right < 16 && box.bottom - send.bottom < 16,
       shortened: buttons.filter((b) => [b, ...b.querySelectorAll<HTMLElement>("span")].some((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow === "ellipsis")).map((b) => b.innerText),
       framed: buttons.filter((b) => b.closest(".based-picker, .based-quick")).filter((b) => { const s = getComputedStyle(b); return s.boxShadow !== "none" || (s.borderTopWidth !== "0px" && s.borderTopColor !== "rgba(0, 0, 0, 0)"); }).map((b) => b.innerText),
     };
   }, height * 0.45);
-  await expect.poll(at, { message }).toEqual({ narrow: false, cut: false, tall: false, beside: 0, outside: 0, sendRight: true, shortened: [], framed: [] });
+  await expect.poll(at, { message }).toEqual({ narrow: false, cut: false, tall: false, beside: 0, outside: 0, rows: "", sendRight: true, shortened: [], framed: [] });
 }
 
-test("Chat mit sichtbarer Chatliste zeigt „No model“ vollständig", async ({ page }) => {
+test("Chat mit sichtbarer Chatliste zeigt „Set up a model“ vollständig", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
   await page.goto("/#chat");
   const chat = page.getByTestId("chat-page");
   for (const width of [900, 700]) {
     await page.setViewportSize({ width, height: 600 });
     await expect(chat.getByTestId("chat-side")).toBeVisible();
-    const model = chat.getByTestId("chat-model").getByText("No model", { exact: true });
+    const model = chat.getByTestId("model-setup").getByText("Set up a model", { exact: true });
     await expect(model).toBeVisible();
     await expect.poll(() => model.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     await wellFormed(chat.locator(".composer-field"), 600, "Leerer Chat mit Chatliste · " + width);
   }
+});
+
+// Eine Kante „none“ in der Liste der Schatten machte die ganze Angabe ungültig: Menüs und Fenster standen ohne Schatten da.
+for (const theme of ["light", "dark"]) test(`Die Auswahl am Feld hebt sich mit einem Schatten ab (${theme})`, async ({ page }) => {
+  await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+  await page.goto("/#chat");
+  // the material of Apple platforms, also where the test runs on Linux
+  await page.evaluate(() => { document.documentElement.dataset.material = "glass"; });
+  await page.getByTestId("chat-page").locator("textarea.composer-input").fill("@");
+  const list = page.locator(".based-field-list");
+  await expect(list).toBeVisible();
+  expect(await list.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe("none");
 });
 
 for (const theme of ["light", "dark"]) {
@@ -105,6 +119,7 @@ for (const theme of ["light", "dark"]) {
 }
 
 test("Home hinter einem langen Text lässt sich ganz hervorrollen", async ({ page }) => {
+  await classicHome(page);
   await page.setViewportSize(SIZES[0]!);
   await setup(page);
   await page.locator("#home-ask").fill(LONG);

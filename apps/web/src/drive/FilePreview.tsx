@@ -44,7 +44,7 @@ export function FilePreview({ file, bytes, page, onDownload }: { file: Previewed
     return (
       <div className="drive-file-text" data-testid="drive-text" tabIndex={0} aria-label={`${file.name}, text`}>
         {preview.text ? <pre>{preview.text}</pre> : <p className="t-desc">This file is empty.</p>}
-        {preview.truncated ? <p className="t-desc">This is the beginning of the file. Download it to see everything.</p> : null}
+        {preview.truncated ? <p className="t-desc">This is the beginning. Download the file to see everything.</p> : null}
       </div>
     );
   }
@@ -55,15 +55,14 @@ export function FilePreview({ file, bytes, page, onDownload }: { file: Previewed
           <thead><tr>{preview.header.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>
           <tbody>{preview.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody>
         </table>
-        {preview.truncated ? <p className="t-desc">This is the beginning of the table. Download the file to see everything.</p> : null}
+        {preview.truncated ? <p className="t-desc">This is the beginning. Download the file to see everything.</p> : null}
       </div>
     );
   }
   return (
     <div className="drive-empty" data-testid="drive-no-preview">
       <span className="tile"><Icon name="page" /></span>
-      <h2 className="t-section">No preview available</h2>
-      <p className="t-desc">Based can't show this kind of file yet. Download it to open it in another app.</p>
+      <h2 className="t-section">No preview for this kind of file</h2>
       <BasedButton label="Download" icon={<Icon name="download" size={16} />} onClick={onDownload} />
     </div>
   );

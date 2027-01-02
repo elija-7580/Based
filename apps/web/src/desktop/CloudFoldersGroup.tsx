@@ -4,7 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import { MAIN_AGENT_ID } from "@based/brain";
 import type { StoreClient } from "../worker/client.js";
 import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedPicker } from "@based/ui/astryx";
-import { Group, Row } from "../screens/settings/parts.js";
+import { Group, Note, Row } from "../screens/settings/parts.js";
 import { localServer, type CloudFolder } from "./localServer.js";
 
 const providers = [
@@ -62,14 +62,12 @@ export function CloudFoldersGroup({ client }: { client: StoreClient }) {
     finally { setBusy(false); }
   };
   return <Group>
-      <Row label="Connected folders" hint="Choose a folder already synced to this Mac. Its files become available in Drive through this local server.">
+      <Row label="Connected folders" hint="Their files appear in Drive.">
         <BasedPicker label="Provider" value={provider} onChange={setProvider} options={providers} />
-      </Row>
-      <Row label="Folder access">
         <BasedButton label="Choose folder…" disabled={busy || state.status === "starting" || state.cloudFolders.length >= 24} onClick={() => void selectFolder()} />
       </Row>
       {state.cloudFolders.map((item) => <Row key={item.path} label={providers.find((p) => p.id === item.provider)?.label ?? "Folder"} hint={item.path}>
-        {(item.provider === "icloud" || item.provider === "google") && <BasedButton label={"Server agents · " + (item.backgroundAgents?.length ?? 0)} disabled={busy || state.status === "starting"}
+        {(item.provider === "icloud" || item.provider === "google") && <BasedButton label={item.backgroundAgents?.length ? `Server agents · ${item.backgroundAgents.length}` : "Server agents…"} disabled={busy || state.status === "starting"}
           onClick={() => void openAgents(item)} />}
         <BasedButton variant="ghost" label="Disconnect" ariaLabel={"Disconnect " + item.path} disabled={busy} onClick={() => void change(state.cloudFolders.filter((other) => other.path !== item.path))} />
       </Row>)}
@@ -81,12 +79,12 @@ export function CloudFoldersGroup({ client }: { client: StoreClient }) {
             void change(state.cloudFolders.map(f => f.path === editing.path ? { ...f, backgroundAgents } : f));
           }} /></>}>
         <section className="fields">
-          <p className="t-desc">Allow these agents to read this folder and its subfolders in runs on this server. Contents may be sent to your AI provider. The server must be running.</p>
+          <p className="t-desc">These agents can read this folder and its subfolders. Contents may be sent to your AI provider.</p>
           {agents.map(a => <BasedCheck key={a.id} label={a.name} checked={selected.includes(a.id)}
             onChange={on => setSelected(ids => on ? [...ids, a.id] : ids.filter(id => id !== a.id))} />)}
         </section>
       </BasedDialog>}
-      {note && <Row label="Status" hint={note} />}
+      {note && <Note>{note}</Note>}
       <BasedConfirm open={!!pending} title="Connect this folder?" actionLabel="Connect folder"
         description={(pending?.path ?? "") + " and its subfolders will be readable on this Mac and paired devices through the local server. Saving a copy requires confirmation. The local server will start or restart."}
         onClose={() => setPending(undefined)} onConfirm={() => { if (pending) void change([...state.cloudFolders, pending]); }} />

@@ -356,7 +356,7 @@
   --type-code-tracking: 0;
   --chrome-bg: var(--surface-raised);
   --chrome-filter: none;
-  --chrome-edge: none;
+  --chrome-edge: 0 0 transparent;
 }
 
 [data-typeface="based"] {
@@ -411,13 +411,13 @@
 [data-material="glass"][data-calm] {
   --chrome-bg: var(--surface-raised);
   --chrome-filter: none;
-  --chrome-edge: none;
+  --chrome-edge: 0 0 transparent;
 }
 
 @media (prefers-reduced-transparency: reduce) {
   [data-material="glass"] {
   --chrome-bg: var(--surface-raised);
   --chrome-filter: none;
-  --chrome-edge: none;
+  --chrome-edge: 0 0 transparent;
 }
 }

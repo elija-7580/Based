@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { expect, test } from "@playwright/test";
-import { areaMore } from "./area-more.js";
 import { inWorkspace } from "./persistent-workspace.js";
 
 test("Saved project filters and board moves survive a trip to project details", async ({ page, browserName }) => {
@@ -66,7 +65,6 @@ test("Pinned projects follow status on Home and saved board filters survive a br
     await pin("Client");
     await pin("Garden");
     await page.goto("/#home");
-    await areaMore(page, /Use Daily Home/);
     const active = page.getByTestId("home-active-projects");
     await expect(active).toContainText("Garden");
     await expect(active).toContainText("Client");

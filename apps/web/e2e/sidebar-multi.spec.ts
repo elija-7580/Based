@@ -39,7 +39,8 @@ test("⇧-Klick wählt mehrere Seiten; Sammelaktionen Favorit und Papierkorb", a
   await page.getByRole("menu", { name: "Actions for 3 pages" }).getByRole("menuitem", { name: "Move to Trash" }).click();
   await expect(tree.getByRole("treeitem", { name: "Alpha" })).toHaveCount(0);
   await expect(tree.getByRole("treeitem", { name: "Gamma" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Trash/ })).toContainText("3");
+  await page.getByRole("button", { name: /^Trash/ }).click();
+  await expect(page.locator(".trash-list > li")).toHaveCount(3);
 });
 
 test("Esc und normaler Klick heben die Auswahl auf", async ({ page }) => {

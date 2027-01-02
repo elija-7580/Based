@@ -4,6 +4,7 @@ import { expectComposerRows } from "./composer-rows.js";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { fillWorkspace, type FullWorkspace } from "./full-workspace.js";
 import { overflows } from "./layout-checks.js";
+import { classicHome } from "./classic-home.js";
 
 // Die laufende App soll aussehen wie die Vorschau der Designsprache v13, auch mit vielen Einträgen (Elijá, 24. 12. 2026).
 // Jeder Test hält eine Abweichung fest, die beim Vergleich Bild für Bild aufgefallen ist.
@@ -34,6 +35,7 @@ async function shoot(page: Page, name: string, browserName: string) {
 }
 
 test("Voller Workspace: Home, Eingabefeld auf einer Kante mit dem Inhalt und ohne Technik-Zeile", async ({ page, browserName }) => {
+  await classicHome(page);
   // „Show agent details“ bringt keine zweite Zeile ins Feld. Vor dem Füllen gesetzt: WebKit behält Daten beim Neuladen nur mit festem Profil
   await page.addInitScript(() => localStorage.setItem("based.appearance", JSON.stringify({ agentDetails: true })));
   await full(page);
@@ -90,10 +92,12 @@ test("Voller Workspace: Eingang, der Kreis zeigt den Stand und nur die Entscheid
   await expect(list.locator('[data-kind="runFailed"] .status-circle[data-state="failed"]').first()).toBeVisible();
   await expect(list.locator('[data-kind="runFinished"] .status-circle')).toHaveCount(0);
 
-  // Gescheitert: „Retry run“, „Open run“ und „Mark done“ in einer Zeile, keiner davon blau, kein loses „subagent“
-  await list.locator('[data-kind="runFailed"]').first().click();
+  // Gescheitert, alle aus demselben Grund: eine Zeile, der Grund einmal, darunter die Aufgaben und „Retry all“. Keine Meldung zweimal.
+  await expect(list.locator('[data-kind="runFailed"]')).toHaveCount(1);
+  await expect(list.locator('[data-kind="runFailed"]')).toContainText(/\d tasks failed/);
+  await list.locator('[data-kind="runFailed"]').click();
   const actions = detail.locator(".inbox-detail-actions").getByRole("button");
-  await expect(actions).toHaveText([/^Retry run/, /^Open run/, /^Mark done/]);
+  await expect(actions).toHaveText([/^Retry all/, /^Mark done/]);
   expect(new Set(await actions.evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)))).size).toBe(1);
   await expect(detail.locator('[data-variant="primary"]')).toHaveCount(0);
   await expect(detail).not.toContainText("subagent");
@@ -102,7 +106,8 @@ test("Voller Workspace: Eingang, der Kreis zeigt den Stand und nur die Entscheid
   await page.keyboard.press("j");
   const picked = list.locator('[aria-selected="true"]');
   expect(await picked.evaluate((el) => { const s = getComputedStyle(el); return [s.boxShadow, s.outlineStyle]; })).toEqual(["none", "none"]);
-  for (const size of SIZES) { await page.setViewportSize(size); expect(await overflows(page), `${size.width}`).toEqual([]); }
+  // Der Titel passt seine Höhe erst im Bild nach der neuen Breite an (ResizeObserver).
+  for (const size of SIZES) { await page.setViewportSize(size); await expect.poll(() => overflows(page), { message: `${size.width}` }).toEqual([]); }
   await shoot(page, "inbox", browserName);
 });
 
@@ -128,7 +133,8 @@ test("Voller Workspace: Aufgaben öffnen ruhig, Rahmen und Werkzeuge kommen mit 
   // Neben „New task“ im Kopf steht kein zweiter blauer Knopf
   await expect(page.getByRole("button", { name: "New page templates" })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(page.getByRole("button", { name: "Group", exact: true })).toHaveText("Grouped by status");
-  for (const size of SIZES) { await page.setViewportSize(size); expect(await overflows(page), `${size.width}`).toEqual([]); }
+  // Der Titel passt seine Höhe erst im Bild nach der neuen Breite an (ResizeObserver).
+  for (const size of SIZES) { await page.setViewportSize(size); await expect.poll(() => overflows(page), { message: `${size.width}` }).toEqual([]); }
   // Der Name bekommt den Platz, den leere Spalten nicht brauchen; Datum und Kopfzeilen bleiben ganz lesbar
   await page.setViewportSize(SIZES[2]!);
   const column = (name: string) => grid.getByRole("columnheader", { name });
@@ -140,6 +146,10 @@ test("Voller Workspace: Aufgaben öffnen ruhig, Rahmen und Werkzeuge kommen mit 
   await expect.poll(() => cut("Project")).toBeLessThanOrEqual(0);
   await page.setViewportSize(SIZES[1]!);
   await expect.poll(() => cut("Due")).toBeLessThanOrEqual(0);
+  // Kein Datum ist abgeschnitten; das Jahr steht nur da, wo es weiter weg ist.
+  const dates = grid.locator(".dbui-cell .dbui-data").filter({ hasText: /^[A-Z][a-z]{2} \d/ });
+  await expect(dates.first()).toBeVisible();
+  expect(await dates.evaluateAll((all) => all.filter((d) => d.getBoundingClientRect().right > d.closest(".dbui-cell")!.getBoundingClientRect().right || / 20\d\d$/.test(d.textContent!)).map((d) => d.textContent))).toEqual([]);
   await page.setViewportSize(SIZES[0]!);
   await shoot(page, "tasks", browserName);
 
@@ -160,11 +170,13 @@ test("Voller Workspace: Datenbank als ganze Seite, „New“ ist die eine Haupth
   await expect(add).toBeVisible();
   const button = await page.evaluate(() => { const p = document.createElement("i"); p.style.color = "var(--button)"; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; });
   await expect(add).toHaveCSS("background-color", button);
-  for (const size of SIZES) { await page.setViewportSize(size); expect(await overflows(page), `${size.width}`).toEqual([]); }
+  // Der Titel passt seine Höhe erst im Bild nach der neuen Breite an (ResizeObserver).
+  for (const size of SIZES) { await page.setViewportSize(size); await expect.poll(() => overflows(page), { message: `${size.width}` }).toEqual([]); }
   await shoot(page, "database", browserName);
 
   await page.goto("/#page-" + text);
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
-  for (const size of SIZES) { await page.setViewportSize(size); expect(await overflows(page), `${size.width}`).toEqual([]); }
+  // Der Titel passt seine Höhe erst im Bild nach der neuen Breite an (ResizeObserver).
+  for (const size of SIZES) { await page.setViewportSize(size); await expect.poll(() => overflows(page), { message: `${size.width}` }).toEqual([]); }
   await shoot(page, "page", browserName);
 });

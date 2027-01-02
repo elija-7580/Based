@@ -13,7 +13,7 @@ export function DevicePicker({ snap, value, onChange }: { snap: AgentSnapshot; v
   // A pinned device can disappear before the dialog opens. Never silently clear its assignment.
   if (value && !devices.has(value)) devices.set(value, 0);
   if (!devices.size) return null;
-  const options = [{ id: "", label: "Automatic", description: "Use the usual runner for this workspace." }];
+  const options: { id: string; label: string; description?: string }[] = [{ id: "", label: "Automatic" }];
   for (const [id, seenAt] of devices) {
     const recent = Math.abs(now - seenAt) < 180_000;
     options.push({ id, label: id, description: recent ? "Recently active. Runs only here." : "No recent signal. Waits for this device." });

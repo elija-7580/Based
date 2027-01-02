@@ -81,36 +81,30 @@ function ProjectEditDialogContent({ client, project, devices, onClose: closed }:
     changeProject(client, problem ? project : initial, patch).then(onClose, (e: unknown) => { setBusy(false); setProblem(e instanceof Error ? e.message : String(e)); });
   };
   return (
-    <BasedInlineForm onClose={onClose} title="Edit project" subtitle={project.name} busy={busy} onSubmit={save} testID="project-edit-dialog" restored={!!kept.begun}
+    <BasedInlineForm onClose={onClose} title="Edit project" busy={busy} onSubmit={save} testID="project-edit-dialog" restored={!!kept.begun}
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} /><BasedButton label="Save" variant="primary" keys="Mod+Enter" busy={busy} disabled={invalid} onClick={save} /></>}>
       <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} autoFocus required {...(error ? { error } : {})} />
       <BasedTextArea label="Goal" value={goal} onChange={setGoal} rows={3} placeholder="What this project is for and when it's done" />
       <BasedSwitcher label="Status" items={STATUSES} value={status} onChange={(v) => setStatus(v as ProjectStatus)} testID="project-edit-status" />
       <BasedField label="Budget (€)" value={budget} onChange={setBudget} inputMode="decimal" placeholder="No limit"
-        hint="Monthly limit for the main agent and all specialists in this project. Enter 0 to stop paid runs or leave blank for no project limit."
+        hint="Monthly limit for all agents in this project. 0 stops paid runs."
         {...(budget !== initialBudget && budgetValue === undefined ? { error: "Enter an amount like 20 or 12.50, or leave it empty." } : {})} />
       {commandVisible("coding") ? <BasedField label="Code folder" value={folder} onChange={setFolder} placeholder="/home/me/code/project"
-        hint="Where the project's code is on the computer your coding agents run on. Tasks in this project then offer “Start coding”." /> : null}
-      <section className="panel-box" aria-label="Background work">
-        <BasedCheck label="Run project requests on the server" checked={backgroundTasks} disabled={!backgroundTasks && !background.data?.enabled} onChange={setBackgroundTasks} />
-        <span className="t-desc">{background.data?.enabled ? "The server handles new requests while this app is closed. Switching this off pauses pending server work." :
-          background.error ?? (!background.target ? "Connect this workspace under Sync & server first." : "Set BASED_PROJECT_MODEL on the server and restart it.")}</span>
-      </section>
+        hint="On the computer your coding agents run on." /> : null}
+      <BasedCheck label="Run project requests on the server" checked={backgroundTasks} disabled={!backgroundTasks && !background.data?.enabled} onChange={setBackgroundTasks}
+        description={background.data?.enabled ? backgroundChanged && !backgroundTasks ? "This pauses pending server work." : "They also run while this app is closed."
+          : background.error ?? (!background.target ? "Connect this workspace under Sync & server first." : "Set BASED_PROJECT_MODEL on the server and restart it.")} />
       {available.length > 0 && <section className="panel-box" aria-label="Execution devices">
         <strong>Execution devices</strong>
-        <span className="t-desc">Choose which computers can run new agent tasks and routines in this project. Leave all unchecked to use the usual runner. A fixed device takes priority.</span>
+        <span className="t-desc">Agent work in this project runs only on the checked computers. With none checked, the usual one runs it.</span>
         {available.map(id => <BasedCheck key={id} label={id} checked={selected.includes(id)}
           onChange={checked => setSelected(ids => checked ? [...ids, id] : ids.filter(device => device !== id))} />)}
         {selected.length > 0 && <BasedField label="Required coding tool" value={tool} onChange={setTool}
-          placeholder="Optional, e.g. codex" hint="Use the local coding agent ID. A computer without its executable will wait." />}
+          placeholder="Optional, e.g. codex" hint="A computer without it waits." />}
       </section>}
-      <section className="panel-box" aria-label="Result review">
-        <BasedCheck label="Review results automatically" checked={autoReview} onChange={setAutoReview} />
-        <span className="t-desc">Reviews use the project budget.</span>
-      </section>
+      <BasedCheck label="Review results automatically" description="Uses the project budget." checked={autoReview} onChange={setAutoReview} />
       <section className="panel-box project-rules" aria-label="Agent permissions">
         <strong>Agent permissions</strong>
-        <span className="t-desc">Blocked actions always take priority.</span>
         {!json && PROJECT_RULES.map(({ label, line }) => (
           <BasedCheck key={line} label={label} checked={rules.split("\n").includes(line)}
             onChange={(checked) => setRules((current) => toggleProjectRule(current, line, checked))} />
@@ -118,7 +112,7 @@ function ProjectEditDialogContent({ client, project, devices, onClose: closed }:
         {!json && <span><BasedButton label={advanced ? "Hide rules" : "Edit rules"} variant="ghost" onClick={() => setAdvanced(!advanced)} /></span>}
         {advanced || json || ruleError ? (
           <BasedTextArea label="Project rules" value={rules} onChange={setRules} rows={4}
-            hint={json ? "Keep the JSON format or replace it with one rule per line." : "One rule per line, e.g. ask based.create_page or deny based.drive_read."}
+            hint={json ? "Keep the JSON format or replace it with one rule per line." : "One rule per line, e.g. ask based.create_page or deny based.drive_read. Deny always wins."}
             {...(ruleError ? { error: ruleError } : {})} />
         ) : null}
       </section>

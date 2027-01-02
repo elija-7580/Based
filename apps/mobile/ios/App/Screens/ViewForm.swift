@@ -64,7 +64,7 @@ struct QuestionScreen<Head: View>: View {
         // Nothing that can't be sent should be written, nor changed while it is on its way.
         ForEach(form.questions) { question($0).disabled(form.submit == nil || sending) }
         if lost { Section { wrong(Self.missed) } }
-        Section { send } footer: { Text(form.responses).font(.footnote).monospacedDigit().foregroundStyle(Palette.quiet).frame(maxWidth: .infinity) }
+        Section { send } footer: { if !form.responses.isEmpty { Text(form.responses).font(.footnote).monospacedDigit().foregroundStyle(Palette.quiet).frame(maxWidth: .infinity) } }
     }
 
     private var intro: some View {

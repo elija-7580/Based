@@ -57,6 +57,9 @@ export const PAIRING_CODE_TEXT = "Choose this number on your other device. Keep 
 /** Der Link aus Kamera oder Zwischenablage, wenn er einer zum einmaligen Koppeln ist. */
 export const readPairingLink = (text: string) => parsePairingLink(text)?.token.startsWith("bdp_") ? text : undefined;
 
+/** Nicht jeder Browser lässt die Zwischenablage lesen: Dort gibt es keinen Knopf „Paste pairing link“. */
+export const canPasteLink = () => typeof navigator.clipboard?.readText === "function";
+
 export function PairingCode({ code, cancel }: { code: string; cancel(): void }) {
   return <div className="pairing-code" role="status" data-testid="pairing-code">
     <strong className="t-title">{code}</strong>
@@ -137,7 +140,7 @@ export function ScanPairing({ onLink, disabled, form }: { onLink(value: string):
   };
   // The Mac app has no camera permission text; asking anyway would end the app. A computer types the short code instead.
   const canScan = !isTauri() && !!navigator.mediaDevices?.getUserMedia;
-  const canPaste = typeof navigator.clipboard?.readText === "function";
+  const canPaste = canPasteLink();
   if (disabled || (!canScan && !canPaste)) return null;
   return <div className="pairing-scan">
     {open ? <video aria-label="Scan the Based pairing code" playsInline muted ref={video} /> : null}

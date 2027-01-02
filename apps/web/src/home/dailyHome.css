@@ -2,12 +2,23 @@
    SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 html:not([data-phone]) .home[data-daily] {
   .home-idle { gap: var(--space-5); }
-  .home-daily-summary { margin: var(--space-1) 0 0; color: var(--muted); }
+  /* Kopf nur bei einer Störung: sonst beginnt die Fläche auf der Höhe von „Today“ daneben. */
+  .home-top:not(:has(.home-source)) { padding: 0; &::after { display: none; } }
+  .home-top:not(:has(.home-source)) ~ .home-side { padding-block-start: var(--space-5); }
+  .home-clear { margin: 0; min-height: var(--control-md); align-content: center; }
+  .home-clear:not(:only-child), .first-days ~ .home-start { display: none; }
   .home-continue { display: flex; flex-direction: column; min-width: 0; gap: var(--space-1); }
-  .home-continue .backlink { margin: 0; min-height: var(--control-md); }
+  /* Kreis und Titel stehen bündig unter der Überschrift, der Grund beim Zeigen ragt darüber hinaus. */
+  .home-continue > .backlink, .home-continue > .backlink-with-action { box-sizing: border-box; width: calc(100% + 2 * var(--space-2)); margin-inline: calc(-1 * var(--space-2)); }
+  .home-continue .backlink-with-action .backlink { margin: 0; }
+  .home-continue .backlink { min-height: var(--control-md); }
+  :is(.home-needs, .home-active-projects, .home-continue, .first-days):first-child > :is(h2, header) { min-height: var(--control-md); align-content: center; }
   .home-continue .connected-label { margin-inline-start: auto; }
-  .home-needs li > .based-approval { max-width: none; }
   .home-needs .based-approval-title { overflow-wrap: anywhere; }
+  /* Die Knöpfe stehen am rechten Rand der Spalte, auch am breiten Bildschirm; nur der Text behält seine Lesebreite. */
+  .home-needs li > .based-approval, .home-needs > ul > .home-needs-open { max-width: none; }
+  .home-needs-first .based-approval-details { max-width: 46rem; }
+  @media (max-height: 43rem) { .home-top:not(:has(.home-source)) ~ .home-side { padding-block-start: var(--space-3); } }
   .home-request .stage-title { font-size: var(--type-heading-size); line-height: var(--type-heading-leading); }
 }
 .home .daily-needs-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }

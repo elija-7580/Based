@@ -163,6 +163,18 @@ describe("Budget-Regel (BSD-392, wie Swift AgentBudget.forceLow/decide)", () => 
   });
 });
 
+it("a run without a model is recognised by its result, also in an older workspace", async () => {
+  const { failedWithoutModel } = await import("../src/index.js");
+  const { agents, store } = setup();
+  const now = 1_800_000_000_000;
+  const run = agents.assign({ agentID: MAIN_AGENT_ID }, "Research");
+  await new AgentRunner({ backend: backend(agents, store), engine: () => undefined, now: () => now }).start(run.id);
+  expect(failedWithoutModel(agents.runs().find((r) => r.id === run.id)?.data.result)).toBe(true);
+  expect(failedWithoutModel("No model is set up.")).toBe(true);
+  expect(failedWithoutModel("The model did not answer.")).toBe(false);
+  expect(failedWithoutModel(undefined)).toBe(false);
+});
+
 describe("Zeitpläne", () => {
   it("lesen und nächster Termin", () => {
     const base = new Date(2026, 10, 10, 12, 0).getTime(); // Di

@@ -42,7 +42,7 @@ for (const theme of ["light", "dark"]) {
     await picker.click();
     await page.getByRole("menuitem", { name: ADDRESS }).click();
     await expect(picker).toContainText(ADDRESS);
-    await expect(page.getByText("It lands in your conversation, and so does the answer.")).toBeVisible();
+    await expect(page.getByText("Send or forward mail here from an account you connected. It lands in your chat.")).toBeVisible();
     await shot(page, `settings-${theme}`, browserName);
     await page.evaluate(() => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t: string) => { (globalThis as { copied?: string }).copied = t; } } }); });
     await page.getByRole("button", { name: "Copy address" }).click();

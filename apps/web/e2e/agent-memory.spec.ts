@@ -30,11 +30,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("team-memory-empty")).toBeVisible();
     await expect(page.getByLabel("Search memories")).toHaveCount(0);
     const matching = page.getByRole("group", { name: "Local memory matching" });
-    await expect(matching).toContainText("vector index saved on this device");
+    await expect(matching).toContainText("Uses an index on this device.");
     await matching.getByRole("button", { name: "Allow this session" }).click();
-    await expect(matching).toContainText("Allowed this session.");
+    await expect(matching).toContainText("Revoke deletes the index.");
     await matching.getByRole("button", { name: "Revoke" }).click();
-    await expect(matching).toContainText("Off.");
+    await expect(matching).not.toContainText("Revoke deletes the index.");
 
     const source = await page.evaluate(() => (globalThis as unknown as { __based: { client: Client } }).__based.client.command({ op: "createPage", title: "Call with Elena" }));
     await remember(page, "Elena prefers calls in the morning.", "People", `Source: [Call with Elena](based://page/${source})\n\n${by}`);
@@ -109,8 +109,7 @@ stored("Correct a decision in Memory and check the next conversation after reloa
     await expect.poll(context).toContain("We deliver on Monday.");
     expect(await context()).not.toContain("Friday");
   };
-  await expect(memory).toContainText("This workspace");
-  await expect(memory).toContainText("Saved by you");
+  await expect(memory.locator('[data-tip^="This workspace · Saved by you"]')).toHaveCount(1);
   await edit();
   const undo = page.getByTestId("team-screen").getByRole("button", { name: "Undo" });
   await undo.click();

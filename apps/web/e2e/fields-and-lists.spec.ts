@@ -3,6 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ready } from "./crawl-tools.js";
 import { overflows, overlaps } from "./layout-checks.js";
+import { classicHome } from "./classic-home.js";
 
 // Offene Punkte des Durchlaufs (Elijá, 25. 12. 2026): Projekte-Liste mit nächstem Schritt, Zuständigen und Fortschritt;
 // Monat, der den Platz einer Zelle ausnutzt; Kommentare, Personen und Meilensteine als Felder auf der Seite.
@@ -84,7 +85,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(row.getByTestId("project-next")).toContainText("Write the guest list");
     await expect(row.getByTestId("project-next")).toContainText("Due ");
     await expect(row.getByTestId("project-people")).toHaveText("Lena Hoffmann+3");
-    await expect(page.getByTestId("project-row").filter({ hasText: "Donau" }).getByTestId("project-next")).toContainText("No next step");
+    await expect(page.getByTestId("project-row").filter({ hasText: "Donau" }).getByTestId("project-next")).toHaveText("");
     await clean(page, "projects", theme, ".portfolio-row");
     // Gesucht wird auch nach Aufgaben und Personen; der nächste Schritt öffnet die Aufgabe.
     await page.getByRole("searchbox", { name: "Find projects" }).fill("Omar");
@@ -178,6 +179,7 @@ test("Kalender: ein kurzer Termin zeigt nie eine halbe Zeile, Titel zuerst, dann
 });
 
 test("Home: ein Termin der nächsten Tage behält in der schmalen Agenda seinen Titel", async ({ page }) => {
+  await classicHome(page);
   await start(page, "light", "#home");
   await page.evaluate(async () => {
     const c = (globalThis as unknown as { __based: { client: Client } }).__based.client;

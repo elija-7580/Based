@@ -55,6 +55,7 @@ export function LibraryMatching({ item, sources, client, busy, onBack, onSave }:
     return () => { active = false; };
   }, [client, key]);
   const result = preview?.key === key ? preview : undefined;
+  const left = (["unmatched", "ambiguous", "manual"] as const).flatMap(k => result?.value?.[k] ? [`${result.value[k]} ${k}`] : []).join(" · ");
   const chooseRelation = (id: string) => {
     const r = source.relations.find(x => x.id === id);
     setRelationID(id);
@@ -83,7 +84,7 @@ export function LibraryMatching({ item, sources, client, busy, onBack, onSave }:
         }} />
         <BasedPicker label="From" disabled={busy} value={sourceID} options={fromFields} onChange={setFrom} />
       </div>
-      {mode === "domain" ? <span className="t-desc">Use a work email, website or domain. Personal email providers are skipped.</span> : null}
+      {mode === "domain" ? <span className="t-desc">Personal email providers are skipped.</span> : null}
       {!relation && targets.length > 12 ? <BasedField label="Find a database" type="search" value={search} onChange={setSearch} /> : null}
       <div className="lib-type-controls">
         {relation ? <strong>{target?.title ?? "Database unavailable"}</strong>
@@ -97,9 +98,9 @@ export function LibraryMatching({ item, sources, client, busy, onBack, onSave }:
       <div className="lib-source-info" role="status">
         {result?.value ? <>
           <strong>{result.value.matched} matched</strong>
-          <span className="t-desc">{result.value.unmatched} unmatched · {result.value.ambiguous} ambiguous · {result.value.manual} manual</span>
+          {left ? <span className="t-desc">{left}</span> : null}
           {result.value.examples.map((pair, i) => <span key={i}>{pair.from} → {pair.to}</span>)}
-          <span className="t-desc">Only unique matches appear. They update as rows change.</span>
+          <span className="t-desc">Matches update as rows change. Links you set yourself stay.</span>
         </> : lacking ? <span className="t-desc">{lacking.title} has no {mode === "domain" ? "email, website or domain field" : "field to match"}.{mode === "domain" ? " Match by the same value instead, or add one." : ""}</span>
           : result?.error ?? (target ? "Checking matches…" : "")}
         {lacking && mode === "domain" ? <span><BasedButton label="Use same value" disabled={busy} onClick={() => setMode("exact")} /></span> : null}

@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { areaMore } from "./area-more.js";
+import { still } from "./crawl-tools.js";
 
 interface Stack { server: string; token: string; imap: number; smtp: number; control: string; user: string; password: string }
 
@@ -408,7 +409,7 @@ for (const theme of ["light", "dark"] as const) test(`Liste neben der Lesefläch
   expect(lb.width).toBeLessThanOrEqual(400);
   await fits(page, "[data-testid=mail-screen]");
   await page.mouse.move(1, 1);
-  await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
+  await still(page);
   const axe = await new AxeBuilder({ page }).include("[data-testid=mail-screen]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id} – ${n.target.join(" ")}`))).toEqual([]);
   if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {

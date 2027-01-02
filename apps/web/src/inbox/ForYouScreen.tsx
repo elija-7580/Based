@@ -27,7 +27,7 @@ import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSide
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { forYouDateLine, forYouKey, refreshWaitLabel, suggestionIcon, targetLabel, targetRoute } from "./model.js";
+import { forYouKey, refreshWaitLabel, suggestionIcon, targetLabel, targetRoute } from "./model.js";
 import { inboxTicker } from "./ticker.js";
 import { nativeRows, symbolLead, useNativePart } from "../mobile/nativeScreens.js";
 import type { InboxFrame } from "./nativeInboxList.js";
@@ -88,7 +88,7 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
       try {
         const fresh = await inboxTicker(client).tick();
         if (askAgent) await client.agents({ op: "suggestionsRefresh" });
-        setToast({ text: askAgent ? "Looking through your workspace. New suggestions show up here in a moment." : !fresh ? "Couldn’t refresh suggestions. Try again." : !ui.ready ? "Local suggestions are up to date." : refreshWaitLabel(wait) });
+        setToast({ text: askAgent ? "Looking for new suggestions…" : !fresh ? "Couldn’t refresh suggestions. Try again." : !ui.ready ? "Local suggestions are up to date." : refreshWaitLabel(wait) });
       } catch (e) {
         setToast({ text: message(e) });
       } finally {
@@ -131,10 +131,10 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
         <AreaSidebar label="Suggestion lists" sub={<>
           <BasedNavRow label="Notifications" onClick={() => onNavigate({ name: "notifications" })} />
           <BasedNavRow label="Suggestion lists" current onClick={() => setList("today")} />
-          <BasedNavRow label="Your routines" count={snap?.schedules.length ?? 0} onClick={() => onNavigate({ name: "team", tab: "routines" })} />
+          <BasedNavRow label="Your routines" onClick={() => onNavigate({ name: "team", tab: "routines" })} />
         </>}>
-          <AreaSection label="Suggestion lists">
-            {SUGGESTION_LISTS.map((l) => <BasedNavRow key={l.id} label={l.label} icon={<Icon name={LIST_ICON[l.id]} size={16} filled={false} />} count={counts[l.id]} current={!topic && list === l.id} onClick={() => setList(l.id)} testID={`foryou-list-${l.id}`} />)}
+          <AreaSection label="Lists">
+            {SUGGESTION_LISTS.map((l) => <BasedNavRow key={l.id} label={l.label} icon={<Icon name={LIST_ICON[l.id]} size={16} filled={false} />} {...(l.id === "done" ? {} : { count: counts[l.id] })} current={!topic && list === l.id} onClick={() => setList(l.id)} testID={`foryou-list-${l.id}`} />)}
           </AreaSection>
           {topics.length ? (
             <AreaSection label="Topics">
@@ -144,15 +144,14 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
         </AreaSidebar>
         <div className="foryou-main" data-arrow-nav="off">
           <div className="foryou-column">
-            <AreaActions count={<p className="t-meta area-count" data-testid="foryou-date">{snap ? forYouDateLine(now, counts.today) : ""}</p>}
-              more={[
+            <AreaActions more={[
                 ...(writable ? [{ label: refreshing ? "Refreshing…" : "Refresh suggestions", onSelect: refresh, disabled: !snap || refreshing }] : []),
                 ...(sideShown ? [] : [
                   { label: "Notifications", onSelect: () => onNavigate({ name: "notifications" }) },
                   { label: "Your routines", onSelect: () => onNavigate({ name: "team", tab: "routines" }) },
                 ]),
               ]} />
-            {sideShown ? <h2 className="t-label foryou-title">{title}</h2> :
+            {sideShown ? null :
               <div className="inbox-bar"><BasedPicker testID="foryou-picker" label="List" value={topic ? TOPIC + topic : list}
                 options={[...SUGGESTION_LISTS, ...topics.map((t) => ({ id: TOPIC + t.key, label: t.name }))]} onChange={(id) => place.go(id)} /></div>}
             {snap && !opened && <ModelState context="feed" ready={ui.ready} onSetup={onNavigate} />}
@@ -160,9 +159,7 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
               list === "today" && !topic ? (
                 <div className="inbox-empty">
                   <BasedEmpty testID="foryou-empty" figure={<EmptyDesk area="inbox" />} title="You're all caught up"
-                    description={`${counts.done ? `${counts.done} ${counts.done === 1 ? "thing" : "things"} done today. ` : ""}New suggestions show up here as agents finish, tasks come due and meetings approach.`}
-                    action={{ label: "Browse routines", onClick: () => onNavigate({ name: "team", tab: "routines" }) }}
-                    {...(counts.done ? { secondary: { label: "See what's done", onClick: () => setList("done") } } : {})} />
+                    action={{ label: "Browse routines", onClick: () => onNavigate({ name: "team", tab: "routines" }) }} />
                 </div>
               ) : (
                 <div className="inbox-empty" data-testid="foryou-empty"><p className="t-desc">{topic ? "Nothing is waiting in this topic." : EMPTY[list as Exclude<SuggestionList, "today">]}</p></div>
@@ -235,7 +232,7 @@ export function useSuggestionActions(client: StoreClient, onNavigate: (r: Route)
       const timeZone = deviceTimeZone(); // dieselbe, die der Dialog zeigt
       act(() => client.agents({ op: "suggestionTurnOn", id: s.id, ...(timeZone ? { timeZone } : {}) }), () => setToast({ text: "Routine turned on", action: { label: "View routines", run: () => onNavigate({ name: "team", tab: "routines" }) } }));
     } else if (d.kind === "prompt") {
-      act(() => client.agents({ op: "suggestionRun", id: s.id }), () => setToast({ text: modelReady ? "Started. The result shows up here and in Notifications." : "Queued. Check the run for its status." }));
+      act(() => client.agents({ op: "suggestionRun", id: s.id }), () => setToast({ text: modelReady ? "Started. The result comes to your Inbox." : "Queued. Check the run for its status." }));
     } else {
       const route = targetRoute(d.about?.[0]);
       if (d.action !== "reply") hold(s.id);
@@ -245,11 +242,14 @@ export function useSuggestionActions(client: StoreClient, onNavigate: (r: Route)
   return { held, openID, setOpenID, toast, setToast, lastSettled, act, undo, settle, primary };
 }
 
+/** Die mitgelieferten Routinen nennen ihre Zeit schon im Satz; bei den von Agenten gefundenen steht sie davor. */
+export const rowLine = (d: SuggestionData): string => (d.kind === "routine" && d.source !== "agent" && d.status === "open" && d.summary) || suggestionLine(d);
+
 /** Eine Vorschlags-Zeile (For you und Inbox → Suggestions). */
 export function SuggestionRow({ writable, s, now, onOpen, onUndo, onDismiss }: { writable: boolean; s: SuggestionView; now: number; onOpen: () => void; onUndo: () => void; onDismiss: () => void }) {
   const d = s.data;
   const settled = d.status === "done" || d.status === "dismissed";
-  const line = suggestionLine(d);
+  const line = rowLine(d);
   return (
     <li className="row foryou-row" data-id={s.id} tabIndex={-1} aria-label={d.title} data-status={d.status} data-settled={settled ? "" : undefined} data-running={d.status === "running" ? "" : undefined}
       onClick={onOpen} onKeyDown={(e) => { if (e.target === e.currentTarget) press(onOpen)(e); }}>
@@ -258,7 +258,7 @@ export function SuggestionRow({ writable, s, now, onOpen, onUndo, onDismiss }: {
         <strong title={d.title}>{d.title}</strong>
         <span className="t-desc" title={line}>{line}</span>
       </span>
-      <span className="foryou-side" onClick={(e) => e.stopPropagation()}>
+      <span className="foryou-side" {...(settled || s.held ? {} : { "data-waiting": "" })} onClick={(e) => e.stopPropagation()}>
         {writable && s.held ? <BasedButton label="Undo" variant="ghost" ariaLabel={`Undo: ${d.title}`} onClick={onUndo} />
           : settled ? <span className="t-meta">{clock(toMs(d.stateChangedAt))}</span>
             : <><span className="t-meta">{waitingAge(toMs(d.createdAt), now)}</span>{writable && <BasedIconButton label={`Dismiss: ${d.title}`} tooltip="Dismiss (D)" icon={<Icon name="close" />} onClick={onDismiss} />}</>}
@@ -284,13 +284,13 @@ export function SuggestionQueue({ client, state, onNavigate, frame }: { client: 
   const native = nativeRows();
   useNativePart("inbox", frame && snap ? { title: frame.title, views: frame.views, view: frame.view,
     sections: rows.length ? [{ id: "suggestions", rows: rows.map((s) => {
-      const settled = s.data.status === "done" || s.data.status === "dismissed", line = suggestionLine(s.data);
+      const settled = s.data.status === "done" || s.data.status === "dismissed", line = rowLine(s.data);
       return native.row({ id: s.id, title: s.data.title, ...(line ? { detail: line } : {}), lead: symbolLead(suggestionIcon(s.data)),
         end: s.held ? "Done" : settled ? clock(toMs(s.data.stateChangedAt)) : waitingAge(toMs(s.data.createdAt), now) }, () => setOpenID(s.id),
       !writable ? [] : s.held ? [{ id: "undo", label: "Undo", symbol: "arrow.uturn.backward", edge: "trailing", run: () => undo(s.id) }]
         : settled ? [] : [{ id: "dismiss", label: "Dismiss", symbol: "xmark", edge: "trailing", leaves: true, run: () => settle(s, "dismissed") }]);
     }) }] : [],
-    ...(rows.length ? {} : { empty: { title: "No suggestions right now", text: "New suggestions show up here as agents finish, tasks come due and meetings approach." } }),
+    ...(rows.length ? {} : { empty: { title: "No suggestions right now", text: "" } }),
   } : undefined, { ...native.on, view: frame?.onView ?? (() => undefined), refresh: frame?.onRefresh ?? (() => undefined) });
   const listRef = useRef<HTMLUListElement>(null);
   useEffect(() => {
@@ -327,7 +327,7 @@ export function SuggestionQueue({ client, state, onNavigate, frame }: { client: 
     <div className="inbox-suggestions" data-testid="inbox-suggestions" onKeyDown={onKeyDown}>
       {rows.length === 0 ? (
         <div className="inbox-empty">
-          {snap ? <BasedEmpty testID="inbox-suggestions-empty" figure={<EmptyDesk area="inbox" />} title="No suggestions right now" description="New suggestions show up here as agents finish, tasks come due and meetings approach." />
+          {snap ? <BasedEmpty testID="inbox-suggestions-empty" figure={<EmptyDesk area="inbox" />} title="No suggestions right now" />
             : <p className="t-desc" role="status">Loading…</p>}
         </div>
       ) : (
@@ -349,9 +349,9 @@ function Detail({ writable, s, main, modelReady, onClose, onPrimary, onSettle, o
   const running = d.status === "running";
   const closeOnly = writable ? !waiting && !running : !(running && d.runID);
   const about = d.about ?? [];
-  const subtitle = d.kind === "routine" ? (d.source === "agent" ? "An agent prepared this routine. It starts only if you turn it on." : "A routine you can turn on") : d.kind === "prompt" ? "An agent can do this for you" : d.action === "reply" ? "Waiting for your answer" : "Something for you to look at";
+  const subtitle = d.kind === "routine" && d.source === "agent" && waiting ? "Prepared by an agent. It starts only if you turn it on." : undefined;
   return (
-    <BasedDialog open onClose={onClose} title={d.title} subtitle={subtitle} width={d.kind === "routine" ? 640 : 560} testID="foryou-dialog"
+    <BasedDialog open onClose={onClose} title={d.title} {...(subtitle ? { subtitle } : {})} width={d.kind === "routine" ? 640 : 560} testID="foryou-dialog"
       actions={(
         <span className="foryou-dialog-actions">
           {writable && waiting ? <BasedButton label="Dismiss" variant="ghost" onClick={() => onSettle("dismissed")} /> : null}
@@ -364,7 +364,7 @@ function Detail({ writable, s, main, modelReady, onClose, onPrimary, onSettle, o
       )}>
       <div className="foryou-dialog">
         {d.summary ? <p>{d.summary}</p> : null}
-        {d.status === "failed" ? <p className="t-desc">The last run didn't finish. Nothing more happens unless you retry it.</p> : null}
+        {d.status === "failed" ? <p className="t-desc">The last run didn’t finish.</p> : null}
         {d.report && !waiting ? <section><h3 className="t-meta">Result</h3><p>{d.report}</p></section> : null}
         {d.kind === "prompt" ? (
           <section>

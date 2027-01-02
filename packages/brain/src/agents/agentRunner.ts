@@ -5,6 +5,7 @@
 // Berechtigungen: Modus + Regeln des Agenten, geschichtet mit dem Projekt; fragepflichtige Aufrufe warten als
 // „Needs you“ am Run, bis jemand an der Karte erlaubt oder ablehnt.
 // Zeitpläne: in der App, solange sie offen ist; auf dem Server (BSD-243) mit eigenem Runner, wenn dort ein Modell eingerichtet ist.
+import { NO_MODEL_RESULT } from "./activity.js";
 import { callRules, companyCheck, companyPolicies } from "./companyPolicy.js";
 import { canonicalEqual, makeRecordID, objectLink } from "@based/core";
 import { briefText, constant, EMPTY, fixed, from, type Brief } from "./brief.js";
@@ -844,7 +845,7 @@ export class AgentRunner {
       });
       if (this.stopped || expired) return;
       if (!engine) {
-        await update({ status: "failed", result: "No model is set up. Settings → Models: sign in to a plan or add a key.", lease: null });
+        await update({ status: "failed", result: NO_MODEL_RESULT, lease: null });
         return;
       }
       if (pictures && (engine.modelRef !== selected || !engine.imageInput))

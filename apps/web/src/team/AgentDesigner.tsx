@@ -6,6 +6,7 @@ import type { AgentSnapshot } from "@based/brain";
 import { BasedButton, BasedCheck, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
+import { routeToHash } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
 import { aiConfig } from "../chat/aiConfig.js";
 import { contextPrompt, DESIGNER_SYSTEM, distinctName, parseDesign, templates, type Blueprint, type Named } from "./agentBlueprint.js";
@@ -85,16 +86,15 @@ export function AgentDesigner({ client, snap, skills, connections, editing, curr
         <span className="t-desc">{template.role}</span>
         <BasedButton label={source ? "Copy instructions" : "Use template"} onClick={() => apply(template, [])} />
       </div> : null}
+      {models.length ? <>
       <BasedTextArea label="Describe the work" placeholder="Summarize open issues every Monday" rows={3} value={brief} onChange={describe} />
       {snap.projects.length ? <BasedPicker label="Project context" value={project} onChange={pickProject}
         options={[{ id: "", label: "No project" }, ...snap.projects.map((p) => ({ id: p.id, label: p.name }))]} /> : null}
-      {context ? <p className="t-desc">{context.name} · {context.data.budgetEUR === undefined ? "No project cap" : "€" + context.data.budgetEUR + " budget"}</p> : null}
       <BasedCheck label="Consider existing agents, skills and connections" checked={include} onChange={setInclude} />
-      {models.length ? <>
         <BasedPicker label="Draft with" options={models.map((m) => ({ id: m.ref, label: m.ref, icon: <ModelLogo model={m.ref} fallback={<Icon name="model" size={16} />} /> }))} value={choice?.ref ?? ""} onChange={choose} />
-        <p className="t-desc">This sends your brief and draft{context ? ", the project name and goal" : ""}{include ? ", agent names and roles, skill and connection names" : ""} to the model. Usage charges may apply.</p>
+        <p className="t-desc">Sends your brief and draft{context ? ", the project name and goal" : ""}{include ? ", agent names and roles, skill and connection names" : ""} to the model. Usage charges may apply.</p>
         <BasedButton label="Draft agent" disabled={!brief.trim() || !choice?.usable} onClick={generate} />
-      </> : <p className="t-desc">For AI drafts, connect a model in Settings → Models.</p>}
+      </> : <div className="agent-designer-actions"><BasedButton label="Set up a model for AI drafts" onClick={() => { location.hash = routeToHash({ name: "settings", page: "agents" }); }} /></div>}
     </> : null}
     {busy ? <div className="agent-designer-actions"><span role="status">Drafting with {choice?.ref}…</span>
       <BasedButton label="Stop" onClick={() => request.current?.abort()} /></div> : null}

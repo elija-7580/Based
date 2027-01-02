@@ -127,7 +127,7 @@ test("Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter,
   expect((await fetch(`${serverURL}/sync/v2/asset/${hash}`)).status).toBe(401);
   const stored = Buffer.from(await (await fetch(`${serverURL}/sync/v2/asset/${hash}`, { headers: { Authorization: `Bearer ${TOKEN}` } })).arrayBuffer());
   expect(stored.equals(image)).toBe(true);
-  await expect(a.getByTestId("sync-assets")).toHaveCount(0);
+  await expect(a.getByTestId("sync-status")).not.toHaveAttribute("data-assets");
 
   // Gerät B: verbinden, Seite öffnen, Bild erscheint; Bytes wie auf A.
   const b = await deviceOn(browser, baseURL!);

@@ -211,6 +211,21 @@ it("011, 022: eine freigegebene Antwort bleibt gesperrt und ihr Fehler sichtbar,
   expect(store.reviewEdits.get("m1")).toBe("Newer words");
 });
 
+it("der Zähler der Antwort erscheint erst, wenn der Platz knapp wird; länger als erlaubt wird sie nie", async () => {
+  const row = { messageId: "m1", subject: "Hi", text: "Suggested", source: "Q", date: 0, from: { address: "k@x.example" }, to: { address: "k@x.example" } };
+  await ready({ reviewBatch: async () => ({ rows: [row], more: false }) } as never, { accounts: [account("a")] });
+  view = mountView(<ReplyReviewDialog store={store} initialAccount="a" onClose={() => undefined} />);
+  await vi.waitFor(() => expect(document.querySelector("textarea")?.value).toBe("Suggested"));
+  expect(document.body.textContent).not.toContain("/8000");
+  const area = document.querySelector("textarea")!;
+  flushSync(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, "x".repeat(9000));
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(store.reviewEdits.get("m1")).toHaveLength(8000);
+  await vi.waitFor(() => expect(document.body.textContent?.replaceAll(/[,\s]/g, "")).toContain("8000/8000"));
+});
+
 const start = Date.now() + 86_400_000;
 const invite = (o: Partial<MailInvite> = {}): MailInvite => ({ method: "request", uid: "u", title: "Jour fixe", startMs: start, endMs: start + 3_600_000, allDay: false, people: [], canAnswer: true, ...o });
 const event = (o: Partial<CalendarEvent> = {}): CalendarEvent => ({ id: "e", title: "Jour fixe", startMs: start, endMs: start + 3_600_000, allDay: false, ...o });

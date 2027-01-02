@@ -37,7 +37,7 @@ test("server agents are separately opted into each iCloud and Google folder, onl
     flushSync(() => root.render(<CloudFoldersGroup client={client} />));
     expect([...host.querySelectorAll("button")].filter(b => b.textContent?.includes("Server agents"))).toHaveLength(2);
     expect([...host.querySelectorAll("button")].map(b => b.getAttribute("aria-label")).filter(l => l?.startsWith("Disconnect"))).toEqual(setup.folders.map(f => "Disconnect " + f.path));
-    click("Server agents · 0");
+    click("Server agents…");
     await vi.waitFor(() => expect(document.querySelector("dialog[open]")?.textContent).toContain("Designer"));
     const boxes = [...document.querySelectorAll<HTMLInputElement>('dialog [role="checkbox"],dialog input[type="checkbox"]')];
     expect(boxes).toHaveLength(2);

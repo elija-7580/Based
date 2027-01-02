@@ -35,8 +35,8 @@ export function Redirect({ m, store, client, onClose }: { m: MailMessage; store:
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); }
         else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); }
       }}>
-      <RecipientField label="Redirect to" value={to} onChange={(v) => { setTo(v); setError(undefined); }} placeholder="name@example.com" known={known} client={client} disabled={busy} autoFocus error={error} />
-      <p className="t-desc mail-redirect-text">The message goes on unchanged. Replies go to {m.from.name || m.from.address}.</p>
+      <RecipientField label="Redirect to" placeholder="Name or email" value={to} onChange={(v) => { setTo(v); setError(undefined); }} known={known} client={client} disabled={busy} autoFocus error={error} />
+      <p className="t-desc mail-redirect-text">Sent unchanged. Replies go to {m.from.name || m.from.address}.</p>
       <div className="mail-redirect-actions">
         <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={onClose} />
         <BasedButton label="Redirect" variant="primary" busy={busy} onClick={() => void send()} />

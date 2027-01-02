@@ -34,7 +34,7 @@ test("Ohne Einwilligung kein Hinweis; Settings bietet den Bericht trotzdem von H
   const sw = section.getByRole("switch", { name: "Offer a report after a crash or freeze" });
   await expect(sw).not.toBeChecked();
   await expect(section).toContainText("Didn’t close normally");
-  await expect(section).toContainText("Not available in this beta yet");
+  await expect(section).toContainText("Never sent on its own");
   await section.getByRole("button", { name: "Prepare report…" }).click();
   const dialog = page.getByRole("dialog", { name: "Based didn’t close normally" });
   await expect(dialog).toBeVisible();

@@ -187,14 +187,16 @@ test("wer den Schlüssel trotzdem senden will, kann das", async ({ page }) => {
 test("Einstellungen: hinzufügen, freigeben, ersetzen, entfernen", async ({ page }) => {
   const { calls, state } = await open(page, { hash: "/#prefs-connections" });
   const box = page.getByTestId("settings-section-secrets");
-  await expect(box).toContainText("Nothing saved yet");
   await box.getByRole("button", { name: "Add password or key…" }).click();
   await box.getByLabel("Name", { exact: true }).fill("Web server");
   await box.getByLabel("Host").fill("web-01.example.com");
   await box.getByLabel("User name").fill("deploy");
   await box.getByTestId("secret-file").setInputFiles({ name: "id_ed25519", mimeType: "text/plain", buffer: Buffer.from("line one\nline two\n") });
   await box.getByRole("button", { name: "Save" }).click();
-  await expect(box).toContainText("deploy@web-01.example.com · SSH key · Asks before changes");
+  await expect(box).toContainText("deploy@web-01.example.com");
+  // Fragen ist der Normalfall und steht nicht da; nur „Works without asking“ weicht ab (unten).
+  await expect(box).not.toContainText("Asks before changes");
+  await expect(box).not.toContainText("Works without asking");
   expect(calls[0]!.body).toEqual({ value: "line one\nline two\n", label: "Web server", target: { via: "ssh", host: "web-01.example.com", user: "deploy" } });
   const manage = () => box.getByRole("button", { name: "Manage Web server" }).click();
   await manage();
@@ -209,7 +211,7 @@ test("Einstellungen: hinzufügen, freigeben, ersetzen, entfernen", async ({ page
   await manage();
   await page.getByRole("menuitem", { name: /Remove/ }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
-  await expect(box).toContainText("Nothing saved yet");
+  await expect(box).not.toContainText("Web server");
   expect(state.saved).toEqual([]);
   await nowhere(page);
 });
@@ -217,7 +219,6 @@ test("Einstellungen: hinzufügen, freigeben, ersetzen, entfernen", async ({ page
 test("Tresor verbinden, neu anmelden, trennen", async ({ page }) => {
   const { calls, state } = await open(page, { hash: "/#prefs-connections", vaults: [], fail: [{ error: "The master password is not right.", field: "password" }] });
   const box = page.getByTestId("settings-section-vaults"), form = page.getByTestId("vault-form");
-  await expect(box).toContainText("No vault connected");
   await box.getByRole("button", { name: "Connect vault…" }).click();
   await form.getByLabel("Address").fill(vault.url);
   await form.getByLabel("client_id").fill("user.1");
@@ -248,8 +249,8 @@ test("Tresor verbinden, neu anmelden, trennen", async ({ page }) => {
   await page.getByRole("menuitem", { name: /Disconnect/ }).click();
   await expect(page.getByRole("alertdialog")).toContainText("Agents also lose the sign-in from it: “Web server”.");
   await page.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click();
-  await expect(box).toContainText("No vault connected");
-  await expect(page.getByTestId("settings-section-secrets")).toContainText("Nothing saved yet");
+  await expect(box).not.toContainText("vault.example.com");
+  await expect(page.getByTestId("settings-section-secrets")).not.toContainText("Web server key");
   await nowhere(page);
 });
 

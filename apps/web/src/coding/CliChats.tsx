@@ -67,26 +67,26 @@ export function CliChatList({ current, onOpen }: { current: string | undefined; 
     if (local.status === "unavailable" || pending) return null;
     return (
       <div className="chat-cli-offer" data-testid="cli-chats-offer">
-        <p className="t-desc">Your Claude Code and Codex conversations on this Mac can show up here.</p>
-        <BasedButton variant="ghost" label={local.status === "starting" ? "Starting…" : "Show them"} disabled={local.status === "starting"} onClick={() => void turnOnLocal()} />
+        <BasedButton variant="ghost" label={local.status === "starting" ? "Starting…" : "Show Claude Code & Codex chats"} disabled={local.status === "starting"} onClick={() => void turnOnLocal()} />
         {local.error ?? (local.node && !local.node.ok ? local.node.message : undefined) ? <p className="t-meta" role="status">{local.error ?? local.node?.message}</p> : null}
       </div>
     );
   }
-  if (failed) return <LoadProblem what="CLI chats" retry={retry} />;
+  if (failed) return <div className="chat-cli-offer"><LoadProblem what="CLI chats" retry={retry} /></div>;
   if (!list || list.length === 0) return null;
   const query = search.trim().toLowerCase();
   const matches = !query ? list : list.filter(x => [cliTitle(x), TOOL[x.tool], projectOf(x.cwd)].some(v => v.toLowerCase().includes(query)));
   return (
-    <div data-testid="cli-chats">
+    <div className="chat-cli" data-testid="cli-chats">
       <BasedNavRow label="Claude Code &amp; Codex" expanded={expanded} onClick={() => setExpanded(!expanded)} />
       {expanded && <>
-      <BasedField type="search" label="Find coding sessions" labelHidden placeholder="Search sessions or projects" value={search} onChange={setSearch} />
+      <BasedField type="search" label="Find coding sessions" labelHidden placeholder="Search sessions" value={search} onChange={setSearch} />
       {!matches.length && <p className="t-desc">No matching sessions.</p>}
-      <ul className="group lines">
+      <ul className="group">
         {matches.slice(0, SHOWN).map((x) => (
-          <li key={cliKey(x)} aria-current={current===cliKey(x)?"true":undefined}>
-            <BasedLinkRow label={cliTitle(x)} icon={<ModelLogo model={x.tool}/>} snippet={cliDetail(x)} onClick={()=>onOpen(x,connection)}/>
+          <li key={cliKey(x)} title={cliDetail(x)} aria-current={current===cliKey(x)?"true":undefined}>
+            <BasedLinkRow label={cliTitle(x)} icon={<ModelLogo model={x.tool}/>} onClick={()=>onOpen(x,connection)}/>
+            <span className="sr-only">{cliDetail(x)}</span>
           </li>
         ))}
       </ul>
@@ -196,7 +196,7 @@ export function CliChatView({ session, connection }: { session: CliSession; conn
         {error && !items ? <LoadProblem what="transcript" retry={retry} /> : error ? <p className="chat-error t-desc" role="alert">{error}</p> : null}
         {items ? (
           <ChatMessages items={items} running={false} approvals={[]} onAnswer={noop} onRetry={noop}
-            empty={<BasedEmpty title="Nothing to show" description="This conversation has no messages Based can read." />} />
+            empty={<BasedEmpty title="No readable messages" />} />
         ) : error ? null : <p className="t-meta" role="status">Loading…</p>}
       </div>
     </>

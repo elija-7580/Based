@@ -5,8 +5,9 @@
 // Namen eine Ansicht in der Leiste; dort steht auch, was mit neuer Mail geschieht, die dazu passt. Anlegen und Ändern
 // geschehen über der Liste, nichts öffnet ein Fenster.
 import type { MailSavedAction, MailSavedInput } from "@based/brain/mail";
-import { BasedButton, BasedCheck, BasedField, BasedPicker } from "@based/ui/astryx";
-import { useState } from "react";
+import { BasedButton, BasedCheck, BasedField, BasedMenu, BasedPicker } from "@based/ui/astryx";
+import { useRef, useState } from "react";
+import { deliveryPreset } from "./delivery.js";
 import { savedOf } from "./MailSidebar.js";
 import type { MailState, MailStore } from "./store.js";
 
@@ -49,7 +50,7 @@ function Form({ input, s, store }: { input: MailSavedInput; s: MailState; store:
   const close = () => {
     store.showSavedForm(undefined);
     // Zurück zu dem Knopf, der die Felder geöffnet hat.
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(".mail-saved button")?.focus());
+    requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>(".mail-saved button")].at(-1)?.focus());
   };
   return (
     <div className="mail-saved-form" role="group" aria-label={input.id ? "Edit saved search" : "Save search"} data-testid="mail-saved-form"
@@ -70,26 +71,49 @@ function Form({ input, s, store }: { input: MailSavedInput; s: MailState; store:
   );
 }
 
-/** Zeile über der Liste: bei einer Suche „Save search“, in einer gespeicherten Suche, wonach sie sucht und was sie tut. */
+/** Die Filter der Suche als Menü statt als Text, den man abtippt. */
+const FILTERS = [["From", "from:"], ["To", "to:"], ["Subject", "subject:"], ["Before", "before:"], ["Attachment", "has:attachment"], ["Unread", "is:unread"]] as const;
+/** Verbinden statt einschränken: beides geht mehrmals, steht also immer da. */
+const JOINS = [["Or another word", "OR "], ["Exclude a word", "-"]] as const;
+
+function SearchFilters({ q, store }: { q: string; store: MailStore }) {
+  const row = useRef<HTMLSpanElement>(null);
+  const add = (word: string) => {
+    const list = row.current?.closest(".mail-list");
+    store.search(`${q.trim()} ${word}`);
+    // Weitertippen: hinter dem Doppelpunkt fehlt noch, wonach.
+    // Nach dem Menü, das den Fokus beim Schließen an seinen Knopf zurückgibt.
+    setTimeout(() => list?.querySelector<HTMLInputElement>(".mail-search input")?.focus(), 0);
+  };
+  const rest = FILTERS.filter(([, word]) => !q.toLowerCase().includes(word));
+  // Ein Datum zeigt zugleich, wie man es schreibt.
+  const typed = (word: string) => word === "before:" ? `${word}${deliveryPreset("hour").day} ` : word.endsWith(":") ? word : `${word} `;
+  return (
+    <span className="mail-search-filters" ref={row}>
+      <BasedMenu label="Add filter" variant="ghost" items={[...rest.map(([label, word]) => ({ label, onSelect: () => add(typed(word)) })), ...(rest.length ? [{}] : []), ...JOINS.map(([label, word]) => ({ label, onSelect: () => add(word) }))]} />
+    </span>
+  );
+}
+
+/** Zeile über der Liste: bei einer Suche ihre Filter und „Save search“, in einer gespeicherten Suche, wonach sie sucht und was sie tut. */
 export function SavedSearch({ s, store }: { s: MailState; store: MailStore }) {
-  if (s.saved === undefined) return null;
-  if (s.savedForm) return <Form input={s.savedForm} s={s} store={store} />;
+  if (s.savedForm && s.saved !== undefined) return <Form input={s.savedForm} s={s} store={store} />;
   const saved = savedOf(s);
   if (saved) {
     const does = savedActionText(saved.apply, (path) => s.folders.find((f) => f.path === path && f.accountId === saved.accountId)?.name ?? path);
     return (
       <div className="mail-saved" data-testid="mail-saved-note">
-        <p className="t-desc mail-saved-text">Searches all mail for {saved.q}. {does}</p>
+        <p className="t-desc mail-saved-text">{[saved.q, does].filter(Boolean).join(" · ")}</p>
         <BasedButton label="Edit" ariaLabel={`Edit ${saved.name}`} variant="ghost" onClick={() => { const { unread: _, ...input } = saved; store.showSavedForm(input); }} />
       </div>
     );
   }
-  const q = s.selection.q.trim();
+  const { q: typed } = s.selection, q = typed.trim();
   if (!q) return null;
   return (
     <div className="mail-saved">
-      <p className="t-desc mail-saved-text">Keep this search in the sidebar, or sort new mail with it.</p>
-      <BasedButton label="Save search" onClick={() => store.showSavedForm({ name: "", q, ...(s.selection.accountId ? { accountId: s.selection.accountId } : {}) })} />
+      <SearchFilters q={typed} store={store} />
+      {s.saved === undefined ? null : <BasedButton label="Save search" onClick={() => store.showSavedForm({ name: "", q, ...(s.selection.accountId ? { accountId: s.selection.accountId } : {}) })} />}
     </div>
   );
 }
