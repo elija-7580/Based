@@ -31,6 +31,8 @@ test("Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide
 
   // Auch bei geöffneter Vorschau bleibt das Eingabefeld an den Kanten der Projektspalte.
   await page.setViewportSize({ width: 1728, height: 1000 });
+  // Aus dem schmalen Fenster kommt die Icon-Leiste mit. Erst mit der ganzen Seitenleiste stehen die Kanten fest.
+  await expect(page.locator("html")).not.toHaveAttribute("data-sidebar");
   const edges = () => field.evaluate(el => {
     const { left, right } = el.getBoundingClientRect();
     return [left, right];
