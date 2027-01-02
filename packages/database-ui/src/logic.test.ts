@@ -425,7 +425,9 @@ describe("Zahlen in Diagrammen", () => {
   it("zeigt gerundet keine negative Null", () => {
     expect(make().fmt(-0.001)).toBe("0");
     for (const [numberFormat, text] of [["percent", "0%"], ["euro", "€0.00"], ["yen", "¥0"]] as const) {
-      expect(make(chart, { ...db, properties: db.properties.map(p => p.id === "n" ? { ...p, numberFormat } : p) }).fmt(-0.00001), numberFormat).toBe(text);
+      const source = { ...db, properties: db.properties.map(p => p.id === "n" ? { ...p, numberFormat } : p) };
+      expect(make(chart, source).fmt(-0.00001), numberFormat).toBe(text);
+      expect(make(chart, source, numbers(-0.00001, 5)).points[0]?.label, numberFormat).toBe(text);
     }
     expect(make(chart, { ...db, properties: db.properties.map(p => p.id === "n" ? { ...p, numberFormat: "yen" } : p) }).fmt(-0.4)).toBe("¥0");
     expect(make(chart, { ...db, properties: db.properties.map(p => p.id === "n" ? { ...p, numberFormat: "euro" } : p) }).fmt(-0.5)).toBe("-€0.50");

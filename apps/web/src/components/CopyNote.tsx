@@ -34,14 +34,19 @@ export function keepName(name: string): void {
   tell();
 }
 const drop = (name: string) => { kept = kept.filter((k) => k.name !== name); tell(); };
-const copyKept = async (name: string) => { if (await copyWithNote(name, "Name copied.")) drop(name); };
+const copyKept = async (name: string) => {
+  if (await copyText(name)) { drop(name); set("Name copied."); return; }
+  // Derselbe Eintrag mit anderem Text: So behält „Copy“ den Fokus für den nächsten Versuch.
+  kept = kept.map((k) => (k.name === name ? { ...k, text: `Couldn’t copy “${name}”. Try again.` } : k));
+  tell();
+};
 
 export function CopyNote() {
   const current = useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => note ?? kept.at(-1));
   const close = useCallback(() => set(), []);
   const name = current?.name;
   return (
-    <BasedToast key={current?.seq} open={!!current} {...(name ? {} : { onClose: close })} testID="copy-toast"
+    <BasedToast key={current?.seq} open={!!current} {...(name ? {} : { onClose: close })} testID={name ? "kept-name" : "copy-toast"}
       action={name && <><BasedButton variant="ghost" label="Copy" onClick={() => void copyKept(name)} /><BasedButton variant="ghost" label="Dismiss" onClick={() => drop(name)} /></>}>
       {current?.text}
     </BasedToast>

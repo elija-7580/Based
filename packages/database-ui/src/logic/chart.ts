@@ -53,7 +53,8 @@ export function chartData(engine: QueryEngine, rows: Block[], db: Database, view
   const number = config.kind === "number" ? chartNumber(engine, rows, db, config) : undefined;
   const xProp = config.xPropertyID ? propertyOf(db, config.xPropertyID) : undefined;
   // Erst nach dem Sortieren gruppieren. Die Dezimalstellen unterscheiden benachbarte Gruppen.
-  const points = xProp && NUMBER_AXES.includes(xProp.type) && !xProp.numberFormat ? groupedLabels(raw) : raw;
+  const points = (xProp && NUMBER_AXES.includes(xProp.type) && !xProp.numberFormat ? groupedLabels(raw) : raw)
+    .map((p) => (isNumber(p) ? { ...p, label: withoutNegativeZero(p.label) } : p));
   // Das kleinste, größte oder mittlere aus lauter Jahren ist wieder ein Jahr, eine Summe oder Anzahl nicht.
   const values = number === undefined ? points.map((p) => p.value) : [number];
   const years = !!yProp && !yProp.numberFormat && ["min", "max", "median"].includes(config.aggregate) && values.every((n) => YEAR.test(String(n)));

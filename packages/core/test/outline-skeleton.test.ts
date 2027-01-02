@@ -72,7 +72,7 @@ describe("Gliederung aus dem Gerüst (ADR 0017 Stufe B)", () => {
       const of = (locked: boolean) => {
         const o = buildOutline(new WorkspaceStore({ persistence: new MemoryPersistence(records(locked)), node: "n", lazy, propertyRecords: false }));
         const locks = (nodes: typeof o.nodes) => Object.fromEntries(Object.entries(nodes).map(([id, n]) => [id, n.nameLocked]));
-        return { nodes: locks(o.nodes), starred: locks(o.starred) };
+        return { nodes: locks(o.nodes), starred: locks(o.starred ?? {}) };
       };
       expect(of(true)).toMatchObject({ nodes: { full: true, inline: true, page: undefined, other: undefined }, starred: { nested: true } });
       expect(of(false)).toMatchObject({ nodes: { full: undefined, inline: undefined }, starred: { nested: undefined } });

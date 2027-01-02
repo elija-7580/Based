@@ -4,14 +4,17 @@
 import { TOAST_TOUCH_MS } from "@based/ui/astryx";
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { offerUndo } from "../shell/pageUndo.js";
 import { mountView } from "../test/dom.js";
+import type { StoreClient } from "../worker/client.js";
 import { CopyNote, copyNote, keepName } from "./CopyNote.js";
+import { PageUndo } from "./PageUndo.js";
 
 const clipboard = vi.hoisted(() => ({ works: true, got: [] as string[] }));
 vi.mock("../shell/copyText.js", () => ({ copyText: async (text: string) => { if (clipboard.works) clipboard.got.push(text); return clipboard.works; } }));
 
 let view: ReturnType<typeof mountView>;
-const shown = () => document.querySelector("[data-testid=copy-toast]")?.textContent ?? "";
+const shown = () => document.querySelector("[data-testid=copy-toast], [data-testid=kept-name]")?.textContent ?? "";
 const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const press = (label: string) => act(async () => { view.press(label); });
 
@@ -52,8 +55,12 @@ it("verwirft den Namen erst auf Wunsch", async () => {
 it("behält den Namen, wenn das Kopieren scheitert", async () => {
   clipboard.works = false;
   act(() => keepName("Winter reading"));
+  const copy = view.maybeButton("Copy")!;
+  copy.focus();
   await press("Copy");
-  expect(shown()).toBe("Could not copy. Try again.");
+  // Derselbe Knopf, damit Tastatur und Vorlesen dort weitergehen.
+  expect(document.activeElement).toBe(copy);
+  expect(shown()).toContain("Couldn’t copy “Winter reading”. Try again.");
   await later(TOAST_TOUCH_MS);
   expect(shown()).toContain("“Winter reading”");
   clipboard.works = true;
@@ -68,6 +75,15 @@ it("verdrängt den Namen weder durch einen zweiten noch durch einen anderen Hinw
   expect(shown()).toContain("“Second”");
   await press("Dismiss");
   expect(shown()).toContain("“First”");
+});
+
+it("lässt ein gescheitertes „Undo“ trotz stehendem Namen zu Wort kommen", async () => {
+  view.render(<><PageUndo client={{ subscribe: () => () => {} } as unknown as StoreClient} onOpenPage={() => {}} /><CopyNote /></>);
+  act(() => keepName("Winter reading"));
+  const undo = offerUndo(undefined, () => Promise.reject(new Error("read-only")), { label: "Moved" });
+  await act(async () => { await undo(); });
+  await later(100);
+  expect(document.querySelector("[data-testid=trash-toast]")?.textContent).toBe("Couldn’t undo that.");
 });
 
 it("hebt einen leeren Namen nicht auf", async () => {

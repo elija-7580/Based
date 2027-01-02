@@ -93,7 +93,7 @@ test("Lock database in einem anderen Fenster nimmt beim Umbenennen im Seitenbaum
   await expect(field).toBeFocused();
   await field.press("Enter");
   // Der Name bleibt länger stehen als ein gewöhnlicher Hinweis und steht der Seite dabei nicht im Weg.
-  const note = page.getByTestId("copy-toast");
+  const note = page.getByTestId("kept-name");
   await expect(note).toContainText("Couldn’t rename to “Winter reading”");
   await expect(row).toBeVisible();
   // Entsperrt geht das Feld nicht von selbst wieder auf und fängt keine Eingaben ab.
@@ -108,6 +108,13 @@ test("Lock database in einem anderen Fenster nimmt beim Umbenennen im Seitenbaum
   await expect(row).toBeVisible();
   await page.waitForTimeout(4500);
   await expect(note).toContainText("“Winter reading”");
+  // Ein Hinweis mit „Undo“ geht vor, danach steht der Name wieder da.
+  await page.getByRole("treeitem", { name: "Notes abc" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move to Trash" }).click();
+  await expect(page.getByTestId("trash-toast").getByRole("button", { name: "Undo" })).toBeVisible();
+  await expect(note).toBeHidden();
+  await expect(page.getByTestId("trash-toast")).toHaveCount(0, { timeout: 15_000 });
+  await expect(note).toBeVisible();
   await note.getByRole("button", { name: "Dismiss" }).click();
   await expect(note).toHaveCount(0);
 });
