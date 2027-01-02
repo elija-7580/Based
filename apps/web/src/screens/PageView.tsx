@@ -41,7 +41,7 @@ import { pageTone } from "../home/pageTone.js";
 import { TodoRing } from "../components/TodoRing.js";
 import { NativeFieldsWaiting } from "../mobile/NativeFields.js";
 import { NativeGone } from "../mobile/NativeGone.js";
-import { NativeName } from "../mobile/NativeName.js";
+import { NativeDatabaseName } from "../mobile/NativeName.js";
 import { NativePage, pageDrawnNatively } from "../mobile/NativePage.js";
 import { NativeBoard } from "../mobile/NativeBoard.js";
 import { useNativePicks } from "../mobile/nativeForm.js";
@@ -694,7 +694,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         </div>
       </article>
       )}
-      {naming && rename ? <NativeName id="database-name" heading="Rename database" title={title} onClose={() => setNaming(false)} onSave={(name) => client.command({ op: "rename", id: pageID, title: name })} /> : null}
+      {naming && rename ? <NativeDatabaseName key={pageID} client={client} pageID={pageID} title={title} onClose={() => setNaming(false)} /> : null}
       {exporting ? <ExportDialog client={client} pageID={pageID} onClose={() => setExporting(false)} /> : null}
     </>
   );
