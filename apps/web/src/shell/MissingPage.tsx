@@ -3,9 +3,10 @@
 //
 // Eine Seite, die dieses Gerät nicht hat: Gelöscht heißt sie nur, wenn es die Löschung kennt. Sonst ist sie vielleicht
 // noch unterwegs, und dieselbe Ansicht zeichnet sie, sobald sie ankommt.
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { NativeGone } from "../mobile/NativeGone.js";
 import type { StoreClient } from "../worker/client.js";
+import type { PageReplica } from "../worker/pageReplica.js";
 import type { SyncState } from "../worker/protocol.js";
 import { syncConfig } from "./storage.js";
 import { workspaceMark } from "./storageLoss.js";
@@ -43,32 +44,11 @@ export function arrivingText(sync: SyncState): { title: string; text: string } |
   return sync === "starting" || sync === "syncing" || sync === "synced" ? undefined : missingPage("offline", false);
 }
 
-/**
- * Steht der Text dieser Seite noch aus? `empty`: Sie hat hier keinen Inhalt; `undefined`, solange sie selbst fehlt.
- * Eine Seite, die schon zu sehen war, wird nicht wieder zum Hinweis, auch wenn jemand alles daraus löscht. War sie offen,
- * bevor der Abgleich begann, bleibt sie bis zur Antwort stehen: Sonst verlöre der Editor Cursor und Eingabe.
- */
-export function useTextArriving(client: StoreClient, pageID: string, empty: boolean | undefined): boolean {
-  const count = useSyncExternalStore(client.subscribe, () => client.getState().status.arriving);
-  const [known, setKnown] = useState<{ id: string; arriving: boolean }>();
-  const shown = useRef<string>(undefined), before = useRef<string>(undefined);
-  const ask = empty === true && count !== undefined && shown.current !== pageID;
-  useEffect(() => {
-    if (!ask) return;
-    let live = true;
-    void client.command({ op: "textArriving", id: pageID }).then((r) => r === true, () => false).then((arriving) => { if (live) setKnown({ id: pageID, arriving }); });
-    return () => { live = false; };
-  }, [client, pageID, ask, count]);
-  const answer = known?.id === pageID ? known.arriving : undefined;
-  const arriving = ask && (answer ?? before.current !== pageID);
-  const here = empty === false || (empty === true && count !== undefined && answer === false);
-  useEffect(() => {
-    if (count !== undefined) return;
-    setKnown(undefined);
-    if (empty) before.current = pageID;
-  }, [count, empty, pageID]);
-  useEffect(() => { if (here) shown.current = pageID; else if (shown.current !== pageID) shown.current = undefined; }, [here, pageID]);
-  return arriving;
+const never = () => () => undefined;
+
+/** Steht der Text dieser Seite noch aus (`PageReplica.waiting`)? `empty`: Sie hat hier keinen Inhalt. */
+export function useTextArriving(replica: Pick<PageReplica, "waiting" | "onWaiting"> | undefined, empty: boolean): boolean {
+  return useSyncExternalStore(replica?.onWaiting ?? never, () => replica?.waiting === true) && empty;
 }
 
 /** `arriving`: Die Seite selbst ist hier, nur ihr Text fehlt noch. */

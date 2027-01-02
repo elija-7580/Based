@@ -138,3 +138,120 @@ test("beginnt ein großer Abgleich, bleiben Cursor und Eingabe in einer offenen 
   await expect(page.getByTestId("page-content")).toContainText("First line");
   expect(await page.evaluate(() => (globalThis as unknown as { __notes: string[] }).__notes)).toEqual([]);
 });
+
+test("während eines großen Abgleichs geht in einer neuen eigenen Seite nichts Getipptes verloren", async ({ playwright, browserName, baseURL }) => {
+  // WebKit speichert nur mit echtem Profil auf die Platte.
+  const context = await playwright[browserName].launchPersistentContext("", { baseURL: baseURL!, viewport: { width: 1280, height: 820 } });
+  try {
+    await writesDuringPull(context.pages()[0] ?? await context.newPage());
+  } finally {
+    await context.close();
+  }
+});
+
+async function writesDuringPull(page: Page) {
+  page.setDefaultTimeout(15_000);
+  await pushMuch();
+  state = "held";
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  // Ein beschäftigter Worker: Die Seite ist da, jede weitere Antwort zu ihr lässt auf sich warten.
+  await page.evaluate(() => {
+    type Ask = { type: string; command?: { op: string } };
+    const client = (globalThis as unknown as { __based: { client: { request(r: Ask): Promise<unknown> } } }).__based.client, ask = client.request.bind(client);
+    client.request = async (r) => {
+      const answer = ask(r);
+      if (["applyLocal", "ydocLoad"].includes(r.type) || ["textArriving", "pageDeleted"].includes(r.command?.op ?? "")) await new Promise((done) => setTimeout(done, 1800));
+      return answer;
+    };
+  });
+  await connect(page);
+  await expect.poll(() => arriving(page), { timeout: 20_000 }).toBe(true);
+  const content = page.getByTestId("page-content"), item = (name: string) => page.getByRole("treeitem", { name, exact: true });
+  const lost: string[] = [], made: [name: string, line: string][] = [];
+  /** Titel, Enter, weiterschreiben, ohne irgendwo zu warten. */
+  const write = async (name: string, typed = name) => {
+    const line = `Line in ${name}`;
+    await page.keyboard.type(typed);
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(line);
+    await expect(title(page)).toHaveValue(name);
+    if (!(await expect(content).toContainText(line, { timeout: 4000 }).then(() => true, () => false))) lost.push(name);
+    made.push([name, line]);
+  };
+  const open = async (name: string) => { await expect(title(page)).toHaveValue(name); await title(page).click(); await page.keyboard.press("End"); };
+  const create = async () => {
+    await item("Private").hover();
+    await page.getByRole("button", { name: "New page in Private" }).click();
+    await expect(title(page)).toHaveValue("");
+    await expect(title(page)).toBeFocused();
+  };
+  await create();
+  await write("Fresh");
+
+  await item("Fresh").hover();
+  await page.getByRole("button", { name: "Add a page inside Fresh" }).click();
+  await expect(title(page)).toHaveValue("");
+  await expect(title(page)).toBeFocused();
+  await write("Inside");
+
+  await create();
+  await page.keyboard.type("Twin");
+  await page.getByRole("button", { name: "Page menu" }).click();
+  await page.getByRole("menuitem", { name: "Duplicate" }).click();
+  await open("Twin (1)");
+  await write("Twin (1)", "");
+
+  await create();
+  await page.keyboard.type("Ideas");
+  await page.waitForTimeout(2500); // hier zählt erst die Seite, die daraus wird
+  await open("Ideas");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Turned");
+  await page.keyboard.press("ControlOrMeta+Alt+Digit9");
+  const turned = await found(page, "Turned");
+  await page.goto(`/#page-${turned}`);
+  await open("Turned");
+  await write("Turned", "");
+
+  const table = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "createDatabase", title: "Shopping" }));
+  await page.goto(`/#page-${table}`);
+  await expect(title(page)).toHaveValue("Shopping");
+  await page.getByRole("button", { name: "New", exact: true }).last().click();
+  await page.keyboard.type("Milk");
+  await page.keyboard.press("Enter");
+  await page.goto(`/#page-${await found(page, "Milk")}`);
+  await open("Milk");
+  await write("Milk", "");
+
+  // Eine wirklich wartende Seite sagt es weiterhin, ohne erst als leerer Editor zu erscheinen
+  await page.evaluate(() => {
+    const seen = ((globalThis as unknown as { __shown: string[] }).__shown = []) as string[];
+    new MutationObserver(() => { const t = document.querySelector<HTMLTextAreaElement>(".title-input")?.value; if (t === "Garden plan") seen.push(document.querySelector(".page-opening") ? "opening" : "editor"); }).observe(document, { childList: true, subtree: true, attributes: true });
+  });
+  await item("Garden plan").click();
+  await expect(title(page)).toHaveValue("Garden plan");
+  await expect(content).toHaveText("Opening…");
+  expect([...new Set(await page.evaluate(() => (globalThis as unknown as { __shown: string[] }).__shown))]).toEqual(["opening"]);
+
+  expect(lost).toEqual([]);
+  await page.waitForTimeout(2000);
+  const ids = new Map<string, string>();
+  for (const [name] of made) ids.set(name, await found(page, name));
+  become("ok");
+  await expect(content).toContainText("Plant the beds in April", { timeout: 40_000 });
+  await page.reload();
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  for (const [name, line] of made) {
+    await page.goto(`/#page-${ids.get(name)!}`);
+    await expect(title(page)).toHaveValue(name);
+    await expect(content).toContainText(line);
+  }
+}
+
+/** Die Kennung der Seite oder Zeile mit diesem Titel. */
+async function found(page: Page, name: string): Promise<string> {
+  let id: string | undefined;
+  await expect.poll(async () => (id = await page.evaluate((query) => (globalThis as unknown as { __based: { client: { request(r: unknown): Promise<{ id: string; title: string }[]> } } }).__based.client.request({ type: "findPages", query, limit: 20 }).then((all) => all.find((p) => p.title === query)?.id), name)), { timeout: 20_000 }).toBeTruthy();
+  return id!;
+}

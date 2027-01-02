@@ -997,12 +997,12 @@ export class SqlitePersistence implements Persistence {
     return asText(first(this.db, "SELECT value FROM meta WHERE key = ?", [key])?.value);
   }
 
-  /** Schreibt nur, was sich ändert: jeder Schreibzugriff ist eine eigene Transaktion, die auf die Platte wartet. */
   /** Alle Schlüssel, die so beginnen. */
   metaKeys(prefix: string): string[] {
     return this.guard("read meta", () => this.db.all("SELECT key FROM meta WHERE key >= ? AND key < ?", [prefix, prefix + "\uffff"]).flatMap((r) => asText(r.key) ?? []));
   }
 
+  /** Schreibt nur, was sich ändert: jeder Schreibzugriff ist eine eigene Transaktion, die auf die Platte wartet. */
   setMeta(key: string, value: string | undefined): void {
     this.guard("write meta", () => {
       if (this.meta(key) !== value) setMeta(this.db, key, value);
