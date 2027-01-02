@@ -27,8 +27,12 @@ export type CodingSessionState = "starting" | "idle" | "running" | "failed" | "c
 /** Verbindungen einer Chat-Sitzung: „chat“ = der Mensch selbst, sonst das, was der Lauf dieses Agenten darf. */
 export type ChatConnections = "chat" | { run: string };
 
-/** Der Lauf, für den eine App diese Sitzung öffnet. `personal: false`: ohne persönliche Verbindungen, auch wenn der Server nichts davon weiß. */
-export interface SessionRun { id: string; personal: boolean }
+/**
+ * Der Lauf, für den eine App diese Sitzung öffnet. `personal: false`: ohne persönliche Verbindungen, `computes: false`:
+ * auch ohne Dateien und Befehle, beides auch wenn dieser Server nichts davon weiß. `elsewhere`: Der Lauf gehört einem
+ * anderen Server, und der hat der App diese Rechte genannt.
+ */
+export interface SessionRun { id: string; personal: boolean; computes?: boolean; elsewhere?: true }
 
 export interface PlanLimit { message:string; reset?:number }
 export function planLimit(message:string):PlanLimit|undefined {
@@ -43,6 +47,8 @@ export interface CodingSessionView {
   id: string;
   /** Lauf, an den die Sitzung gebunden ist: dieser Server bestimmt ihre Werkzeuge. */
   run?: string;
+  /** Ohne Dateien, Befehle und eigene Verbindungen der CLI. Ältere Server kennen das nicht und nennen es nicht. */
+  contained?: true;
   agentId: string;
   account?: string;
   agentName: string;
@@ -164,6 +170,7 @@ class Session {
   work: CodingWork | undefined;
   tools = false;
   run: SessionRun | undefined;
+  contained = false;
   constructor(
     readonly id: string,
     readonly agent: AgentDefinition,
@@ -263,6 +270,7 @@ export class CodingSessions {
     s.work = input.work ?? from?.work;
     s.tools = !!s.work && this.workspace?.hasTask(s.work.rowID) === true && !!this.o.chatMcpServers;
     s.run = input.run;
+    s.contained = input.contained === true;
     this.release();
     this.sessions.set(s.id, s);
     const permissions = () => input.contained ? this.permissionsFor(s).layered(CONTAINED_RULES) : this.permissionsFor(s);
@@ -625,6 +633,7 @@ export class CodingSessions {
       agentId: s.agent.id,
       ...(s.account && { account: s.account }),
       ...(s.run && { run: s.run.id }),
+      ...(s.contained && { contained: true as const }),
       ...(s.limit && {limit:s.limit}),
       agentName: s.agent.name,
       cwd: s.cwd,

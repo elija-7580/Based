@@ -26,6 +26,8 @@ export function steeringAccount(actor: AuditActor): string | undefined {
   return actor.account ?? (actor.kind === "unknown" ? NOBODY : undefined) ?? (actor.kind === "guest" || actor.kind === "link" ? `${actor.kind}:${actor.id ?? ""}` : undefined);
 }
 
+/** A link to a run, as a memory carries it. */
+const RUN_LINK = /based:\/\/run\/([0-9a-f-]{36})/gi;
 /** Deeper than a task's text goes into its request (taskRows.ts). */
 const TASK_DEPTH = 8;
 /** A task with more blocks is not searched to the end. */
@@ -69,6 +71,7 @@ export class RunAccess {
       const who = actor();
       this.noteTexts(records, who);
       this.noteRuns(blocks.filter(block => block.parent === "w" && (block.type === RUN_TYPE || block.type === SCHEDULE_TYPE)), blocks, who, steeringAccount(who), this.committed);
+      this.noteMemories(blocks);
     });
   }
 
@@ -98,6 +101,21 @@ export class RunAccess {
     this.noteWork((made ? blocks.filter(block => isWork(block) && made.has(block.id)) : work).filter(block => !requests.includes(block)), sources, askers, own);
     this.noteTyped(touched.filter(block => !isWork(block)), blocks, sources, own);
     if (sources.length) this.noteTrackers(records, sources);
+  }
+
+  /**
+   * What an app saves for a run arrives in the owner's name. A memory names its run (attribution.ts), so it stays the text
+   * of whoever the run worked for. Its title can arrive before the line with the run.
+   */
+  private noteMemories(blocks: readonly Block[]) {
+    for (const block of blocks) {
+      const runs = [...JSON.stringify(block.text ?? "").matchAll(RUN_LINK)].map(match => match[1]!);
+      if (!runs.length || !block.parent.startsWith("b:") || this.committed(block.id)) continue;
+      const id = block.parent.slice(2), row = blocks.find(other => other.id === id) ?? this.committed(id), sources = this.accountsOf(runs);
+      if (!sources.length || !text(row?.props?.memoryAgentID)) continue;
+      const saved = new Map([...this.within([block.parent]), ...blocks.filter(other => other.parent === block.parent), row!].map(other => [other.id, other]));
+      for (const part of saved.values()) this.origins.typed(part, undefined, sources, false, false);
+    }
   }
 
   private noteWork(blocks: readonly Block[], sources: readonly string[], askers: readonly string[] | undefined, own: boolean) {

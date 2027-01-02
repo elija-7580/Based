@@ -26,21 +26,22 @@ it("schickt Lauf, Versuch und Kennung", async () => {
 
 it("meldet, dass es persönliche Verbindungen weglassen kann, und erfährt, wann es das soll", async () => {
   const bodies: unknown[] = [], limits: unknown[] = [];
-  const answers = [{ granted: true, personal: false }, { granted: true }];
+  const answers = [{ granted: true, personal: false, computes: true }, { granted: true, personal: false }, { granted: true }];
   const get = (async (_: string, init: RequestInit) => { bodies.push(JSON.parse(init.body as string)); return new Response(JSON.stringify(answers[bodies.length - 1])); }) as unknown as typeof fetch;
-  const claim = claimOnServer(server, get, (run, limited) => { limits.push([run, limited]); });
-  expect([await claim("r", "0.0", "a"), await claim("r", "1.0", "a")]).toEqual([true, true]);
+  const claim = claimOnServer(server, get, (run, rights) => { limits.push([run, rights]); });
+  expect([await claim("r", "0.0", "a"), await claim("r", "1.0", "a"), await claim("r", "2.0", "a")]).toEqual([true, true, true]);
   expect(bodies[0]).toEqual({ run: "r", attempt: "0.0", owner: "a", limits: true });
-  expect(limits).toEqual([["r", true], ["r", false]]);
+  // Sagt ein Server nichts über Dateien und Befehle, fehlen sie vorsichtshalber auch.
+  expect(limits).toEqual([["r", { personal: false, computes: true }], ["r", { personal: false, computes: false }], ["r", { personal: true, computes: true }]]);
 });
 
 it("fragt nach, solange der Server den neuen Lauf noch nicht kennt, und beginnt ihn nie ohne Auskunft", async () => {
   const limits: unknown[] = [], waits: number[] = [], unseen: unknown[] = [];
   const wait = async (ms: number) => { waits.push(ms); };
   const answering = (answers: unknown[]) => (async () => new Response(JSON.stringify(answers.length > 1 ? answers.shift() : answers[0]))) as unknown as typeof fetch;
-  const claim = (answers: unknown[]) => claimOnServer(server, answering(answers), (run, limited) => { limits.push([run, limited]); }, wait, (run, step) => { unseen.push([run, step]); })("r", "0.0", "a");
+  const claim = (answers: unknown[]) => claimOnServer(server, answering(answers), (run, rights) => { limits.push([run, rights]); }, wait, (run, step) => { unseen.push([run, step]); })("r", "0.0", "a");
   expect(await claim([{ granted: false, unknown: true }, { granted: false, unknown: true }, { granted: true, personal: false }])).toBe(true);
-  expect(limits).toEqual([["r", true]]);
+  expect(limits).toEqual([["r", { personal: false, computes: false }]]);
   expect(waits).toHaveLength(2);
   expect(unseen).toEqual([]);
   expect(await claim([{ granted: false, unknown: true }])).toBe(false);
@@ -53,8 +54,8 @@ it("fragt, was ein Lauf nicht zu lesen bekommt, und beginnt ihn nie ohne Antwort
   const wait = async (ms: number) => { waits.push(ms); };
   const answering = (...answers: Response[]) => (async (url: string, init: RequestInit) => { sent.push([url, JSON.parse(init.body as string)]); return answers.shift() ?? new Response("", { status: 502 }); }) as unknown as typeof fetch;
   const ok = (body: unknown) => new Response(JSON.stringify(body));
-  expect(await readsOnServer(server, answering(ok({ withheld: [true], personal: true })), wait)("r", brief, false)).toEqual({ withheld: [true], personal: true });
-  expect(await readsOnServer(server, answering(new Response("", { status: 502 }), ok({ withheld: [], personal: false })), wait)("r", brief, true)).toEqual({ withheld: [], personal: false });
+  expect(await readsOnServer(server, answering(ok({ withheld: [true], personal: true })), wait)("r", brief, false)).toEqual({ withheld: [true], personal: true, computes: true });
+  expect(await readsOnServer(server, answering(new Response("", { status: 502 }), ok({ withheld: [], personal: false, computes: true })), wait)("r", brief, true)).toEqual({ withheld: [], personal: false, computes: true });
   expect(sent[0]).toEqual(["https://s/agents/v1/runs/reads", { run: "r", pieces: brief.pieces }]);
   expect(sent[2]).toEqual(["https://s/agents/v1/runs/reads", { run: "r", pieces: brief.pieces, request: true }]);
   expect(waits).toHaveLength(1);
