@@ -193,6 +193,18 @@ class BasedUITest {
         photo("00-tour-end")
     }
 
+    /** Android 12 to 14 may still have a web view that is too old. Then the app says so instead of showing nothing. */
+    @Test fun webView() {
+        launch(seed = false)
+        val version = webViewAgent(context)
+        val asks = By.textStartsWith("Based needs a newer Android System WebView")
+        if (drawsWorkspace(version)) {
+            check(wait(id("start-begin"), 90) != null, "The workspace does not appear with web view $version")
+            check(seen(asks) == null, "A web view that is new enough ($version) is turned away")
+        } else check(wait(asks, 30) != null, "Nobody says that web view $version is too old")
+        photo("00-web-view")
+    }
+
     /** The first start beyond its straight way: a workspace that exists already, the finger in the tour, the choice at its end. */
     @Test fun start() {
         launch(seed = false)
