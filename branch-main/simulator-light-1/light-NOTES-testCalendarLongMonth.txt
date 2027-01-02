@@ -1,0 +1,9 @@
+2027-01-02 08:02:39.831 F  Based[32307:15eac] [com.friedrich-ulrich.based.next:touch] Touch began at 42,824 after 0 moves on UIButton native-search
+2027-01-02 08:02:39.877 F  Based[32307:15eac] [com.friedrich-ulrich.based.next:touch] Touch ended at 42,824 after 0 moves on UIButton native-search
+2027-01-02 08:02:56.101 F  Based[32307:15eac] [com.friedrich-ulrich.based.next:touch] Touch began at 201,247 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 08:02:56.140 F  Based[32307:15eac] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,247 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2027-01-02 08:03:02.326 F  Based[32307:15eac] [com.friedrich-ulrich.based.next:touch] Touch began at 276,138 after 0 moves on HostingUIButton
+2027-01-02 08:03:02.390 F  Based[32307:15eac] [com.friedrich-ulrich.based.next:touch] Touch ended at 276,138 after 0 moves on HostingUIButton
+2027-01-02 08:03:06.865 F  Based[32307:15eac] [com.friedrich-ulrich.based.next:touch] Touch began at 173,231 after 0 moves on UIStackView
+2027-01-02 08:03:16.864 F  Based[32307:15eac] [com.friedrich-ulrich.based.next:touch] Touch began at 319,218 after 0 moves on UIButton DatePicker.PreviousMonth
+2027-01-02 08:03:16.945 F  Based[32307:15eac] [com.friedrich-ulrich.based.next:touch] Touch ended at 319,218 after 0 moves on UIButton DatePicker.PreviousMonth

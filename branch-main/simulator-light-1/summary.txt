@@ -1,0 +1,46 @@
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testAFirstStart]' started.
+Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (72.705 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testCalendarLongMonth]' started.
+Test Case '-[BasedUITests.BasedUITests testCalendarLongMonth]' passed (80.565 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testPanel]' started.
+Test Case '-[BasedUITests.BasedUITests testPanel]' passed (261.103 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testPage]' started.
+Test Case '-[BasedUITests.BasedUITests testPage]' passed (296.445 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testViews]' started.
+Test Case '-[BasedUITests.BasedUITests testViews]' passed (183.007 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testCalendarLateAnswer]' started.
+Test Case '-[BasedUITests.BasedUITests testCalendarLateAnswer]' passed (74.793 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testBegun]' started.
+Test Case '-[BasedUITests.BasedUITests testBegun]' passed (315.372 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testFieldsLargest]' started.
+Test Case '-[BasedUITests.BasedUITests testFieldsLargest]' passed (97.992 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testPeers]' started.
+Test Case '-[BasedUITests.BasedUITests testPeers]' passed (89.828 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTable]' started.
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (479.197 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testThings]' started.
+Test Case '-[BasedUITests.BasedUITests testThings]' passed (359.483 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' started.
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (329.868 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTalk]' started.
+Test Case '-[BasedUITests.BasedUITests testTalk]' passed (376.598 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testModels]' started.
+Test Case '-[BasedUITests.BasedUITests testModels]' passed (186.089 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testArtifact]' started.
+Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (113.170 seconds).
+** TEST EXECUTE SUCCEEDED **
