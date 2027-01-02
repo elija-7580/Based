@@ -5,11 +5,11 @@
 // - Updates: beim Start still prüfen, über „Check for Updates…“ im App-Menü auch mit Antwort, wenn alles aktuell ist.
 // Speicher: unverändert SQLite-WASM auf OPFS im Worker (siehe docs/desktop.md, „Speicher“).
 
-import { checkReleasesFallback, fallbackText, isMissingUpdateManifest, releaseLine } from "./shell/updateFallback.js";
-import { CHANNEL, productName } from "./shell/beta.js";
+import { productName } from "./shell/beta.js";
 import { autoUpdatePref } from "./shell/storage.js";
+import { SERVER_UPDATE_KEY } from "./shell/syncText.js";
 import { closeTabAction } from "./shell/closeTab.js";
-import { askUser, showMessage } from "./shell/prompts.js";
+import { showMessage } from "./shell/prompts.js";
 import type { ClipboardAccess, SpellingAccess } from "@based/ui/native";
 import type { BackgroundThrottlingPolicy } from "@tauri-apps/api/window";
 
@@ -75,8 +75,6 @@ export function trackFullscreen(root: HTMLElement, win: Pick<Window, "innerHeigh
   win.addEventListener("resize", read);
 }
 
-let checking = false;
-
 /** Name und Version dieser App, wie sie im Bundle stehen („Based Next“ 0.1.155, „Based Notes Beta“ 0.2.5). */
 export interface AppIdentity { name: string; version: string }
 let identity: Promise<AppIdentity> | undefined;
@@ -88,29 +86,6 @@ export function appIdentity(): Promise<AppIdentity> {
   })();
   identity.catch(() => { identity = undefined; });
   return identity;
-}
-
-/** Antwort auf „Check for updates…“, wenn nichts Neueres da ist – immer mit der Version, die läuft. */
-export function upToDateText(app: AppIdentity): string {
-  return `You’re on the newest version: ${app.name} ${app.version}.`;
-}
-
-/** Längste Zeile der Notizen im Update-Dialog; längere enden mit „…“. */
-export const UPDATE_NOTE_CHARS = 110;
-/** Höchstens so viele Zeilen Notizen im Update-Dialog. */
-export const UPDATE_NOTE_LINES = 8;
-
-/**
- * BSD-168: Text des Update-Dialogs mit den Notizen aus latest.json. Elija 17.11.: kurz halten – höchstens 8 Zeilen,
- * jede höchstens 110 Zeichen (die Notizen kommen vom Server; der Dialog muss auch mit langen bedienbar bleiben).
- */
-export function updatePrompt(version: string, current: string, notes?: string, name = productName()): string {
-  const lines = (notes ?? "").split("\n").map((l) => l.trim()).filter(Boolean)
-    .map((l) => (l.length > UPDATE_NOTE_CHARS ? `${l.slice(0, UPDATE_NOTE_CHARS - 1).trimEnd()}…` : l));
-  const shown = lines.slice(0, UPDATE_NOTE_LINES);
-  const more = lines.length > shown.length ? `\n… and ${lines.length - shown.length} more` : "";
-  const body = shown.length ? `\n\nWhat’s new:\n${shown.join("\n")}${more}` : "";
-  return `${name} ${version} is available (you have ${current}).${body}\n\nInstall it and restart now?`;
 }
 
 /**
@@ -126,94 +101,12 @@ export function updateCheckDue(now: number, last: number, every = UPDATE_CHECK_E
   return now - last >= every;
 }
 
-/** Die stille Suche fragt nicht noch einmal nach einer Version, die in dieser Sitzung mit „Later“ abgelehnt wurde. */
-export function shouldOfferUpdate(version: string, declined: ReadonlySet<string>, interactive: boolean): boolean {
-  return interactive || !declined.has(version);
-}
-
-const declinedUpdates = new Set<string>();
 let lastUpdateCheck = 0;
 
-/** Fragt die next-Releases nach einer neueren Version; bei Ja: laden, installieren, neu starten. */
-export async function checkForUpdates(opts: { interactive: boolean }) {
-  if (DESKTOP_PREVIEW) {
-    if (opts.interactive) await showMessage("Install a new preview build to update this app. Your other Based installations have their own updates.", { title: "Based Preview" });
-    return;
-  }
-  if (checking) return;
-  checking = true;
-  let accepted = false;
+/** Fragt nach einer neueren Version der App und des eigenen Servers (desktop/appUpdate.ts, erst dann geladen). */
+export async function checkForUpdates(opts: { interactive: boolean }): Promise<void> {
   lastUpdateCheck = Date.now();
-  try {
-    const { check } = await import("@tauri-apps/plugin-updater");
-    const update = await check();
-    if (!update) {
-      if (opts.interactive) await showMessage(upToDateText(await appIdentity()), { title: "No update available" });
-      return;
-    }
-    if (!shouldOfferUpdate(update.version, declinedUpdates, opts.interactive)) return;
-    const yes = await askUser(updatePrompt(update.version, update.currentVersion, update.body, (await appIdentity()).name), {
-      title: "Update available",
-      okLabel: "Install and Restart",
-      cancelLabel: "Later",
-    });
-    if (!yes) { declinedUpdates.add(update.version); return; }
-    // BSD-456: vor dem Installieren den ganzen Workspace sichern (auch ohne lokalen Server); scheitert das, kein Update.
-    accepted = true;
-    const { backupBeforeUpdate, readyToRestart, updateNotice } = await import("./desktop/preUpdate.js");
-    // Der Neustart fragt nichts mehr: Entwürfe, Aufnahme und Ungespeichertes zuerst, dann enthält sie auch die Sicherung.
-    const ready = await readyToRestart();
-    if (ready !== true) { if (ready) await showMessage(ready, { title: "Update not installed" }); return; }
-    const { preUpdateFailureText } = await import("@based/core");
-    const { diagnosticsLog } = await import("./shell/diagnostics.js");
-    const saved = await backupBeforeUpdate(update.currentVersion, update.version);
-    if (!saved.ok) {
-      diagnosticsLog.add("error", `pre-update backup failed: ${saved.message}`);
-      await showMessage(preUpdateFailureText(saved.message), { title: "Update not installed" });
-      return;
-    }
-    diagnosticsLog.add("info", `pre-update backup: ${saved.name} (${saved.records} records, ${saved.bytes} bytes)`);
-    updateNotice(["Installing the update. Based restarts by itself.", saved.gap].filter(Boolean).join(" "));
-    await update.downloadAndInstall();
-    // Das Laden dauert, und inzwischen lässt sich weiterarbeiten.
-    const still = await readyToRestart();
-    if (still !== true) { await showMessage(`${still ? `${still} ` : ""}The update is installed and starts the next time you open the app.`, { title: "Update installed" }); return; }
-    // Neustart nach dem Update ist ein gewolltes Ende – sonst meldete der nächste Start „didn't close normally“.
-    const { markSessionEnd } = await import("./shell/diagnostics.js");
-    markSessionEnd();
-    // Ab hier ist das Update installiert: scheitert nur der Neustart, ist das kein gescheitertes Update.
-    try {
-      const { relaunch } = await import("@tauri-apps/plugin-process");
-      await relaunch();
-    } catch (e) {
-      diagnosticsLog.add("error", `restart after the update failed: ${e instanceof Error ? e.message : String(e)}`);
-      await showMessage("The update is installed, but Based could not restart by itself. Quit Based and open it again to use the new version.", { title: "Update installed" });
-    }
-  } catch (e) {
-    // Ohne Netz oder ohne signiertes Release still bleiben; nur auf ausdrückliche Nachfrage melden.
-    // Wer „Install and Restart“ gedrückt hat, erfährt es auch bei der stillen Suche.
-    if (!opts.interactive && !accepted) return;
-    const message = e instanceof Error ? e.message : String(e);
-    if (accepted) {
-      await showMessage(`The update could not be installed: ${message}`, { title: "Update failed" });
-      return;
-    }
-    if (isMissingUpdateManifest(message)) {
-      // Die öffentliche Liste kann für private Builds weder eine neue noch die aktuelle Version bestätigen.
-      const app = await appIdentity();
-      const line = releaseLine(CHANNEL);
-      const found = line.downloadPage === null
-        ? { kind: "unknown" } as const
-        : await checkReleasesFallback(app.version, fetch, line.tagPrefix);
-      const text = found.kind === "current" ? upToDateText(app) : fallbackText(app, found, line);
-      await showMessage(text, { title: found.kind === "newer" ? "Update available" : "Updates" });
-      return;
-    }
-    const app = await appIdentity().catch(() => undefined);
-    await showMessage(`Could not check for updates${app ? ` (you have ${app.name} ${app.version})` : ""}: ${message}`, { title: "Update failed" });
-  } finally {
-    checking = false;
-  }
+  await (await import("./desktop/appUpdate.js")).checkForUpdates(opts);
 }
 
 /** Register only once the workspace can listen. Never queue a delayed microphone activation. */
@@ -292,6 +185,7 @@ export async function startDesktop(tabs?: { close: () => void; count: () => numb
   await Promise.all(listening);
   // Start nicht bremsen: erst prüfen, wenn das Fenster steht (nur im Hauptfenster).
   if (DESKTOP_PREVIEW) return;
+  if (main && localStorage.getItem(SERVER_UPDATE_KEY)) void import("./desktop/serverUpdate.js").then((m) => m.resumeServerUpdate());
   if (main && autoUpdatePref.get()) setTimeout(() => void checkForUpdates({ interactive: false }), 5000);
   // … und im laufenden Betrieb weiter, solange „Check automatically“ an ist (auch wenn es erst später eingeschaltet wird).
   if (main) setInterval(() => {

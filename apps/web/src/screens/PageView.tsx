@@ -37,7 +37,7 @@ import { ShareButton, SharePanel } from "../components/Share.js";
 import { openPhoneAsk } from "../phone/phoneEvents.js";
 import { PageDiscussion, type PageTalk, type TalkRequest } from "../components/PageDiscussion.js";
 import { commandVisible, featureVisible } from "../shell/beta.js";
-import { SYNC_LABEL } from "../shell/syncText.js";
+import { syncLabel } from "../shell/syncText.js";
 import { Icon, type IconName } from "../icons.js";
 import { PageTile } from "../components/PageTile.js";
 import { pageTone } from "../home/pageTone.js";
@@ -544,9 +544,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             </span>
           ))}
         </>}>
-        <LiveState client={client}>{({ status: { state: sync } }) =>
+        <LiveState client={client}>{({ status, status: { state: sync } }) =>
           // Gespeichert ist der Normalfall und bleibt still. Wann zuletzt, steht im Menü der Seite.
-          <span className="spacer" data-testid="page-edited" title={sharedNotice && sync === "memory" ? "Edits go directly to the owner’s server. Nothing is stored on this device." : undefined}>{QUIET_SYNC.has(sync) ? null : sharedNotice && sync === "memory" ? <span className="guest-notice" data-testid="guest-notice">{sharedNotice.may ? <><span className="guest-from">{sharedNotice.from} · </span>{sharedNotice.may}</> : sharedNotice.from}</span> : SYNC_LABEL[sync]}</span>}</LiveState>
+          <span className="spacer" data-testid="page-edited" title={sharedNotice && sync === "memory" ? "Edits go directly to the owner’s server. Nothing is stored on this device." : undefined}>{QUIET_SYNC.has(sync) ? null : sharedNotice && sync === "memory" ? <span className="guest-notice" data-testid="guest-notice">{sharedNotice.may ? <><span className="guest-from">{sharedNotice.from} · </span>{sharedNotice.may}</> : sharedNotice.from}</span> : syncLabel(status)}</span>}</LiveState>
         {/* Eigene Gruppe: am Telefon eine Kapsel rechts oben (phone/console.css), am Rechner einfach die Knöpfe. */}
         {/* Am Telefon ist im Kopf kein Platz dafür; die Schreibmarken im Text zeigen es auch dort. */}
         {phone ? null : <BasedPresence peers={peers} />}
