@@ -570,6 +570,8 @@ Die Testzahlen je Eintrag beziehen sich auf die verlinkte Datei oder die ausdrü
 
 **Praxisnachweis offen** · Im nativen iPad-Test bestand die Tabellenbearbeitung mit normaler und großer Schrift. Im Hochformat zeigte das Bild vor der Schriftvergrößerung ein einzelnes Sortiermenü. Die Doppelung mit vergrößerter Schrift, der Chatkopf aus der Inbox, das seitliche Seitenfenster und die Suchmarkierung sind noch zu prüfen.
 
+**Nachtrag 01.01.2027** · iPad Air 11 Zoll (M3), iOS 26.5 im Simulator, Schrift „AccessibilityM“. Alle vier Punkte traten auf main (3e7fcb56e) noch auf und sind behoben. testPadOverlays prüft Schließen der Zeile und des Chats mit offener Tastatur, einfache Auswahllisten beim Sortieren und die Suche nach „Säge“. Die Suche zeigt genaue Treffer zuerst. Ungefähre („Pages“) bleiben darunter stehen, und genaue Treffer markieren kein ähnliches Wort.
+
 [ipad-touch.spec.ts](https://github.com/elija-7580/Based/blob/adbe7224c992ecf35f92559a6cbdd26966da8921/apps/web/e2e/ipad-touch.spec.ts) · Browser · 10 bestanden. [iOS-Bedientests](https://github.com/elija-7580/Based/blob/adbe7224c992ecf35f92559a6cbdd26966da8921/apps/mobile/ios/UITests/BasedUITests.swift) im Simulator.
 
 ### [#681 · iPhone SE mit größter Schrift: abgeschnittene und verdeckte Texte](https://github.com/elija-7580/Based/issues/681)

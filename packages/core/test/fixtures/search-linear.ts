@@ -3,9 +3,10 @@
 
 // Referenz für search-equivalence.test.ts: die Suche, wie sie bis Dezember 2026 war – jede Anfrage läuft linear über
 // alle Titel, Inhalte, Zeilen und Zusatztexte. Unverändert übernommen bis auf eine Stelle in `apply` (`walked`, dort
-// erklärt). Nicht weiterentwickeln: sie sagt, was gleich bleiben muss.
+// erklärt) und eine bewusste Änderung der Regel: ungefähre Treffer unter allen genauen (`APPROX_RECENCY`, #680).
+// Nicht weiterentwickeln: sie sagt, was gleich bleiben muss.
 import {
-  blockExtraText, contentText, EXTENDED_SCORES, fold, nearWord, rowExtraText, rowText, searchTitle, snippet, typoBudget, typoDistance,
+  APPROX_RECENCY, blockExtraText, contentText, EXTENDED_SCORES, fold, nearWord, rowExtraText, rowText, searchTitle, snippet, typoBudget, typoDistance,
   type Block, type Database, type RichText, type SearchDelta, type SearchFilters, type SearchHit, type SearchOptions, type SearchSort, type SearchSource, type WireRecord,
 } from "../../src/index.js";
 import { firstK, relationTargets } from "../../src/search/search.js";
@@ -540,7 +541,7 @@ export class LinearSearchIndex implements SearchSource {
       if (hits.has(page)) return;
       const pb = blocks.get(page);
       if (!pb || !allowed(pb)) return;
-      hits.set(page, { pageID: page, score: score + (withRecency ? recency(pb) : 0), ...(blockID ? { blockID } : {}), ...(approx ? { approx: true as const } : {}) });
+      hits.set(page, { pageID: page, score: score + (withRecency ? recency(pb) * (approx ? APPROX_RECENCY : 1) : 0), ...(blockID ? { blockID } : {}), ...(approx ? { approx: true as const } : {}) });
       if (snip) snippetOf.set(page, snip);
     };
     if (!titleOnly) {

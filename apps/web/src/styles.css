@@ -101,6 +101,13 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]) {
   & > .sidebar.view-peek .sidebar-view { top: calc(var(--space-3) + var(--safe-top)); }
   & > .sidebar.peek { top: calc(var(--titlebar-row) + var(--safe-top)); }
 }
+/* Was dort von oben bis unten über dem Arbeitsbereich liegt: die Zeile am Rand und jedes andere Seitenblatt. Kopf und
+   Schließen stehen unter der Uhr. Schiebt iOS für die Tastatur die Seite hoch, nehmen sie und der Chat den Teil ein, den man
+   sieht (followOverlays in phone/usePhoneLayout.ts). */
+html:not([data-shell="desktop"], [data-phone]) {
+  & dialog.astryx-drawer { top: var(--view-pan, 0px); bottom: auto; height: var(--view-height, 100dvh); padding-top: var(--safe-top); }
+  & .chat-dock { top: var(--view-pan, 0px); bottom: auto; height: var(--view-height, 100%); box-sizing: border-box; }
+}
 .sidebar {
   flex: none; width: var(--sidebar-current, var(--shell-sidebar)); display: flex; flex-direction: row;
   position: relative; height: 100%; overflow: hidden;

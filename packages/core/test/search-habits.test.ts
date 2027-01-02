@@ -47,3 +47,25 @@ describe("Gewohnheit", () => {
     expect(ids(idx, "plan", { first: "none" })).toEqual(["exact", "other", "often"]);
   });
 });
+
+describe("Genaue Treffer stehen vor ungefähren (#680)", () => {
+  const found = (idx: SearchIndex, q: string) => idx.run(q, { extended: true, now: 0 })!.map((h) => [h.pageID, !!h.approx]);
+
+  it("„Säge“ steht vor „Pages“ und „page“, und nur die gelten als ungefähr", () => {
+    const hits = found(index({ b: "Pages and writing", c: "Your page", a: "Säge", d: "Sägen schärfen" }), "Säge");
+    expect(hits.slice(0, 2)).toEqual([["a", false], ["d", false]]);
+    expect(hits.slice(2).sort()).toEqual([["b", true], ["c", true]]);
+  });
+  it("steht ein Tippfehler selbst im Workspace, findet er das gemeinte Wort weiter", () => {
+    expect(found(index({ plan: "Plan House", typo: "Hosue" }), "Hosue")).toEqual([["typo", false], ["plan", true]]);
+  });
+  it("ein alter genauer Treffer bleibt vor einem neuen ungefähren, auch über mehrere Absätze verteilt", () => {
+    const at = (r: WireRecord, updatedAt: number) => ({ ...r, data: { ...r.data, updatedAt } }) as WireRecord;
+    const old = -400 * 86_400;
+    const idx = SearchIndex.fromRecords([
+      at(rec("near", "page", "w", "Hosue plans"), 0), at(rec("exact", "page", "w", "Notes"), old),
+      at(rec("x", "text", "b:exact", "house"), old), at(rec("y", "text", "b:exact", "plans"), old),
+    ]);
+    expect(found(idx, "house plans")).toEqual([["exact", false], ["near", true]]);
+  });
+});
