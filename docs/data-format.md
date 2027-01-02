@@ -342,7 +342,7 @@ Code: `packages/core/src/interop/reimport-merge.ts`, Tests: `packages/core/test/
 
 | Feld | an | Inhalt |
 |---|---|---|
-| `importedSchema` | Datenbank (bei Spalten als Records: am Kern) | Titel, Beschreibung, Sperre und `properties`, wie die Quelle sie beim letzten Import nannte; in Based gelöschte Spalten bleiben darin stehen, auch wenn die Quelle sie gerade nicht nennt |
+| `importedSchema` | Datenbank (bei Spalten als Records: am Kern) | Titel, Beschreibung, Sperre und `properties`, wie die Quelle sie beim letzten Import nannte; in Based gelöschte Spalten bleiben darin stehen, auch wenn die Quelle sie gerade nicht nennt. Ebenso bleiben Spalten gemerkt, die der Export ausblendet; als Typ steht der, den der Import gewählt hat |
 | `importFingerprint` | Ansicht | Hash ihres Inhalts nach dem Import, ohne Zeiten, Stempel und `sortKey` (gleicher Name wie am Block, eigene Berechnung) |
 | `importViews` | Block der Datenbank | `ids`: `viewIDs` der Quelle; `sortKeys`: Ansicht → Sortierschlüssel der Quelle, auch für Widgets und für in Based gelöschte Ansichten |
 | `importSource` | Zeile mit abgeleiteter Kennung | Notion-ID ihrer Seite, wenn erst ein späterer Export die Seite mitbrachte. Die Zeile behält ihre Kennung; der nächste Import findet sie über dieses Feld auch nach einer Umbenennung (GitHub #622) |
@@ -354,7 +354,8 @@ Code: `packages/core/src/interop/reimport-merge.ts`, Tests: `packages/core/test/
   weiter als geändert, und der nächste Import erkennt sie (GitHub #622).
 - **Aus der Quelle verschwundene Seite oder Datenbank:** Sie bleibt stehen, auch unverändert, und der Bericht nennt sie. Bis
   01.01.2027 kam eine Seite in den Papierkorb; eine Tabelle in einer Seite wurde gelöscht, und ihre Zeilen blieben ohne Ort
-  zurück (GitHub #622).
+  zurück (GitHub #622). Eine Zeile kommt nur in den Papierkorb, wenn der Export die vollständige Liste ihrer Datenbank beweist
+  und sie dort fehlt ([Regeln](notion-import.md#erneuter-export-import-zip-markdown-und-html)).
 - **Based gewinnt:** Weicht ein Feld einer Spalte vom gemerkten Stand ab, bleibt es (Name, Typ, Formel, Relation, Optionen
   einzeln); die übrigen Felder folgen der Quelle. Eine geänderte Ansicht bleibt als Ganzes, ein Dashboard auch dann, wenn eines
   seiner Widgets geändert ist. Eigene Spalten, Optionen und Ansichten bleiben, gelöschte kommen nicht zurück, die eigene

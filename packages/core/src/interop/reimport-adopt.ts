@@ -12,10 +12,11 @@ import type { WorkspaceStore } from "../store/store.js";
 import { ImportBuilder, type ImportBuilderWire } from "./builder.js";
 import { derivedID, IMPORT_SOURCE_KEY, importFingerprint, isDerivedID } from "./importids.js";
 import { blockChanged, importedSchema, isDatabaseContainer } from "./reimport-merge.js";
-import { adoptRows, importedRows, rowsByDatabase } from "./reimport-rows.js";
+import { adoptRows, adoptShownPages, importedRows, rowsBySource, rowsByDatabase } from "./reimport-rows.js";
 import { exactTitle, groupBy } from "./row-titles.js";
-import { differs, identify } from "./identity.js";
-import { plainString } from "../store/conversion.js";
+import { identify } from "./identity.js";
+import { differs, sameValue, written } from "./same-value.js";
+import { shownText } from "./shown-value.js";
 
 type IDs = ReadonlyMap<string, string>;
 
@@ -72,7 +73,9 @@ export function renameImport(w: ImportBuilderWire, wanted: IDs): ImportBuilderWi
     complete: w.complete.map((c) => renameParent(c, ids)),
     present: (w.present ?? []).map((p) => ids.get(p) ?? p),
     guessedViews: (w.guessedViews ?? []).map((p) => ids.get(p) ?? p),
-    partialRows: (w.partialRows ?? []).map(([d, kind]) => [ids.get(d) ?? d, kind]),
+    provenLists: (w.provenLists ?? []).map((d) => ids.get(d) ?? d),
+    provenColumns: (w.provenColumns ?? []).map((d) => ids.get(d) ?? d),
+    unnamed: (w.unnamed ?? []).map(([row, columns]) => [ids.get(row) ?? row, columns.map((c) => ids.get(c) ?? c)]),
     // Ziele der Berichtszeilen zeigen auf dieselben Dinge unter ihrer Kennung in Based.
     ...(w.places ? { places: Object.fromEntries(Object.entries(w.places).map(([text, to]) => [text, to.map((p) => ({ ...p, ...(p.id !== undefined ? { id: ids.get(p.id) ?? p.id } : {}), ...(p.databaseID !== undefined ? { databaseID: ids.get(p.databaseID) ?? p.databaseID } : {}) }))])) } : {}),
   };
@@ -85,6 +88,12 @@ const columnNames = (d: Database): Set<string> => new Set((importedSchema(d)?.pr
 function sameColumns(a: Database, b: Database): boolean {
   const x = columnNames(a), y = columnNames(b);
   return x.size === y.size && [...x].every((name) => y.has(name));
+}
+
+/** In Notion kam eine Spalte dazu oder fiel eine weg (oder der Export blendet sie aus), die übrigen heißen gleich. */
+function moreColumns(a: Database, b: Database): boolean {
+  const [few, many] = [columnNames(a), columnNames(b)].sort((x, y) => x.size - y.size) as [Set<string>, Set<string>];
+  return few.size > 0 && few.size < many.size && [...few].every((name) => many.has(name));
 }
 
 /** Aus einem Import stammende Datenbank samt Block. */
@@ -117,21 +126,25 @@ function knownID(d: Database, block: Block): string | undefined {
   return block.parent.startsWith("b:") ? derivedID(block.parent.slice(2), "database") : undefined;
 }
 
-/** Werte einer Zeile als Text, je Spaltenname. Beziehungen und Dateien kennt nicht jeder Weg gleich: sie zählen nicht. */
-function texts(d: Database, row: Block): Map<string, string> {
-  return new Map(d.properties.flatMap((p) => { const v = row.values?.[p.id]; return v === undefined || p.type === "relation" || p.type === "files" ? [] : [[p.name, plainString(v, p)] as const]; }));
+/** Werte einer Zeile mit ihrem Typ, je Spaltenname. Beziehungen und Dateien kennt nicht jeder Weg gleich: sie zählen nicht. */
+function texts(d: Database, row: Block): Map<string, [string, string]> {
+  return new Map(d.properties.flatMap((p) => { const v = row.values?.[p.id]; return v === undefined || p.type === "relation" || p.type === "files" ? [] : [[p.name, [written(shownText(v, p)), p.type]] as const]; }));
 }
+
+/** Den Typ einer CSV-Spalte errät der Import aus ihren Werten; stand dort früher Text, zählt der genauere von beiden. */
+const typed = (a: string, b: string): string | undefined => (a === "text" ? b : b === "text" ? a : undefined);
 
 /** Was der Vergleich zweier Datenbanken über ihre Zeilen sagt. */
 type RowProof = "same" | "different" | "none";
 
 /**
- * Stehen in beiden dieselben Zeilen? Notion-IDs entscheiden: liegen alle wiedergefundenen Zeilen in `old`, ist sie es. Ohne
- * sie zählen Titel, die auf beiden Seiten genau einmal vorkommen; ein widersprechender Wert genügt, und es ist eine andere.
+ * Stehen in beiden dieselben Zeilen? Verglichen werden Titel, die auf beiden Seiten genau einmal vorkommen; ein
+ * widersprechender Wert genügt, und es ist eine andere. Notion-IDs der Zeilen sind nur ein Gegenbeweis: Zeilen ziehen in
+ * Notion um, dieselben Zeilen machen also nicht dieselbe Datenbank. Stehen aber alle bekannten woanders, ist sie es nicht.
  */
 function compareRows(store: WorkspaceStore, next: Database, rows: readonly Block[], old: Database): RowProof {
   const homes = new Set(rows.flatMap((r) => { const p = isDerivedID(r.id) ? undefined : store.blocks.get(r.id)?.parent; return p?.startsWith("d:") ? [p.slice(2)] : []; }));
-  if (homes.size > 0) return homes.size === 1 && homes.has(old.id) ? "same" : "different";
+  if (homes.size > 0 && !homes.has(old.id)) return "different";
   const title = (b: Block) => exactTitle(plainText(b.text));
   const had = importedRows(store, old.id), before = groupBy(had, title), was = { ...old, properties: importedSchema(old)?.properties ?? old.properties };
   let common = 0;
@@ -139,10 +152,14 @@ function compareRows(store: WorkspaceStore, next: Database, rows: readonly Block
     const [known, moreKnown] = before.get(t) ?? [];
     if (row === undefined || more !== undefined || known === undefined || moreKnown !== undefined) continue;
     common += 1;
-    if (blockChanged(known)) continue; // was die Quelle damals nannte, steht hier nicht mehr
+    // Dieselbe Zeile nach ihrer Notion-ID: ein anderer Wert ist eine Änderung in Notion. Ist die Zeile in Based geändert,
+    // steht hier nicht mehr, was die Quelle damals nannte.
+    if (known.id === row.id || blockChanged(known)) continue;
     const a = texts(next, row), b = texts(was, known);
-    if ([...a].some(([name, v]) => differs(v, b.get(name) ?? ""))) return "different";
+    if ([...a].some(([name, [v, type]]) => { const was = b.get(name); return was !== undefined && differs(v, was[0], type === was[1] ? type : typed(type, was[1])); })) return "different";
   }
+  // Bei anderen Spalten sagen die Werte weniger: dann muss die kürzere Liste zur Hälfte in der anderen stehen.
+  if (!sameColumns(next, old)) return common > 0 && moreColumns(next, old) && common * 2 >= Math.min(rows.length, had.length) ? "same" : "different";
   return common > 0 || had.length === 0 ? "same" : "none";
 }
 
@@ -153,33 +170,24 @@ function matchDatabases(store: WorkspaceStore, w: ImportBuilderWire): Matches {
   const rows = rowsByDatabase(w), rowsOf = (d: Database) => rows.get(d.id) ?? [], mine = new Set(w.databases.map((d) => d.id));
   const stored = [...store.databases.values()].flatMap((d) => importedDatabase(store, d.id) ?? []);
   const by = (key: (x: (typeof stored)[number]) => string | undefined) => new Map(stored.flatMap((x) => { const k = key(x); return k === undefined ? [] : [[k, x.db] as const]; }));
-  const bySource = by((x) => sourceOf(x.db)), byBlock = by((x) => x.block.id), ids = new Map(stored.map((x) => [x.db.id, knownID(x.db, x.block)]));
+  const bySource = by((x) => sourceOf(x.db)), byBlock = by((x) => x.block.id), besides = by((x) => blockBesidePage(x.block.id)), ids = new Map(stored.map((x) => [x.db.id, knownID(x.db, x.block)]));
   // Dieselbe Kennung an zwei Stellen beweist nur, dass es keine andere ist.
   for (const same of groupBy(ids, ([, id]) => id ?? "").values()) if (same.length > 1 && same[0]![1] !== undefined) for (const [id] of same) ids.set(id, id);
 
-  // Über Kennungen: dieselbe, die gemerkte, derselbe Block oder die Tabelle, die ein früherer Import in genau dieser Seite las.
+  // Über Kennungen: dieselbe, die gemerkte, derselbe Block (auch wenn die Datei ihrer Seite einmal fehlt) oder die Tabelle, die ein früherer Import in genau dieser Seite las.
   const sure = new Map<string, Database>(), taken = new Set<string>();
   const settle = (next: Database, old: Database | undefined) => { if (old && !sure.has(next.id) && !taken.has(old.id) && (old.id === next.id || !mine.has(old.id))) { sure.set(next.id, old); taken.add(old.id); } };
   for (const next of w.databases) settle(next, store.databases.get(next.id));
-  for (const next of w.databases) settle(next, bySource.get(next.id) ?? byBlock.get(next.blockID) ?? tableOfPage(store, next));
-  // Ihre Zeilen tragen Notion-IDs, und alle stehen in einer Datenbank, deren eigene unbekannt ist.
-  const homes = groupBy(w.databases.filter((d) => !sure.has(d.id)).flatMap((next) => {
-    const home = rowsOf(next).map((r) => (isDerivedID(r.id) ? undefined : store.blocks.get(r.id)?.parent)).find((p) => p?.startsWith("d:"))?.slice(2);
-    const old = home !== undefined && ids.has(home) && ids.get(home) === undefined && !taken.has(home) ? store.databases.get(home) : undefined;
-    return old && (importedTitle(old) === plainText(next.title) || sameColumns(next, old)) && compareRows(store, next, rowsOf(next), old) === "same" ? [{ next, old }] : [];
-  }), (x) => x.old.id);
-  let byContent = 0;
-  for (const [hit, more] of homes.values()) if (hit && !more) { settle(hit.next, hit.old); byContent += 1; }
-
+  for (const next of w.databases) settle(next, bySource.get(next.id) ?? byBlock.get(next.blockID) ?? byBlock.get(blockBesidePage(next.blockID)) ?? besides.get(next.blockID) ?? tableOfPage(store, next));
   const { pairs, openA } = identify(w.databases, stored.map((x) => x.db), {
     idA: (next) => sure.get(next.id)?.id ?? (isDerivedID(next.blockID) ? undefined : next.id),
     idB: (old) => (taken.has(old.id) ? old.id : ids.get(old.id)),
     titleA: (next) => plainText(next.title), titleB: importedTitle,
-    contradicts: (next, old) => !sameColumns(next, old) || compareRows(store, next, rowsOf(next), old) !== "same",
+    contradicts: (next, old) => compareRows(store, next, rowsOf(next), old) !== "same",
     allowed: (next, old) => !sure.has(next.id) && !taken.has(old.id) && !mine.has(old.id),
   });
   const old = new Map(pairs.flatMap(({ a, b }) => (a.id === b.id ? [] : [[a.id, b] as const])));
-  byContent += pairs.filter((p) => p.by !== "id").length;
+  const byContent = pairs.filter((p) => p.by !== "id").length;
   const found = new Set(pairs.map(({ b }) => b.id)), left = new Set(stored.filter((x) => !found.has(x.db.id) && ids.get(x.db.id) === undefined).map((x) => exactTitle(importedTitle(x.db))));
   return { old, byContent, unsure: [...openA].filter((d) => left.has(exactTitle(plainText(d.title)))).map((d) => d.id) };
 }
@@ -284,10 +292,18 @@ function keepShownSource(store: WorkspaceStore, w: ImportBuilderWire): ImportBui
   for (const { page, sources } of w.sourceGroups ?? []) {
     const [shown] = sources, old = shown && store.databases.get(shown.database);
     if (!shown || !old) continue;
-    const fits = (id: string) => { const d = w.databases.find((x) => x.id === id); return d !== undefined && compareRows(store, d, rows.get(id) ?? [], old) === "same"; };
-    if (fits(shown.database)) continue;
-    const [best, more] = sources.filter((s) => s !== shown && fits(s.database));
-    if (best === undefined || more !== undefined) continue;
+    // Welche Quelle dort steht, hat sich der letzte Import gemerkt. Ältere taten das nicht: dann müssen Spalten und Zeilen passen.
+    const mark = sourceOf(old);
+    const fits = (s: { id: string; database: string }) => { const d = w.databases.find((x) => x.id === s.database); return d !== undefined && (mark !== undefined ? mark === derivedID(s.id, "database") : sameColumns(d, old) && compareRows(store, d, rows.get(d.id) ?? [], old) === "same"); };
+    if (fits(shown)) continue;
+    const [best, more] = sources.filter((s) => s !== shown && fits(s));
+    if (best === undefined || more !== undefined) {
+      // Keine ist es sicher: dann beweist auch keine Liste, dass hier eine Zeile fehlt.
+      if (mark !== undefined || compareRows(store, w.databases.find((d) => d.id === shown.database)!, rows.get(shown.database) ?? [], old) !== "same") {
+        out = { ...out, provenLists: (out.provenLists ?? []).filter((d) => d !== shown.database), provenColumns: (out.provenColumns ?? []).filter((d) => d !== shown.database), sourceGroups: (out.sourceGroups ?? []).filter((g) => g.page !== page) };
+      }
+      continue;
+    }
     const beside = derivedID(shown.id, "database"), ids = new Map([[shown.database, beside], [best.database, old.id]]);
     for (const d of w.databases) {
       const to = ids.get(d.id);
@@ -305,9 +321,16 @@ function keepShownSource(store: WorkspaceStore, w: ImportBuilderWire): ImportBui
         : b.id === best.id ? { ...b, id: shown.id, text: shown.name, props: { ...b.props, ...container(shown.id, shown.database) } } : b)),
       roots: out.roots.map((r) => (r === best.id ? shown.id : r)),
       complete: out.complete.map((c) => (c === "b:" + best.id ? "b:" + shown.id : c)),
+      sourceGroups: (out.sourceGroups ?? []).map((g) => (g.page !== page ? g : { page, sources: g.sources.map((s) => ({ ...s, database: s === shown ? beside : s === best ? old.id : s.database })) })),
     }, ids);
   }
   return out;
+}
+
+/** Merkt sich an der Datenbank einer Seite, welche ihrer Quellen sie zeigt (`keepShownSource`). */
+function markShownSource(w: ImportBuilderWire): ImportBuilderWire {
+  const shown = new Map((w.sourceGroups ?? []).flatMap(({ page, sources }) => { const d = w.databases.find((x) => x.blockID === page), s = sources.find((x) => x.database === d?.id); return d && s ? [[d.id, derivedID(s.id, "database")] as const] : []; }));
+  return shown.size === 0 ? w : { ...w, databases: w.databases.map((d) => { const s = shown.get(d.id); return s === undefined ? d : { ...d, [IMPORT_SOURCE_KEY]: s }; }) };
 }
 
 /**
@@ -326,13 +349,42 @@ function keepOwnTables(store: WorkspaceStore, w: ImportBuilderWire): ImportBuild
 }
 
 /**
+ * Eine Zeile aus Based, deren Datei mit „Spalte: Wert“ beginnt, während dem Export die Datenbank oder diese Spalte fehlt: der
+ * Import hat diese Zeilen als Absätze gelesen. In Based stehen sie in den Spalten. Was dort genauso steht, fällt hier weg, ein
+ * anderer Wert bleibt als Absatz zu sehen. So behalten die Absätze danach ihre Nummern, also ihre Kennungen.
+ */
+function dropRowHeads(store: WorkspaceStore, w: ImportBuilderWire): ImportBuilderWire {
+  const inImport = new Set(w.blocks.map((b) => b.id)), ids = new Map<string, string>(), gone = new Set<string>();
+  const shown = (w.rowHeads ?? []).length === 0 ? undefined : rowsBySource(store);
+  for (const { page, lines, blocks } of w.rowHeads ?? []) {
+    const own = store.blocks.get(page), old = own && own.trashedAt === undefined ? own : shown!.get(page) ?? own, db = old?.parent.startsWith("d:") ? store.databases.get(old.parent.slice(2)) : undefined;
+    if (!old || !db || !inImport.has(page)) continue;
+    const known = new Set([...(importedSchema(db)?.properties ?? []), ...db.properties].map((p) => p.name)), had = texts(db, old);
+    if (!lines.every(([name]) => known.has(name))) continue;
+    const samePages = (value: string, name: string) => {
+      const p = db.properties.find((x) => x.name === name && x.type === "relation"), v = p && (old.values?.[p.id] as { relation?: { _0: string[] } } | undefined)?.relation?._0;
+      return v !== undefined && v.length > 0 && [...value.matchAll(/ \(([0-9a-f]{32})\)(?=, |$)/g)].map((m) => m[1]!).sort().join() === v.map((id) => id.replaceAll("-", "").toLowerCase()).sort().join();
+    };
+    lines.forEach(([name, value], i) => {
+      const id = derivedID(page, "md-block", String(i)), was = had.get(name);
+      if ((was !== undefined && sameValue(value, was[0], was[1])) || samePages(value, name)) gone.add(id); else ids.set(id, derivedID(page, "md-head", name));
+    });
+    for (let i = lines.length; i < blocks; i++) ids.set(derivedID(page, "md-block", String(i)), derivedID(page, "md-block", String(i - lines.length)));
+  }
+  return ids.size === 0 && gone.size === 0 ? w : renameImport({ ...w, blocks: w.blocks.filter((b) => !gone.has(b.id)) }, ids);
+}
+
+/**
  * Schreibt einen Export-Import so um, dass er den Bestand trifft. Gibt den Import unverändert zurück, wenn es nichts zu
  * übernehmen gibt. `root`: neue Kennung einer Wurzel (für Sortierschlüssel und Bericht).
  */
 export function adoptExisting(store: WorkspaceStore, builder: ImportBuilder): ImportBuilder {
-  if (builder.databases.length === 0) return builder;
-  const wire = builder.toWire();
-  const placed = keepOwnTables(store, adoptDatabases(store, keepShownSource(store, wire)));
-  const out = adoptRows(store, placed, wire.databases.map((d) => d.id));
-  return out === wire ? builder : ImportBuilder.fromWire(out, { now: builder.now });
+  const given = builder.toWire(), wire = dropRowHeads(store, given);
+  if (builder.databases.length === 0) {
+    const pages = adoptShownPages(store, wire);
+    return pages === given ? builder : ImportBuilder.fromWire(pages, { now: builder.now });
+  }
+  const placed = keepOwnTables(store, adoptDatabases(store, markShownSource(keepShownSource(store, wire))));
+  const out = adoptShownPages(store, adoptRows(store, placed, wire.databases.map((d) => d.id)));
+  return out === given ? builder : ImportBuilder.fromWire(out, { now: builder.now });
 }

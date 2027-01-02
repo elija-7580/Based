@@ -12,7 +12,7 @@ import { keyBetween, keysBetween } from "../sortkeys.js";
 import { ZERO_STAMP } from "../hlc.js";
 import { recordKey, type WorkspaceStore } from "../store/store.js";
 import { adoptExisting } from "./reimport-adopt.js";
-import { AssetRejected, commitImport, importAssetFrom, emptyReport, ImportBuilder, looksLikeLocalFile, makeBlock, makeRecordID, mimeFor, type AssetRef, type AssetSink, type ImportBuilderWire, type ImportReport } from "./builder.js";
+import { AssetRejected, commitImport, importAssetFrom, emptyReport, ImportBuilder, looksLikeLocalFile, makeBlock, makeRecordID, mimeFor, type AssetRef, type AssetSink, type ImportBuilderWire, type ImportReport, type RowHead } from "./builder.js";
 import { basename, comparePaths, dirname, extname, ImportFiles, joinPath, normalizePath, stripExtension } from "./files.js";
 import { graphemes, trimSpaces } from "./html.js";
 import { derivedID, notionIDInName, notionUUID, removingPercentEncoding } from "./importids.js";
@@ -30,8 +30,9 @@ import { DocxImporter } from "./docx-import.js";
 import { convertForeignExport } from "./foreign/index.js";
 import { FILE_COLUMN, HINT } from "./foreign/table.js";
 import { extractTar } from "./tar.js";
-import { matchRowFiles } from "./row-files.js";
+import { listsEveryRow, matchRowFiles } from "./row-files.js";
 import { exactTitle, groupBy, MAX_NAMESAKES, plainTitle } from "./row-titles.js";
+import { written, type Place } from "./same-value.js";
 import { databaseDescription, fileTokens, isAttachmentPath, isNotionMarkdownExport, isNotionName, linkPropertyFiles, plainMentions, sourceCSV, teamspaceID, type SortLine } from "./notion-markdown-layout.js";
 
 /** Prüfung Pass 37: Dateiendung → Blockart für alleinstehende Datei-Links im Markdown. */
@@ -76,6 +77,14 @@ export interface MarkdownReimport {
   keys: string[];
   /** Container, deren ganzer Inhalt aus diesem Import stammt (`b:<id>`, `d:<id>`). */
   complete: string[];
+  /** Datenbanken, von denen der Export beweisbar jede Zeile und Spalte nennt (`ImportBuilder.provenLists`). */
+  provenLists?: string[];
+  /** Verknüpfte Ansichten, deren Quelle nur über gleiche Zeilen gefunden wurde. */
+  guessedViews?: string[];
+  /** Zeile → Spalten, zu denen der Export nichts sagt. */
+  unnamed?: [string, string[]][];
+  /** Zeilenseiten mit Eigenschaften, die der Export nur auf der Seite nennt. */
+  rowHeads?: RowHead[];
 }
 
 /** Archive: ZIP, Joplin (.jex/.tar), Bear-Sicherung (.bear2bk) und gepackte TextBundles (.textpack) – die letzten beiden sind ZIPs. */
@@ -341,6 +350,10 @@ export function commitPreparedImport(store: WorkspaceStore, prepared: PreparedIm
         else if (c.kind === "view") part.addView(c.data);
       }
       for (const c of m.reimport.complete) part.markComplete(c);
+      for (const d of m.reimport.provenLists ?? []) part.markProven(d);
+      for (const id of m.reimport.guessedViews ?? []) part.guessedViews.add(id);
+      for (const [id, columns] of m.reimport.unnamed ?? []) part.unnamed.set(id, new Set(columns));
+      part.rowHeads.push(...(m.reimport.rowHeads ?? []));
       // Eine Datenbank, die schon unter anderer Kennung in Based steht, behält sie.
       const adopted = adoptExisting(store, part);
       part.roots.forEach((id, i) => { const to = adopted.roots[i]; if (to !== undefined && to !== id) renamedRoots.set(id, to); });
@@ -407,6 +420,11 @@ class MarkdownNotionImporter {
   /** Schlüssel der Records aus Quellen mit stabilen IDs (für `MarkdownReimport.keys`). */
   private stableKeys: string[] = [];
   private complete: string[] = [];
+  /** Wie am `ImportBuilder`: bewiesene Zeilenlisten, geratene Ansichten und Werte, zu denen der Export nichts sagt. */
+  private provenLists: string[] = [];
+  private guessedViews: string[] = [];
+  private unnamed: [string, string[]][] = [];
+  private rowHeads: RowHead[] = [];
   /** Container-ID je CSV-Datenbank (Schlüssel wie `dbIDs`). */
   private dbBlocks = new Map<string, string>();
   /** Abnahme F3: CSV, die nur eine verknüpfte Ansicht einer anderen Datenbank des Exports ist → Schlüssel der Quelle. */
@@ -506,7 +524,7 @@ class MarkdownNotionImporter {
     if (this.linkedViews > 0) this.warn(`${this.linkedViews} linked database view${this.linkedViews === 1 ? " shows" : "s show"} all rows of the source database — filters and sorting of a view aren't part of the export`);
     if (this.filteredViews > 0) this.warn(`${this.filteredViews} database${this.filteredViews === 1 ? " had a filter" : "s had filters"} in Notion — the export names only the columns, so the table shows all rows`);
     const out: { records: WireRecord[]; rootKeys: string[]; report: ImportReport; reimport?: MarkdownReimport } = { records: this.records, rootKeys, report: this.report };
-    if (this.stableKeys.length > 0) out.reimport = { keys: this.stableKeys, complete: this.complete };
+    if (this.stableKeys.length > 0) out.reimport = { keys: this.stableKeys, complete: this.complete, provenLists: this.provenLists, guessedViews: this.guessedViews, unnamed: this.unnamed, rowHeads: this.rowHeads };
     return out;
   }
 
@@ -670,11 +688,11 @@ class MarkdownNotionImporter {
       groups.set(sig, [...(groups.get(sig) ?? []), { key, header, rows: table.slice(1) }]);
     }
     const rowPages = (key: string) => { const f = this.childFolder(pick.get(key)!); return f !== undefined && this.files.list(f).some((x) => extname(x).toLowerCase() === "md"); };
-    // Gleiche Titel allein genügen nicht: auch die gemeinsamen Spalten müssen dasselbe sagen. Zellen mit Pfaden hängen
-    // vom Ordner der CSV ab und zählen nicht.
+    // Gleiche Titel allein genügen nicht: jede Spalte der Ansicht muss in der Quelle genau dasselbe sagen. Pfade zählen mit
+    // ihrem Ort im Export, denn die beiden Dateien liegen in verschiedenen Ordnern.
     const sameValues = (x: Table, src: Table) => {
-      const cols = x.header.map((h, i) => [i, src.header.indexOf(h)] as const).filter(([i, j]) => ![[x, i], [src, j]].some(([t, c]) => (t as Table).rows.some((r) => /[/]|\.md\)/.test(r[c as number] ?? ""))));
-      const lines = (t: Table, side: 0 | 1) => t.rows.map((r) => cols.map((c) => trimSpaces(r[c[side]] ?? "")).join("\u001f")).sort().join("\u001e");
+      const cols = x.header.map((h, i) => [i, src.header.indexOf(h)] as const);
+      const lines = (t: Table, side: 0 | 1) => { const place = this.place(pick.get(t.key)!); return t.rows.map((r) => cols.map((c) => written(r[c[side]] ?? "", place)).join("\u001f")).sort().join("\u001e"); };
       return lines(x, 0) === lines(src, 1);
     };
     for (const g of groups.values()) {
@@ -687,6 +705,9 @@ class MarkdownNotionImporter {
     }
   }
 
+  /** Ordner einer Datei, von dem aus ihre Pfade gelten. */
+  private place(file: string): Place { return { dir: dirname(file), isFile: (path) => this.files.isFile(this.local(path)) }; }
+
   /** Verknüpfte Ansicht: ein Block mit eigener Ansicht auf die Datenbank der Quelle (wie der HTML-Weg). */
   private importLinkedView(p: string, parent: string, sortKey: string, view: string | undefined, sourceDB: string): string {
     const blockID = this.ids.get(p) ?? makeRecordID();
@@ -695,12 +716,13 @@ class MarkdownNotionImporter {
     this.put({ kind: "view", data: v });
     this.put({ kind: "block", data: makeBlock({ id: blockID, type: "databaseInline", parent, sk: sortKey, props: { databaseID: sourceDB, viewIDs: [v.id] }, createdBy: this.userID }, now) });
     this.linkedViews += 1;
+    this.guessedViews.push(blockID);
     return blockID;
   }
 
   /** Einträge einer Datei-Zelle („Ordner/a.pdf, Name (https://…)“), soweit alle Pfade im Export liegen. */
   private cellFiles(cell: string, dir: string): { path?: string; name?: string; url?: string }[] | undefined {
-    const tokens = fileTokens(cell);
+    const tokens = fileTokens(cell, (path) => this.files.isFile(this.local(joinPath(dir, path))));
     const ok = tokens?.every((t) => {
       if (t.path === undefined) return true;
       const u = this.local(joinPath(dir, t.path));
@@ -729,7 +751,7 @@ class MarkdownNotionImporter {
     return text === undefined ? undefined : MarkdownImporter.splitTitle(text).title;
   }
 
-  /** Eigenschaftszeilen („Name: Wert“) am Anfang einer Zeilenseite. */
+  /** Eigenschaftszeilen („Name: Wert“) am Anfang einer Zeilenseite. Eine Spalte, die `names` nicht kennt (ausgeblendet), beendet den Kopf nicht. */
   private propertyLines(f: string, names: string[]): Map<string, string> {
     const out = new Map<string, string>();
     const text = this.files.readStrictText(f) ?? this.legacyText(f);
@@ -740,7 +762,7 @@ class MarkdownNotionImporter {
       const colon = l.indexOf(": ");
       if (colon < 0) break;
       const name = names.find((n) => n.toLowerCase() === l.slice(0, colon).toLowerCase());
-      if (name === undefined) break;
+      if (name === undefined) continue;
       out.set(name, trimSpaces(l.slice(colon + 2)));
     }
     return out;
@@ -954,6 +976,7 @@ class MarkdownNotionImporter {
     const split = rowTitle !== undefined ? { title: rowTitle, body: raw } : MarkdownImporter.splitTitle(raw);
     let body = split.body;
     if (db && rowTitle === undefined) body = stripPropertyLines(body, db, cells);
+    const head = this.notionExport && rowTitle === undefined && this.stable.has(id) ? headLines(body) : [];
     const near = this.resolver(dir);
     // Eigenschaftszeilen, die stehen bleiben (Seite ohne ihre Datenbank im Export: einzeln exportiert, Vorlage; oder
     // eine Zeile, deren Spalte die Tabelle nicht kennt): Notion schreibt eine Relation dort als
@@ -977,7 +1000,9 @@ class MarkdownNotionImporter {
 
     const blocks = importer.parse(body);
     const folder = this.childFolder(p);
-    const nextID = this.childIDs(id);
+    const numbered = this.childIDs(id);
+    let count = 0;
+    const nextID = () => { count += 1; return numbered(); };
     if (this.stable.has(id)) this.complete.push("b:" + id);
     // Einzelne Links auf Dateien im Unterordner werden an Ort und Stelle die Unterseiten selbst.
     const keys = keysBetween(blocks.length, undefined, undefined);
@@ -1026,6 +1051,12 @@ class MarkdownNotionImporter {
       }
       this.putImported(b, "b:" + id, k, nextID);
     });
+    // Je Eigenschaft genau ein Absatz, sonst steht nicht fest, welche Nummern der Kopf hat.
+    const isLine = (b: MarkdownBlock | undefined, name: string) => b?.type === "text" && b.children.length === 0 && b.linkTarget === undefined && b.text.map((r) => r.t).join("").startsWith(name + ":");
+    if (head.length > 0 && head.every(([name], i) => isLine(blocks[i], name)) && !isLine(blocks[head.length], head.at(-1)![0])) {
+      const place = this.place(p);
+      this.rowHeads.push({ page: id, lines: head.map(([name, value]) => [name, written(value, place)]), blocks: count });
+    }
     // Übrige Kinder im Ordner (vom Inhalt nicht verlinkt).
     // Auch Unterordner ohne eigene Seite: ihr Inhalt ging vorher verloren.
     // Teilen sich gleichnamige Seiten den Ordner, erst wenn alle gelesen sind: sonst nähme die erste der zweiten ihre Kinder.
@@ -1083,6 +1114,13 @@ class MarkdownNotionImporter {
     // BSD-611: Datenbank mit Notion-ID – Eigenschaften, Optionen, Ansicht und Zeilen ohne Datei wie im HTML-Weg.
     const stableDB = this.stable.has(blockID) ? this.dbIDs.get(this.dbKey(p)) : undefined;
 
+    // Zeilenseiten mit Inhalt liegen im Ordner neben der CSV.
+    const names = header.map((h) => h), isWhole = listsEveryRow(p), folder = this.childFolder(p);
+    const allRowFiles = (folder === undefined ? [] : this.files.list(folder).sort(comparePaths))
+      .filter((f) => extname(f).toLowerCase() === "md" && !isDir(this.files, f) && !this.descriptions.has(f) && (this.rowOwner.get(f) ?? p) === p);
+    // Eine gefilterte CSV nennt nicht jede Zeile: was die Seiten daneben in einer Spalte haben, muss auch in ihren Typ passen.
+    const pageLines = stableDB === undefined || isWhole ? [] : allRowFiles.map((f) => this.propertyLines(f, names));
+
     const props: PropertySchema[] = [{ id: "title", name: header[0] === "" ? "Name" : header[0]!, type: "title" }];
     header.forEach((name, ci) => {
       if (ci === 0) return;
@@ -1098,6 +1136,7 @@ class MarkdownNotionImporter {
       const prop: PropertySchema = { id: stableDB !== undefined && !taken ? derivedID(stableDB, "property", propName) : makeRecordID(), name: propName, type: (relation ? "relation" : filesColumn ? "files" : hint ?? inferCSVType(name, column)) as PropertySchema["type"] };
       const nf = hint !== undefined || relation || filesColumn || prop.type === "number" ? undefined : csvNumberFormat(column);
       if (nf !== undefined) { prop.type = "number"; prop.numberFormat = nf as never; }
+      if (hint === undefined && pageLines.some((l) => !fitsGuess(l.get(name) ?? "", name, prop))) { prop.type = "text"; delete prop.numberFormat; }
       if (prop.type === "select" || prop.type === "multiSelect" || prop.type === "status") {
         const options: NonNullable<PropertySchema["options"]> = [];
         for (const v of column) {
@@ -1141,15 +1180,10 @@ class MarkdownNotionImporter {
     this.put({ kind: "block", data: makeBlock({ id: blockID, type: inline ? "databaseInline" : "databasePage", parent, sk: sortKey, props: { databaseID: db.id, viewIDs: [tableView.id] }, createdBy: this.userID }, now) });
     this.report.databases += 1;
 
-    // Zeilenseiten mit Inhalt liegen im Ordner neben der CSV.
-    const names = header.map((h) => h);
     const titleAt = (r: readonly string[]) => (this.notionExport ? this.titleText(r[0] ?? "", dirname(p)) : r[0] ?? "");
-    const folder = this.childFolder(p);
-    const allRowFiles = (folder === undefined ? [] : this.files.list(folder).sort(comparePaths))
-      .filter((f) => extname(f).toLowerCase() === "md" && !isDir(this.files, f) && !this.descriptions.has(f) && (this.rowOwner.get(f) ?? p) === p);
     const { files: rowFiles, unsure } = matchRowFiles(rows.map((r) => ({ title: titleAt(r), cells: r })), allRowFiles.filter((f) => !this.consumed.has(f)).map((f) => ({
-      path: f, name: cleanTitle(basename(f)), heading: this.rowHeading(f), lines: () => this.propertyLines(f, names), text: () => this.files.readStrictText(f) ?? "",
-    })), names);
+      path: f, name: cleanTitle(basename(f)), heading: this.rowHeading(f), lines: () => this.propertyLines(f, names), text: () => this.files.readStrictText(f) ?? "", place: this.place(f),
+    })), { names, kinds: props.map((x) => x.type), place: this.place(p), complete: isWhole });
     if (unsure > 0) this.warn(`${db.title === "" ? "A database" : db.title}: ${unsure} rows have the same title and values that don’t tell their pages apart — compare them`);
     const taken = new Set<string>();
     const near = this.resolver(dirname(p));
@@ -1230,10 +1264,15 @@ class MarkdownNotionImporter {
       key = keyBetween(key, undefined);
       const pid = this.importPage(f, "d:" + db.id, key, values, db);
       if (pid === undefined) continue;
+      // Die Seite lässt manche gefüllte Spalte weg: eine fehlende heißt nicht, dass sie leer ist.
+      const silent = props.filter((x) => x.type !== "title" && !lines.has(x.name)).map((x) => x.id);
+      if (stableDB !== undefined && silent.length > 0) this.unnamed.push([pid, silent]);
       this.rowDatabase.set(pid, db.id);
       for (const x of pending) relCells.get(x.propID)!.push({ rowID: pid, links: x.links });
       extra += 1;
     }
+    // Nur „X_all.csv“ nennt jede Zeile, und nur, wenn jede Seite daneben zu einer davon gehört (`reimport-clear.ts`).
+    if (stableDB !== undefined && isWhole && extra === 0 && unsure === 0) this.provenLists.push(db.id);
     if (extra > 0) this.warn(`${db.title === "" ? "A database" : db.title}: ${extra} row page${extra === 1 ? " wasn't" : "s weren't"} listed in the CSV of the exported view and ${extra === 1 ? "was" : "were"} added as row${extra === 1 ? "" : "s"}`);
     return blockID;
   }
@@ -1340,7 +1379,7 @@ function commasAgree(values: string[]): boolean {
   return v.every((x) => GROUPED.test(x)) || v.every((x) => DECIMAL_COMMA.test(x) && !GROUPED.test(x));
 }
 /** Zahl ohne Tausenderkommas; ein Dezimalkomma wird zum Punkt. */
-const plainCommas = (s: string) => (DECIMAL_COMMA.test(s) && !GROUPED.test(s) ? s.replace(",", ".") : s.replaceAll(",", ""));
+export const plainCommas = (s: string) => (DECIMAL_COMMA.test(s) && !GROUPED.test(s) ? s.replace(",", ".") : s.replaceAll(",", ""));
 
 /** Zahlenformat einer Spalte, deren Werte alle Währung oder Prozent sind („$1,200.00“, „12,5 €“, „50%“). */
 function csvNumberFormat(column: string[]): string | undefined {
@@ -1414,6 +1453,13 @@ export function linkPropertyLines(body: string, known: (path: string) => boolean
   return lines.join("\n");
 }
 
+/** Der Absatz „Name: Wert“ am Anfang einer Seite, Zeile für Zeile; leer, wenn eine davon anders aussieht. */
+function headLines(body: string): [string, string][] {
+  const lines = body.replace(/^\s*\n/, "").split("\n"), end = lines.findIndex((l) => trimSpaces(l) === "");
+  const head = (end < 0 ? lines : lines.slice(0, end)).map((l): [string, string] => { const colon = l.indexOf(": "); return [l.slice(0, Math.max(colon, 0)), l.slice(colon + 2)]; });
+  return head.every(([name]) => name !== "") ? head : [];
+}
+
 /** Titel zum Vergleichen: nur Buchstaben und Ziffern, klein. */
 const looseTitle = (t: string) => t.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
@@ -1422,6 +1468,19 @@ const sharedValues = (lines: ReadonlyMap<string, string>, header: readonly strin
   Math.max(0, ...rows.slice(0, MAX_NAMESAKES).map(({ cells }) => header.filter((n, i) => i > 0 && (cells[i] ?? "") !== "" && lines.get(n) === trimSpaces(cells[i]!)).length));
 
 const isSwiftDouble = (s: string) => parseSwiftDouble(s) !== undefined;
+
+/** Passt dieser Wert in den Typ, den der Import aus den übrigen Werten der Spalte erraten hat? */
+function fitsGuess(value: string, name: string, p: PropertySchema): boolean {
+  const v = trimSpaces(value);
+  if (v === "") return true;
+  switch (p.type) {
+    case "number": return p.numberFormat !== undefined ? csvNumberFormat([v]) === p.numberFormat : isSwiftDouble(v.replaceAll(",", "")) && commasAgree([v]);
+    case "checkbox": case "url": case "email": return inferCSVType(name, [v]) === p.type;
+    case "date": return parseDate(v) !== undefined;
+    case "uniqueID": return UNIQUE_ID.test(v);
+    default: return true;
+  }
+}
 
 /** Property-Typ einer CSV-Spalte (Swift `NotionImporter.inferType`). */
 export function inferCSVType(name: string, column: string[]): string {

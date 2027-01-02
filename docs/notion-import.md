@@ -47,12 +47,14 @@ Seiten über die API.
   1. Haben beide Seiten eine Notion-ID, auch aus Datei- oder Ordnername, entscheidet nur sie.
   2. Fehlt sie auf einer Seite, muss der genaue Titel auf beiden Seiten genau einmal vorkommen, und kein Wert darf widersprechen.
      Leer gegen gefüllt ist kein Widerspruch. Umlaute, Emojis und Satzzeichen unterscheiden Titel. Datenbanken brauchen dazu
-     gleiche Spalten und keine widersprechende Zeile unter den gemeinsamen.
+     gleiche Spalten und keine widersprechende Zeile unter den gemeinsamen. Gleiche Zeilen allein belegen keine Datenbank: Sie
+     können in Notion umgezogen sein.
   3. Gleichnamige Zeilen sind nur dann dieselben, wenn alle Werte gleich sind. Sonst verdoppelte jeder Import derselben Datei sie.
 
-  Alles andere kommt neu dazu, und der Bericht nennt es („… nothing proves it is the same one …“). Zwischen Seite und CSV eines
-  Exports zählt nicht als Widerspruch, was Notion dort verschieden schreibt: Ziele von Links und Beziehungen, Umbrüche, „@“,
-  Zeitzone, Reihenfolge mehrerer Werte, Pfade von Dateien. Eine Kennung in Based vergibt ein Import höchstens einmal (`onlyOnce`).
+  Alles andere kommt neu dazu, und der Bericht nennt es („… nothing proves it is the same one …“). Zwei Werte sind gleich,
+  wenn sie gleich geschrieben sind oder nach dem Spaltentyp dasselbe ergeben: Zahl, Datum, Kästchen, Datei (Adresse oder Pfad),
+  Link (Ziel). Zeichen lässt der Vergleich nie weg: „1,5“ ist nicht „15“, „@Ada“ nicht „Ada“ (`interop/same-value.ts`).
+  Eine Kennung in Based vergibt ein Import höchstens einmal (`onlyOnce`).
 - In Based auf eine andere Seite verschobene Blöcke bleiben dort, die alte Seite steht als `conflict` im Bericht. Verschiebt
   Notion einen Block, zieht er um, außer er wurde in Based geändert.
 - Seiten werden nicht gelöscht, weil sie in Notion fehlen; ein voller Lauf meldet es. In Based Gelöschtes bleibt gelöscht.
@@ -326,10 +328,11 @@ Für einen Umzug ist der HTML-Export mit dem Hybrid-Import der richtige Weg; was
 
 Code: `interop/reimport-adopt.ts` und `interop/reimport-rows.ts`, danach der gewöhnliche Abgleich in `interop/reimport-merge.ts`.
 Tests: `packages/core/test/notion-reimport-markdown.test.ts` und `notion-identity.test.ts`; zufällige Abfolgen:
-`notion-identity-random.test.ts`.
+`notion-identity-random.test.ts`. Unvollständige Exporte: `notion-proof.test.ts`, `notion-partial-values.test.ts`,
+`notion-partial-sources.test.ts` (API, Hybrid) und zufällig `notion-partial-random.test.ts`.
 
 - **Was in Based steht, behält Kennung und Platz.** Frühere Fassungen lasen eine ganzseitige Datenbank als Seite und Datenbank
-  getrennt. Kommt derselbe Export noch einmal, bleibt dieser Aufbau: Die Datenbank wird an den Notion-IDs ihrer Zeilen oder nach der
+  getrennt. Kommt derselbe Export noch einmal, bleibt dieser Aufbau: Die Datenbank wird an ihrer Notion-ID oder nach der
   Regel oben erkannt, Spalten und Optionen am Namen. Eigene Zeilen, Spalten, Ansichten und Absätze bleiben. Nur ein neuer Workspace
   bekommt den neuen Aufbau.
 - **Zeilen ohne Seite** erkennt der Import nach der Regel oben, nicht am Platz. Bekommt eine solche Zeile
@@ -337,14 +340,23 @@ Tests: `packages/core/test/notion-reimport-markdown.test.ts` und `notion-identit
   Inhalt, ihre Relationen und Dateien.
 - **Geändertes verschwindet nicht.** Fehlt eine in Based geänderte Seite oder Zeile in der Quelle, bleibt sie stehen und zählt in
   `keptLocalChanges`.
-- **Weggeräumt wird nur, was sicher weg ist.** Seiten und Datenbanken, die im Export fehlen, bleiben stehen, auch unverändert („Not in
-  this export, kept: …“). In den Papierkorb kommen nur unveränderte Zeilen, deren vollständige CSV im Export ist und sie nicht mehr
-  nennt. Entfernt werden unveränderte Blöcke einer Seite, deren Datei im Export ist; Seiten darin ziehen vorher auf die Seite um.
-  Der Bericht nennt jeweils Zahl und Grund, bei Zeilen und Seiten auch Titel (höchstens 20).
-- Wechselt eine Spalte beim neuen Lesen ihren Typ, werden auch die Werte der Zeilen umgewandelt, die bleiben. Passt einer nicht
-  in den neuen Typ, behält die Spalte ihren alten.
+- **Weggeräumt wird nur, was sicher weg ist** (`interop/reimport-clear.ts`, die eine Stelle dafür). Seiten und Datenbanken, die im
+  Export fehlen, bleiben stehen, auch unverändert („Not in this export, kept: …“). Eine Zeile kommt nur in den Papierkorb, wenn
+  der Export ihre vollständige Liste beweist und sie dort fehlt. Diesen Beweis liefert nur `X <id>_all.csv`, wenn jede Zeile der
+  Datenbank darin steht, oder eine vollständige API-Abfrage. `X.csv` ist gefiltert, eine HTML-Tabelle auch. Der Hybridimport
+  räumt keine Zeilen. Die Zeile muss außerdem unverändert sein, und nichts Eigenes darf auf sie zeigen. Entfernt werden
+  unveränderte Blöcke einer Seite, deren Datei im Export ist; Seiten darin ziehen vorher auf die Seite um. Der Bericht nennt
+  Zahl und Grund, bei Zeilen und Seiten auch Titel (höchstens 20).
+- **Was der Export nicht nennt, bleibt.** Eine einzeln exportierte Zeilenseite lässt Ort und Werte der Zeile stehen, ebenso eine
+  Spalte, die in der Ansicht ausgeblendet ist. Steht eine Zeile im Export in einer anderen Datenbank, zieht sie nur um, wenn
+  deren Liste vollständig ist. Sonst bleibt sie samt Werten, wo sie in Based steht.
+- **Spaltentypen:** Errät der Import aus einer CSV einen anderen Typ als beim letzten Mal, folgt die Spalte nur, wenn kein Wert
+  und keine Einheit verloren geht („5 €“). Sonst behält sie ihren Typ oder wird Text.
+- **Dateien** bekommen bei jedem Import eine neue Kennung. Beim Wiedererkennen einer Zeile zählen deshalb Name, Art und Größe.
 - Nicht zu unterscheiden sind Zeilen mit gleichem Titel und gleichen Werten. Wird eine Zeile ohne Seite in Based umbenannt und in
   Notion geändert, steht sie danach zweimal da.
+- **Grenze, alte Doppelungen:** Frühere Fassungen fanden zu manchen CSV-Zeilen die Seite nicht und legten beides an. Der Import
+  setzt die Seite jetzt in die Datenbank. Die alte Zeile daneben räumt er nur mit dem Beweis von oben, sonst bleibt sie stehen.
 
 ## Bekannte Grenzen
 

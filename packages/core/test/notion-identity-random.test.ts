@@ -8,19 +8,10 @@
 import { describe, expect, it } from "vitest";
 import { makeBlock, MemoryPersistence, plainText, WorkspaceStore, type Block, type DatabaseView, type PropertyValue } from "../src/index.js";
 import { bodyOf, isAlive, keyOf, liveRows, textInside, valuesText, worldMarkdown, type World, type WorldRow, type WorldTable } from "./fixtures/notion-world.js";
+import { Dice } from "./fixtures/dice.js";
 import { loadMarkdown as load, type Tree } from "./fixtures/notion-zip.js";
 
 const SEEDS = Number(process.env.SEEDS ?? 40), FIRST = Number(process.env.FIRST ?? 1), STEPS = 5;
-
-/** Xorshift, damit ein Fall sich über seine Nummer wiederholen lässt. */
-class Dice {
-  private state: number;
-  constructor(seed: number) { this.state = (seed * 2654435761) >>> 0; for (let i = 0; i < 9; i++) this.next(); }
-  next(): number { let a = this.state; a ^= a << 13; a >>>= 0; a ^= a >>> 17; a ^= a << 5; a >>>= 0; this.state = a; return a / 4294967296; }
-  below(n: number): number { return Math.floor(this.next() * n); }
-  of<T>(list: readonly T[]): T { return list[this.below(list.length)]!; }
-  chance(p: number): boolean { return this.next() < p; }
-}
 
 const LONG = "Sehr langer Titel ".repeat(90);
 const TITLES = ["", "", "C", "C++", "C#", "c", "Öl", "Ol", "O\u0308l", "👍", "👎", "👍🏽", "a-b", "ab", "a b", "a.b", "Notes", "Notes", "Notes", "Untitled", LONG + "A", LONG + "B", "Zeile eins\nZeile zwei", "Zeile einsZeile zwei", "@Notes", "x [C](y)", "1,5", "15", 'say "hi"'];

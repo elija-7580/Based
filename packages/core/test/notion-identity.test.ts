@@ -5,15 +5,16 @@
 // vermischt oder verliert, fällt am Kennzeichen jeder Zeile auf. Alles erfunden.
 import { describe, expect, it } from "vitest";
 import { makeBlock, plainText, type Block, type ImportReport, type WorkspaceStore } from "../src/index.js";
-import { differs, identify, type Identity } from "../src/interop/identity.js";
+import { identify, type Identity } from "../src/interop/identity.js";
 import { onlyOnce } from "../src/interop/reimport-adopt.js";
-import { BLUE, hexOf, idOf, inTrash, isAlive, liveRows, mainStock, RED, stockWorld, tablesShown, textInside, valuesText, withoutHome, worldMarkdown, type StockName, type World, type WorldRow, type WorldTable } from "./fixtures/notion-world.js";
+import { BLUE, FORMATS, hexOf, idOf, inTrash, isAlive, liveRows, mainStock, RED, stockWorld, tablesShown, textInside, valuesText, withoutHome, worldMarkdown, type StockName, type World, type WorldRow, type WorldTable } from "./fixtures/notion-world.js";
+import { sameHeading } from "../src/interop/row-titles.js";
+import { differs, written } from "../src/interop/same-value.js";
 import { loadMarkdown, type Tree } from "./fixtures/notion-zip.js";
 
 const row = (k: number, title: string, info: string, page: boolean): WorldRow => ({ k, title, info, page });
 const table = (n: number, title: string, rows: WorldRow[], inline = false): WorldTable => ({ n, title, rows, inline, column: "Info" });
 const world = (...tables: WorldTable[]): World => ({ home: "Hello", tables });
-const FORMATS = [["Markdown", worldMarkdown, loadMarkdown]] as const;
 const reports = (r: ImportReport, start: string) => r.warnings.filter((w) => w.startsWith(start));
 const update = (s: WorkspaceStore, title: string, f: (b: Block) => void) => s.transact("edit", (tx) => tx.update(liveRows(s).find((b) => plainText(b.text) === title)!.id, f));
 
@@ -152,18 +153,33 @@ describe("die Regel selbst", () => {
   });
 });
 
-describe("dieselbe Angabe, verschieden geschrieben", () => {
-  const id = "0123456789abcdef0123456789abcdef";
+describe("derselbe Wert (`same-value.ts`)", () => {
+  const id = "0123456789abcdef0123456789abcdef", other = "f".repeat(32);
+  const read = (v: string, dir = "Home") => written(v, { dir, isFile: (path) => path.startsWith("files/") });
+  const both = (a: string, b: string, kind?: string) => [differs(read(a), read(b, "Home/Sub"), kind), differs(read(b, "Home/Sub"), read(a), kind)];
   it.each([
-    ["Beziehung mit Klammern im Titel", `Plan (A, B) (Ordner/Plan%20(A,%20B)%20${id}.html), Zwei (../Zwei%20${id}.html)`, "Plan (A, B), Zwei"],
-    ["gekürzter Dateiname mit offener Klammer", `Plan (Teil eins) (Ordner/Plan%20(Teil%20${id}.html)`, "Plan (Teil eins)"],
-    ["Zeitzone", "May 4, 2026 9:30 AM (UTC)", "May 4, 2026 9:30 AM"],
-    ["Reihenfolge einer Mehrfachauswahl", "Rot, Blau", "Blau, Rot"],
-    ["Pfad einer Datei", "Ordner/plan.pdf", "plan.pdf"],
-    ["Pfad und Adresse", "../files/a/plan.pdf, Kopie (https://example.com/x)", "../../files/a/plan.pdf, kopie (https://example.com/x)"],
-    ["Kästchen", "Yes", "true"], ["laufende Nummer", "JOB-91", "91"], ["Formel im Text", "Wert $x/2$ hier", "Wert x/2 hier"],
-  ])("%s", (_, a, b) => { expect([differs(a, b), differs(b, a)]).toEqual([false, false]); });
+    ["Beziehung, von zwei Ordnern aus, in anderer Reihenfolge", `Plan (A, B) (Ordner/Plan%20(A,%20B)%20${id}.html), Zwei (../Zwei%20${other}.html)`, `Zwei (Zwei%20${other}.html), Plan (A, B) (../Plan%20${id}.html)`, undefined],
+    ["gekürzter Dateiname mit offener Klammer", `Plan (Teil eins) (Ordner/Plan%20(Teil%20${id}.html)`, `Plan (Teil eins) (../x/Plan%20(Teil%20${id}.html)`, undefined],
+    ["Zeitzone", "May 4, 2026 9:30 AM (UTC)", "May 4, 2026 9:30 AM", "date"],
+    ["Reihenfolge einer Mehrfachauswahl", "Rot, Blau", "Blau, Rot", "multiSelect"],
+    ["Ort einer Datei", "../files/plan.pdf", "../../files/plan.pdf", "files"],
+    ["Ort und Adresse", "../files/a/plan.pdf, Kopie (https://example.com/x)", "../../files/a/plan.pdf, Kopie (https://example.com/x)", "files"],
+    ["Link", "Name (https://example.com/x)", "[Name](https://example.com/x)", "text"],
+    ["Zahl", "1,500.0", "1500", "number"], ["Zahl mit Einheit", "$1,500", "$1500", "number"],
+    ["Kästchen", "Yes", "true", "checkbox"], ["laufende Nummer", "JOB-91", "91", "uniqueID"], ["Zeilenende", "a\r\nb", "a\nb", "text"],
+  ])("%s", (_, a, b, kind) => { expect(both(a, b, kind)).toEqual([false, false]); });
 
-  it.each([["Rot", "Blau"], ["10%", "1%"], ["Rot, Blau", "Rot"], ["JOB-91", "JOB-92"], ["a/plan.pdf", "b/plan.pdf"], ["https://example.com/a", "https://example.com/b"], ["Yes", "No"], ["5 $", "6 $"],
-    ["Kopie (https://example.com/a)", "Kopie (https://example.com/b)"], ["May 4, 2026 9:30 AM", "May 4, 2026 9:30 PM"]])("„%s“ und „%s“ bleiben verschieden", (a, b) => { expect([differs(a, b), differs(b, a)]).toEqual([true, true]); });
+  const kinds = [undefined, "text", "number", "date", "checkbox", "multiSelect", "uniqueID", "select", "files"];
+  it.each([["1,5", "15"], ["a b", "ab"], ["@Ada", "Ada"], ["3/4", "34"], ["Rot, Blau", "Rot Blau"], ["Rot, Blau", "Rot"], ["5 $", "5"], ["5 $", "6 $"], ["10%", "1%"], ["10%", "10"], ["JOB-91", "JOB-92"], ["http://x.de", "x.de"],
+    ["a/plan.pdf", "b/plan.pdf"], ["a/plan.pdf", "plan.pdf"], ["https://example.com/a", "https://example.com/b"], ["Yes", "No"], ["Kopie (https://example.com/a)", "Kopie (https://example.com/b)"], ["Wert $x/2$", "Wert x/2"],
+    ["May 4, 2026 9:30 AM", "May 4, 2026 9:30 PM"], ["May 4, 2026 9:30 AM (UTC)", "May 4, 2026 9:30 AM (GMT+2)"], [`Plan (x%20${id}.md)`, `Plan (x%20${other}.md)`]])("„%s“ und „%s“ bleiben in jeder Spalte verschieden", (a, b) => {
+    for (const kind of kinds) expect([kind, ...both(a, b, kind)]).toEqual([kind, true, true]);
+  });
+  it.each([["true", "Yes"], ["1,500", "1500"], ["Rot, Blau", "Blau, Rot"], ["JOB-91", "91"]])("„%s“ und „%s“ sind als Text nicht gleich", (a, b) => { expect([both(a, b), both(a, b, "text")]).toEqual([[true, true], [true, true]]); });
+
+  it("Titel: nur, was Notion in Seite und CSV nachweislich verschieden schreibt", () => {
+    for (const [a, b] of [["Zeile eins\nZeile zwei", "Zeile einsZeile zwei"], ["Zeile eins\nZeile zwei", "Zeile eins Zeile zwei"], ["http://x.de", "x.de"], ["lang ".repeat(300), "lang ".repeat(180)]] as const) expect([a, sameHeading(a, b), sameHeading(b, a)]).toEqual([a, true, true]);
+    for (const [a, b] of [["a b", "ab"], ["1,5", "15"], ["@Notes", "Notes"], ["C", "C++"], ["a\u00a0b", "ab"]] as const) expect([a, sameHeading(a, b), sameHeading(b, a)]).toEqual([a, false, false]);
+    expect(sameHeading("Notes", "@Notes", true)).toBe(true);
+  });
 });

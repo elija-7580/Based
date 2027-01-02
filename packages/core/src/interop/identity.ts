@@ -8,8 +8,8 @@
 //    widersprechen. Leer gegen gefüllt ist kein Widerspruch.
 // 3. Gleichnamige sind nur dann dieselben, wenn alle Werte gleich sind: dann gibt es nichts, was vermischt werden könnte.
 //    Ohne diesen Fall verdoppelte jeder erneute Import derselben Datei ihre gleichnamigen Zeilen.
-// Alles andere bleibt getrennt: lieber einmal doppelt als einmal vermischt.
-import { exactTitle, groupBy, plainLinks, plainTitle, plainWriting } from "./row-titles.js";
+// Alles andere bleibt getrennt: lieber einmal doppelt als einmal vermischt. Wann zwei Werte gleich sind: `same-value.ts`.
+import { exactTitle, groupBy, plainTitle } from "./row-titles.js";
 
 export interface Identity<A, B> {
   /** Notion-ID; `undefined`, wenn es keine gibt oder nicht feststeht, dass es eine ist. */
@@ -22,7 +22,7 @@ export interface Identity<A, B> {
   values?: { a: (a: A) => string | undefined; b: (b: B) => string | undefined };
   /** Darf dieses Paar entstehen, auch wenn Titel und Werte passen? */
   allowed?: (a: A, b: B) => boolean;
-  /** Dürfen Titel verglichen werden, die Notion in Seite und CSV verschieden schreibt (`plainTitle`)? */
+  /** Nennen zwei verschieden geschriebene Titel dieselbe Zeile (`sameHeading`)? Gefragt wird nur, was einmalig ist. */
   simplified?: (a: A, b: B) => boolean;
   /**
    * Beide Seiten stammen aus demselben Export, eine Seite gehört also sicher zu einer CSV-Zeile. Unter gleichnamigen genügt
@@ -83,38 +83,3 @@ function onlyPairs<A, B>(a: readonly A[], b: readonly B[], fits: (a: A, b: B) =>
   for (const list of forA) for (const y of list) wanted.set(y, (wanted.get(y) ?? 0) + 1);
   return a.flatMap((x, i): [A, B][] => { const [y, more] = forA[i]!; return y !== undefined && more === undefined && wanted.get(y) === 1 ? [[x, y]] : []; });
 }
-
-/** Zwei Werte als Text aus demselben oder verschiedenen Dateien eines Exports: widersprechen sie sich? */
-export function differs(a: string, b: string): boolean {
-  const x = comparable(a), y = comparable(b);
-  return x !== "" && y !== "" && x !== y && !sameList(a, b) && !sameNumber(x, y) && !linkShown(a, b) && !linkShown(b, a);
-}
-
-/**
- * Mehrere Werte in einer Zelle: jede Datei nennt sie in ihrer Reihenfolge, Dateien mit dem Pfad von sich aus („Ordner/plan.pdf“
- * und „plan.pdf“) und Adressen mit wechselndem Namen davor.
- */
-function sameList(a: string, b: string): boolean {
-  const [x, y] = [a, b].map((v) => plainParts(v)) as [string[], string[]];
-  if (x.length !== y.length || (x.length === 1 && !a.includes("/") && !b.includes("/"))) return false;
-  const left = [...y];
-  return x.every((p) => { const at = left.findIndex((q) => p === q || p.endsWith("/" + q) || q.endsWith("/" + p)); if (at >= 0) left.splice(at, 1); return at >= 0; });
-}
-const plainParts = (v: string): string[] => v.split(/,\s+/).map((part) => (/^[^()]*\((https?:\/\/[^\s()]+)\)$/.exec(part.trim())?.[1] ?? exactTitle(plainLinks(part))).replace(/\s+/gu, "")).filter((part) => part !== "");
-
-/** Eine laufende Nummer steht in der CSV mit ihrem Kürzel („JOB-91“), auf einer von Based geschriebenen Seite ohne. */
-const sameNumber = (x: string, y: string): boolean => [[x, y], [y, x]].some(([long, short]) => /^\d+$/.test(short!) && /^\p{L}[\p{L}\p{N}]*-\d+$/u.test(long!) && long!.endsWith("-" + short!));
-
-/** Die CSV nennt die Adresse eines Links, die Tabelle nur seinen Namen: dann muss alles andere ringsum gleich sein. */
-function linkShown(address: string, shown: string): boolean {
-  if (shown.includes("://") || !/https?:\/\//.test(address)) return false;
-  const [first = "", ...rest] = address.split(/https?:\/\/[^\s,;)]+/).map(comparable), text = comparable(shown), last = rest.pop() ?? "";
-  if (!text.startsWith(first) || !text.endsWith(last) || text.length < first.length + last.length) return false;
-  let at = first.length;
-  return rest.every((part) => { const found = text.indexOf(part, at); at = found + part.length; return found >= 0; }) && at <= text.length - last.length;
-}
-
-const CHECKED: ReadonlyMap<string, string> = new Map([["true", "Yes"], ["false", "No"]]);
-
-/** Ein Wert ohne das, was die Dateien eines Exports verschieden schreiben: Links, Erwähnungen, Umbrüche, Trennzeichen, Zeitzone, Formelzeichen. */
-export const comparable = (v: string): string => { const t = plainWriting(v.replace(/(\d [AP]M) \([^()]*\)/g, "$1").replace(/\$([^$\n]+)\$/g, "$1")).replace(/,/g, ""); return CHECKED.get(t) ?? t; };

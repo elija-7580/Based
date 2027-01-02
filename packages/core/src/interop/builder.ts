@@ -8,8 +8,9 @@ import type { Block, BlockProps, Database, DatabaseView, PropertyValue, RichText
 import { plainText } from "../richtext.js";
 import { keyBetween, keysBetween } from "../sortkeys.js";
 import { keyOf, type Tx, type WorkspaceStore } from "../store/store.js";
-import { changedSinceImport, IMPORT_FINGERPRINT_KEY, IMPORT_SOURCE_KEY, importFingerprint, isDerivedID } from "./importids.js";
-import { blockChanged, databaseUntouched, importedBlockFingerprint, isDatabaseContainer, keptText, joinedCopies, joinedText, keptTotal, reimportDatabases, type KeptCount } from "./reimport-merge.js";
+import { derivedID, IMPORT_FINGERPRINT_KEY, IMPORT_SOURCE_KEY } from "./importids.js";
+import { isPageLike, isTrashable, isUnchangedImport, nestedPages, rowsToClear, staysInDatabase, valuesInPlace, wasImported } from "./reimport-clear.js";
+import { blockChanged, importedBlockFingerprint, keptText, joinedCopies, joinedText, keptTotal, reimportDatabases, type KeptCount } from "./reimport-merge.js";
 
 export type AssetRef = NonNullable<BlockProps["asset"]>;
 type FileValue = { name: string; asset?: AssetRef; url?: string };
@@ -204,16 +205,22 @@ export interface ImportBuilderWire {
   createdBy: string | null;
   present?: string[];
   guessedViews?: string[];
-  partialRows?: [string, PartialRows][];
+  provenLists?: string[];
+  provenColumns?: string[];
+  unnamed?: [string, string[]][];
+  rowHeads?: RowHead[];
   sourceGroups?: SourceGroup[];
   places?: ImportPlaces;
 }
 
+/**
+ * Seite einer Zeile, deren Datenbank oder Spalten dem Export fehlen: die Eigenschaften am Anfang (Spalte, Wert), je ein Absatz „md-block“ ab 0,
+ * und wie viele Absätze mit dieser Nummerierung die Seite hat.
+ */
+export interface RowHead { page: string; lines: [string, string][]; blocks: number }
+
 /** Datenbank mit mehreren Quellen: Block der Seite und ihre Quellen (ID, Name, Datenbank), die gezeigte zuerst. */
 export interface SourceGroup { page: string; sources: { id: string; name: string; database: string }[] }
-
-/** Was über die Zeilen einer Datenbank fehlt: die CSV-Datei (Zeilen ohne Seite sind unbekannt) oder irgendwelche Zeilen. */
-export type PartialRows = "csv" | "any";
 
 export interface ImportBuilderOptions {
   createdBy?: string | null | undefined;
@@ -238,10 +245,15 @@ export class ImportBuilder {
   readonly present = new Set<string>();
   /** Verknüpfte Ansichten, deren Quelle nur über gleiche Zeilen gefunden wurde, nicht über eine Notion-ID. */
   readonly guessedViews = new Set<string>();
-  /** Datenbanken, deren Zeilen dieser Import nicht alle kennt: fehlende bleiben in Based. */
-  readonly partialRows = new Map<string, PartialRows>();
+  /** Datenbanken, von denen dieser Import beweisbar jede Zeile kennt. Nur dort räumt er fehlende weg (`reimport-clear.ts`). */
+  readonly provenLists = new Set<string>();
+  /** Datenbanken, von denen er jede Spalte kennt: nur dort heißt eine fehlende, dass es sie nicht mehr gibt. */
+  readonly provenColumns = new Set<string>();
+  /** Zeile → Spalten, zu denen der Import für sie nichts sagt (nicht: die leer sind). Ihre Werte bleiben in Based. */
+  readonly unnamed = new Map<string, ReadonlySet<string>>();
   /** Datenbanken mit mehreren Quellen; welche davon die Seite zeigt, kann wechseln. */
   readonly sourceGroups: SourceGroup[] = [];
+  readonly rowHeads: RowHead[] = [];
   private readonly lastKey = new Map<string, string>();
   /** Platzhalter-Asset-ID → Datei, die `resolveAssets` in den Asset-Speicher kopiert. */
   readonly pendingAssets = new Map<string, Pending>();
@@ -310,6 +322,8 @@ export class ImportBuilder {
 
   /** Einen Container (Seite, Block, Datenbank) als vollständig importiert markieren (`b:<id>`, `d:<id>`). */
   markComplete(parent: string) { this.complete.add(parent); }
+  /** Jede Zeile und jede Spalte dieser Datenbank steht in diesem Import. */
+  markProven(databaseID: string) { this.provenLists.add(databaseID); this.provenColumns.add(databaseID); }
 
   /** Verschiebt einen Block ans Ende eines anderen Elternteils. */
   reparent(id: string, parent: string) {
@@ -444,7 +458,7 @@ export class ImportBuilder {
     return {
       blocks: this.blocks, databases: this.databases, views: this.views, roots: this.roots, complete: [...this.complete],
       warnings: this.warnings, notes: this.notes, pendingAssets: [...this.pendingAssets].map(([id, f]): [string, Pending] => [id, { name: f.name, mime: f.mime, data: f.data ?? f.load?.() ?? new Uint8Array(0) }]), storedAssets: this.storedAssets, createdBy: this.createdBy,
-      present: [...this.present], guessedViews: [...this.guessedViews], partialRows: [...this.partialRows], sourceGroups: this.sourceGroups,
+      present: [...this.present], guessedViews: [...this.guessedViews], provenLists: [...this.provenLists], provenColumns: [...this.provenColumns], unnamed: [...this.unnamed].map(([id, c]): [string, string[]] => [id, [...c]]), sourceGroups: this.sourceGroups, rowHeads: this.rowHeads,
       ...(this.places.size > 0 ? { places: Object.fromEntries(this.places) } : {}),
     };
   }
@@ -463,7 +477,10 @@ export class ImportBuilder {
     b.storedAssets = w.storedAssets;
     for (const id of w.present ?? []) b.present.add(id);
     for (const id of w.guessedViews ?? []) b.guessedViews.add(id);
-    for (const [id, kind] of w.partialRows ?? []) b.partialRows.set(id, kind);
+    for (const id of w.provenLists ?? []) b.provenLists.add(id);
+    for (const id of w.provenColumns ?? []) b.provenColumns.add(id);
+    b.rowHeads.push(...(w.rowHeads ?? []));
+    for (const [id, columns] of w.unnamed ?? []) b.unnamed.set(id, new Set(columns));
     b.sourceGroups.push(...(w.sourceGroups ?? []));
     for (const [text, to] of Object.entries(w.places ?? {})) b.places.set(text, to);
     return b;
@@ -487,18 +504,6 @@ export class ImportBuilder {
 }
 
 // MARK: Schreiben (Swift `WorkspaceStore.commitImport`)
-
-const isPageLike = (b: Block) => b.type === "page" || b.type === "databasePage";
-
-function ownsDatabase(store: WorkspaceStore, b: Block): boolean {
-  const db = b.props?.databaseID;
-  return db !== undefined && store.databases.get(db)?.blockID === b.id;
-}
-
-/** Seite oder eigene Datenbank (kommt in den Papierkorb statt gelöscht zu werden). */
-function isTrashable(store: WorkspaceStore, b: Block): boolean {
-  return isPageLike(b) || ((b.type === "databaseInline" || b.type === "databasePage") && ownsDatabase(store, b));
-}
 
 function parentExists(store: WorkspaceStore, p: string): boolean {
   if (p === "w") return true;
@@ -533,17 +538,6 @@ function removeSubtree(store: WorkspaceStore, id: string, tx: Tx) {
   }
 }
 
-/** Seiten und eigene Datenbanken in einem Block, ohne was wiederum in ihnen liegt. */
-function nestedPages(store: WorkspaceStore, id: string): string[] {
-  const out: string[] = [], stack = [...store.children("b:" + id)].reverse();
-  while (stack.length) {
-    const cur = stack.pop()!, b = store.blocks.get(cur);
-    if (!b) continue;
-    if (isTrashable(store, b)) out.push(cur); else stack.push(...[...store.children("b:" + cur)].reverse());
-  }
-  return out;
-}
-
 /** Ein Block geht: Seiten und Datenbanken darin ziehen ans Ende der Seite, in der er stand. Nennt die verschobenen. */
 function moveNestedPagesOut(store: WorkspaceStore, id: string, tx: Tx): string[] {
   const moved = nestedPages(store, id);
@@ -568,30 +562,6 @@ function titleInReport(store: WorkspaceStore, id: string): string {
 }
 const listTitles = (titles: readonly string[]) => titles.slice(0, MAX_REPORT_TITLES).join(", ") + (titles.length > MAX_REPORT_TITLES ? ` and ${titles.length - MAX_REPORT_TITLES} more` : "") + ".";
 
-const wasImported = (store: WorkspaceStore, id: string) => {
-  const b = store.blocks.get(id);
-  return b !== undefined && importFingerprint(b) !== undefined;
-};
-
-/** `id` und alles darunter (bis zu verschachtelten Seiten) kam aus einem Import und ist seitdem unverändert. */
-function isUnchangedImport(store: WorkspaceStore, id: string): boolean {
-  const stack = [id];
-  while (stack.length) {
-    const cur = stack.pop()!;
-    const b = store.blocks.get(cur);
-    if (!b) continue;
-    if (cur !== id && isTrashable(store, b)) continue;
-    if (!wasImported(store, cur) || changedSinceImport(b)) return false;
-    // Mit einer eigenen Datenbank gingen ihre Zeilen, Spalten und Ansichten: auch dort darf nichts Eigenes stehen.
-    if (isDatabaseContainer(b) && ownsDatabase(store, b)) {
-      if (!databaseUntouched(store, b)) return false;
-      for (const r of store.children("d:" + b.props!.databaseID!)) if (store.blocks.get(r)?.trashedAt === undefined && !isUnchangedImport(store, r)) return false;
-    }
-    stack.push(...store.children("b:" + cur));
-  }
-  return true;
-}
-
 /** So viele Ziele nennt eine Zeile des Berichts höchstens. */
 const MAX_REPORT_PLACES = 50;
 
@@ -609,10 +579,11 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
   const importedIDs = new Set(builder.blocks.map((b) => b.id));
   let reimported = 0;
   /** Was bleibt, wie es in Based steht: Ziele der Hinweise im Bericht. */
-  const keptLocal: string[] = [], keptAdded: string[] = [], keptUnlisted: string[] = [], absent: string[] = [], trashedRows: string[] = [], removedBlocks: string[] = [];
+  const keptLocal: string[] = [], keptAdded: string[] = [], keptPlace: string[] = [], absent: string[] = [], trashedRows: string[] = [], removedBlocks: string[] = [];
   const joined = joinedCopies(store, builder);
   const isLive = (id: string) => store.blocks.get(id)?.trashedAt === undefined;
   const rowsOfCopies = joined.flatMap(({ copy }) => store.children("d:" + copy.id).filter(isLive));
+  const clear = rowsToClear(store, builder);
   let keptChanges: KeptCount | undefined, keptAdditions: KeptCount | undefined;
   store.transact(name, (tx) => {
     tx.preserveTimestamps = true;
@@ -620,8 +591,8 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
     const kids = store.children(parent);
     let rootKey: string | undefined = kids.length ? store.blocks.get(kids[kids.length - 1]!)?.sk : undefined;
     // Datenbanken und Ansichten zuerst, damit Blöcke auf sie zeigen können; Eigenes und Geändertes bleibt.
-    const databases = reimportDatabases(store, tx, builder);
-    const written: string[] = [];
+    const databases = reimportDatabases(store, tx, builder, clear);
+    const written: string[] = [], keptLines: Block[] = [];
     // In Based gelöschte Vorlagen bleiben gelöscht, mit ihrem Inhalt (Eltern stehen vor ihren Kindern).
     const skipped = new Set(databases.droppedTemplates);
     for (const src of builder.blocks) {
@@ -640,7 +611,14 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
         if (Object.keys(marks).length > 0) tx.update(b.id, (x) => { Object.assign(x, marks); });
         continue;
       }
-      if (roots.has(b.id)) {
+      if (existing && staysInDatabase(store, builder, b, existing)) {
+        b.parent = existing.parent;
+        b.sk = existing.sk;
+        const inPlace = valuesInPlace(store, builder, src, existing);
+        b.values = inPlace.values;
+        for (const [name, text] of inPlace.lines) keptLines.push(makeBlock({ id: derivedID(b.id, "md-head", name), type: "text", parent: "b:" + b.id, sk: "", text: `${name}: ${text}` }, now));
+        keptPlace.push(b.id);
+      } else if (roots.has(b.id)) {
         if (existing && existing.trashedAt === undefined && parentExists(store, existing.parent)) {
           b.parent = existing.parent;
           b.sk = existing.sk;
@@ -657,13 +635,13 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
       if (b.createdBy === undefined && store.userID !== null) b.createdBy = store.userID;
       if (b.updatedBy === undefined && b.createdBy !== undefined) b.updatedBy = b.createdBy;
       delete b.trashedAt;
-      databases.prepare(b);
+      databases.prepare(b, existing);
       tx.put({ kind: "block", data: cleanBlock(b) });
       written.push(b.id);
     }
     // Reimport: was in der Quelle fehlt. Seiten und Datenbanken bleiben immer: ein Export kann unvollständig sein. Weg geht
     // nur, was der Import selbst geschrieben hat, seitdem niemand geändert hat (BSD-32) und dessen Liste die Quelle
-    // vollständig nennt: Blöcke einer Seite, die sie enthält, und Zeilen einer Datenbank.
+    // vollständig nennt: Blöcke einer Seite, die sie enthält, und Zeilen nach der Regel in `reimport-clear.ts`.
     if (reimported > 0) {
       for (const p of builder.complete) {
         if (p !== "w" && !p.startsWith("b:") && !p.startsWith("d:")) continue;
@@ -674,13 +652,9 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
           if (!c || c.trashedAt !== undefined || c.props?.isTemplate === true) continue;
           if (!wasImported(store, cid)) { keptAdded.push(cid); continue; }
           if (p.startsWith("d:")) {
-            // Der Export kennt nicht alle Zeilen: dass eine fehlt, heißt nicht, dass es sie nicht mehr gibt.
-            const partial = builder.partialRows.get(p.slice(2));
-            if (partial === "any" || (partial === "csv" && isDerivedID(cid))) { keptUnlisted.push(cid); continue; }
             // In Based geändert, auch nur im Inhalt: bleibt stehen und zählt im Bericht.
-            if (!isUnchangedImport(store, cid)) { keptLocal.push(cid); continue; }
-            // Mit der Zeile gingen die Seiten und Datenbanken darin.
-            if (nestedPages(store, cid).length > 0) { absent.push(cid); continue; }
+            if (!isUnchangedImport(store, cid)) { keptLocal.push(cid); absent.push(cid); continue; }
+            if (!clear.has(cid)) { absent.push(cid); continue; }
             tx.update(cid, (x) => { x.trashedAt = now; });
             trashedRows.push(cid);
           } else if (isTrashable(store, c)) absent.push(cid);
@@ -692,6 +666,11 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
           }
         }
       }
+    }
+    for (const line of keptLines) {
+      if (store.blocks.has(line.id)) continue;
+      tx.put({ kind: "block", data: { ...line, sk: keyBetween(undefined, store.blocks.get(store.children(line.parent)[0] ?? "")?.sk) } });
+      written.push(line.id);
     }
     databases.convertRows(written);
     // Fingerabdruck dessen, was der Import geschrieben hat, so wie es gespeichert ist.
@@ -719,7 +698,7 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
   const titles = (ids: readonly string[]) => listTitles(ids.map((id) => titleInReport(store, id)));
   const copiedRows = rowsOfCopies.filter((id) => !isLive(id) && !trashedRows.includes(id));
   tell(copiedRows, (n) => `Moved ${n} unchanged row${n === 1 ? "" : "s"} of these copies to the Trash because the original has the same row${n === 1 ? "" : "s"} with the same values: ${titles(copiedRows)}`);
-  tell(keptUnlisted, (n) => `Kept ${n} row${n === 1 ? "" : "s"} from an earlier import that this export doesn't list completely.`);
+  tell(keptPlace, (n) => `Kept ${n} row${n === 1 ? "" : "s"} in ${n === 1 ? "its" : "their"} database, with all values there: this export has the page${n === 1 ? "" : "s"}, but not the complete database ${n === 1 ? "it belongs" : "they belong"} to.`);
   tell(trashedRows, (n) => `Moved ${n} unchanged row${n === 1 ? "" : "s"} to the Trash because the complete list of ${n === 1 ? "its" : "their"} database no longer has ${n === 1 ? "it" : "them"}: ${titles(trashedRows)}`);
   tell(absent, (n) => `Not in this export, kept: ${n} page${n === 1 ? "" : "s"}, row${n === 1 ? "" : "s"} or database${n === 1 ? "" : "s"}: ${titles(absent)}`);
   if (removedBlocks.length > 0) report.warnings.unshift(`Removed ${removedBlocks.length} unchanged block${removedBlocks.length === 1 ? "" : "s"} from an earlier import because ${removedBlocks.length === 1 ? "its page" : "their pages"} no longer ${removedBlocks.length === 1 ? "has it" : "have them"}.`);
