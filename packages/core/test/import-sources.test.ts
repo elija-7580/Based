@@ -5,6 +5,7 @@ import { zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { derivedID, extractTar, ImportFiles, importNotionItems, isTar, MemoryAssetSink, MemoryPersistence, plainText, WorkspaceStore, type Block, type ImportReport } from "../src/index.js";
 import { MarkdownImporter } from "../src/interop/markdown.js";
+import { uniqueNamer } from "../src/interop/foreign/table.js";
 import { parseDate } from "../src/query/value.js";
 
 const enc = new TextEncoder();
@@ -307,6 +308,18 @@ describe("Evernote", () => {
     const enex = `<?xml version="1.0" encoding="UTF-8"?><en-export><note><title>N</title><content><![CDATA[<en-note><div>before</div><en-codeblock><div>old code</div></en-codeblock><div style="--en-codeblock:true;box-sizing: border-box;"><div>line 1</div><div>line &lt;2&gt;</div></div><div>after</div></en-note>]]></content></note></en-export>`;
     const { s } = load({ "Book.enex": enex }, ["Book.enex"]);
     expect(outline(s, "b:" + named(s, "N").id)).toEqual(["text: before", "code: old code", "code: line 1\nline <2>", "text: after"]);
+  });
+});
+
+describe("Eindeutige Namen", () => {
+  it("vergibt keinen Namen, den es schon gibt", () => {
+    const name = uniqueNamer();
+    expect(["Plan (2)", "Plan", "plan", "Plan", "Plan (2)"].map(name)).toEqual(["Plan (2)", "Plan", "plan (3)", "Plan (4)", "Plan (2) (2)"]);
+  });
+  it("zwei gleichnamige Seiten neben einer „(2)“: alle drei kommen an", () => {
+    const graph = [["Plan (2)", "a"], ["Plan", "b"], ["Plan", "c"]].map(([title, string], i) => ({ title, children: [{ string, uid: `u${i}` }] }));
+    const { s, r } = load({ "graph.json": JSON.stringify(graph) }, ["graph.json"]);
+    expect(kids(s, "b:" + r.rootIDs[0]!).flatMap((p) => titles(s, "b:" + p.id)).sort()).toEqual(["a", "b", "c"]);
   });
 });
 

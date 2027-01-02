@@ -829,7 +829,8 @@ class Evaluator {
       case "month": return num(local(0).getMonth() + 1);
       case "year": return num(local(0).getFullYear());
       case "dateAdd": case "dateSubtract": {
-        const dv = { ...d(0) };
+        // Der gespeicherte Kalendertag gehört zum alten Datum; bliebe er stehen, setzte `resolveDate` die Verschiebung zurück.
+        const { day: _day, endDay: _endDay, ...dv } = d(0);
         const amount = int(1) * (name === "dateSubtract" ? -1 : 1);
         const [unit, factor] = unitOf(s(2));
         const perUnit: Record<CalendarUnit, number> = { year: 31_556_952, month: 2_629_746, day: 86_400, hour: 3_600, minute: 60, second: 1, nanosecond: 1e-9 };
