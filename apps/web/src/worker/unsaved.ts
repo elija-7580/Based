@@ -4,15 +4,16 @@
 // Änderungen, die beim Schließen noch unterwegs waren (Journal in localStorage, client.ts). Gesichert wird je
 // zusammenhängende Bearbeitung der Ausgangsstand, das Ergebnis und die Löschungen. Beim nächsten Start gilt sie nur dort,
 // wo inzwischen nichts anderes geschehen ist; was sich widerspricht, kommt als Kopie auf eine eigene Seite.
-import { compareStamps, derivedID, insertPage, keysBetween, mergeBlockEdit, plainText, recordKey, WorkspaceStore, type Block, type RecordKeyString, type Stamp, type WireRecord } from "@based/core";
+import { compareStamps, derivedID, insertPage, keysBetween, mergeBlockEdit, plainText, recordKey, singleRelations, WorkspaceStore, type Block, type RecordKeyString, type Stamp, type WireRecord } from "@based/core";
 import { sameText, withEdit } from "./apart.js";
-import { stampKey, stampOf, type UnsavedEdit } from "./unsavedEdits.js";
+import { stampKey, stampOf, versionKey, type UnsavedEdit } from "./unsavedEdits.js";
 
 /** Was von einer Bearbeitung jetzt noch gilt. `lost`: Blöcke, deren Text sonst verschwände. */
 export function stillValid(store: WorkspaceStore, edit: UnsavedEdit): { upserts: WireRecord[]; deletions: RecordKeyString[]; lost: Block[] } {
-  const base = new Map(edit.expected.map((r) => [recordKey(r), r] as const)), seen = new Set(edit.seen);
+  const base = new Map(edit.expected.map((r) => [recordKey(r), r] as const)), seen = new Set(edit.seen), versions = edit.versions && new Set(edit.versions);
+  const own = (now: WireRecord) => (versions ? versions.has(versionKey(now)) : seen.has(stampKey(stampOf(now))));
   const ours = new Set(edit.upserts.map(recordKey));
-  const untouched = (now: WireRecord, before: WireRecord | undefined) => seen.has(stampKey(stampOf(now))) || (before !== undefined && WorkspaceStore.sameContent(now, before));
+  const untouched = (now: WireRecord, before: WireRecord | undefined) => own(now) || (before !== undefined && WorkspaceStore.sameContent(now, before));
   const newer = (r: WireRecord, than: Stamp | undefined) => !than || (!!stampOf(r) && compareStamps(stampOf(r)!, than) > 0);
   const upserts: WireRecord[] = [], lost: Block[] = [];
   for (const r of edit.upserts) {
@@ -20,17 +21,19 @@ export function stillValid(store: WorkspaceStore, edit: UnsavedEdit): { upserts:
     const typed = r.kind === "block" && plainText(r.data.text).trim() !== "" && !(before?.kind === "block" && sameText(before.data.text, r.data.text));
     if (now) {
       if (WorkspaceStore.sameContent(now, r)) continue;
+      // Hier steht schon eine spätere eigene Fassung: Diese kam an, und danach ging es weiter.
+      if (own(now) && stampOf(r) && compareStamps(stampOf(now)!, stampOf(r)!) > 0) continue;
       if (untouched(now, before)) { upserts.push(r); continue; }
       if (r.kind === "block" && now.kind === "block" && before?.kind === "block") {
-        const old = before.data.text;
+        const old = before.data.text, single = singleRelations(store, r.data.id);
         // Steht das Getippte schon darin, war es angekommen, und danach ging es weiter.
         if (typed && !sameText(withEdit({ before: old, after: r.data.text }, now.data.text), now.data.text)) {
-          const both = mergeBlockEdit(before, r, now);
+          const both = mergeBlockEdit(before, r, now, single);
           if (both) upserts.push({ ...both, data: { ...both.data, stamp: store.clock.now() } } as WireRecord);
           else lost.push(r.data);
           continue;
         }
-        const both = mergeBlockEdit({ kind: "block", data: { ...before.data, text: now.data.text } } as WireRecord, { kind: "block", data: { ...r.data, text: now.data.text } } as WireRecord, now);
+        const both = mergeBlockEdit({ kind: "block", data: { ...before.data, text: now.data.text } } as WireRecord, { kind: "block", data: { ...r.data, text: now.data.text } } as WireRecord, now, single);
         if (both) { if (!WorkspaceStore.sameContent(both, now)) upserts.push({ ...both, data: { ...both.data, stamp: store.clock.now() } } as WireRecord); continue; }
       }
       if (newer(r, stampOf(now))) upserts.push(r);
@@ -48,6 +51,8 @@ export function stillValid(store: WorkspaceStore, edit: UnsavedEdit): { upserts:
     return { upserts: [], deletions: [], lost: texts };
   }
   const deletions = edit.deletions.filter((k) => { const now = store.record(k); return !!now && untouched(now, base.get(k)); });
+  // Die Zeile hat seither jemand geändert: Dann bleibt sie mit allem, was auf sie zeigt.
+  if (edit.discards && store.blocks.has(edit.discards) && !deletions.includes(`block:${edit.discards}`)) return { upserts: [], deletions: [], lost };
   return { upserts, deletions, lost };
 }
 

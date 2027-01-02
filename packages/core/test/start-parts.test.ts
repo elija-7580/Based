@@ -31,6 +31,13 @@ describe("Teile des Startskripts", () => {
     expect(all.filter((f) => f === "zod" || /^query\/(engine|calendar)|formula/.test(f))).toEqual([]);
   });
 
+  // Der Store-Worker öffnet die Datei, zeigt die Gliederung und nimmt Änderungen an; rechnen lassen erst Agenten und Suche.
+  it.each(["query/rows.ts", "store/database-ops.ts", "store/links.ts", "store/live.ts", "store/outline.ts", "store/pages.ts", "store/row-match-ops.ts"])(
+    "%s bindet für den Start des Store-Workers weder Abfragen mit Formeln noch den HTML-Leser ein", (file) => {
+      const all = [...reached(join(src, file))];
+      expect(all.filter((f) => /^query\/(engine|formula)|^interop\/html/.test(f))).toEqual([]);
+    });
+
   it("erkennt die Einbindung über Umwege", () => {
     expect(reached(join(src, "index.ts"))).toContain("zod");
   });
