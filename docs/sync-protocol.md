@@ -62,6 +62,11 @@ applies in both directions:
   a pull brings a version the other device wrote before it could have seen this one. A change that reaches the server
   between that pull and the push is caught by `seen` (see `POST /sync/v2/push`). An older client keeps last writer
   wins on its side; if it pushes a stale edit that is older than the server's version, that edit is still lost.
+  A block edited before its last version was confirmed keeps that version as "not confirmed". Nobody knows whether it
+  reached the server, so it is a merge base only for a version whose `had` names it. Otherwise the later stamp wins as a
+  whole. While a block has only such versions, the push leaves it out of `seen`: naming the server's version would claim
+  that this device's version contains it. If the very first push has at most 200 records, the version it sends replaces
+  those and counts without `had`, as before.
 - **Cells with several entries, and events** (27 Dec 2026): both are part of that merge; nothing on the wire changes and
   the server takes no part. A client from before keeps taking the later cell or event as a whole.
   - Tags, people, files and linked rows merge by entry: additions of both sides stay, an entry is gone if one side removed
