@@ -4,7 +4,7 @@
 
 [Funktionskatalog](README.md) · [Prüfprotokoll](pflege.md) · [Heute offen auf GitHub](https://github.com/elija-7580/Based/issues?q=is%3Aissue%20is%3Aopen)
 
-[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **212 offen, 28 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
+[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **214 offen, 28 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
 
 ## Reihenfolge
 
@@ -377,6 +377,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#625](https://github.com/elija-7580/Based/issues/625) Chat öffnet nach dem Schließen der Einstellungen manchmal nicht mit ⌘J | [server-model.spec.ts](../../apps/web/e2e/server-model.spec.ts) | Teilnachweis | Esc und unmittelbar danach ⌘J in beiden Browsern wiederholen. |
 | [#649](https://github.com/elija-7580/Based/issues/649) Based für Windows und Linux | [platforms.md](../../docs/platforms.md) | Praxisnachweis offen | Pakete für beide Systeme bauen und Installation sowie Update prüfen. |
 | [#1025](https://github.com/elija-7580/Based/issues/1025) Mac-App: eigenen Server aus der App aktualisieren | [server-update.spec.ts](../../apps/web/e2e/server-update.spec.ts) | Praxisnachweis offen | Pakete mit BASED_SERVER_PACKAGES freigeben, dann ein Update mit der gebauten Mac-App an einem echten Server durchführen, auch mit Ruhezustand. |
+| [#1036](https://github.com/elija-7580/Based/issues/1036) Server-Update: Scheitert ein Schritt direkt nach dem Tausch der Web-App, läuft der alte Server mit der neuen Web-App | [update-scripts.test.mjs](../../ci/update-scripts.test.mjs) · [server-update-script.test.mjs](../../apps/desktop/test/server-update-script.test.mjs) | Teilnachweis | Nach jedem gescheiterten oder abgebrochenen Schritt liegen der vorige Inhalt des Web-Ordners (auch ein leerer oder einer mit anderen Dateien) und sein Rückweg wieder an ihrem Platz. Gelingt das nicht oder ist die Sicherung beschädigt, gilt das Update als unterbrochen, und nichts davon geht verloren. Nach dem Merge den vollen Lauf auf main prüfen und das Ticket abgleichen. |
 
 ## iPhone und iPad
 

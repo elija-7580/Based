@@ -30,7 +30,7 @@ und neuer Version, den Rest macht der Server. Auf dem Mac braucht es dafür wede
 | Sending the new version (Based so lange offen lassen) | Paket kommt an, Prüfsummen und laufender Stand werden noch einmal verglichen |
 | Saving your data | geprüfte Sicherung nach `/root/based-pre-update-…` |
 | Preparing / Building the new version | neue Quelle neben der alten, Image wird gebaut, der alte Server läuft weiter |
-| Restarting and checking | Neustart, Prüfung von Health, MCP und Daten, sonst zurück auf den alten Stand |
+| Restarting and checking | Neustart, Prüfung von Health, MCP und Daten, Tausch der Web-App, sonst alles zurück auf den alten Stand |
 | Finishing up | Aufräumen |
 
 **Beim Senden muss Based offen bleiben.** Endet die App vorher oder reißt die Verbindung ab, hört die Übertragung auf, und auf
@@ -42,6 +42,10 @@ Paket vielleicht noch.
 Danach läuft der Auftrag losgelöst von der Verbindung. Die App darf schließen, der Mac schlafen, das Netz wegfallen: Beim nächsten
 Öffnen fragt sie den Server nach dem wahren Stand. Während des Neustarts steht am Sync „Server updating“ statt „Offline“.
 Bricht der Server selbst mitten im Update ab, zeigt die App „Interrupted“. Ein neuer Versuch stellt zuerst den alten Stand her; Zeile und Rückfrage sagen das.
+Das gilt auch, wenn nach einem Fehler der alte Server wieder läuft, sich seine Web-App aber nicht zurücklegen ließ: Die Sicherung
+bleibt liegen, und der nächste Versuch holt es nach. Zurück kommt genau das, was vorher im Web-Ordner lag, auch wenn er leer war
+oder nur andere Dateien hielt. Passt die Sicherung nicht zur Inhaltsliste von vor dem Tausch, ändert das Update dort nichts und
+bleibt unterbrochen. Den Weg von Hand nennt `update.log`.
 Zurück auf die vorige Version geht es weiter mit `scripts/update.sh rollback-server`.
 
 ## Warum so
