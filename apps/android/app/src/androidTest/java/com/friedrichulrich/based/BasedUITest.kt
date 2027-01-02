@@ -1094,6 +1094,8 @@ class BasedUITest {
         press("chat-send", "Send")
         check(find("Allow", 10) != null, "No request for the page")
         photo("72c-request")
+        // For half a second a new request takes no finger.
+        pause(1.0)
         row("Allow")
         check(find("The list is ready", 10) != null, "No answer")
         photo("72d-answer")
