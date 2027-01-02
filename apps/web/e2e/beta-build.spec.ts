@@ -18,6 +18,9 @@ import { fullShell } from "./full-shell.js";
 const BETA = process.env.BASED_CHANNEL === "beta";
 const SHOTS = "test-results/screens/";
 
+/** Aus dem Auftrag von „Prepare it“ (home/prepareTask.ts): steht nur im Agenten-Teil der Checkliste. */
+const PREPARE = "Only prepare this task";
+
 test.skip(!BETA, "nur mit BASED_CHANNEL=beta (Beta-Build)");
 
 async function fresh(playwright: Parameters<Parameters<typeof test>[2]>[0]["playwright"], browserName: "chromium" | "webkit" | "firefox", baseURL: string, theme: "light" | "dark") {
@@ -308,7 +311,7 @@ test("Beta-Build: Start, Seite und Datenbank laden keinen Chat- oder Agenten-Cod
     const offenders: string[] = [];
     for (const [url, body] of scripts) {
       const text = await body;
-      for (const marker of ["anthropic-version", "api.anthropic.com", "edit_blocks", "draw_board", "save_skill"]) {
+      for (const marker of ["anthropic-version", "api.anthropic.com", "edit_blocks", "draw_board", "save_skill", PREPARE]) {
         if (text.includes(marker)) offenders.push(`${url.split("/").pop()}: ${marker}`);
       }
       // Review 2026-11-19: Küstenlinien der Karten-Ansicht (map/land.ts, 26 kB gzip) erst mit der ersten Karte
@@ -336,6 +339,37 @@ test("Beta-Build: die Offline-Liste enthält alles, was ihre Dateien fest einbin
     }
   }
   expect(missing).toEqual([]);
+});
+
+// Die Seite fordert den Agenten-Teil der Checkliste nie an, der Offline-Worker legte ihn trotzdem ab. Hier zählt, was er
+// wirklich geholt hat, nicht was in der Liste steht.
+test("Beta-Build: der Offline-Worker holt die Checkliste, aber nicht ihren Agenten-Teil", async ({ playwright, browserName, baseURL }) => {
+  test.skip(browserName !== "chromium", "Liste und Worker sind in beiden Browsern dieselben Dateien");
+  const { page, close } = await fresh(playwright, browserName, baseURL!, "light");
+  try {
+    await fullShell(page.context());
+    await page.goto("/");
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 30_000 }).toBe(true);
+    const { stored, known } = await page.evaluate(async (marker) => {
+      const found: { file: string; prepares: boolean }[] = [];
+      for (const key of (await caches.keys()).filter((k) => k.startsWith("based-shell-v1:"))) {
+        const cache = await caches.open(key);
+        for (const request of (await cache.keys()).filter((r) => /\.m?js$/.test(r.url))) {
+          const text = await (await cache.match(request))!.text();
+          found.push({ file: request.url.split("/").pop()!, prepares: text.includes(marker) });
+        }
+      }
+      // Gegenprobe: Den Teil gibt es, und er trägt den gesuchten Text.
+      const path = /"(assets\/prepareTask-[^"]+\.js)"/.exec(await (await fetch("/based-sw.js")).text())?.[1];
+      return { stored: found, known: !!path && (await (await fetch("/" + path)).text()).includes(marker) };
+    }, PREPARE);
+    expect(known).toBe(true);
+    expect(stored.some((s) => s.file.startsWith("FirstDaysList-"))).toBe(true);
+    expect(stored.filter((s) => s.prepares).map((s) => s.file)).toEqual([]);
+  } finally {
+    await close();
+  }
 });
 
 // #1013: Die Einstellungen brauchen AI-Code und öffnen in der Beta offline noch nicht. Bis dahin steht dort die Fehlerseite,

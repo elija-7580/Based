@@ -78,6 +78,14 @@ describe("Based web app", () => {
     for (const needed of [home, agent, shared]) expect(manifest).toContainEqual([needed, hash]);
     for (const later of [chat, land, ai]) expect(manifest).toContainEqual([later, hash, "lazy"]);
   });
+  it("leaves the agent part of the first-days checklist out of the beta install", () => {
+    const [list, prepare] = ["assets/FirstDaysList-abcdefgh.js", "assets/prepareTask-abcdefgh.js"] as const;
+    const code: Record<string, string> = { [list]: 'const p=()=>import("./prepareTask-abcdefgh.js");' };
+    const manifest = (channel: string): string[][] => shellManifest([list, prepare], channel, () => hash, (path) => code[path] ?? "");
+    expect(manifest("beta")).toContainEqual([list, hash]);
+    expect(manifest("beta")).toContainEqual([prepare, hash, "lazy"]);
+    expect(manifest("dev")).toContainEqual([prepare, hash]);
+  });
   it("downloads a deferred view only on first use, with integrity and offline reuse", async () => {
     const map = "assets/land-abcdefgh.js";
     const { event, load, caches, put, fetch } = setup(shellManifest([map], "beta", () => hash));

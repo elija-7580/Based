@@ -45,6 +45,14 @@ describe("firstDaysView", () => {
     expect(done(view({ task: early, mark: { ...mark, preparedAt: MON } }))).toEqual(["setup"]);
   });
 
+  it("am ersten Tag erledigt und am zweiten nur bearbeitet: der festgehaltene Tag zählt, nicht die letzte Änderung", () => {
+    const edited = { ...open, title: "Agenda (final)", done: true, changedMs: at(5, 10) };
+    expect(view({ now: at(5, 11), task: edited, mark: { ...mark, doneAt: at(4, 20) } })).toMatchObject({ again: "early", done: 1 });
+    expect(view({ now: at(6, 11), task: { ...edited, changedMs: at(6, 10) }, mark: { ...mark, doneAt: at(5, 8) } }).again).toBeUndefined();
+    // Ein gespeicherter Stand von früher kennt den Tag nicht: dann bleibt es bei der letzten Änderung.
+    expect(done(view({ now: at(5, 11), task: edited }))).toEqual(["setup", "plan", "finish"]);
+  });
+
   it("verschobenes Datum gilt; nach vorn auf heute oder ohne Datum bleibt es bei morgen", () => {
     expect(view({ now: at(5, 9), task: { ...open, dueMs: at(8, 14) } })).toMatchObject({ opensAt: at(8), open: false });
     expect(view({ task: { ...open, dueMs: at(4) } }).opensAt).toBe(TUE);
@@ -75,6 +83,13 @@ describe("firstDays", () => {
     firstDays.check("members", true);
     expect(firstDaysDue()).toBe(false);
     expect(kept.size).toBe(0);
+  });
+
+  it("ein Build ohne die Liste zeigt sie auch dann nicht, wenn die Seite sie verlangt", () => {
+    vi.stubGlobal("__BASED_FIRST_DAYS__", false);
+    vi.stubGlobal("__basedFirstDays", true);
+    expect(firstDaysOn()).toBe(false);
+    expect(firstDays.start(MON)).toBe(false);
   });
 
   it("ausgeschaltet: kein Merker, und ein früherer zeigt nichts", () => {
@@ -132,6 +147,25 @@ describe("firstDays", () => {
     firstDays.update({ guide: "team" });
     firstDays._reset();
     expect(firstDays.get()?.checked).toEqual(["members"]);
+  });
+
+  it("bleibt bis zum Ende des Tages, für den zuletzt geplant wurde", () => {
+    const late: FirstDaysMark = { startedAt: at(1, 12), task: { id: "T", at: at(14, 18) } };
+    expect(firstDaysShown(late, at(15, 23, 59))).toBe(true);
+    expect(firstDaysShown(late, at(16))).toBe(false);
+    expect(firstDaysShown({ ...late, task: { id: "T", at: at(2) } }, at(15))).toBe(false);
+  });
+
+  it("eine zurückgestellte Uhr verlängert sie nicht über 14 Tage hinaus: was in der Zukunft liegt, beginnt jetzt", () => {
+    firstDays.set({ startedAt: at(400), task: { id: "T", at: at(401) }, doneAt: at(402) });
+    firstDays.trim(MON);
+    firstDays._reset();
+    expect(firstDays.get()).toEqual({ startedAt: MON, task: { id: "T", at: MON }, doneAt: MON });
+    expect(firstDaysShown(firstDays.get(), at(18))).toBe(false);
+    // Sonst bleibt alles, wie es war.
+    const was = firstDays.get();
+    firstDays.trim(TUE);
+    expect(firstDays.get()).toBe(was);
   });
 
   it("verschwindet nach 14 Tagen; ein unlesbarer Merker zeigt nichts", () => {

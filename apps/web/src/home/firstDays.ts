@@ -5,10 +5,11 @@
 // Heute planen und vorbereiten lassen, morgen erledigen. Was erledigt ist, sagt die Aufgabe selbst und ihr Lauf, nicht
 // der Klick in der Liste; so zählt es auch, wenn jemand sie im Bereich Tasks abhakt.
 //
-// An, außer der Build schaltet sie aus (BASED_FIRST_DAYS=off, vite.config.ts); ein Test nimmt `__basedFirstDays`. Der
-// Merker entsteht nur am Ende des Einstiegs (Welcome.tsx, App.tsx). Wer Based schon länger benutzt oder ein Gerät an
-// einen gefüllten Workspace koppelt, hat keinen und sieht die Liste nie (#624). Er liegt nur auf diesem Gerät
-// (localStorage), nichts davon verlässt es: keine Workspace-Records, kein Zählen.
+// An, außer der Build schaltet sie aus (BASED_FIRST_DAYS=off, vite.config.ts); ein Test schaltet sie mit
+// `__basedFirstDays = false` ab, einschalten kann die Seite sie nicht. Der Merker entsteht nur am Ende des Einstiegs
+// (Welcome.tsx, App.tsx). Wer Based schon länger benutzt oder im Einstieg an einen gefüllten Workspace koppelt, hat
+// keinen und sieht die Liste nie (#624). Er liegt nur auf diesem Gerät (localStorage), nichts davon verlässt es: keine
+// Workspace-Records, kein Zählen.
 import { dayStart, type DueState } from "@based/brain/home";
 
 import { workspaceKey } from "../shell/localWorkspace.js";
@@ -20,8 +21,8 @@ const KEY = workspaceKey("based.firstDays");
 export const FIRST_DAYS_MAX = 14;
 
 export function firstDaysOn(): boolean {
-  const forced = (globalThis as { __basedFirstDays?: unknown }).__basedFirstDays;
-  return typeof forced === "boolean" ? forced : typeof __BASED_FIRST_DAYS__ !== "boolean" || __BASED_FIRST_DAYS__;
+  const built = typeof __BASED_FIRST_DAYS__ !== "boolean" || __BASED_FIRST_DAYS__;
+  return built && (globalThis as { __basedFirstDays?: unknown }).__basedFirstDays !== false;
 }
 
 const guideSteps = ["members", "contacts", "client", "connections", "deal", "project", "agents", "sidebar"] as const;
@@ -33,8 +34,12 @@ export interface FirstDaysMark {
   startedAt: number;
   /** Die geplante Aufgabe (Zeile in Tasks) und wann sie geplant wurde. */
   task?: { id: string; at: number };
-  /** Ein Agent hat diese geplante Aufgabe fertig vorbereitet; eine neu geplante beginnt ohne. */
+  /** Der Lauf, den „Prepare it“ für diese Aufgabe gestartet hat. Andere Aufträge an der Aufgabe zählen hier nicht. */
+  prepareRun?: string;
+  /** Dieser Lauf hat die geplante Aufgabe fertig vorbereitet; eine neu geplante beginnt ohne. */
   preparedAt?: number;
+  /** Seit wann die geplante Aufgabe erledigt ist, so wie die Liste es zuerst sah. Spätere Änderungen an ihr zählen nicht. */
+  doneAt?: number;
   finishedAt?: number;
   hidden?: boolean;
   /** Nur die zusätzlichen Wegweiser auf diesem Gerät. Ohne Auswahl bleibt der persönliche Einstieg. */
@@ -56,7 +61,7 @@ export interface FirstDaysView {
 export function firstDaysView({ mark, task, prepared, ai, now }: { mark: FirstDaysMark; task: DueState | null | undefined; prepared: boolean; ai: boolean; now: number }): FirstDaysView {
   // „Morgen“ zählt ab dem Planen: Wer die Aufgabe noch am selben Tag abhakt, hat keinen zweiten Tag.
   const nextDay = mark.task && dayStart(mark.task.at, 1);
-  const again = !mark.task ? undefined : task === null ? "gone" as const : task?.done && task.changedMs < nextDay! ? "early" as const : undefined;
+  const again = !mark.task ? undefined : task === null ? "gone" as const : task?.done && (mark.doneAt ?? task.changedMs) < nextDay! ? "early" as const : undefined;
   const planned = !!mark.task && !again;
   const finished = planned && !!task?.done;
   const steps = [
@@ -77,7 +82,7 @@ function parse(raw: string | null | undefined): FirstDaysMark | undefined {
     if (!v || !time(v.startedAt)) return undefined;
     const checked = guideSteps.filter(step => Array.isArray(v.checked) && v.checked.includes(step));
     return { startedAt: v.startedAt, ...(checked.length ? { checked } : {}), ...(v.guide === "freelance" || v.guide === "team" ? { guide: v.guide } : {}), ...(v.task && typeof v.task.id === "string" && time(v.task.at) ? { task: { id: v.task.id, at: v.task.at } } : {}),
-      ...(time(v.preparedAt) ? { preparedAt: v.preparedAt } : {}), ...(time(v.finishedAt) ? { finishedAt: v.finishedAt } : {}), ...(v.hidden === true ? { hidden: true } : {}) };
+      ...(typeof v.prepareRun === "string" ? { prepareRun: v.prepareRun } : {}), ...(time(v.preparedAt) ? { preparedAt: v.preparedAt } : {}), ...(time(v.doneAt) ? { doneAt: v.doneAt } : {}), ...(time(v.finishedAt) ? { finishedAt: v.finishedAt } : {}), ...(v.hidden === true ? { hidden: true } : {}) };
   } catch {
     return undefined;
   }
@@ -114,6 +119,13 @@ export const firstDays = {
     const was = this.get();
     if (was) this.set(Object.fromEntries(Object.entries({ ...was, ...patch }).filter(([, v]) => v !== undefined)) as unknown as FirstDaysMark);
   },
+  /** Was nach einer zurückgestellten Uhr in der Zukunft liegt, beginnt jetzt; sonst bliebe die Liste bis dahin und 14 Tage länger. */
+  trim(now = Date.now()): void {
+    const was = this.get();
+    if (!was || Math.max(was.startedAt, was.task?.at ?? 0, was.doneAt ?? 0) <= now) return;
+    this.update({ startedAt: Math.min(was.startedAt, now), ...(was.task ? { task: { ...was.task, at: Math.min(was.task.at, now) } } : {}),
+      ...(was.doneAt === undefined ? {} : { doneAt: Math.min(was.doneAt, now) }) });
+  },
   check(step: GuideStep, done: boolean): void {
     const checked = new Set(this.get()?.checked);
     if (done) checked.add(step);
@@ -134,9 +146,9 @@ export const firstDays = {
   _reset(): void { cache = null; },
 };
 
-/** Gehört die Liste gerade auf den Bildschirm? */
+/** Gehört die Liste gerade auf den Bildschirm? Eine geplante Aufgabe hält sie bis zum Ende des Tages danach. */
 export const firstDaysShown = (mark: FirstDaysMark | undefined, now: number): mark is FirstDaysMark =>
-  !!mark && !mark.hidden && now < dayStart(mark.startedAt, FIRST_DAYS_MAX);
+  !!mark && !mark.hidden && now < Math.max(dayStart(mark.startedAt, FIRST_DAYS_MAX), mark.task ? dayStart(mark.task.at, 2) : 0);
 
 /** Für die Startseite ohne KI (PageView.tsx): Nur dann lohnt es, die Liste zu laden. */
 export const firstDaysDue = (): boolean => firstDaysOn() && firstDaysShown(firstDays.get(), Date.now());

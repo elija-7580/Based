@@ -36,7 +36,7 @@ function withImports(scripts: readonly string[], read: (path: string) => string)
 // beta they open offline only after they were opened online once.
 export function shellManifest(files: string[], channel: string | undefined, hash: (path: string) => string, read: (path: string) => string = () => "") {
   const ai = /^assets\/(?:tools|aiConfig|cloudTools|mcp)-/;
-  const named = /^assets\/(?:tools|aiConfig|connection|land|cloudTools|mcp|Agent[A-Z]\w*|Chat[A-Z]\w*|CliChats|CodingScreen|PhoneAsk|ProjectChat|TaskSession)-[a-zA-Z0-9_-]{8}\.m?js$/;
+  const named = /^assets\/(?:tools|aiConfig|connection|land|cloudTools|mcp|Agent[A-Z]\w*|Chat[A-Z]\w*|CliChats|CodingScreen|PhoneAsk|ProjectChat|TaskSession|prepareTask)-[a-zA-Z0-9_-]{8}\.m?js$/;
   const scripts = channel === "beta" ? files.filter((path) => /^assets\/[^/]+\.m?js$/.test(path)) : [];
   const needed = withImports(scripts.filter((path) => !named.test(path)), read);
   return shellFiles(files).map((path) => {

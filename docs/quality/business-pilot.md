@@ -34,7 +34,7 @@ Ergänzende Einzeltests sind [Einstieg](../../apps/web/e2e/first-days.spec.ts), 
 
 ## Grenzen des Einstiegs #737
 
-Die Home-Checkliste erscheint im Desktoplayout nach dem Einstieg, höchstens 14 Tage. „Personal“ ist die Vorgabe. „Freelancer or founder“ und „Team“ zeigen zusätzliche Wege zu bestehenden Bereichen. Die Auswahl gilt auf diesem Gerät im jeweiligen Browserspeicher. Sie verändert weder Vorlagen noch Berechtigungen, Konten oder Workspace-Daten. Ein Wechsel erfordert keine Migration. Unter Settings → Sidebar lassen sich Bereiche aus- und einblenden. Die Checkliste lässt sich ausblenden und direkt per Undo zurückholen.
+Die Home-Checkliste erscheint im Desktoplayout nach dem Einstieg, 14 Tage lang oder bis zum Ende des Tages, für den zuletzt eine Aufgabe geplant wurde. „Personal“ ist die Vorgabe. „Freelancer or founder“ und „Team“ zeigen zusätzliche Wege zu bestehenden Bereichen. Die Auswahl gilt auf diesem Gerät im jeweiligen Browserspeicher. Sie verändert weder Vorlagen noch Berechtigungen, Konten oder Workspace-Daten. Ein Wechsel erfordert keine Migration. Unter Settings → Sidebar lassen sich Bereiche aus- und einblenden. Die Checkliste lässt sich ausblenden und direkt per Undo zurückholen.
 
 Ein geöffneter Bereich zählt nicht als erledigter Schritt. Für Projekte muss in diesem Einstieg KI eingeschaltet sein. Einladungen und geteilte Verbindungen hängen von Server und Rechten ab. Die Telefonansicht hat diese Checkliste nicht. Die Abnahme auf Mac und iPhone, der Workspace-Wechsel und der vollständige Kunden- und Teamablauf bleiben offen.
 

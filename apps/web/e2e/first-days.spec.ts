@@ -20,7 +20,8 @@ const test = base.extend({
 // Bilder in allen Größen brauchen länger als der Test selbst.
 if (process.env.BASED_SCREENSHOTS) test.setTimeout(90_000);
 
-const DAY = 86_400_000;
+/** Jetzt, um ganze Kalendertage verschoben: Bei der Zeitumstellung hat ein Tag keine 24 Stunden. */
+const inDays = (days: number): Date => { const d = new Date(); d.setDate(d.getDate() + days); return d; };
 const SIZES = [[1280, 820], [900, 600], [1728, 1000]] as const;
 type Browsers = Record<"chromium" | "webkit" | "firefox", BrowserType>;
 type Client = { command: (c: Record<string, unknown>) => Promise<unknown>; completeDue: (id: string) => Promise<boolean>; agents: (q: Record<string, unknown>) => Promise<unknown> };
@@ -37,7 +38,7 @@ async function fresh(playwright: Browsers, browserName: keyof Browsers, baseURL:
     if (localStorage.getItem("based.ai.enabled") === null) localStorage.setItem("based.ai.enabled", String(agents));
   }, [on, ai] as const);
   const page = ctx.pages()[0] ?? (await ctx.newPage());
-  await page.clock.install({ time: Date.now() - DAY });
+  await page.clock.install({ time: inDays(-1) });
   await page.addLocatorHandler(page.getByTestId("workspace-start"), async () => { await page.getByRole("button", { name: "Start on this device" }).click(); });
   await page.goto("/");
   await ready(page);
@@ -52,7 +53,7 @@ const list = (page: Page) => page.getByTestId("first-days");
 const step = (page: Page, id: string) => list(page).locator(`[data-step=${id}]`);
 const doneSteps = (page: Page) => list(page).locator("[data-done]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.step));
 const taskID = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem("based.firstDays")!) as { task: { id: string } }).task.id);
-const nextDay = (page: Page) => page.clock.setSystemTime(new Date());
+const nextDay = (page: Page) => page.clock.setSystemTime(inDays(0));
 
 async function plan(page: Page, title = "Write the agenda for Thursday") {
   await list(page).getByLabel("Task for tomorrow").fill(title);
@@ -238,16 +239,19 @@ test("noch am selben Tag erledigt oder gelöscht: neu planen; am nächsten Tag z
     // Zurückgeholt gilt sie wieder
     await page.evaluate((row) => (globalThis as unknown as Globals).__based.client.command({ op: "restore", ids: [row] }), second);
     await expect(step(page, "plan")).toContainText("Call the printer");
-    // Tags darauf außerhalb der Liste erledigt, ohne den Agenten: fertig, der ausgelassene Schritt bleibt offen
-    await page.evaluate(() => {
+    // Tags darauf außerhalb der Liste erledigt, ohne den Agenten: fertig, der ausgelassene Schritt bleibt ohne Haken
+    await page.evaluate((at) => {
       const m = JSON.parse(localStorage.getItem("based.firstDays")!) as { task: { at: number } };
-      m.task.at = Date.now() - 86_400_000;
+      m.task.at = at;
       localStorage.setItem("based.firstDays", JSON.stringify(m));
-    });
-    await page.evaluate((row) => (globalThis as unknown as Globals).__based.client.completeDue(row), second);
+    }, inDays(-1).getTime());
     await page.reload();
     await ready(page);
-    await expect(list(page)).toContainText("3 of 4 done");
+    await expect(step(page, "finish").getByRole("button", { name: "Mark done" })).toBeVisible();
+    await page.evaluate((row) => (globalThis as unknown as Globals).__based.client.completeDue(row), second);
+    await expect(list(page).getByRole("heading", { name: "All done" })).toBeVisible();
+    await expect(list(page).getByRole("status")).toHaveText("All done");
+    await expect(step(page, "prepare")).toContainText(", skipped");
     expect(await doneSteps(page)).toEqual(["setup", "plan", "finish"]);
     await list(page).getByRole("button", { name: "Close checklist" }).click();
     await expect(list(page)).toHaveCount(0);
@@ -279,10 +283,16 @@ test("fragt der Agent zurück, steht die Frage darüber und der Schritt gilt nic
   const { page, close } = await fresh(playwright, browserName, baseURL!);
   try {
     await plan(page);
-    await page.evaluate((row) => (globalThis as unknown as Globals).__based.client.agents({ op: "createRun", data: {
-      kind: "subagent", status: "needsYou", agentID: "00000000-0000-4000-8000-0000000a6e17", title: "Write the agenda", instructions: "Write the agenda", taskRowID: row,
-      approval: { callID: "c1", name: "create_page", arguments: { title: "Agenda" }, input: "{\"title\":\"Agenda\"}" },
-    } }), await taskID(page));
+    // Als hätte „Prepare it“ diesen Lauf gestartet: Die Liste kennt nur den, den sie sich gemerkt hat.
+    await page.evaluate(async (row) => {
+      const run = await (globalThis as unknown as Globals).__based.client.agents({ op: "createRun", data: {
+        kind: "subagent", status: "needsYou", agentID: "00000000-0000-4000-8000-0000000a6e17", title: "Write the agenda", instructions: "Write the agenda", taskRowID: row,
+        approval: { callID: "c1", name: "create_page", arguments: { title: "Agenda" }, input: "{\"title\":\"Agenda\"}" },
+      } }) as { id: string };
+      const m = JSON.parse(localStorage.getItem("based.firstDays")!) as Record<string, unknown>;
+      localStorage.setItem("based.firstDays", JSON.stringify({ ...m, prepareRun: run.id }));
+      dispatchEvent(new StorageEvent("storage", { key: "based.firstDays" }));
+    }, await taskID(page));
     await expect(step(page, "prepare")).toContainText("Waiting for your answer under Needs you");
     expect(await doneSteps(page)).toEqual(["setup", "plan"]);
     await expect(step(page, "prepare").getByRole("button")).toHaveCount(0);
@@ -298,7 +308,7 @@ test("ausblenden mit Undo; nach 14 Tagen verschwindet sie von selbst", async ({ 
     await expect(list(page)).toHaveCount(0);
     await page.getByRole("button", { name: "Undo" }).first().click();
     await expect(list(page)).toBeVisible();
-    await page.clock.setSystemTime(new Date(Date.now() + 14 * DAY));
+    await page.clock.setSystemTime(inDays(14));
     await page.reload();
     await ready(page);
     await expect(page.getByTestId("home")).toBeVisible();

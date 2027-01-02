@@ -45,7 +45,12 @@ export default defineConfig({
   preview: { port: 4173, strictPort: true },
   // Teile unter 2 kB legt Rollup mit Nachbarn zusammen, soweit das keine Nebenwirkungen verschiebt: Jede kleine Datei
   // reiht sich beim Start vor den Store-Worker ein (HTTP/1.1, sechs Verbindungen) und hält ihn auf.
-  build: { rollupOptions: { output: { experimentalMinChunkSize: 2000 } } },
+  // „Prepare it“ bleibt für sich: Kommt dort etwas dazu, das Home fest einbindet, legt die Beta den Agenten-Teil doch mit ab.
+  build: { rollupOptions: { output: {
+    experimentalMinChunkSize: 2000,
+    onlyExplicitManualChunks: true,
+    manualChunks: (id) => id.endsWith("/src/home/prepareTask.ts") ? "prepareTask" : undefined,
+  } } },
   // BSD-153: Store-Worker als ES-Modul (SQLite-WASM lädt sein .wasm relativ zum Modul).
   worker: { format: "es", plugins: () => [separateWorkerEntry()] },
   optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },
