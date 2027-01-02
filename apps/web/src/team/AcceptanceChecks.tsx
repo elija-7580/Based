@@ -2,11 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { reviewVerdictLabel } from "@based/brain";
 import { BasedButton, BasedDialog, BasedField, BasedLinkRow, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import { useRunWritten } from "../home/RunWritten.js";
 import type { PageReplica, StoreClient } from "../worker/client.js";
 import "./acceptanceChecks.css";
 import { manualChecks, pageRevision, validCheck, type Criterion, type ManualCheck } from "./acceptanceEvidence.js";
+import { verdictsOn, type CriterionVerdict } from "./planReviewModel.js";
+import { AgentVerdict, PlanReviews, usePlanReviews } from "./PlanReviews.js";
 
 const labels = { unchecked: "Unchecked", stale: "Outdated", confirmed: "Manually confirmed", failed: "Manual check failed" };
 const artifacts = [
@@ -25,9 +28,11 @@ function ReviewNote({ proof, outdated }: { proof: NonNullable<Criterion["receipt
   </section>;
 }
 
-function ManualReview({ item, client, close, record }: {
+function ManualReview({ item, verdicts, client, close, record }: {
   client: StoreClient;
   item: Criterion;
+  /** Urteile unabhängiger Prüfungen: eigene Herkunft, nie eine eigene Abnahme. */
+  verdicts: readonly CriterionVerdict[];
   close: () => void;
   record: (item: Criterion, check: ManualCheck, page?: PageReplica) => boolean;
 }) {
@@ -69,6 +74,7 @@ function ManualReview({ item, client, close, record }: {
     <section className="manual-check-detail">
       <p className="t-desc">Your own check, kept in this tab. Reloading clears it. It grants no approval.</p>
       {proof && <ReviewNote proof={proof} outdated={item.status === "stale"} />}
+      {verdicts.map(v => <AgentVerdict key={v.progress.runID} verdict={v} />)}
       {item.previous.length > 0 && <>
         <BasedButton label={history ? "Hide earlier checks" : "Show earlier checks"} variant="ghost" onClick={() => setHistory(!history)} />
         {history && [...item.previous].reverse().map((entry, index) =>
@@ -94,11 +100,32 @@ function ManualReview({ item, client, close, record }: {
   </BasedDialog>;
 }
 
-export function AcceptanceChecks({ client, planID, runID }: { client: StoreClient; planID: string; runID?: string }) {
+interface AcceptanceChecksProps {
+  client: StoreClient;
+  planID: string;
+  /** Nur Kriterien und Prüfung dieses Laufs. */
+  runID?: string;
+}
+
+/** Stand in der Zeile. Ein Urteil eines Agenten steht neben der eigenen Prüfung und ersetzt sie nicht. */
+function rowMeta(item: Criterion, verdicts: readonly CriterionVerdict[]): string {
+  const shown = verdicts.find(v => v.criterion.verdict !== "met") ?? verdicts[0];
+  if (!shown?.criterion.verdict) return labels[item.status];
+  const verdict = shown.progress.state === "stale" ? "outdated" : reviewVerdictLabel(shown.criterion.verdict).toLowerCase();
+  return `Review: ${verdict} · ${labels[item.status]}`;
+}
+
+/** Abnahme eines Plans oder Laufs: unabhängige Prüfung, darunter die eigene. */
+export function AcceptanceChecks(props: AcceptanceChecksProps) {
+  return <><PlanReviews {...props} /><ManualChecks {...props} /></>;
+}
+
+function ManualChecks({ client, planID, runID }: AcceptanceChecksProps) {
   const book = manualChecks(client);
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const revision = useSyncExternalStore(book.subscribe, book.revision);
   const items = useMemo(() => book.read(planID, runID), [book, planID, runID, state, revision]);
+  const reviews = usePlanReviews(client, planID);
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState<Criterion>();
   if (!items.length) return null;
@@ -110,11 +137,11 @@ export function AcceptanceChecks({ client, planID, runID }: { client: StoreClien
   return <section className="manual-checks" aria-label="Manual checks" data-testid="manual-checks">
     <BasedLinkRow label="Manual checks" meta={summary} expanded={open} onClick={() => setOpen(!open)} />
     {open && items.map(item => <BasedLinkRow key={item.id} label={item.title} snippet={runID ? undefined : item.step}
-      meta={labels[item.status]} onClick={() => setShown(item)} />)}
+      meta={rowMeta(item, verdictsOn(reviews, item.runID, item.title))} onClick={() => setShown(item)} />)}
     {current && shown && (current.version !== shown.version || current.receipt !== shown.receipt ?
       <BasedDialog open title="Review changed" onClose={() => setShown(undefined)}>
         <p>Reopen this criterion to check the latest result.</p>
       </BasedDialog> :
-      <ManualReview client={client} item={shown} close={() => setShown(undefined)} record={book.record} />)}
+      <ManualReview client={client} item={shown} verdicts={verdictsOn(reviews, shown.runID, shown.title)} close={() => setShown(undefined)} record={book.record} />)}
   </section>;
 }

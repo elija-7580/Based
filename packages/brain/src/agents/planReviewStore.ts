@@ -127,6 +127,25 @@ export function renewalBlock(r: Rec<RunData>): string | undefined {
   return block ? `“${name}” can't run again. ${block}` : undefined;
 }
 
+/** Was ein Mensch bei einer Prüfung auslösen kann, die das Ergebnis nicht freigibt. */
+export interface ReviewNextStep {
+  kind: "rework" | "again";
+  /** Läufe, die dafür neu starten. */
+  runs: Rec<RunData>[];
+  /** Warum das gerade nicht geht. */
+  block?: string;
+}
+
+/** Der nächste Schritt zu einer Prüfung, nach denselben Regeln wie `planReopening`. `undefined`: nichts zu entscheiden. */
+export function reviewNextStep(run: Rec<RunData>, runs: readonly Rec<RunData>[]): ReviewNextStep | undefined {
+  const { state, steps } = reviewDecision(run, new Map(runs.map((r) => [r.id, r])));
+  if (!run.data.planID || !validReview(run.data.review) || state === "waiting" || state === "released") return undefined;
+  const affected = affectedRuns(steps.length ? steps : [run.id], run.data.planID, runs);
+  const block = affected.map(renewalBlock).find(Boolean);
+  // Wer noch wartet, beginnt nicht neu: Er läuft danach zum ersten Mal.
+  return { kind: steps.length ? "rework" : "again", runs: affected.filter((r) => r.data.status !== "queued"), ...(block ? { block } : {}) };
+}
+
 /** Setzt einen Lauf auf „wartet“ zurück, als wäre er neu. Nur für den Schreibweg in store.ts. */
 export function renewRun(d: RunData, rework?: RunRework): void {
   d.status = "queued";

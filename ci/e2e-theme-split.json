@@ -255,6 +255,9 @@
   "Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 390 - {theme}",
   "Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - {theme}"
  ],
+ "plan-review.spec.ts": [
+  "Plans: unabhängige Prüfung sperrt, verlangt Nacharbeit und gibt frei ({theme})"
+ ],
  "plan-usage.spec.ts": [
   "Abo-Verbrauch: Warnung ab 80 %, Balken in Runtimes ({theme})"
  ],

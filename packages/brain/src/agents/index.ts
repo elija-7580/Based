@@ -34,6 +34,7 @@ export { checkTodo, createTask, githubIssueRowID, mirrorIssueTask, todoToTask, w
 export * from "./graph.js";
 export * from "./planReview.js";
 export { readReviewAnswer, reviewPrompt, reviewReport, reviewVerdictLabel } from "./planReviewVerdict.js";
+export { reviewNextStep, reviewStartProblem, type ReviewNextStep } from "./planReviewStore.js";
 export { REQUEST_REWORK, REVIEW_AGAIN } from "./delegation.js";
 export * from "./workflows.js";
 export { repeatSuccessorID, repeatTask, type RepeatResult } from "./taskRepeat.js";

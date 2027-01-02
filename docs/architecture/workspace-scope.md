@@ -97,6 +97,9 @@ und erbt deshalb auch, wenn eine App sie gespeichert hat. Die Herkunft eines Tex
 einer Teiländerung bleibt sie. Dafür speichert der Server Prüfsummen von Wörtern und kurzen Wortfolgen, keinen Text
 (`server_work_source`). Gleiche Wortfolgen im neuen Text zählen vorsichtshalber weiter als fremd.
 
+Eine unabhängige Prüfung im Projektplan erbt von jedem geprüften Lauf, Nacharbeit vom Prüflauf und ihrem eigenen früheren
+Ergebnis ([Prüfung](../../packages/brain/test/plan-review-sources.test.ts)).
+
 Ein wartender Lauf, den niemand mit dem nötigen Recht ausgelöst hat, endet als „Cancelled“ mit dem Grund im Ergebnis.
 
 Mail, Kalenderkonten, verbundene Dienste, kDrive, Zugänge, Browser, freigegebene Ordner und Geräte sind Anmeldungen

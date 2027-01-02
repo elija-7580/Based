@@ -310,6 +310,23 @@ Der Zeitstempel `server_capture_voice.since` erlaubt Änderungen der Sprachregel
 
 `agentRun.props.run.via` (28. 12. 2026, optional, offene Aufzählung, heute nur `"mail"`): eine Nachricht im Gespräch mit dem Hauptagenten kam nicht aus der App. Nur für die Anzeige. Ältere Versionen lassen das Feld stehen. Die Adresse selbst und welche Mail schon übergeben wurde, stehen im Mail-Zwischenspeicher des Servers (`mail_meta`, `mail_to_agent`), nicht im Workspace. Keine Migration.
 
+### Unabhängige Prüfung in Projektplänen (2. 1. 2027)
+
+Alles optional und additiv, keine Migration. Entscheidung und Lesart stehen in `packages/brain/src/agents/planReview.ts`.
+
+- **Plan.** Ein Knoten in `agentPlan.props.plan.nodes` kann `review: true` tragen. Er selbst und jeder Schritt, der von ihm
+  abhängt, führen in `dependsOn` zusätzlich den Sperreintrag `review:<Knoten>`. Anzeigen und Modelle lesen die Vorgänger
+  über `planDependencies`, dort fehlen die Sperreinträge.
+- **Lauf.** `agentRun.props.run.review` am Prüflauf enthält `v: 1`, `gate` (sein Sperreintrag), optional `goal`, `steps`
+  (geprüfte Läufe), `criteria` (`id`, `runID`, `title`), `key` (Stand beim Start) und `outcome` (`key`, `at`, `items` mit
+  `id`, `verdict`, `reason`, `evidence`). Ohne Urteil nennt `problem` den Grund. `verdict` ist `met`, `rework` oder `unclear`.
+  Ein unlesbarer Wert sperrt wie ein fehlender.
+- **Geprüfter Schritt.** `reviewed: true` hält sein Ergebnis länger als eine Vorschau. `rework` enthält `v: 1`, `reviewID`,
+  `at`, `notes` (`title`, `reason`) und optional `previous`, das Ergebnis vor der Nacharbeit.
+- **Ältere Versionen.** Sie suchen zum Sperreintrag einen Lauf, finden keinen und starten den Schritt nicht. Ein Prüfschritt
+  und alles dahinter bleiben dort stehen, auch wenn der Prüflauf `done` meldet. Der Server prüft vor jeder Übernahme selbst.
+- **Alte Pläne.** Ohne `review` gilt das bisherige Verhalten. Kein Lauf gilt nachträglich als geprüft.
+
 ### Schreibziele von Agenten (18.12.2026)
 
 `agentProfile.props.agent.writeScope` ist optional. Form `{pages: string[], databases: {id: string, resultPropertyID?: string}[]}`. Kennungen sind exakt und vererben sich nicht auf Unterseiten. Ohne Eintrag bleibt die Ergebnisrückgabe für zugewiesene Tracker-Aufgaben bestehen. Zwei leere Listen erteilen keine Schreibziele. Nur ein leeres Textfeld der zugewiesenen Zeile darf die Antwort aufnehmen. Der Ergebnisblock verwendet die vorhandene Autorentabelle aus BSD-522. Keine Umschreibung alter Einträge.

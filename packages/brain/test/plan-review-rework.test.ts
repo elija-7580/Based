@@ -2,10 +2,18 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Gezielte Nacharbeit nach einer unabhängigen Prüfung (ADR 0020): Nur der bemängelte Zweig beginnt neu, und nur auf Bitte.
 import { describe, expect, it } from "vitest";
-import { localBackend, parsePlan, planProgress, reviewStamp, runsByID, TaskRunner } from "../src/index.js";
+import { localBackend, parsePlan, planProgress, reviewNextStep, reviewStamp, runsByID, TaskRunner, type ReviewNextStep } from "../src/index.js";
 import { actions, answer, device, MET, REWORK_TEXT, startedPlan, team, type StepID } from "./planReviewSetup.js";
 
 const stampOf = (s: ReturnType<typeof startedPlan>) => reviewStamp(s.agents.run(s.run("check"))!, runsByID(s.agents.runs()));
+
+/** Was die Oberfläche zu dieser Prüfung anbietet, mit den Schritten statt der Läufe. */
+function offered(s: ReturnType<typeof startedPlan>): (Omit<ReviewNextStep, "runs"> & { steps: string[] }) | undefined {
+  const next = reviewNextStep(s.agents.run(s.run("check"))!, s.agents.runs());
+  if (!next) return undefined;
+  const { runs, ...rest } = next;
+  return { ...rest, steps: runs.map((r) => r.data.planNodeID ?? "").sort() };
+}
 
 /** Zwei Zweige sind fertig, die Prüfung schickt den Bericht zurück. */
 function reworkNeeded() {
@@ -129,6 +137,42 @@ describe("Nacharbeit", () => {
     expect(s.claim("text")).toBe(false);
     s.agents.updateProject(s.project.id, { status: "active" });
     expect(s.claim("text")).toBe(true);
+  });
+});
+
+describe("Angebot an den Menschen", () => {
+  it("nennt genau die Läufe, die danach neu beginnen", () => {
+    const s = reworkNeeded();
+    expect(offered(s)).toEqual({ kind: "rework", steps: ["check", "text"] });
+    s.agents.reopenReview(s.run("check"), stampOf(s));
+    for (const id of ["text", "check"] as const) expect(s.data(id)).toMatchObject({ status: "queued", retryCount: 1 });
+    for (const id of ["data", "side", "publish"] as const) expect(s.data(id).retryCount).toBeUndefined();
+    expect(offered(s)).toBeUndefined();
+  });
+
+  it("bei unklarem oder fehlendem Urteil beginnt nur die Prüfung neu", () => {
+    const unclear = startedPlan();
+    unclear.work();
+    unclear.review(answer([{}, {}, { verdict: "unclear", reason: "The device check is still open." }]));
+    expect(offered(unclear)).toEqual({ kind: "again", steps: ["check"] });
+
+    const bare = startedPlan();
+    bare.work();
+    bare.review("Everything looks good!");
+    expect(bare.decision().state).toBe("manual");
+    expect(offered(bare)).toEqual({ kind: "again", steps: ["check"] });
+  });
+
+  it("nennt den Grund, wenn ein Schritt nicht wiederholt werden darf, und bietet nach der Freigabe nichts an", () => {
+    const wrote = reworkNeeded();
+    wrote.end("text", { writeAttempt: "mail_send" });
+    expect(offered(wrote)).toMatchObject({ kind: "rework", block: expect.stringContaining("mail_send") });
+
+    const open = startedPlan();
+    expect(offered(open)).toBeUndefined();
+    open.work();
+    open.review(MET);
+    expect(offered(open)).toBeUndefined();
   });
 });
 

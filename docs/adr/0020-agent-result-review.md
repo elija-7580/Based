@@ -4,7 +4,7 @@
 # ADR 0020 · Unabhängige Prüfung von Agentenergebnissen
 
 **Vorgeschlagen am 1. Januar 2027.** Gilt zunächst für ausdrücklich ausgewählte Projektpläne.
-Dieser Vorschlag ändert weder bestehende Aufträge noch das Datenformat.
+Die [Umsetzung](#stand-der-umsetzung-2-januar-2027) ergänzt optionale Felder und lässt bestehende Aufträge unverändert.
 
 Ein Agent vergleicht drei Angebote. Der Prüfer stellt fest, dass bei einem Angebot die Versandkosten fehlen.
 Beide Läufe sind technisch erfolgreich beendet. Der Vergleich bleibt fachlich offen. Based soll den fehlenden
@@ -125,6 +125,28 @@ Testorte sind [Plangraph](../../packages/brain/test/agent-graph.test.ts),
 [Rückgabe](../../packages/brain/test/agents-delegation.test.ts),
 [Projektabläufe](../../packages/brain/test/workflows.test.ts) und
 [Wiederanlauf](../../apps/server/test/project-team-restart.test.ts). Die Tabelle beschreibt neue Sollfälle.
+
+## Stand der Umsetzung (2. Januar 2027)
+
+Beide Schritte sind für neue Projektpläne umgesetzt. Die gemeinsame Entscheidung trifft
+[`reviewDecision`](../../packages/brain/src/agents/planReview.ts). Planansicht, Scheduler, `claimRun`, Wiederaufnahme und
+die [Übernahme am Server](../../apps/server/src/run-claims.ts) lesen sie.
+
+- **Schutz vor älteren Ausführern.** Geschützte Schritte tragen in `dependsOn` einen Sperreintrag. Eine ältere App findet
+  dazu keinen Lauf und startet den Schritt nicht ([Datenformat](../data-format.md)).
+- **Geprüfter Stand.** Der Prüflauf merkt sich beim Start eine Kennung aus Ziel, Kriterien, Auftrag und vollständigem
+  Ergebnis. Passt sie nicht mehr, verfällt das Urteil. Zu lange Ergebnisse gehen an den Menschen, gekürzt wird nicht.
+- **Nacharbeit.** Nur auf Anforderung, nur für die bemängelten Schritte, die Arbeit darauf und die zugehörige Prüfung.
+  Schritte mit einem versuchten Schreibzugriff bleiben stehen und brauchen einen neuen Auftrag.
+
+Offen bleiben:
+
+- Die strenge Bindung der menschlichen Abnahme an alle Ergebnisse folgt aus #917. Bis dahin gilt der bisherige Vergleich
+  der Rückgabe. Eine ältere App kann die Abnahme schon anbieten, sobald der Prüflauf beendet ist.
+- Gespeicherte Abläufe übernehmen noch keine Prüfung.
+- Workspace-Seiten, die der Prüfer zusätzlich liest, sind nicht an eine Fassung gebunden.
+- Bearbeitet eine ältere App einen Entwurf, können die Sperreinträge fehlen. Aktuelle Ausführer und der Server lehnen
+  solche Läufe ab. Ein älterer Ausführer ohne aktuellen Server erkennt das nicht.
 
 ## Herkunft und Abwägung
 
