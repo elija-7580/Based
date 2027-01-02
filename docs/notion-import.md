@@ -42,6 +42,14 @@ Seiten über die API.
   ein Import dazwischen es nicht nannte. Woran der Import das erkennt, steht in
   [data-format.md](data-format.md) („Erneuter Import · Merkfelder“). Bei Importen von vor dem 26.12.2026 bleibt im Zweifel
   die Fassung in Based; der Bericht nennt die Anzahl.
+- **Im Zweifel nie zusammenführen** (HTML und Markdown, GitHub #622). Zeilen ohne Notion-ID erkennt ein Import an der
+  gemerkten Kennung, dann am genauen Titel, den sie beim letzten Import hatten, bei gleichen Titeln an ihren Werten. Der
+  vereinfachte Titel (Umbrüche, Leerzeichen, „@“ und Pfade erwähnter Seiten) gilt nur zwischen Seite und CSV und nur, wenn er
+  auf beiden Seiten einmal vorkommt. Umlaute, Emojis und Satzzeichen unterscheiden Titel. Eine in Based geänderte Zeile ohne
+  Notion-ID gilt nur als dieselbe, wenn die Quelle sie noch mit den Werten des letzten Imports nennt; sonst bleibt sie stehen,
+  und die Zeile der Quelle kommt als neue dazu. Gleichnamige Datenbanken unterscheidet ihr Inhalt, nicht Name, Spalten oder
+  Reihenfolge; ohne eindeutige Übereinstimmung entsteht eine neue. Der Bericht zählt Erkanntes („Recognized …“) und Offenes
+  („… can’t be told apart …“, „… added as new …“). Code: `reimport-rows.ts`, `reimport-adopt.ts`, `row-files.ts`.
 - In Based auf eine andere Seite verschobene Blöcke bleiben dort, die alte Seite steht als `conflict` im Bericht. Verschiebt
   Notion einen Block, zieht er um, außer er wurde in Based geändert.
 - Seiten werden nicht gelöscht, weil sie in Notion fehlen; ein voller Lauf meldet es. In Based Gelöschtes bleibt gelöscht.

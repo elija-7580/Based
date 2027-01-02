@@ -21,7 +21,6 @@ import { decodeTextBytes, parseDelimited, sniffDelimiter } from "./file-preview.
 import { STATUS_NEGATED, cleanTitle, NotionHTMLImporter, parseNotionNumber } from "./notion-html.js";
 import { toRichText } from "./runs.js";
 import { extractZip, ImportCancelled, isExportPart, isZip, type ZipLimits } from "./zip.js";
-import { markdownFileName } from "./markdown-export.js";
 import { isBoardFileName, isExcalidrawMarkdown } from "./board-import.js";
 import { findObsidianVault, ObsidianImporter, splitFrontmatter } from "./obsidian-import.js";
 import { EnexImporter } from "./enex-import.js";
@@ -31,6 +30,8 @@ import { DocxImporter } from "./docx-import.js";
 import { convertForeignExport } from "./foreign/index.js";
 import { FILE_COLUMN, HINT } from "./foreign/table.js";
 import { extractTar } from "./tar.js";
+import { matchRowFiles } from "./row-files.js";
+import { exactTitle, groupBy, plainTitle } from "./row-titles.js";
 import { databaseDescription, fileTokens, isAttachmentPath, isNotionMarkdownExport, isNotionName, linkPropertyFiles, plainMentions, sourceCSV, teamspaceID, type SortLine } from "./notion-markdown-layout.js";
 
 /** Prüfung Pass 37: Dateiendung → Blockart für alleinstehende Datei-Links im Markdown. */
@@ -550,22 +551,27 @@ class MarkdownNotionImporter {
     }
   }
 
-  /** Mehrere Tabellen, ein Ordner: eine Zeilenseite gehört zur Tabelle mit ihrem Titel und den meisten ihrer Spalten. */
+  /** Mehrere Tabellen, ein Ordner: eine Zeilenseite gehört zur Tabelle mit ihrem Titel, den meisten ihrer Spalten und ihren Werten. */
   private assignRowPages(folder: string, csvs: string[]) {
     const tables = csvs.map((csv) => {
       const [header = [], ...rows] = decodeCSV(this.files.readStrictText(csv) ?? this.legacyText(csv) ?? "");
-      return { csv, header, titles: new Set(rows.map((r) => looseTitle(this.titleText(r[0] ?? "", dirname(csv))))) };
+      const titled = rows.map((cells) => ({ cells, title: this.titleText(cells[0] ?? "", dirname(csv)) }));
+      return { csv, header, exact: groupBy(titled, (r) => exactTitle(r.title)), plain: groupBy(titled, (r) => plainTitle(r.title)) };
     });
+    let unsure = 0;
     for (const f of this.files.list(folder)) {
       if (extname(f).toLowerCase() !== "md" || isDir(this.files, f) || this.descriptions.has(f)) continue;
-      const title = looseTitle(this.rowHeading(f) ?? cleanTitle(basename(f)));
-      let best = tables[0]!, bestScore = -1;
-      for (const t of tables) {
-        const score = (t.titles.has(title) || (title === "untitled" && t.titles.has("")) ? 1000 : 0) + this.propertyLines(f, t.header).size;
-        if (score > bestScore) { best = t; bestScore = score; }
-      }
-      this.rowOwner.set(f, best.csv);
+      const title = this.rowHeading(f) ?? cleanTitle(basename(f));
+      const scores = tables.map((t) => {
+        const lines = this.propertyLines(f, t.header), exact = t.exact.get(exactTitle(title));
+        return [exact ? 2 : t.plain.has(plainTitle(title)) ? 1 : 0, lines.size, sharedValues(lines, t.header, exact ?? t.plain.get(plainTitle(title)) ?? [])];
+      });
+      const order = (x: number, y: number) => scores[y]!.map((n, i) => n - scores[x]![i]!).find((d) => d !== 0) ?? 0;
+      const ranked = tables.map((_, i) => i).sort(order);
+      if (order(ranked[0]!, ranked[1]!) === 0) unsure += 1;
+      this.rowOwner.set(f, tables[ranked[0]!]!.csv);
     }
+    if (unsure > 0) this.warn(`${cleanTitle(basename(folder)) || "A database"}: ${unsure} row page${unsure === 1 ? "" : "s"} could belong to more than one of its data sources and ${unsure === 1 ? "was" : "were"} added to the first`);
   }
 
   /** Titel ohne die Exportpfade erwähnter Seiten. */
@@ -1149,52 +1155,16 @@ class MarkdownNotionImporter {
     this.report.databases += 1;
 
     // Zeilenseiten mit Inhalt liegen im Ordner neben der CSV.
-    const rowFiles = new Map<string, string[]>();
-    const allRowFiles: string[] = [];
-    const folder = this.childFolder(p);
-    if (folder !== undefined) {
-      for (const f of this.files.list(folder).sort(comparePaths)) {
-        if (extname(f).toLowerCase() !== "md" || isDir(this.files, f) || this.descriptions.has(f) || (this.rowOwner.get(f) ?? p) !== p) continue;
-        // BSD-661: Schlüssel in NFC – der Zeilentitel aus der CSV und der Dateiname können verschiedene Formen haben
-        const k = cleanTitle(basename(f)).normalize("NFC");
-        rowFiles.set(k, [...(rowFiles.get(k) ?? []), f]);
-        allRowFiles.push(f);
-      }
-    }
-    // Abnahme F3: die Datei einer Zeile finden. Notion kürzt Dateinamen und ersetzt Sonderzeichen; passt der Name
-    // nicht, zählt die Überschrift in der Datei („# Titel“). Bei gleichem Titel gewinnt die Datei, deren
-    // Eigenschaftszeilen zur CSV-Zeile passen – sonst bekäme eine Zeile den Inhalt ihrer Namensschwester.
-    const taken = new Set<string>();
-    let byLoose: Map<string, string[]> | undefined, byHeading: Map<string, string[]> | undefined, byLooseHeading: Map<string, string[]> | undefined;
-    const index = (key: (f: string) => string | undefined) => {
-      const m = new Map<string, string[]>();
-      for (const f of allRowFiles) { const k = key(f); if (k !== undefined && k !== "") m.set(k, [...(m.get(k) ?? []), f]); }
-      return m;
-    };
     const names = header.map((h) => h);
-    const pickRowFile = (rowTitle: string, r: string[]): string | undefined => {
-      const free = (list: string[] | undefined) => (list ?? []).filter((f) => !taken.has(f) && !this.consumed.has(f));
-      let c = free(rowFiles.get(markdownFileName(rowTitle).normalize("NFC")));
-      if (c.length === 0) c = free(rowFiles.get(rowTitle.normalize("NFC")));
-      if (c.length === 0 && rowTitle !== "") c = free((byLoose ??= index((f) => looseTitle(cleanTitle(basename(f))))).get(looseTitle(rowTitle)));
-      if (c.length === 0) c = free((byHeading ??= index((f) => this.rowHeading(f)?.normalize("NFC"))).get((rowTitle === "" ? "Untitled" : rowTitle).normalize("NFC")));
-      // Ein gekürzter Dateiname und ein Leerzeichen am Ende des Titels: ohne Satzzeichen vergleichen.
-      if (c.length === 0 && looseTitle(rowTitle) !== "") c = free((byLooseHeading ??= index((f) => looseTitle(this.rowHeading(f) ?? ""))).get(looseTitle(rowTitle)));
-      if (c.length <= 1) return c[0];
-      let best = c[0]!, bestScore = -1;
-      for (const f of c) {
-        const lines = this.propertyLines(f, names);
-        let score = 0, text: string | undefined;
-        names.forEach((n, ci) => {
-          const v = trimSpaces(r[ci] ?? "");
-          if (ci === 0 || v === "") return;
-          // Ein mehrzeiliger Wert steht nicht in einer Zeile: dann muss die Datei ihn ganz enthalten.
-          if (lines.get(n) === v || (v.includes("\n") && (text ??= looseTitle(this.files.readStrictText(f) ?? "")).includes(looseTitle(v)))) score += 1;
-        });
-        if (score > bestScore) { best = f; bestScore = score; }
-      }
-      return best;
-    };
+    const titleAt = (r: readonly string[]) => (this.notionExport ? this.titleText(r[0] ?? "", dirname(p)) : r[0] ?? "");
+    const folder = this.childFolder(p);
+    const allRowFiles = (folder === undefined ? [] : this.files.list(folder).sort(comparePaths))
+      .filter((f) => extname(f).toLowerCase() === "md" && !isDir(this.files, f) && !this.descriptions.has(f) && (this.rowOwner.get(f) ?? p) === p);
+    const { files: rowFiles, unsure } = matchRowFiles(rows.map((r) => ({ title: titleAt(r), cells: r })), allRowFiles.filter((f) => !this.consumed.has(f)).map((f) => ({
+      path: f, name: cleanTitle(basename(f)), heading: this.rowHeading(f), lines: () => this.propertyLines(f, names), text: () => this.files.readStrictText(f) ?? "",
+    })), names);
+    if (unsure > 0) this.warn(`${db.title === "" ? "A database" : db.title}: ${unsure} rows have the same title and values that don’t tell their pages apart — compare them`);
+    const taken = new Set<string>();
     const near = this.resolver(dirname(p));
     const resolve = (target: string) => near(target) ?? this.resolveBySuffix(target);
     const relCells = new Map<string, { rowID: string; links: RelationLink[] }[]>();
@@ -1220,11 +1190,11 @@ class MarkdownNotionImporter {
         const v = parseCSVValue(prop.type === "text" && this.notionExport ? this.titleText(r[ci]!, dirname(p)) : r[ci]!, prop);
         if (v !== undefined) values[prop.id] = v;
       });
-      const rowTitle = this.notionExport ? this.titleText(r[0] ?? "", dirname(p)) : r[0] ?? "";
+      const rowTitle = titleAt(r);
       const own = pageOf?.[ri];
       if (own !== undefined && this.files.isFile(own) && this.importPage(own, "d:" + db.id, k, values, db, rowTitle) !== undefined) return;
-      const f = pickRowFile(rowTitle, r);
-      if (f !== undefined) {
+      const f = rowFiles.get(ri);
+      if (f !== undefined && !this.consumed.has(f)) {
         taken.add(f);
         const pid = this.importPage(f, "d:" + db.id, k, values, db, undefined, new Map(names.map((n, ci) => [n.toLowerCase(), r[ci] ?? ""])));
         if (pid !== undefined) { track(pid); return; }
@@ -1459,6 +1429,12 @@ export function linkPropertyLines(body: string, known: (path: string) => boolean
 
 /** Titel zum Vergleichen: nur Buchstaben und Ziffern, klein. */
 const looseTitle = (t: string) => t.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** So viele Zeilen gleichen Titels werden höchstens mit einer Zeilenseite verglichen. */
+const MAX_NAMESAKES = 200;
+/** Wie viele Werte einer Zeilenseite die ähnlichste der Zeilen `rows` auch hat. */
+const sharedValues = (lines: ReadonlyMap<string, string>, header: readonly string[], rows: readonly { cells: readonly string[] }[]) =>
+  Math.max(0, ...rows.slice(0, MAX_NAMESAKES).map(({ cells }) => header.filter((n, i) => i > 0 && (cells[i] ?? "") !== "" && lines.get(n) === trimSpaces(cells[i]!)).length));
 
 const isSwiftDouble = (s: string) => parseSwiftDouble(s) !== undefined;
 

@@ -622,8 +622,9 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
       if (existing && existing.trashedAt === undefined && blockChanged(existing)) {
         keptLocal.push(b.id);
         databases.keepContainer(b.id);
-        const source = (b as Record<string, unknown>)[IMPORT_SOURCE_KEY];
-        if (source !== undefined) tx.update(b.id, (x) => { (x as Record<string, unknown>)[IMPORT_SOURCE_KEY] = source; });
+        // Woran der nächste Import die Zeile erkennt, trägt auch eine geänderte (`reimport-rows.ts`).
+        const marks = Object.fromEntries([IMPORT_SOURCE_KEY, IMPORT_FINGERPRINT_KEY].flatMap((k) => { const v = (b as Record<string, unknown>)[k]; return v === undefined ? [] : [[k, v]]; }));
+        if (Object.keys(marks).length > 0) tx.update(b.id, (x) => { Object.assign(x, marks); });
         continue;
       }
       if (roots.has(b.id)) {

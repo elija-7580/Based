@@ -16,7 +16,7 @@ import type { ImportBuilder } from "./builder.js";
 import { notionPropertyID } from "./notion-api/mapper.js";
 import { columnFromName } from "./notion-offline/description.js";
 import { IMPORT_TEMPLATES_KEY, type ImportedTemplates } from "./import-origin.js";
-import { contentFingerprint, derivedID, IMPORT_FINGERPRINT_KEY, importFingerprint, versionHash } from "./importids.js";
+import { contentFingerprint, derivedID, IMPORT_FINGERPRINT_KEY, IMPORT_SOURCE_KEY, importFingerprint, versionHash } from "./importids.js";
 
 /** An der Datenbank: Titel, Beschreibung, Sperre und Spalten, wie sie der letzte Import aus der Quelle kannte. */
 export const IMPORT_SCHEMA_KEY = "importedSchema";
@@ -101,7 +101,7 @@ interface Usage {
   loses(was: PropertySchema, type: string): boolean;
 }
 
-const ownFields = new Set(["id", "blockID", "createdAt", "updatedAt", "stamp", "templateIDs", "defaultTemplateID", "nextUniqueID", "properties", "legacyProperties", IMPORT_SCHEMA_KEY, IMPORT_TEMPLATES_KEY]);
+const ownFields = new Set(["id", "blockID", "createdAt", "updatedAt", "stamp", "templateIDs", "defaultTemplateID", "nextUniqueID", "properties", "legacyProperties", IMPORT_SCHEMA_KEY, IMPORT_TEMPLATES_KEY, IMPORT_SOURCE_KEY]);
 const schemaOf = (d: Database): Schema => ({ ...Object.fromEntries(Object.entries(d).filter(([k]) => !ownFields.has(k))), properties: d.properties });
 /** Was der letzte Import von dieser Datenbank kannte. */
 export function importedSchema(d: Database): Schema | undefined {
@@ -285,6 +285,8 @@ function mergeDatabase(src: Database, old: Database | undefined, trashed: (id: s
     // Nummern sind nie doppelt: ein Teilabgleich kennt nur einen Teil der Zeilen.
     if (old.nextUniqueID !== undefined) data.nextUniqueID = Math.max(old.nextUniqueID, src.nextUniqueID ?? 0);
     data.createdAt = old.createdAt;
+    const source = (old as Fields)[IMPORT_SOURCE_KEY];
+    if (source !== undefined) (data as Fields)[IMPORT_SOURCE_KEY] ??= source;
   }
   // In Based gelöscht und diesmal auch nicht in der Quelle: gemerkt bleibt die Spalte, sonst käme sie später zurück.
   for (const p of old ? importedSchema(old)?.properties ?? [] : []) {
@@ -391,7 +393,7 @@ function adoptRenumbered(store: WorkspaceStore, tx: Tx, builder: ImportBuilder, 
 }
 
 /** Zeile und ihr ganzer Inhalt stehen so da, wie ein Import sie schrieb. */
-const unchangedInside = (store: WorkspaceStore, id: string): boolean => [id, ...store.descendants(id)].every((x) => { const b = store.blocks.get(x); return b === undefined || (importFingerprint(b) !== undefined && !blockChanged(b)); });
+export const unchangedInside = (store: WorkspaceStore, id: string): boolean => [id, ...store.descendants(id)].every((x) => { const b = store.blocks.get(x); return b === undefined || (importFingerprint(b) !== undefined && !blockChanged(b)); });
 
 /**
  * Spalten von `copy`, die in Based entstanden oder geändert sind oder deren Werte bleiben (`used`), an der Datenbank, in der
