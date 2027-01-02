@@ -447,6 +447,8 @@ const ORPHANS_WAITING_KEY = "sync.v2.orphansWaiting";
  */
 const RELATIONS_WAITING_KEY = "sync.v2.relationsWaiting";
 const RELATIONS_WAITING_MS = 24 * 3600_000;
+/** So lange wartet eine Runde auf den nachgeladenen Teil, der Unterzeilen-Paare zusammenlegt; die nächste fragt wieder. */
+const SUB_ITEMS_LOAD_MS = 5000;
 const RELATIONS_WAITING_MAX = 500;
 /** Danach bleibt es für diesen Zeitraum, wie es ist: Ein älteres Gerät oder der Server besteht vielleicht auf seinem Stand. */
 const RELATIONS_TRIES = 10;
@@ -649,6 +651,8 @@ export class SyncClient {
   private refused = new Map<RecordKeyString, { seq: number | undefined; boot: string | undefined; at: number; tries: number }>();
   /** Der ganze Workspace wurde in dieser Sitzung schon auf ineinander geschobene Seiten geprüft. */
   private cyclesChecked = false;
+  /** Datenbank → so oft legte diese Sitzung ihre Unterzeilen-Paare zusammen; `undefined`: noch nicht nachgesehen. */
+  private subItemsTries: Map<string, number> | undefined;
   /** Wann diese Sitzung die gemerkten Pull-Bereiche (`PULL_SKIPPED_KEY`) zuletzt noch einmal gelesen hat. */
   private skippedTriedAt: number | undefined;
   /** Ein Serverwechsel wartet auf die Zustimmung des Nutzers; bis dahin sendet und holt diese Sitzung nichts. */
@@ -1604,6 +1608,7 @@ export class SyncClient {
     }
     this.tidyRelations();
     this.tidyTree(candidates);
+    if (result.received > 0 || !this.subItemsTries) await this.tidySubItems(alive);
     this.opts.onGoneItems?.();
     // Ein Server ohne `info` hat die Runde trotzdem bedient: spätestens jetzt gehört die Datei zu ihm.
     if (this.persistence.meta(SERVER_KEY) !== this.baseURL) this.persistence.setMeta(SERVER_KEY, this.baseURL);
@@ -1974,6 +1979,30 @@ export class SyncClient {
     const now = this.deviceClock(), kept = [...rows].filter(([, [at]]) => Math.abs(now - at) < RELATIONS_WAITING_MS);
     const changed = new Set(agreeRelations(this.store, kept.map(([id]) => id), new Set(kept.flatMap(([id, [, tries]]) => (tries < RELATIONS_TRIES ? [] : [id])))));
     if (changed.size > 0 || kept.length < rows.size) this.saveLinked(kept.map(([id, [at, tries]]) => [id, [at, tries + (changed.has(id) ? 1 : 0)]] as const));
+  }
+
+  /** Nach dem Pull, einmal je Sitzung und wenn etwas ankam: zwei gleichnamige Unterzeilen-Paare in eines (#959). Fehlt noch etwas, gehört es vielleicht dazu. */
+  private async tidySubItems(alive: () => void): Promise<void> {
+    if (this.persistence.meta(FULL_PULL_OWED_KEY) === "1" || this.skippedRanges().length > 0) return;
+    // Die meisten Workspaces haben keine Unterzeilen und laden den Teil nie
+    if (![...this.store.databases.values()].some((db) => db.properties.some((p) => p.relation?.databaseID === db.id))) return;
+    const uniteSubItems = await this.loadUniteSubItems();
+    alive();
+    if (!uniteSubItems) return;
+    const tries = (this.subItemsTries ??= new Map<string, number>());
+    // Nimmt ein Server die Änderung nicht an, stünde es sonst nach jeder Runde wieder da
+    const settled = new Set([...tries].flatMap(([id, n]) => (n < RELATIONS_TRIES ? [] : [id])));
+    for (const id of uniteSubItems(this.store, new Set(this.linkedRows().keys()), settled)) tries.set(id, (tries.get(id) ?? 0) + 1);
+  }
+
+  /** Kommt der Teil nicht (Netz weg, App eben aktualisiert), läuft der Abgleich ohne ihn weiter. */
+  private async loadUniteSubItems() {
+    try {
+      return (await withDeadline(SUB_ITEMS_LOAD_MS, undefined, () => import("@based/core/sub-items-unite"))).uniteSubItems;
+    } catch (e) {
+      this.opts.log?.("warning", `Sync: could not check for duplicate sub-item columns: ${e instanceof Error ? e.message : String(e)}`);
+      return undefined;
+    }
   }
 
   /**

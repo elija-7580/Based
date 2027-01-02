@@ -76,6 +76,11 @@ describe("Teile des Startskripts", () => {
       expect([...used(join(src, file))].filter((f) => /^store\/database-(views|tasks)/.test(f))).toEqual([]);
     });
 
+  // Der Abgleich lädt das Zusammenlegen nach (`@based/core/sub-items-unite`); ein fester Export nähme es wieder in den Start.
+  it("das Zusammenlegen doppelter Unterzeilen-Paare steht nicht im Paket-Einstieg", () => {
+    expect([...reached(join(src, "index.ts"))]).not.toContain("store/sub-items-unite.ts");
+  });
+
   it("erkennt benutzte Ansichten und Tracker auch hinter database-ops.ts", () => {
     expect(used(join(src, "store/template-gallery.ts"))).toContain("store/database-views.ts");
     expect(used(join(src, "store/database-views.ts"))).toContain("store/database-tasks.ts");
