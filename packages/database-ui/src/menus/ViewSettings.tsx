@@ -4,11 +4,12 @@ import { useContext, useRef, useState } from "react";
 import { CHART_THEMES } from "../layouts/Chart.js";
 import {
   CALENDAR_PROPERTY_TYPES, DASHBOARD_COLUMNS, PROPERTY_TYPE_LABELS, TIMELINE_SCALES, calendarDateProperty, addDashboardWidget, deleteView, duplicateView, placeProperty, removeDashboardWidget,
-  renameView, setAllPropertiesVisible, setDashboardWidgetWidth, setDatabaseLocked, setGroupBy, setSwimlanes, setPropertyVisible,
+  renameView, setAllPropertiesVisible, setDashboardWidgetWidth, setDatabaseLocked, setGroupBy, setSubItems, setSwimlanes, setPropertyVisible, subItemsOf,
   setViewType, updateChart, updateView, visiblePropertyIDs, valueCase, WIDGET_TYPES,
   type DatabaseView,
 } from "@based/core";
-import { InlineView, useDB } from "../context.js";
+import { InlineView, ShellSlots, useDB } from "../context.js";
+import { hasAppRows } from "../logic/appRows.js";
 import { openModeOf } from "../logic/peek.js";
 import { MAP_HEIGHTS } from "../map/geo.js";
 import { mapProperty } from "../layouts/Map.js";
@@ -47,7 +48,8 @@ function PropertiesSection({ view }: { view: DatabaseView }) {
   const toggle = (id: string, on: boolean) => {
     if (!adapted) return setPropertyVisible(store, view.id, id, on);
     updateView(store, view.id, next => {
-      next.properties = columns.map(p => p.id === id ? { ...p, visible: on } : p);
+      // Eine neue Spalte steht noch nicht in der gespeicherten Liste und kommt dann hinten dazu.
+      next.properties = columns.some(p => p.id === id) ? columns.map(p => p.id === id ? { ...p, visible: on } : p) : [...columns, { id, visible: on }];
     }, on ? "Show property" : "Hide property");
   };
   const titleID = db.properties.find((p) => p.type === "title")?.id;
@@ -89,10 +91,12 @@ export const supportsGrouping = (type: string) => ["table", "board", "list", "ga
 /** Gruppieren: ohne Gruppierung gleich die Liste der Felder, danach das gewählte Feld und seine Einzelheiten. */
 export function GroupSection({ view, groups }: { view: DatabaseView; groups: { id: string; title: string }[] }) {
   const { store, db } = useDB();
+  const drawnBySystem = useContext(ShellSlots).renderSystemList !== undefined;
   const g = view.groupBy;
   const p = groupProperty(db, view);
   const [picking, setPicking] = useState(!p);
   const chosen = useRef(false);
+  const lanes = view.type === "board" ? "Swimlanes" : "Sub-group by";
   if (picking || !p) return (
     <PropertyPicker title="Group by" selected={p?.id} properties={groupable(db)}
       onPick={(x) => { chosen.current = true; if (x.id !== g?.propertyID) setGroupBy(store, view.id, { propertyID: x.id }); setPicking(false); }}
@@ -110,9 +114,9 @@ export function GroupSection({ view, groups }: { view: DatabaseView; groups: { i
           </select>
         </label>
       )}
-      {view.type === "board" && (
-        <label className="dbui-field"><span className="dbui-field-label">Swimlanes</span>
-          <select className="dbui-select" aria-label="Swimlanes" value={view.swimlanePropertyID ?? ""} onChange={(e) => setSwimlanes(store, view.id, e.target.value || undefined)}>
+      {(view.type === "board" || (view.type === "table" && g && !drawnBySystem)) && (
+        <label className="dbui-field"><span className="dbui-field-label">{lanes}</span>
+          <select className="dbui-select" aria-label={lanes} value={view.swimlanePropertyID ?? ""} onChange={(e) => setSwimlanes(store, view.id, e.target.value || undefined)}>
             <option value="">None</option>
             {db.properties.filter((x) => ["select", "status", "multiSelect", "person", "checkbox"].includes(x.type) && x.id !== p.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
@@ -345,6 +349,8 @@ export function ViewSettings({ view, anchor, onClose, groups, onDeleted, onSelec
   const name = typed ?? view.name;
   const commit = () => { const n = typed?.trim(); if (n && n !== view.name) renameView(store, view.id, n); setName(undefined); };
   const close = () => { commit(); onClose(); };
+  // Die iPhone-App zeichnet Tabellen selbst und kennt dort weder Unterzeilen noch Untergruppen: Ein Schalter ohne Wirkung fehlt.
+  const drawnBySystem = useContext(ShellSlots).renderSystemList !== undefined;
   const isWidget = view.widgetOf !== undefined;
   const inline = useContext(InlineView) !== null && !isWidget;
   // `from` merkt sich die Zeile, aus der man kam: zurück auf der Übersicht bekommt sie den Fokus wieder.
@@ -400,6 +406,7 @@ export function ViewSettings({ view, anchor, onClose, groups, onDeleted, onSelec
               {t !== "chart" && (
                 <section className="dbui-config-section" aria-label="Display">
                   {t === "table" && <Toggle label="Wrap all content" checked={view.wrapCells === true} onChange={(on) => updateView(store, view.id, (v) => { if (on) v.wrapCells = true; else delete v.wrapCells; }, "Wrap cells")} />}
+                  {t === "table" && !drawnBySystem && !hasAppRows(store, db) && <Toggle label="Show sub-items" checked={subItemsOf(db, view) !== undefined} onChange={(on) => setSubItems(store, view.id, on)} />}
                   {inline && <Toggle label="Show database title" checked={view.showTitle !== false} onChange={(on) => updateView(store, view.id, (v) => { if (on) delete v.showTitle; else v.showTitle = false; }, "Database title")} />}
                   <Toggle label="Show page icon" checked={view.showIcons !== false} onChange={(on) => updateView(store, view.id, (v) => { if (on) delete v.showIcons; else v.showIcons = false; }, "Icons")} />
                   <label className="dbui-field"><span className="dbui-field-label">Open pages in</span>

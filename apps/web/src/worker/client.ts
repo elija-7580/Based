@@ -31,7 +31,7 @@ import type { WorkspaceStore } from "@based/core";
 import type { ChatDeleted, ChatLoaded, ToolCatalog } from "./chat.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, LinkObjectsResult, PageRecords, RelationCandidates, Request, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
 
-import { recordKeyOf, unsavedEdits, type UnsavedEdit } from "./unsavedEdits.js";
+import { packEdits, unpackEdits, writtenOnly, unsavedEdits, type UnsavedEdit } from "./unsavedEdits.js";
 
 export interface ShellState {
   ready: boolean;
@@ -61,7 +61,7 @@ export class RequestCancelled extends Error {
 /** BSD-336: Anfragen, die etwas speichern (Lesen, Suchen, Öffnen zählen nicht). */
 const WRITE_TYPES = new Set(["command", "applyLocal", "commitImport", "importAsset", "assetPut", "ydocSave", "discardImport", "linkObjects", "unlinkObjects", "undoUnlink",
   "completeDue", "completeTodo", "todoToTask", "hybridStructure", "hybridContent", "importTemplates"]);
-const READ_COMMANDS = new Set(["pageAncestors", "pageDeleted", "textArriving", "unsentText", "templates", "templatePreview", "templateEntries"]);
+const READ_COMMANDS = new Set(["pageAncestors", "pageDeleted", "unsentText", "templates", "templatePreview", "templateEntries"]);
 const READ_CALLS = new Set<CallsQuery["op"]>(["list", "get", "search", "contacts", "followUpSource"]);
 const receiptWrites = new Set<AgentAction["op"]>(["calendarImport", "calendarChange", "saveCapture"]);
 /** Was Agenten, Chat, Drive und Brain nur lesen. Alles andere zählt als Änderung: Eine neue Aktion fragt lieber einmal zu viel nach (C18-7). */
@@ -144,6 +144,21 @@ export interface JournalStorage {
 export const JOURNAL_PREFIX = workspaceKey("based.unsavedJournal.");
 const JOURNAL_MAX_CHARS = 2_000_000;
 
+/** Ein Journal (`journalUnsaved`), auch das einer älteren Version ohne `edits`. Kaputtes ist leer. */
+function readJournal(storage: JournalStorage, key: string): { at: number | undefined; edits: UnsavedEdit[] } {
+  try {
+    const v = JSON.parse(storage.getItem(key) ?? "null") as { v?: unknown; at?: unknown; upserts?: unknown; edits?: unknown } | null;
+    const at = typeof v?.at === "number" ? v.at : undefined;
+    if (v?.v !== 1 || !Array.isArray(v.upserts)) return { at, edits: [] };
+    const upserts = v.upserts as WireRecord[];
+    return { at, edits: Array.isArray(v.edits)
+      ? unpackEdits(upserts, v.edits as Parameters<typeof unpackEdits>[1])
+      : upserts.length ? [{ expected: [], upserts, deletions: [], seen: [] }] : [] };
+  } catch {
+    return { at: undefined, edits: [] };
+  }
+}
+
 export class StoreClient {
   private nextID = 1;
   private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; t0: number; away: number; req: Request }>();
@@ -202,11 +217,10 @@ export class StoreClient {
       const req = this.pending.get(id)?.req;
       return req?.type === "applyLocal" && !req.derived ? [req] : [];
     }));
-    const upserts = edits.flatMap((e) => e.upserts), n = upserts.length + edits.reduce((sum, e) => sum + e.deletions.length, 0);
+    const packed = packEdits(edits), { upserts } = packed, n = upserts.length + edits.reduce((sum, e) => sum + e.deletions.length, 0);
     if (n === 0) return 0;
-    // `upserts` liest auch eine ältere Fassung der App; `edits` nennt davon nur die Schlüssel.
     // Passt der Ausgangsstand nicht mehr dazu, wenigstens das Geschriebene.
-    for (const saved of [{ v: 1, at: Date.now(), upserts, edits: edits.map((e) => ({ ...e, upserts: e.upserts.map(recordKeyOf) })) }, { v: 1, at: Date.now(), upserts }]) {
+    for (const saved of [{ v: 1, at: Date.now(), ...packed }, { v: 1, at: Date.now(), upserts: writtenOnly(edits) }]) {
       const text = JSON.stringify(saved);
       if (text.length <= JOURNAL_MAX_CHARS) try { storage.setItem(key, text); return n; } catch { /* kein Platz */ }
     }
@@ -219,27 +233,20 @@ export class StoreClient {
     let n = 0;
     const keys: string[] = [];
     try { for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k?.startsWith(JOURNAL_PREFIX)) keys.push(k); } } catch { return 0; }
-    for (const k of keys.sort()) {
-      let left: UnsavedEdit[] = [], at: number | undefined;
-      try {
-        const v = JSON.parse(storage.getItem(k) ?? "null") as { v?: unknown; at?: unknown; upserts?: unknown; edits?: unknown } | null;
-        if (typeof v?.at === "number") at = v.at;
-        if (v?.v === 1 && Array.isArray(v.upserts)) {
-          const upserts = v.upserts as WireRecord[], byKey = new Map(upserts.map((r) => [recordKeyOf(r) as string, r]));
-          left = Array.isArray(v.edits)
-            ? (v.edits as (Omit<UnsavedEdit, "upserts"> & { upserts: string[] })[]).map((e) => ({ ...e, upserts: e.upserts.flatMap((key) => byKey.get(key) ?? []) }))
-            : upserts.length ? [{ expected: [], upserts, deletions: [], seen: [] }] : [];
-        }
-      } catch { /* kaputt: verwerfen */ }
-      while (left.length) {
-        const { seen, expected, upserts, deletions } = left[0]!;
+    const journals = new Map(keys.sort().map((k) => [k, readJournal(storage, k)] as const));
+    // Zurückgenommene Aufgaben zuletzt, über alle Journale: Erst dann steht da, was ein anderes Fenster in sie geschrieben hat.
+    for (const discarding of [false, true]) for (const [k, { at, edits }] of journals) {
+      let left = edits;
+      for (const edit of edits.filter((e) => !!e.discards === discarding)) {
+        const { seen, versions, expected, upserts, deletions, discards } = edit;
         // Scheitert es (auch: der Store-Tab hat inzwischen keinen dauerhaften Speicher), bleibt der Rest für den nächsten Start.
-        await this.request({ type: "applyLocal", pageID: "", upserts, deletions, lww: true, ...(seen.length || expected.length ? { expected, seen, ...(at !== undefined && deletions.length ? { at } : {}) } : {}) });
+        await this.request({ type: "applyLocal", pageID: "", upserts, deletions, lww: true, ...(discards ? { discards } : {}), ...(seen.length || expected.length ? { expected, seen, ...(versions ? { versions } : {}), ...(at !== undefined && deletions.length ? { at } : {}) } : {}) });
         n += upserts.length + deletions.length;
-        left = left.slice(1);
-        if (left.length) try { storage.setItem(k, JSON.stringify({ v: 1, at: at ?? Date.now(), upserts: left.flatMap((e) => e.upserts), edits: left.map((e) => ({ ...e, upserts: e.upserts.map(recordKeyOf) })) })); } catch { /* bleibt vollständig; zweimal nachholen schadet nicht */ }
+        left = left.filter((e) => e !== edit);
+        if (left.length) try { storage.setItem(k, JSON.stringify({ v: 1, at: at ?? Date.now(), ...packEdits(left) })); } catch { /* bleibt vollständig; zweimal nachholen schadet nicht */ }
       }
-      try { storage.removeItem(k); } catch { /* gesperrt */ }
+      journals.set(k, { at, edits: left });
+      if (!left.length) try { storage.removeItem(k); } catch { /* gesperrt */ }
     }
     return n;
   }
@@ -381,7 +388,7 @@ export class StoreClient {
       }
       case "drive": this.set({ drive: ev.snapshot }); return;
       case "notice": this.set({ notice: { id: (this.state.notice?.id ?? 0) + 1, message: ev.message, ...(ev.lasting ? { lasting: true } : {}) } }); return;
-      case "pageChanges": this.replicas.get(ev.pageID)?.receive(ev.upserts, ev.deletions, ev.corrected); return;
+      case "pageChanges": this.replicas.get(ev.pageID)?.receive(ev.upserts, ev.deletions, ev.corrected, ev.waiting); return;
       case "localModelProgress": for (const f of this.modelProgress) f(ev); return;
     }
   };
@@ -881,7 +888,7 @@ export class StoreClient {
       try {
         // Ohne `flat`: `reset` nimmt weg, was fehlt – hier geschriebener oder nachgeholter Zeileninhalt ginge aus der Replik verloren.
         const data = await this.request<PageRecords>({ type: "openPage", pageID: r.pageID });
-        if (this.replicas.get(r.pageID) === r) r.reset(data.records);
+        if (this.replicas.get(r.pageID) === r) r.reset(data);
       } catch {
         // Seite weg oder Store nicht bereit: die Replik behält ihren Stand
       }

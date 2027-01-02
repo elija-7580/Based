@@ -3,7 +3,7 @@
 // Eine Seite hängt in der Seitenleiste unter der nächsten Seite über ihr (auch wenn sie in einem Toggle liegt);
 // Datenbankzeilen erscheinen nicht. Reihenfolge = Dokumentreihenfolge.
 import { libraryTypeFor, parseLibraryType, type LibraryType } from "./library-type.js";
-import { richPlain, titleOf } from "../query/engine.js";
+import { richPlain, titleOf } from "../query/rows.js";
 import type { Block } from "../model/records.js";
 import type { WorkspaceStore } from "./store.js";
 import { hasPageTitle, isPageLike, sectionOf } from "./pages.js";

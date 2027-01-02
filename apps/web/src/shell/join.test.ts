@@ -68,9 +68,16 @@ it("repeats an unanswered claim with the same id, also after the app was closed,
     return sent.at(-1)!.attempt as string;
   };
   const lost = () => Promise.reject(new TypeError("offline")), good = () => Response.json({ receipt: "bdr_test", code: "123456" });
+  const before = Date.now();
   const first = await claim("https://s.test", lost);
   expect(first).toMatch(/^[\w-]{43}$/);
-  expect(await vault.getSecret("pairing-attempt")).not.toContain("2345");
+  // Gespeichert sind genau diese drei Angaben, nichts vom Code. Nach seinen Ziffern allein zu suchen traf auch die Uhrzeit.
+  const stored = await vault.getSecret("pairing-attempt");
+  expect(stored).not.toContain("ABCD-2345");
+  const { until, ...rest } = JSON.parse(stored!) as { until: number };
+  expect(rest).toStrictEqual({ url: "https://s.test", id: first });
+  expect(until).toBeGreaterThanOrEqual(before + 5 * 60_000);
+  expect(until).toBeLessThanOrEqual(Date.now() + 5 * 60_000);
   expect(await claim("https://s.test", () => new Response("", { status: 502 }))).toBe(first);
   redeemPairing = await app();
   expect(await claim("https://s.test", good)).toBe(first);

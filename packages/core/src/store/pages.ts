@@ -2,7 +2,7 @@
 // Store/PageManagement.swift und Store/PageOps.swift. Reine Funktionen über dem WorkspaceStore, je eine
 // Transaktion (ein Undo-Schritt). Neu in TS, damit Web-Shell und spätere Clients dieselben Regeln haben.
 import { keyBetween, keysBetween } from "../sortkeys.js";
-import { isTrashed } from "../query/engine.js";
+import { isTrashed } from "./trashed.js";
 import type { Block, Workspace } from "../model/records.js";
 import { canonicalStringify } from "../json.js";
 import { unlinkRemovedRows, valuesMatchingSchema } from "./database-ops.js";

@@ -24,11 +24,19 @@
 // 02.01.2027: Der Suchindex (search.ts, words.ts) und zwei seltene Listen laden mit features.ts nach der Antwort auf `init`;
 // der Index entstand schon vorher erst danach – Worker 253,3 → 241,1 kB. Die offenen PRs 925, 927, 928, 929, 931, 932, 933
 // und 960 bringen zusammen 2,0 kB mit (243,1 kB); Worker-Grenze 254 → 246 kB.
+// 02.01.2027: zod, Abfragen und Formeln kamen nur über kleine Helfer (jsonValue, isTrashed, Tagesindex, Aufgabenzustände)
+// ins Startskript; die stehen jetzt in eigenen Dateien (core: start-parts.test.ts) – Start-JS 574 → 524,4 kB. Die Stile des
+// Meeting-Blocks laden mit ihm – CSS 96,4 → 95,5 kB. Mit den offenen PRs 928, 956, 972 und 1005 sind es 527,4 und 95,8 kB;
+// JS-Grenze 577 → 531 kB, CSS bleibt bei 97 kB.
+// 02.01.2027: Ein Modul liegt ganz in der Startdatei, sobald sie eine Funktion daraus braucht. Abfragen mit Formeln, HTML-Leser,
+// Ansichten und Aufgaben-Tracker benutzt aber erst features.ts; die kleinen Helfer daneben stehen jetzt für sich
+// (query/rows.ts, interop/page-link.ts, store/database-*.ts) – Worker 241,3 → 219,3 kB. PR 1001 braucht die Abfragen fest, um
+// abgelehnte Eingaben auch offline zu sichern: mit ihm und 928, 956, 972, 1005 sind es 238,9 kB; Worker-Grenze 246 → 242 kB.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
-const BUDGET_KB = { js: 577, css: 97, worker: 246 };
+const BUDGET_KB = { js: 531, css: 97, worker: 242 };
 /** Auf eine Stelle aufgerundet: Was über der Grenze liegt, steht auch so da (nicht „254 kB (budget 254 kB) OVER“). */
 const shown = (kb) => (Math.ceil(kb * 10) / 10).toFixed(1);
 const dir = new URL("../dist/assets/", import.meta.url).pathname;

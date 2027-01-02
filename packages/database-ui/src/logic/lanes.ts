@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Bahnen eines Boards (`swimlanePropertyID`), rein und ohne React: im Browser zeichnet sie Board.tsx, in der iPhone-App
+// Bahnen eines Boards und Untergruppen einer Tabelle (`swimlanePropertyID`), rein und ohne React: im Browser zeichnet sie Board.tsx, in der iPhone-App
 // beschreibt sie layouts/SystemLanes.ts. Beide lesen dieselbe Aufteilung.
 import { propertyOf, valueForGroup, type Block, type Database, type DatabaseView, type FilterGroup, type PropertySchema, type PropertyValue, type QueryEngine, type RowGroup } from "@based/core";
 import { scoped } from "./filters.js";
@@ -36,6 +36,20 @@ export const cellID = (lane: string, group: string) => lane + BETWEEN + group;
 export function cellOf(id: string): { lane: string; group: string } | undefined {
   const at = id.indexOf(BETWEEN);
   return at < 0 ? undefined : { lane: id.slice(0, at), group: id.slice(at + 1) };
+}
+
+/**
+ * Untergruppen einer Tabelle: dieselbe Aufteilung, nur je Gruppe statt je Bahn. Die Kennung trägt Gruppe und Untergruppe
+ * (`cellID`), denn dieselbe Untergruppe steht unter mehreren Gruppen.
+ */
+export function subGroups(engine: QueryEngine, view: DatabaseView, scope: FilterGroup | undefined, prop: PropertySchema, groups: readonly RowGroup[]): ReadonlyMap<string, RowGroup[]> {
+  const out = new Map<string, RowGroup[]>();
+  for (const { group, columns } of boardLanes(engine, view, scope, prop, groups)) for (const c of columns) {
+    if (!c.rows.length) continue;
+    const sub = { ...group, id: cellID(group.id, c.id), rows: c.rows }, at = out.get(c.id);
+    if (at) at.push(sub); else out.set(c.id, [sub]);
+  }
+  return out;
 }
 
 /** Werte einer neuen Karte bekommen den Wert ihrer Bahn dazu; in der Bahn „No …“ gerade keinen. */

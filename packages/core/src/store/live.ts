@@ -3,7 +3,7 @@
 // Abgeleitete Stände, die dem Store folgen: beim ersten Gebrauch gebaut, danach nur mit den geänderten Records
 // nachgeführt. Damit liest ein Werkzeug „alle Dateien“, „alle Calls“ oder „wer verlinkt mich“, ohne je Aufruf über
 // alle Blöcke zu laufen. Nichts davon wird gespeichert oder synchronisiert; jeder Stand ist jederzeit neu berechenbar.
-import { rowsOf } from "../query/engine.js";
+import { rowsOf } from "../query/rows.js";
 import type { Block } from "../model/records.js";
 import { runAtOnce, type Work } from "../backup/steps.js";
 import { parseKey, type StoreChange, type WorkspaceStore } from "./store.js";
