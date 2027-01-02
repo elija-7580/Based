@@ -225,6 +225,8 @@ export function planHybridStructure(snap: NotionSnapshot, index: NotionExportInd
   noteConversions(snap, builder);
   // Die Struktur kennt den Inhalt nicht: nichts gilt als „vollständig“, also räumt `commitImport` nichts weg.
   builder.complete.clear();
+  builder.provenLists.clear();
+  builder.provenColumns.clear();
 
   const cutoff = exportCutoff(index, opts);
   const rootSet = new Set(builder.roots);
