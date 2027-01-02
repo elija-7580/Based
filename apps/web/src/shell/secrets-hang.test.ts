@@ -19,6 +19,9 @@ class FakeIDB {
   silentReads = 0;
   lostConnections = 0;
   transactions = 0;
+  /** Schreiben bleibt liegen, bis es jemand aus `held` laufen lässt. */
+  holdWrites = false;
+  held: (() => void)[] = [];
   constructor(private readonly plan: Opening[] = []) {}
 
   looks = 0;
@@ -51,14 +54,15 @@ class FakeIDB {
           throw Object.assign(new Error("Connection to Indexed Database server lost. Refresh the page to try again"), { name: "InvalidStateError" });
         }
         this.transactions += 1;
-        let pending = 0;
-        const tx = { oncomplete: undefined as (() => void) | undefined, onerror: undefined, onabort: undefined, error: null, objectStore: () => store };
+        let pending = 0, aborted = false;
+        const tx = { oncomplete: undefined as (() => void) | undefined, onerror: undefined, onabort: undefined, error: null, abort: () => { aborted = true; }, objectStore: () => store };
         const answer = <T>(run: () => T) => {
           const r = { result: undefined as T | undefined, onsuccess: undefined as (() => void) | undefined };
           if (mode === "readonly" && this.silentReads > 0) { this.silentReads -= 1; return r; }
           pending += 1;
           // Was `onsuccess` noch verlangt, gehört zur selben Transaktion.
-          setTimeout(() => { r.result = run(); r.onsuccess?.(); pending -= 1; if (!pending) tx.oncomplete?.(); });
+          const go = () => { if (aborted) return; r.result = run(); r.onsuccess?.(); pending -= 1; if (!pending) tx.oncomplete?.(); };
+          if (mode === "readwrite" && this.holdWrites) this.held.push(go); else setTimeout(go);
           return r;
         };
         const store = {
@@ -95,6 +99,18 @@ it("deleteIf liest und löscht in einer Transaktion (#609)", async () => {
 });
 
 describe("Ablage antwortet nicht", () => {
+  it("deleteIf gibt nach der Frist auf und löscht danach nichts mehr (#609)", async () => {
+    const idb = new FakeIDB(), kv = kvOn(idb);
+    await kv.set("slot", { id: "a" });
+    idb.holdWrites = true;
+    await expect(kv.deleteIf("slot", () => true)).rejects.toMatchObject({ name: "TimeoutError" });
+    idb.holdWrites = false;
+    await kv.set("slot", { id: "newer" });
+    for (const go of idb.held) go();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(idb.data.get("slot")).toEqual({ id: "newer" });
+  });
+
   it("indexedDB.open ohne jedes Ereignis: es wird neu gefragt, der Server kommt an", async () => {
     const idb = await filled(["silent", "silent"]);
     expect(await new SecretStore(kvOn(idb)).getSync()).toEqual({ url: "https://s.example", token: "t" });

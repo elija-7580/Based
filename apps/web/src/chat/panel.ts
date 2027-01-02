@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // BSD-595: Zustand des Chat-Panels ohne den Chat selbst (bis 19.11.2026 in chat/runtime.ts). Kopfzeile, Befehle und
 // Seitenansicht lesen ihn, ohne den Chat-Code (Anbieter, Werkzeuge, Agent Brain) in den Start-Chunk zu ziehen.
+import { composing } from "../shell/composing.js";
 
 export interface PanelTarget { main: boolean; projectID?: string | undefined }
 type PanelListener = (open: boolean, target?: PanelTarget) => void;
@@ -43,4 +44,26 @@ export function subscribeChatPanel(fn: () => void): () => void {
 export function toggleChatPanel() {
   const next = !panelOpen;
   for (const fn of panelListeners) fn(next);
+}
+
+/** ⌘J/Strg+J, auch mit Umschalt: dieselbe Taste vor und nach dem Laden des Chats. */
+export const isChatKey = (e: KeyboardEvent): boolean =>
+  (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "j" && !e.defaultPrevented && !composing(e);
+
+// Solange der Code des ChatDock lädt (ChatDockLoading): Das Panel gilt schon als offen, der nächste Druck nimmt es zurück.
+let early: { target?: PanelTarget | undefined } | undefined;
+export function holdEarlyPanel(): () => void {
+  return onOpenChatPanel((open, target) => {
+    early = open ? { target } : undefined;
+    setChatPanelOpen(open);
+  });
+}
+/** Was vor dem Laden verlangt wurde, genau einmal (ChatDock). */
+export function takeEarlyPanel() {
+  const held = early;
+  early = undefined;
+  return held;
+}
+export function dropEarlyPanel() {
+  if (takeEarlyPanel()) setChatPanelOpen(false);
 }

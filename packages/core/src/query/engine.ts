@@ -6,14 +6,22 @@ import { personLabel } from "../model/people.js";
 import { calendarDayStart, resolveDate } from "../model/calendar-day.js";
 import type { Block, Database, DatabaseView, PropertySchema, PropertyValue, RichText } from "../model/records.js";
 import type { WorkspaceStore } from "../store/store.js";
+import { isTrashed } from "../store/trashed.js";
 import { Formula, FormulaError, type FormulaEnvironment } from "./formula.js";
+import { databaseOfRow, enumCase, liveRelationTargets, plainTextResolvingMentions, propertyById, propertyByName, richPlain, rowsOf, TITLE_PROPERTY_ID, titleOf, titleProperty } from "./rows.js";
 import {
   addCalendar, typeName, asList, bool, compareValues, date, daysBetween, describe, EMPTY, formatICU, fromJSDate, isEmptyValue, list,
-  localizedStandardCompare, num, parseDate, parseSwiftDouble, plainNumber, startOfDay, str, toJSDate, truthy,
+  localizedStandardCompare, num, parseDate, parseSwiftDouble, placeDisplay, plainNumber, startOfDay, str, toJSDate, truthy,
   type DateValue, type Value,
 } from "./value.js";
 
-export const TITLE_PROPERTY_ID = "title";
+export { isTrashed };
+// Direkt weitergereicht: Wer nur Titel und Zeilen liest (Start des Store-Workers), lädt Abfragen und Formeln nicht mit.
+export {
+  contentBlocks, databaseOfRow, enumCase, liveRelationTargets, plainTextResolvingMentions, propertyById, propertyByName, richPlain, rowsOf,
+  TITLE_PROPERTY_ID, titleOf, titleProperty,
+} from "./rows.js";
+export { placeDisplay } from "./value.js";
 
 /**
  * Beginn des letzten Tages eines Datums bzw. Zeitraums (lokaler Kalender). Mit Uhrzeit gehört ein Ende genau um
@@ -56,116 +64,8 @@ const MAX_RESORT = 64;
 const KNOWN_FILTER_OPS = new Set(["equals", "notEquals", "contains", "notContains", "startsWith", "endsWith", "isEmpty", "isNotEmpty",
   "greater", "less", "greaterOrEqual", "lessOrEqual", "before", "after", "onOrBefore", "onOrAfter", "within"]);
 
-/** Ein-Schlüssel-Enum `{"fall":{"_0":wert}}` → [fall, wert]. */
-export function enumCase(v: unknown): [string, unknown] | undefined {
-  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
-  const keys = Object.keys(v);
-  if (keys.length !== 1) return undefined;
-  const inner = (v as Record<string, unknown>)[keys[0]!];
-  return [keys[0]!, inner && typeof inner === "object" && "_0" in inner ? (inner as { _0: unknown })._0 : undefined];
-}
-
-export const richPlain = (t: RichText | undefined) => (t === undefined ? "" : typeof t === "string" ? t : t.map((r) => r.t ?? "").join(""));
-
-// MARK: Store-Helfer (Swift: PageOps, DatabaseOps, RelationIntegrity)
-
-export function isTrashed(store: WorkspaceStore, id: string): boolean {
-  let cur = store.blocks.get(id);
-  for (let n = 0; cur && n < 1000; n++) {
-    if (cur.trashedAt !== undefined) return true;
-    const p = cur.parent;
-    if (p === "w") return false;
-    if (p.startsWith("b:")) {
-      cur = store.blocks.get(p.slice(2));
-      if (!cur) return true;
-    } else {
-      const owner = store.databases.get(p.slice(2))?.blockID;
-      if (!owner) return true;
-      cur = store.blocks.get(owner);
-      if (!cur) return true;
-    }
-  }
-  return false;
-}
-
-export function titleOf(store: WorkspaceStore, id: string): string {
-  const b = store.blocks.get(id);
-  if (!b) return "Untitled";
-  if ((b.type === "databasePage" || b.type === "databaseInline") && b.props?.databaseID) {
-    const db = store.databases.get(b.props.databaseID);
-    if (db) {
-      const t = richPlain(db.title);
-      return t ? t : "Untitled";
-    }
-  }
-  const t = richPlain(b.text).replace(/^[ \t]+|[ \t]+$/g, "");
-  return t ? t : "Untitled";
-}
-
-/** Text mit aktuellen Seitentiteln für Seiten-Erwähnungen. */
-export function plainTextResolvingMentions(store: WorkspaceStore, t: RichText | undefined): string {
-  if (t === undefined || typeof t === "string") return t ?? "";
-  return t.map((r) => {
-    const m = enumCase(r.mention);
-    if (m && m[0] === "page" && typeof m[1] === "string" && store.blocks.has(m[1])) return titleOf(store, m[1]);
-    return r.t ?? "";
-  }).join("");
-}
-
-export const liveRelationTargets = (store: WorkspaceStore, ids: string[]) => ids.filter((id) => store.blocks.has(id) && !isTrashed(store, id));
-
-/** Direkte Kinder in Dokumentreihenfolge, ohne Einträge im Papierkorb. */
-export function contentBlocks(store: WorkspaceStore, id: string): Block[] {
-  return store.children("b:" + id).map((k) => store.blocks.get(k)).filter((b): b is Block => b !== undefined && b.trashedAt === undefined);
-}
-
-/** Sichtbare Zeilen einer Datenbank (ohne Papierkorb). */
-export function rowsOf(store: WorkspaceStore, databaseID: string): Block[] {
-  const out: Block[] = [];
-  for (const id of store.children("d:" + databaseID)) {
-    const b = store.blocks.get(id);
-    if (b && b.trashedAt === undefined) out.push(b);
-  }
-  return out;
-}
-
-export function databaseOfRow(store: WorkspaceStore, id: string): Database | undefined {
-  const b = store.blocks.get(id);
-  return b?.parent.startsWith("d:") ? store.databases.get(b.parent.slice(2)) : undefined;
-}
-
-export const propertyById = (db: Database, id: string) => db.properties.find((p) => p.id === id);
-export const propertyByName = (db: Database, name: string) => {
-  const l = name.toLocaleLowerCase();
-  return db.properties.find((p) => p.name.toLocaleLowerCase() === l);
-};
-export function titleProperty(db: Database): PropertySchema {
-  return db.properties.find((p) => p.type === "title") ?? { id: TITLE_PROPERTY_ID, name: "Name", type: "title" };
-}
 const optionById = (p: PropertySchema, id: string) => p.options?.find((o) => o.id === id);
 const optionByName = (p: PropertySchema, name: string) => p.options?.find((o) => o.name.toLocaleLowerCase() === name.toLocaleLowerCase());
-
-/** Swift `PlaceValue.display`. */
-export function placeDisplay(raw: string): string {
-  const t = raw.trim();
-  if (t.startsWith("{")) {
-    try {
-      const v = JSON.parse(t) as { name?: string; address?: string; lat?: number; lon?: number };
-      const name = v.name?.trim() ? v.name : undefined, address = v.address?.trim() ? v.address : undefined;
-      if (name && address) return address.startsWith(name) ? address : `${name}, ${address}`;
-      if (name) return name;
-      if (address) return address;
-      if (v.lat !== undefined && v.lon !== undefined) return `${v.lat.toFixed(5)}, ${v.lon.toFixed(5)}`;
-      return "";
-    } catch { /* kein JSON: wie Text behandeln */ }
-  }
-  const parts = t.split(",").map((s) => s.trim());
-  if (parts.length === 2) {
-    const a = parseSwiftDouble(parts[0]!), b = parseSwiftDouble(parts[1]!);
-    if (a !== undefined && b !== undefined && Math.abs(a) <= 90 && Math.abs(b) <= 180) return `${a.toFixed(5)}, ${b.toFixed(5)}`;
-  }
-  return t;
-}
 
 /** Anzeige-Text einer Zelle (Swift `CellFormatter.text`). */
 export function cellText(store: WorkspaceStore, v: Value): string {

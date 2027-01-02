@@ -83,15 +83,16 @@ struct HourGrid: View {
             guard let new, new != told.last ?? model.day else { return }
             Haptics.shared.play(.selection)
             told.append(new)
-            store.act(.calendar, "day", new)
-            Task {
+            // The time runs only once the workspace is done with the wish: a busy one may take longer, and until then the
+            // hours would jump to the day before and forward again.
+            store.call("calendar", "day", [new]) { _ in Task { @MainActor in
                 try? await Task.sleep(for: .seconds(3))
                 told.removeAll { $0 == new }
                 // Two wishes answered as one leave no answer to the last. Then what the workspace shows counts.
                 if told.isEmpty, let day = store.calendar?.day, day != shown { withAnimation(.snappy) { shown = day } }
                 // Close to the end of the columns, and the finger rests: they are laid out again around this day.
                 if told.isEmpty, shown == new, new < days.lowerBound + 21 || new >= days.upperBound - 21 { around(new) }
-            }
+            } }
         }
         .onChange(of: model.day) { _, new in
             if let at = told.firstIndex(of: new) { told.removeFirst(at + 1); return }
