@@ -66,4 +66,15 @@ describe("Zwei Änderungen am selben Block", () => {
     expect(values({ r: rel("a") }, { r: rel("b") }, { r: rel("a"), n: num(1) }, single)).toEqual({ r: rel("b"), n: num(1) });
     expect(values({ r: rel("a") }, { r: rel("b") }, {}, single)).toEqual({ r: rel("b") });
   });
+  it("unbekannte Angaben an einer Relation bleiben", () => {
+    const more = (ids: string[], x: object, y: object) => ({ relation: { _0: ids, ...x }, ...y });
+    expect(values({ r: rel("a") }, { r: more(["a", "b"], { later: 1 }, {}) }, { r: more(["a", "c"], {}, { note: "n" }) })).toEqual({ r: more(["a", "c", "b"], { later: 1 }, { note: "n" }) });
+  });
+  it("viele Verweise dauern nicht quadratisch", () => {
+    const many = Array.from({ length: 20_000 }, (_, i) => `id-${i}`);
+    const run = (n: number) => { const at = performance.now(); values({ r: rel(...many.slice(0, n)) }, { r: rel(...many.slice(0, n), "u") }, { r: rel(...many.slice(0, n), "t") }); return performance.now() - at; };
+    run(2000);
+    const small = Math.min(run(2000), run(2000), run(2000)), large = Math.min(run(20_000), run(20_000), run(20_000));
+    expect(large / Math.max(small, 0.2)).toBeLessThan(40);
+  });
 });

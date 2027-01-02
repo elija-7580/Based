@@ -41,9 +41,11 @@ export function mergeText(base: RichText | undefined, ours: RichText | undefined
 /** Verwaltungsfelder: der Schreibende bestimmt sie, sie machen keinen Widerspruch. */
 const OWN = new Set(["stamp", "updatedAt", "updatedBy"]);
 
+interface RelationCell { relation?: { _0?: unknown } }
+
 /** Ziele einer Relation; eine leere Zelle hat keine, jeder andere Wert ist `undefined`. */
 const targets = (v: unknown): string[] | undefined => {
-  const ids = v === undefined ? [] : (v as { relation?: { _0?: unknown } }).relation?._0;
+  const ids = v === undefined ? [] : (v as RelationCell).relation?._0;
   return Array.isArray(ids) ? (ids as string[]) : undefined;
 };
 
@@ -55,9 +57,12 @@ function mergeValues(base: Record<string, unknown>, ours: Record<string, unknown
     if (!equal(ours[k], v) && !equal(ours[k], base[k])) {
       const b = targets(base[k]), o = targets(ours[k]), t = targets(theirs[k]);
       if (!b || !o || !t) return undefined;
-      const ids = [...t.filter((id) => o.includes(id) || !b.includes(id)), ...o.filter((id) => !t.includes(id) && !b.includes(id))];
+      const inB = new Set(b), inO = new Set(o), inT = new Set(t);
+      const ids = [...t.filter((id) => inO.has(id) || !inB.has(id)), ...o.filter((id) => !inT.has(id) && !inB.has(id))];
       if (ids.length > 1 && single?.(k)) return undefined;
-      v = ids.length ? { relation: { _0: ids } } : undefined;
+      // Angaben, die erst eine neuere Version kennt, bleiben stehen
+      const ot = theirs[k] as RelationCell | undefined, oo = ours[k] as RelationCell | undefined;
+      v = ids.length ? { ...ot, ...oo, relation: { ...ot?.relation, ...oo?.relation, _0: ids } } : undefined;
     }
     if (v !== undefined) out[k] = v;
   }
