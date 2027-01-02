@@ -40,23 +40,44 @@ const claudeRule = (r: PermissionRule) => (r.pattern === undefined ? r.tool : `$
  */
 export function containedRefusal(agent: AgentDefinition): string | undefined {
   return agent.id === "claude" ? undefined
-    : `Not started: someone else started this or wrote part of it, and ${agent.name} can't be kept away from your server's files. Use your Claude plan or an API key, or ask in chat in your own words.`;
+    : `Not started: someone else started this or wrote part of it, and ${agent.name} can't be kept away from the files on this computer. Use your Claude plan or an API key, or ask in chat in your own words.`;
 }
 
 /** Falls die CLI eines dieser Werkzeuge trotzdem anfragt: ablehnen, auch wenn jemand zustimmen würde. */
 export const CONTAINED_RULES = ["Bash", "Edit", "Delete", "Move", "Read", "Search"].map((tool) => `deny ${tool}`).join("\n");
 
-/** `_meta` einer solchen Sitzung: keine eingebauten Werkzeuge, MCP-Server oder Einstellungen (Hooks, Plugins) des Rechners. */
+/** Lesen jeder Datei, für jeden Weg der CLI. */
+const ANY_FILE = "Read(//**)";
+
+/**
+ * Nur der Auftrag selbst: ohne Anhänge, CLAUDE.md und eigenes Gedächtnis der CLI. Der Adapter
+ * ergänzt damit die Umgebung der CLI, ersetzt sie nicht.
+ */
+const CONTAINED_ENV = { CLAUDE_CODE_DISABLE_ATTACHMENTS: "1", CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" };
+
+const table = (v: JSONValue | undefined) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const list = (v: JSONValue | undefined) => (Array.isArray(v) ? v : []);
+
+/**
+ * `_meta` einer solchen Sitzung: keine eingebauten Werkzeuge, MCP-Server oder Einstellungen (Hooks, Plugins) des
+ * Rechners, und der Auftrag geht als reiner Text an das Modell. Mehrere Sperren zugleich, weil keine davon für jede
+ * Version zugesagt ist; contained-cli.test.ts prüft die Wirkung an der echten CLI.
+ */
 export function containedSessionMeta(agentID: string): Record<string, JSONValue> {
   const company = companySessionMeta(agentID) as { claudeCode: { options: Record<string, JSONValue> } } | undefined;
   const options = company?.claudeCode.options ?? {};
-  const denied = Array.isArray(options.disallowedTools) ? options.disallowedTools : [];
+  const settings = table(options.settings), permissions = table(settings.permissions);
   return { claudeCode: { options: {
-    ...options, tools: [], strictMcpConfig: true, settingSources: [],
+    ...options, tools: [], skills: [], strictMcpConfig: true, settingSources: [], verbatimPrompts: true,
+    env: { ...table(options.env), ...CONTAINED_ENV },
+    settings: { ...settings, autoMemoryEnabled: false, permissions: { ...permissions, deny: [...list(permissions.deny), ANY_FILE] } },
     // Ältere Adapter kennen `tools` nicht: dieselben Werkzeuge auch einzeln sperren.
-    disallowedTools: [...new Set([...denied, ...CLAUDE.code, ...CLAUDE.files, ...CLAUDE.reads, ...CLAUDE.web])],
+    disallowedTools: [...new Set([...list(options.disallowedTools), ...CLAUDE.code, ...CLAUDE.files, ...CLAUDE.reads, ...CLAUDE.web, ANY_FILE])],
   } } };
 }
+
+/** CLI und Adapter führen Text, der mit „/“ beginnt, als eigenen Befehl aus. In einer solchen Sitzung ist er nur Text. */
+export const containedPrompt = (text: string): string => (/^\s*\//.test(text) ? `Request:\n${text}` : text);
 
 /** `_meta` für `session/new`: Claude Code sperrt und fragt damit selbst, unabhängig von den Einstellungen des Nutzers. */
 export function companySessionMeta(agentID: string): Record<string, JSONValue> | undefined {
@@ -94,7 +115,6 @@ export function companyAgent(agent: AgentDefinition): AgentDefinition {
   };
   let own: Record<string, JSONValue> = {};
   try { own = JSON.parse(agent.env.CODEX_CONFIG ?? "{}") as Record<string, JSONValue>; } catch { /* unlesbar: nur unsere */ }
-  const table = (v: JSONValue | undefined) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
   const features = { ...table(own.features), ...table(config.features) };
   const flags = Object.entries(config).flatMap(([k, v]) => v && typeof v === "object" && !Array.isArray(v)
     ? Object.entries(v).map(([sub, x]) => `${k}.${sub}=${JSON.stringify(x)}`) : [`${k}=${JSON.stringify(v)}`]);

@@ -13,7 +13,7 @@ import { Permissions, parseMode } from "../agents/permissions.js";
 import type { PermissionMode } from "../engine.js";
 import { pathWithin, normalizePath, type AcpMcpServer, type AgentDefinition } from "./agents.js";
 import type { AcpClient, AcpCommand } from "./client.js";
-import { askingModes, cliRefusal, companyAgent, companySessionMeta, CONTAINED_RULES, containedRefusal, containedSessionMeta, impersonalSessionMeta } from "./company.js";
+import { askingModes, cliRefusal, companyAgent, companySessionMeta, CONTAINED_RULES, containedRefusal, containedPrompt, containedSessionMeta, impersonalSessionMeta } from "./company.js";
 import { AcpEngine } from "./engine.js";
 import { withCodexEffort } from "./chatgpt.js";
 import type { ComputeLevel } from "../routing.js";
@@ -263,7 +263,7 @@ export class CodingSessions {
     // explicit transfer or new settings can keep an idle native subscription.
     if (input.carryTranscript === undefined && from?.state === "idle" && from.agent.id === input.agentId &&
         (input.agentId === "codex" || input.agentId === "claude") && !from.account && !input.account &&
-        !input.mode && !input.model && !input.thinking && !input.effort && !from.limit) return this.view(from);
+        !input.mode && !input.model && !input.thinking && !input.effort && !from.limit && (!input.contained || from.contained)) return this.view(from);
     const mode = (input.mode !== undefined ? parseMode(input.mode) : undefined) ?? from?.mode ?? "askEdits";
     const s = new Session(`cs-${this.boot}-${++this.counter}`, agent, cwd, mode, (this.o.now ?? Date.now)(), from?.id, input.account, () => { for (const fn of this.onChanged) fn(s.id); });
     // Nach einem Agentenwechsel arbeitet die neue Sitzung an der Aufgabe weiter, die alte nicht mehr.
@@ -530,7 +530,7 @@ export class CodingSessions {
     push({ type: "userMessage", text: links.length > 0 ? `${text}\n\n${links.map((l) => "@" + l.name).join(" ")}` : text, at: (this.o.now ?? Date.now)() });
     void (async () => {
       try {
-        for await (const e of runTurn(engine, { prompt: text, history, ...(images ? { images } : {}), ...(links.length > 0 ? { files: links } : {}) }, ctl.signal)) push(e as ChatEvent);
+        for await (const e of runTurn(engine, { prompt: s.contained ? containedPrompt(text) : text, history, ...(images ? { images } : {}), ...(links.length > 0 ? { files: links } : {}) }, ctl.signal)) push(e as ChatEvent);
       } finally {
         s.turn = undefined;
         if (s.state === "running") s.state = s.agentProcess && !s.agentProcess.client.peer.closed ? "idle" : "failed";
