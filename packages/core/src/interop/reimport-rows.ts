@@ -83,6 +83,16 @@ function overExisting(row: Block, old: Block): Block {
   return { ...rest, ...(old.text !== undefined ? { text: old.text } : {}), ...(old.props ? { props: old.props } : {}), values, ...(source !== undefined ? { [IMPORT_SOURCE_KEY]: source } : {}) };
 }
 
+/** Trägt keinen Inhalt einer importierten Seite. */
+export const isPageless = (store: WorkspaceStore, b: Block): boolean => sourceOf(b) === undefined && store.children("b:" + b.id).every((c) => importFingerprint(store.blocks.get(c)!) === undefined);
+
+/**
+ * Notion-ID einer Zeile in Based, soweit sie feststeht. Frühere Fassungen gaben Zeilen ohne Seite zufällige Kennungen: die
+ * sehen aus wie die von Notion, beweisen aber nichts. Das kam nur in Datenbanken vor, deren Kennung selbst zufällig ist.
+ */
+export const notionIDOf = (store: WorkspaceStore, b: Block, databaseID: string): string | undefined =>
+  sourceOf(b) ?? (isDerivedID(b.id) || (!isDerivedID(databaseID) && isPageless(store, b)) ? undefined : b.id);
+
 /** Steht in beiden ein Wert derselben Spalte und ist er verschieden? Beziehungen und Dateien kennt die CSV nur als Text. */
 const contradicts = (row: Block, known: NonNullable<Block["values"]>): boolean => Object.entries(row.values ?? {}).some(([k, v]) => {
   const was = known[k];
@@ -173,12 +183,9 @@ function planRows(store: WorkspaceStore, next: Database, origin: string, source:
   const stored = here.filter((b) => !elsewhere(b.id) && !elsewhere(sourceOf(b)));
   const labels = labelled(origin, rows, (id) => store.blocks.has(id));
   const hasPage = (b: Block) => complete.has("b:" + b.id);
-  /** Trägt keinen Inhalt einer importierten Seite. */
-  const pageless = (b: Block) => sourceOf(b) === undefined && store.children("b:" + b.id).every((c) => importFingerprint(store.blocks.get(c)!) === undefined);
+  const pageless = (b: Block) => isPageless(store, b);
   const origins = originsOf(stored, rows, asRead, labels);
-  // Frühere Fassungen gaben Zeilen ohne Seite zufällige Kennungen: die sehen aus wie die von Notion, beweisen aber nichts.
-  const random = !isDerivedID(dbID);
-  const notionID = (old: Block) => sourceOf(old) ?? (mine.has(old.id) || !(isDerivedID(old.id) || (random && pageless(old))) ? old.id : undefined);
+  const notionID = (old: Block) => sourceOf(old) ?? (mine.has(old.id) ? old.id : notionIDOf(store, old, dbID));
   const changed = (old: Block) => !unchangedInside(store, old.id);
   const columns = [...(importedSchema(store.databases.get(dbID)!)?.properties ?? []), ...store.databases.get(dbID)!.properties];
   /** Eine Spalte, die dem Export fehlt, steht auf der Seite der Zeile noch als Text: auch sie darf nicht widersprechen. */
@@ -207,10 +214,9 @@ function planRows(store: WorkspaceStore, next: Database, origin: string, source:
       return was ? contradicts(row, was) : contradicts(row, old.values ?? {}) || Object.keys(row.values ?? {}).some((k) => old.values?.[k] === undefined);
     },
     values: { a: valuesKey, b: (old) => keys.get(old) },
-    // Eine Zeile mit Seite nimmt nur eine, die noch keine hat (ohne Notion-ID ist ihr früherer Inhalt kein Gegenbeweis), und
-    // keine, wenn ihre Seite schon in Based steht: dann ist sie diese.
+    // Eine Zeile mit Seite nimmt nur eine, die noch keine hat (sonst ersetzte ihr Inhalt einen fremden), und keine, wenn ihre Seite schon in Based steht: dann ist sie diese.
     // Zeigt in Based schon eine Zeile einer anderen Datenbank diese Seite, ist sie jene (`adoptShownPages`).
-    allowed: (row, old) => !(shown.has(row.id) && shown.get(row.id) !== old && shown.get(row.id)!.parent !== "d:" + dbID) && (!hasPage(row) || pageless(old) || (isDerivedID(row.id) && isDerivedID(old.id) && sourceOf(old) === undefined))
+    allowed: (row, old) => !(shown.has(row.id) && shown.get(row.id) !== old && shown.get(row.id)!.parent !== "d:" + dbID) && (!hasPage(row) || pageless(old) || row.id === old.id)
       && (isDerivedID(row.id) || store.blocks.get(row.id)?.trashedAt !== undefined || !store.blocks.has(row.id)),
     simplified: (row, old) => hasPage(row) === pageless(old) && sameHeading(plainText(row.text), origins.get(old)!.title, [row, old].some((b) => Array.isArray(b.text) && b.text.some((r) => r.mention !== undefined))),
   });

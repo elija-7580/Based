@@ -5,16 +5,19 @@
 // Agenten schreiben Markdown; hier steht es formatiert wie eine Antwort im Chat. Für eine Zeile in einer Liste gilt
 // stattdessen `resultLine` (@based/brain), für das Ergebnis eines gelungenen Laufs die Seite (home/RunResultPage.tsx).
 import { hasMarkdown, markdownPlain } from "@based/core";
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { part } from "../shell/part.js";
+import { ViewBoundary } from "../shell/ViewBoundary.js";
 import "./agent-text.css";
 
 // Die Anzeige gehört zum Chat und bleibt außerhalb des Start-Pakets (BSD-595); bis sie da ist, steht der Text ohne Zeichen da.
-const Answer = lazy(() => import("../chat/ChatMessages.js").then((m) => ({ default: m.AnswerMarkdown })));
+const Answer = part(() => import("../chat/ChatMessages.js").then((m) => m.AnswerMarkdown));
 
 export function AgentText({ text, className, testID, incomplete }: { text: string; incomplete?: boolean; className?: string; testID?: string }) {
+  const plain = <span className="agent-text-plain">{markdownPlain(text)}</span>;
   return (
     <div className={`chat-text agent-text${className ? ` ${className}` : ""}`} data-testid={testID}>
-      <Suspense fallback={<span className="agent-text-plain">{markdownPlain(text)}</span>}><Answer text={text} streaming={false} incomplete={incomplete} /></Suspense>
+      <ViewBoundary area="Agent text" quiet idle={plain}><Suspense fallback={plain}><Answer text={text} streaming={false} incomplete={incomplete} /></Suspense></ViewBoundary>
     </div>
   );
 }

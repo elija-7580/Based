@@ -273,11 +273,12 @@ describe("Gleichnamige Datenbanken ohne bekannte Notion-ID", () => {
     });
   });
 
-  it("einmal erkannt, bleibt es dieselbe Datenbank, auch wenn sich danach alle Zeilen ändern", () => {
+  it("einmal erkannt, bleibt es dieselbe Datenbank, auch wenn sich danach alle Zeilen ändern; geräumt wird dort nichts", () => {
     const { s, db } = earlier([A, C]);
     load(exported([A, C]), s);
     load(exported([{ ...A, rows: ["Käse"] }, { ...C, rows: ["Strom"] }]), s);
-    expect([titles(s, "d:" + db(2)), titles(s, "d:" + db(3))]).toEqual([["Käse"], ["Strom"]]);
+    expect([titles(s, "d:" + db(2)), titles(s, "d:" + db(3))]).toEqual([["Milch", "Käse", "Brot"], expect.arrayContaining(["Strom"])]);
+    expect([...s.blocks.values()].filter((b) => b.trashedAt !== undefined)).toEqual([]);
   });
 
   it("der Bericht zählt erkannte Datenbanken und Zeilen", () => {

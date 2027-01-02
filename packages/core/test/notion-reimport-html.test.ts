@@ -189,6 +189,21 @@ describe("HTML: zwei Quellen mit Zeilenseiten in einem Ordner", () => {
     }
   });
 
+  const whole = (shown: "Zones" | "Beds"): Tree => Object.fromEntries(Object.entries(sources(shown)).map(([k, v]) => [k.replace(/\.csv$/, "_all.csv"), v]));
+  const withoutMoss = (): Tree => Object.fromEntries(Object.entries(whole("Zones")).filter(([k]) => k !== mossFile).map(([k, v]) => [k, v.replace("Moss,South\n", "")]));
+  const inTrash = (s: WorkspaceStore) => [...s.blocks.values()].filter((b) => b.trashedAt !== undefined).map((b) => plainText(b.text));
+
+  it.each([["gemerkt: die Zeile, die ihre Liste nicht mehr nennt, geht", true, ["Moss"]], ["nur an Spalten und Zeilen erkannt: auch beim dritten Import bleibt sie", false, []]] as const)("welche Quelle die Seite zeigt, %s", (_name, marked, gone) => {
+    const { s } = load(whole("Zones")), plants = byTitle(s, "Plants").id;
+    if (!marked) s.transact("t", (tx) => { const { importSource: _s, ...d } = s.databases.get(plants)! as Database & Record<string, unknown>; tx.put({ kind: "database", data: d as Database }); });
+    for (let n = 0; n < 3; n++) { load(withoutMoss(), s); expect(inTrash(s)).toEqual(gone); }
+  });
+
+  it("nennt ein späterer Export nur noch die andere Quelle, bleiben die Zeilen der gezeigten", () => {
+    const { s } = load(whole("Zones")), only = Object.fromEntries(Object.entries(whole("Beds")).filter(([k]) => !k.includes("_Zones") && ![fernFile, mossFile, `Plants/North ${hex(5)}.html`].includes(k)));
+    for (let n = 0; n < 3; n++) { load(only, s); expect([inTrash(s), facts(s).Plants]).toEqual([[], expect.arrayContaining(["Fern", "Moss", "North"])]); }
+  });
+
   // Eine Zeile zieht nur um, wenn „…_all.csv“ beweist, dass sie in die andere Quelle gehört (GitHub #622).
   it.each([["_all.csv", ["Fern", "Moss", "North"], ["North", "South", "West"]], [".csv", ["Fern", "Moss", "North", "North"], ["South", "West"]]] as const)("über einen Bestand, in dem beide Quellen in einer Tabelle standen: nichts geht verloren (%s)", (end, plants, beds) => {
     const e = earlierImport("html", [...ROWS, { id: uuid(30), title: "North", bed: "South", body: "A bed" }]);
@@ -236,58 +251,54 @@ describe("HTML: eine Tabelle, die früher als Kopie gelesen wurde und die Zeilen
   });
   const dropMarks = (s: WorkspaceStore) => s.transact("t", (tx) => { const { importedSchema: _s, ...d } = s.databases.get(COPY)! as Database & Record<string, unknown>; tx.put({ kind: "database", data: d as Database }); });
 
-  for (const old of [false, true]) it(`eigene Spalte, Werte, Zeile und Ansicht ziehen ins Original um, und der Bericht sagt es${old ? " (Bestand ohne Merkfelder)" : ""}`, () => {
+  const kept = (r: { warnings: string[] }) => r.warnings.filter((w) => w.startsWith("Kept 1 table where this export shows another database"));
+  const inTrash = (s: WorkspaceStore) => [...s.blocks.values()].filter((b) => b.trashedAt !== undefined).map((b) => b.id);
+
+  for (const old of [false, true]) it(`eigene Spalte, Werte, Zeile und Ansicht: die Tabelle bleibt, wie sie ist, und der Bericht sagt es${old ? " (Bestand ohne Merkfelder)" : ""}`, () => {
     const s = withCopy(), plants = s.blocks.get(PAGE)!.props!.databaseID!;
     edit(s);
     if (old) dropMarks(s);
-    const { r } = load(withOverview, s), before = counts(s);
-    expect(r.warnings.filter((w) => w.includes("copy of another database"))).toHaveLength(1);
-    expect(r.warnings.some((w) => w.includes("“My plants”"))).toBe(true);
-    for (let n = 0; n < 2; n++) {
-      expect(s.databases.size).toBe(1);
-      expect(s.blocks.get(BLOCK)!.props?.databaseID).toBe(plants);
-      const d = s.databases.get(plants)!, mine = s.blocks.get(derivedID(COPY, "row", "0"))!;
-      expect(titles(s, "d:" + plants).sort()).toEqual(["Fern", "Fern", "Gone", "Ivy", "Moss", "Own"]);
-      expect(mine.trashedAt).toBeUndefined();
-      expect(d.properties.map((p) => p.name)).toEqual(expect.arrayContaining(["Name", "Bed", "Own", "Note"]));
-      expect([mine.values![column(d, "Own")], mine.values![column(d, "Note")]]).toEqual([text("Mine"), text("My note")]);
-      expect([s.views.get("own-view")!.databaseID, s.blocks.get(BLOCK)!.props!.viewIDs!.includes("own-view")]).toEqual([plants, true]);
-      load(withOverview, s);
-      expect(counts(s)).toEqual(before);
+    const before = counts(s), copy = structuredClone([s.databases.get(COPY), s.blocks.get(BLOCK), s.views.get("own-view")]);
+    for (let n = 0; n < 3; n++) {
+      const { r } = load(withOverview, s);
+      expect(kept(r)).toHaveLength(1);
+      expect([counts(s), inTrash(s)]).toEqual([before, []]);
+      expect([s.databases.get(COPY), s.blocks.get(BLOCK), s.views.get("own-view")]).toEqual(copy);
+      expect([titles(s, "d:" + COPY).sort(), titles(s, "d:" + plants).sort()]).toEqual([["Fern", "Gone", "Own"], ["Fern", "Ivy", "Moss"]]);
     }
   });
 
-  it("unverändert, aber mit eigenen Angaben: die Zeilen der Kopie bleiben im Original stehen, und der Bericht nennt sie", () => {
-    const s = withCopy(), plants = s.blocks.get(PAGE)!.props!.databaseID!;
-    const { r } = load(withOverview, s);
-    expect(r.warnings.filter((w) => w.startsWith("Moved"))).toEqual([]);
-    expect(r.warnings.filter((w) => w.startsWith("Not in this export, kept:"))).toEqual([expect.stringMatching(/“Fern”, “Gone”/)]);
-    expect(s.databases.size).toBe(1);
-    expect(titles(s, "d:" + plants).sort()).toEqual(["Fern", "Fern", "Gone", "Ivy", "Moss"]);
-    expect(s.blocks.get(derivedID(COPY, "row", "0"))!.trashedAt).toBeUndefined();
+  it("unverändert, dieselben Zeilen mit denselben Werten, aber ohne Notion-ID: nichts kommt in den Papierkorb", () => {
+    for (const values of [undefined, { [BED]: text("North") }]) {
+      const { s } = load(tree), plants = s.blocks.get(PAGE)!.props!.databaseID!;
+      addTable(s, [{ id: derivedID(COPY, "row", "0"), title: "Fern" }], values);
+      for (let n = 0; n < 2; n++) {
+        expect(kept(load(withOverview, s).r)).toHaveLength(1);
+        expect([titles(s, "d:" + COPY), titles(s, "d:" + plants).sort(), inTrash(s)]).toEqual([["Fern"], ["Fern", "Ivy", "Moss"], []]);
+      }
+    }
   });
 
-  it("dieselbe Zeile mit denselben Werten steht im Original: der Bericht nennt sie und den Grund", () => {
-    const { s } = load(tree), fern = row(s, s.blocks.get(PAGE)!.props!.databaseID!, "Fern");
-    addTable(s, [{ id: derivedID(COPY, "row", "0"), title: "Fern" }], { [BED]: text("North") });
-    const { r } = load(withOverview, s);
-    expect(r.warnings.filter((w) => w.startsWith("Moved"))).toEqual(["Moved 1 unchanged row of these copies to the Trash because the original has the same row with the same values: “Fern”."]);
-    expect(s.blocks.get(derivedID(COPY, "row", "0"))!.trashedAt).toBeDefined();
-    expect(s.blocks.get(fern.id)!.trashedAt).toBeUndefined();
+  it("jede Zeile der Tabelle steht mit ihrer Notion-ID im Export, und nichts ist eigen: die Tabelle zeigt danach die Datenbank selbst", () => {
+    const s = addTable(new WorkspaceStore({ persistence: new MemoryPersistence(), node: "t" }), [{ id: uuid(3), title: "Fern" }, { id: uuid(4), title: "Moss" }]), plants = derivedID(PAGE, "database");
+    for (let n = 0; n < 2; n++) {
+      const { r } = load(withOverview, s);
+      expect([kept(r), inTrash(s), [...s.databases.keys()]]).toEqual([[], [], [plants]]);
+      expect([s.databases.get(plants)!.blockID, s.blocks.get(BLOCK)!.props?.databaseID]).toEqual([PAGE, plants]);
+      expect(titles(s, "d:" + plants).sort()).toEqual(["Fern", "Ivy", "Moss"]);
+      expect([...s.views.values()].every((v) => s.blocks.get(v.blockID)!.props!.viewIDs!.includes(v.id))).toBe(true);
+    }
   });
 
-  it("stand die Datenbank selbst in dieser Tabelle, zieht ihr Inhalt in die mit der Notion-ID der Seite; die Tabelle zeigt sie weiter", () => {
+  it("ebenso, aber mit eigener Spalte, Zeile und Ansicht: Eigenes bleibt in der Tabelle, die Datenbank kommt daneben", () => {
     const s = addTable(new WorkspaceStore({ persistence: new MemoryPersistence(), node: "t" }), [{ id: uuid(3), title: "Fern" }, { id: uuid(4), title: "Moss" }]);
     edit(s, uuid(3));
     for (let n = 0; n < 3; n++) {
       load(withOverview, s);
-      const plants = derivedID(PAGE, "database");
-      expect([...s.databases.keys()]).toEqual([plants]);
-      expect([s.databases.get(plants)!.blockID, s.blocks.get(PAGE)!.props?.databaseID, s.blocks.get(BLOCK)!.props?.databaseID]).toEqual([PAGE, plants, plants]);
-      expect(titles(s, "d:" + plants).sort()).toEqual(["Fern", "Ivy", "Moss", "Own"]);
+      expect([s.blocks.get(BLOCK)!.props?.databaseID, s.blocks.get(uuid(3))!.parent, inTrash(s)]).toEqual([COPY, "d:" + COPY, []]);
+      expect(titles(s, "d:" + COPY)).toEqual(expect.arrayContaining(["Fern", "Own"]));
       expect(s.blocks.get(uuid(3))!.values!["own-column"]).toEqual(text("Mine"));
-      expect([...s.views.values()].map((v) => v.blockID).sort()).toEqual([PAGE, BLOCK, BLOCK].sort());
-      expect([...s.views.values()].every((v) => s.blocks.get(v.blockID)!.props!.viewIDs!.includes(v.id))).toBe(true);
+      expect([...titles(s, "d:" + COPY), ...titles(s, "d:" + derivedID(PAGE, "database"))].sort()).toEqual(["Fern", "Ivy", "Moss", "Own"]);
     }
   });
 });

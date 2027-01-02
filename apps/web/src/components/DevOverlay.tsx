@@ -31,7 +31,8 @@ const summary = (e: RecordedEvent): string => {
   }
 };
 
-export function DevOverlay() {
+/** `onClose` gilt der Meldung, wenn ihr Code fehlt (sidePart); die Ansicht selbst schaltet man in den Einstellungen aus. */
+export function DevOverlay(_: { onClose: () => void }) {
   const on = useSyncExternalStore(devViewPref.subscribe, devViewPref.get);
   const [events, setEvents] = useState<string[]>([]);
   const [layers, setLayers] = useState<LayoutItem[]>([]);

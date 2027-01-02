@@ -347,6 +347,7 @@ Code: `packages/core/src/interop/reimport-merge.ts`, Tests: `packages/core/test/
 | `importViews` | Block der Datenbank | `ids`: `viewIDs` der Quelle; `sortKeys`: Ansicht → Sortierschlüssel der Quelle, auch für Widgets und für in Based gelöschte Ansichten |
 | `importSource` | Zeile mit abgeleiteter Kennung | Notion-ID ihrer Seite, wenn erst ein späterer Export die Seite mitbrachte. Die Zeile behält ihre Kennung; der nächste Import findet sie über dieses Feld auch nach einer Umbenennung (GitHub #622) |
 | `importSource` | Datenbank (bei Spalten als Records: am Kern) | Kennung, unter der der Export sie führt, wenn sie in Based unter einer früheren steht. Der nächste Import erkennt sie daran, auch wenn sich Name, Platz und Zeilen geändert haben (GitHub #622) |
+| `importSourceGuess` (seit 02.01.2027) | Datenbank (bei Spalten als Records: am Kern) | Statt `importSource`, wenn nur Titel, Spalten und Zeilen für die Zuordnung sprachen. Der nächste Import erkennt sie daran wieder, legt dort aber nie eine Zeile in den Papierkorb. Ältere Apps lassen das Feld unangetastet (GitHub #622) |
 | `importedTemplates` (seit 01.01.2027) | Datenbank (bei Spalten als Records: am Kern) | `ids`: je importierte Vorlagen, auch in Based gelöschte; `default`: Standardvorlage der Quelle, `null` = keine, fehlt = nicht festzustellen |
 
 - **Geänderte Zeile, anderer Spaltentyp:** Rät der Import den Typ einer CSV-Spalte neu (aus einer Auswahl wird Text), bekommt auch
@@ -354,8 +355,8 @@ Code: `packages/core/src/interop/reimport-merge.ts`, Tests: `packages/core/test/
   weiter als geändert, und der nächste Import erkennt sie (GitHub #622).
 - **Aus der Quelle verschwundene Seite oder Datenbank:** Sie bleibt stehen, auch unverändert, und der Bericht nennt sie. Bis
   01.01.2027 kam eine Seite in den Papierkorb; eine Tabelle in einer Seite wurde gelöscht, und ihre Zeilen blieben ohne Ort
-  zurück (GitHub #622). Eine Zeile kommt nur in den Papierkorb, wenn der Export die vollständige Liste ihrer Datenbank beweist
-  und sie dort fehlt ([Regeln](notion-import.md#erneuter-export-import-zip-markdown-und-html)).
+  zurück (GitHub #622). Eine Zeile kommt nur in den Papierkorb, wenn die Datenbank über ihre Notion-ID feststeht, der Export
+  deren vollständige Liste beweist und sie dort fehlt ([Regeln](notion-import.md#erneuter-export-import-zip-markdown-und-html)).
 - **Based gewinnt:** Weicht ein Feld einer Spalte vom gemerkten Stand ab, bleibt es (Name, Typ, Formel, Relation, Optionen
   einzeln); die übrigen Felder folgen der Quelle. Eine geänderte Ansicht bleibt als Ganzes, ein Dashboard auch dann, wenn eines
   seiner Widgets geändert ist. Eigene Spalten, Optionen und Ansichten bleiben, gelöschte kommen nicht zurück, die eigene
@@ -561,6 +562,13 @@ Zeilen, die in diesem Abgleich neu und ohne Text ankamen, `done` solche, deren T
 Text. Am Ende des Abgleichs entfallen alle Werte, auch solche, die eine ältere Version liegen ließ. Ältere Versionen lesen
 sie nicht. Was eine ältere Version angewendet hat, steht nicht darin: Diese Seiten sehen leer aus, bis ihr Text kommt.
 
+### 02.01.2027 · Neuester Stempel aller Löschungen
+
+Der `meta`-Wert `clock.deletions` der lokalen Datei hält fest, bis wohin das Change-Log nach Löschungen durchgesehen ist
+und welcher Stempel dort der neueste war: `{ seq, stamp? }`. Der Start liest dann nur neuere Einträge. Der Wert ist aus
+`changes` abgeleitet, gehört der Datei und geht nicht in den Sync. Fehlt er, ist er unlesbar oder passt er nicht zum Log,
+sucht der Start von vorn. Ältere Versionen lesen ihn nicht. Kein Record und keine Tabelle ändert sich, keine Migration.
+
 ### Benannte Abo-Konten · 26.12.2026
 
 Die optionale Kennung `account` in der Coding-Sitzung bezeichnet ein lokales Konto. Ohne Kennung gelten die bisherigen Ordner. Namen und Verbindungszustand stehen nur in der privaten Datei `~/.based-agent-accounts/accounts.json` (v1), die erst bei Änderungen entsteht. Die Anmeldung bleibt im jeweiligen Programm. Weder Workspace-Datei noch Exportformat ändern sich.
@@ -667,3 +675,26 @@ Neue Unteraufträge übernehmen die Zuordnungen ihrer Eltern und Zeitpläne in d
 Records. Die Tabelle gehört zur Serversicherung. Sie wird weder an Geräte synchronisiert noch aus übertragenen
 Autorennamen rekonstruiert. Für alte Aufträge ohne Zuordnung gelten die bisherigen Prüfungen. Die Records und die
 Version der Workspace-Datei bleiben unverändert.
+
+### Ausgangsstand ohne Bestätigung · 01.01.2027
+
+Wird ein Block geändert, dessen voriger Stand hier entstand und noch nicht bestätigt ist, entsteht dafür
+`sync.base.<Block-ID>` mit diesem Stand, `at: 0` und `open: true`. Bisher fehlte er, wenn der erste Push mehr als 200
+Records hatte: Die Änderung ging ohne `seen` hinaus und konnte die eines anderen Geräts überschreiben.
+
+Ob ein solcher Stand je beim Server ankam, ist offen. Zusammengeführt wird darauf nur, wenn der Server ihn in `had` nennt.
+Sonst gilt wie bisher der spätere Stand ganz. Solange ein Block nur solche Stände hat, geht er auch weiter ohne `seen`
+hinaus: Was der Server hat, ist hier vielleicht nicht enthalten und gälte sonst als absichtlich zurückgenommen.
+Bestätigter Echtzeit-Text wird wie sonst der gemeinsame Stand.
+
+Für so einen Block sieht das Gerät vor dem Push nach, was neu ist. Fällt nur das Holen aus, wartet der ganze Push, nicht nur
+der Block, wie bisher schon bei jedem Block mit Ausgangsstand.
+
+Hat der allererste Push höchstens 200 Records, zählt ab ihm der hinausgeschickte Stand, auch ohne dass der Server ihn nennt,
+und ersetzt dabei Stände ohne Bestätigung. So war es schon bisher; es hilft nach einem Neustart des Servers und bei älteren
+Servern. Kam der Push nie an, kann dafür eine Änderung von davor verloren gehen, ebenfalls wie bisher.
+
+Der lokale `meta`-Wert `sync.v2.firstPush` (`"1"`) steht, sobald etwas hinausging, bevor die Datei an eine Adresse gebunden
+war. Ein Serverwechsel entfernt ihn mit den übrigen Cursorn. Fehlt er, gilt das bisherige Verhalten; ältere Versionen
+lesen ihn nicht. Keine Migration, kein Record ändert sich. Wer mit unbestätigten Änderungen auf eine ältere Version
+zurückgeht, führt dort auch auf unbelegte Stände zusammen.

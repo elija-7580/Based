@@ -6,5 +6,6 @@
 // Regeln fest, und eine Seite blitzt nie ohne Gestaltung auf.
 // Board (whiteboard/BoardView.tsx, wb-…) und Meeting-Block (blocks/meeting.tsx, bx-meet-…, bx2-meet-…) bringen ihre
 // selbst mit: Ihre Klassen kommen sonst nirgends vor, und ihr Code zeigt sich erst, wenn sie geladen sind.
+// Bricht das Laden ab, fordert der nächste Gebrauch sie neu an (apps/web/scripts/retry-styles.ts).
 import "./styles.css";
 import "./blocks/blocks.css";

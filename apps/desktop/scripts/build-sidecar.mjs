@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// BSD-138: bündelt sidecar/entry.ts (lokaler Server + Kommandozeile `based`) mit esbuild zu einer Datei
-// dist-sidecar/based-server.cjs (ein paar MB). Sie liegt der App als Resource bei (tauri.conf.json →
-// bundle.resources) und läuft mit der Node des Nutzers (≥ 22) – keine gebündelte Node-Laufzeit, kein Signieren.
+// BSD-138: bündelt den lokalen Server und die Kommandozeile `based` mit esbuild zu zwei Dateien in dist-sidecar/:
+// based-server.cjs (sidecar/entry.ts, klein: Einstieg, `based mcp`, `based hook`) lädt für alles andere based-main.cjs
+// (sidecar/main.ts, rund 11 MB). Beide liegen der App als Resource bei (tauri.conf.json →
+// bundle.resources) und laufen mit der Node des Nutzers (≥ 22) – keine gebündelte Node-Laufzeit, kein Signieren.
 // Läuft auf jedem Rechner (auch Linux):  node scripts/build-sidecar.mjs
 // Build-Abhängigkeit: esbuild (MIT).
 import { cpSync, mkdirSync, rmSync } from "node:fs";
@@ -13,10 +14,9 @@ import { build } from "esbuild";
 const desktop = join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = process.argv.includes("--portable") ? join(desktop, ".cache", "portable-sidecar") : process.argv.includes("--preview") ? join(desktop, ".cache", "preview-sidecar") : join(desktop, "dist-sidecar");
 mkdirSync(out, { recursive: true });
-const file = join(out, "based-server.cjs");
-await build({
-  entryPoints: [join(desktop, "sidecar", "entry.ts")],
-  outfile: file,
+const bundle = (entry, name) => build({
+  entryPoints: [join(desktop, "sidecar", entry)],
+  outfile: join(out, name),
   bundle: true,
   platform: "node",
   target: "node22",
@@ -31,10 +31,11 @@ await build({
   // BSD-314: node-pty (MIT) hat eine native Datei – nicht ins Bundle, sondern daneben (node_modules/…, Resource).
   external: ["@homebridge/node-pty-prebuilt-multiarch", "@1password/sdk", "cpu-features", "*/sshcrypto.node"],
 });
-console.log(`bundled ${file}`);
+await Promise.all([bundle("entry.ts", "based-server.cjs"), bundle("main.ts", "based-main.cjs")]);
+console.log(`bundled based-server.cjs and based-main.cjs → ${out}`);
 
 // BSD-314: node-pty für das Terminal neben das Bundle legen (nur lib/ und die fertigen Binärdateien für macOS und
-// Linux; node-addon-api braucht es nur beim Bauen). Der Server lädt es per require relativ zu based-server.cjs.
+// Linux; node-addon-api braucht es nur beim Bauen). Der Server lädt es per require relativ zu based-main.cjs.
 const PTY = "@homebridge/node-pty-prebuilt-multiarch";
 const ptySrc = dirname(createRequire(join(desktop, "..", "server", "package.json")).resolve(`${PTY}/package.json`));
 const ptyOut = join(out, "node_modules", ...PTY.split("/"));
@@ -58,7 +59,7 @@ console.log("copied @1password/sdk");
 
 // BSD-541: ONNX-Laufzeit für die Suche nach Bedeutung (`recall` über MCP) neben das Bundle legen – onnxruntime-web
 // (MIT), nur die Node-Variante mit ihrer WebAssembly-Datei (~12 MB, keine native Datei, also nichts zu signieren).
-// Der Server lädt sie per require relativ zu based-server.cjs; fehlt sie, bleibt recall bei Wörtern und Nachbarn.
+// Der Server lädt sie per require relativ zu based-main.cjs; fehlt sie, bleibt recall bei Wörtern und Nachbarn.
 try {
   const serverReq = createRequire(join(desktop, "..", "server", "package.json"));
   const webSrc = join(dirname(serverReq.resolve("onnxruntime-web")), "..");

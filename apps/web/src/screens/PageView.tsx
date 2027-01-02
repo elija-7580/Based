@@ -16,7 +16,8 @@ import { blockCommands, BOARD_BACKGROUNDS, boardBackground, setBoardBackground, 
 import { drawEverything } from "@based/ui";
 import { EmojiPicker, IconView, openButtonSetup, type BoardFind, placeThreads, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden, type PagePeer } from "@based/editor";
 import { dueRule } from "@based/brain/home";
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { backgroundPart } from "../shell/part.js";
 import { flushSync } from "react-dom";
 import { isChatPanelOpen, subscribeChatPanel, toggleChatPanel } from "../chat/panel.js";
 import { BlockView } from "../components/BlockView.js";
@@ -70,7 +71,7 @@ import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import type { HistoryRestoreResult } from "../worker/protocol.js";
 
 // Nachgeladen: Die Liste zieht Agenten-Code mit, den die Beta nie laden darf (BSD-595, e2e/beta-build.spec.ts).
-const FirstDays = lazy(() => import("../home/FirstDaysList.js").then((m) => ({ default: m.FirstDays })));
+const FirstDays = backgroundPart("First days", () => import("../home/FirstDaysList.js").then((m) => m.FirstDays));
 
 interface Props {
   splitMenu?: React.ReactNode;
@@ -627,7 +628,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         data-full-width={format.fullWidth ? "" : undefined} data-locked={format.locked ? "" : undefined}>
         {store && page && page.props?.cover ? <PageCoverBand store={store} pageID={pageID} readOnly={readOnly} position={typeof page.props?.format?.coverPosition === "number" ? page.props.format.coverPosition : 0.5} /> : null}
         <div className="page-grid">
-          {isHome && !ai && !phone && !dbID && firstDaysOn() ? <Suspense fallback={null}><FirstDays client={client} state={state} ai={false} onOpenPage={onOpenPage} onNavigate={onNavigate} /></Suspense> : null}
+          {isHome && !ai && !phone && !dbID && firstDaysOn() ? <FirstDays client={client} state={state} ai={false} onOpenPage={onOpenPage} onNavigate={onNavigate} /> : null}
           <div className="page-head" data-object={"page:" + pageID}>
             {/* Solange die Seite lädt, hält eine leere Zeile den Platz frei – sonst springt der Titel beim Öffnen.
                 Beim Gast auch, wenn er nur lesen darf: sein Titel steht dann dort, wo er mit „Can edit“ steht, statt

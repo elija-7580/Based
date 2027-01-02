@@ -10,6 +10,9 @@ export function exactTitle(title: string): string {
   return t === "Untitled" ? "" : t;
 }
 
+/** Kein Titel, oder das Wort, das dann dort steht: daran ist nichts wiederzuerkennen. */
+export const isNameless = (title: string): boolean => ["", "untitled", "ohne titel"].includes(exactTitle(title).toLowerCase());
+
 /** Notion kürzt den Titel auf der Seite auf 1000 Zeichen; ohne Zusätze sind es weniger. */
 const COMPARED_LENGTH = 700;
 /** Mehr wird von einem Titel nicht gelesen. */

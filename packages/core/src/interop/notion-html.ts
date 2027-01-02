@@ -540,7 +540,7 @@ export class NotionHTMLImporter {
       for (const td of table.all((n) => n.tag === "td" && n.has("cell-title"))) { const f = this.rowFile(td, ctx.dir); if (f !== undefined && this.rowSource.has(f)) this.rowSource.set(f, id); }
       this.importDatabase(table, title, desc, id, parent, false, ctx, props, this.files.isDirectory(rowsIn) && !this.files.isFile(rowsIn) ? rowsIn : undefined,
         // Eingebettet trägt die CSV daneben die ID der Tabelle, nicht die der Seite: sonst fehlten Zeilen ohne eigene Seite.
-        embedded && tableID !== undefined ? this.csvTwin(id, rowsIn, ctx.dir) ?? this.csvTwin(tableID, rowsIn, ctx.dir) : undefined);
+        embedded && tableID !== undefined ? this.csvTwin(id, rowsIn, ctx.dir) ?? this.csvOfTable(tableID, rowsIn, ctx.dir) : undefined);
       for (const o of others) {
         this.importDatabase(new HTMLNode("table", new Map(), [new HTMLNode("thead", new Map(), o.header.map((h) => new HTMLNode("th", new Map(), [new HTMLNode("", new Map(), [], h)])))]), textRuns(o.name), undefined, o.id, parent, false, ctx, {}, o.hasPages ? rowsIn : undefined);
         this.builder.markComplete("b:" + o.id);
@@ -1505,8 +1505,8 @@ export class NotionHTMLImporter {
     const had = rows.map((r) => ({ title: plain(r.title), text: text(r) }));
     const kinds = csv.header.map((h, i) => inferCSVType(h, csv.rows.map((r) => r[i] ?? "")));
     const { only, unsure, unlisted, pairs } = rowsOnlyInCSV({ rows: csv.rows, header: csv.header, kinds, place: this.place(csv.dir), complete: csv.complete }, had, titleOf);
-    // Nur „X_all.csv“ nennt jede Zeile, und nur, wenn jede Zeile der Tabelle darin steht (`reimport-clear.ts`).
-    if (csv.complete && unlisted === 0 && unsure.size === 0) this.builder.markProven(dbID);
+    // Nur „X_all.csv“ mit der ID dieser Datenbank nennt jede Zeile, und nur, wenn jede Zeile der Tabelle darin steht (`reimport-clear.ts`).
+    if (csv.complete && csv.otherID !== true && unlisted === 0 && unsure.size === 0) this.builder.markProven(dbID);
     // Die Seite einer Zeile lässt manche gefüllte Spalte weg; ihre Zeile in der CSV nennt sie.
     const known = rows.flatMap((row, i) => { const raw = pairs.get(i); return raw === undefined ? [] : [{ row, raw }]; });
     const name = plain(title) || "Untitled", count = only.length;
@@ -1519,8 +1519,8 @@ export class NotionHTMLImporter {
       this.rowDatabase.set(row.id, dbID);
       return { row, raw };
     });
-    if (count > 0) this.builder.warnings.push(`“${name}”: ${count} row${count === 1 ? " is" : "s are"} only in the CSV file of the export (the exported view was filtered) — added with the values listed there${unsure.size > 0 ? `; ${unsure.size} of them may already be there under the same title: compare them` : ""}`);
-    if (count > 0 && unlisted > 0) this.builder.warnings.push(`“${name}”: ${unlisted} row${unlisted === 1 ? " of the table is" : "s of the table are"} not in the CSV file under ${unlisted === 1 ? "its" : "their"} title — compare ${unlisted === 1 ? "it" : "them"} with the added ones`);
+    if (count > 0) this.builder.warnings.push(`“${name}”: ${count} row${count === 1 ? " is" : "s are"} only in the CSV file of the export (the exported view was filtered) and ${count === 1 ? "has" : "have"} the values listed there${unsure.size > 0 ? `; ${unsure.size} of them may already be there under the same title: compare them` : ""}`);
+    if (count > 0 && unlisted > 0) this.builder.warnings.push(`“${name}”: ${unlisted} row${unlisted === 1 ? " of the table is" : "s of the table are"} not in the CSV file under ${unlisted === 1 ? "its" : "their"} title — compare ${unlisted === 1 ? "it" : "them"} with the rows from the file`);
     return { header: csv.header, dir: csv.dir, rows: [...known, ...added] };
   }
 
@@ -1563,6 +1563,12 @@ export class NotionHTMLImporter {
       }
     }
     return out;
+  }
+
+  /** CSV einer eingebetteten Tabelle, deren Datenbank in Based die Kennung ihrer Seite trägt: beide IDs sind verschieden. */
+  private csvOfTable(tableID: string, ...dirs: string[]): CSVTwin | undefined {
+    const csv = this.csvTwin(tableID, ...dirs);
+    return csv && { ...csv, otherID: true };
   }
 
   /** Datenbank des Exports, deren CSV dieselben Zeilen mit denselben Werten nennt: die Quelle der verknüpften Ansicht. */
@@ -2108,7 +2114,7 @@ function split(nodes: HTMLNode[]): { inline: HTMLNode[]; blocks: HTMLNode[] } {
 interface NotionSource { id: string; name: string; header: string[]; rows: string[][]; files: string[] }
 
 /** Was die CSV neben einer Datenbank im HTML-Export über sie sagt. */
-interface CSVTwin { header: string[]; titles: string[]; rows: string[][]; dir: string; view: string | undefined; /** aus „X_all.csv“: jede Zeile, jede Spalte */ complete: boolean }
+interface CSVTwin { header: string[]; titles: string[]; rows: string[][]; dir: string; view: string | undefined; /** aus „X_all.csv“: jede Zeile, jede Spalte */ complete: boolean; /** trägt nicht die ID, aus der die Kennung der Datenbank abgeleitet ist */ otherID?: true }
 
 const headerNames = (table: HTMLNode) => (table.first((n) => n.tag === "thead")?.all((n) => n.tag === "th") ?? []).map((th) => th.textContent);
 

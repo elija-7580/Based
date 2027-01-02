@@ -2,7 +2,8 @@
 // der Shell (showTitle aus), Inline-Datenbanken im Editor mit Titel und begrenzter Höhe.
 // Zeilen öffnen je Ansicht als Side Peek, Center Peek oder ganze Seite (database/RowPeek.tsx); die Formular-Ansicht
 // kommt aus Astryx-Formkomponenten (database/FormView.tsx).
-import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { sidePart } from "./shell/part.js";
 import { attachWheelPassThrough } from "./database/wheelPassThrough.js";
 import { cellDrafts } from "./shell/cellDrafts.js";
 import { weekStartPref } from "./shell/storage.js";
@@ -12,7 +13,7 @@ import { AreaKeys } from "./shell/AreaFootKeys.js";
 import { DatabaseView, DBContext, RowProperties, ShellSlots, SystemFields, useDatabaseContext, type FormRenderProps, type MentionHost, type PeekOptions, type RowActions, type SystemFieldsProps, type SystemListProps } from "@based/database-ui";
 import "@based/database-ui/styles.css";
 // BSD-280: Formular-Ansicht (Astryx-Formfelder) erst bei Bedarf laden.
-const FormView = lazy(() => import("./database/FormView.js").then((m) => ({ default: m.FormView })));
+const FormView = sidePart("Form", () => import("./database/FormView.js").then((m) => m.FormView), <div className="screen-loading" role="status" aria-label="Loading form" />);
 import { InPeek, RowPeek } from "./database/RowPeek.js";
 import { linkOf, routeOfObject } from "./shell/objects.js";
 import { routeToHash } from "./shell/router.js";
@@ -67,7 +68,7 @@ const mentions: MentionHost = {
 };
 
 const renderSystemFields = (p: SystemFieldsProps) => <NativeFields {...p} />;
-const renderForm = (p: FormRenderProps) => <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading form" />}><FormView {...p} /></Suspense>;
+const renderForm = (p: FormRenderProps) => <FormView {...p} />;
 const renderAppForm = (p: FormRenderProps) => renderForm({ ...p, fill: true });
 const renderAppFormEditor = (p: FormRenderProps) => renderForm({ ...p, fill: false });
 

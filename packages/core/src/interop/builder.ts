@@ -10,7 +10,7 @@ import { keyBetween, keysBetween } from "../sortkeys.js";
 import { keyOf, type Tx, type WorkspaceStore } from "../store/store.js";
 import { derivedID, IMPORT_FINGERPRINT_KEY, IMPORT_SOURCE_KEY } from "./importids.js";
 import { isPageLike, isTrashable, isUnchangedImport, nestedPages, rowsToClear, staysInDatabase, valuesInPlace, wasImported } from "./reimport-clear.js";
-import { blockChanged, importedBlockFingerprint, keptText, joinedCopies, joinedText, keptTotal, reimportDatabases, type KeptCount } from "./reimport-merge.js";
+import { blockChanged, importedBlockFingerprint, keptTables, keptText, keptTotal, reimportDatabases, type KeptCount } from "./reimport-merge.js";
 
 export type AssetRef = NonNullable<BlockProps["asset"]>;
 type FileValue = { name: string; asset?: AssetRef; url?: string };
@@ -580,9 +580,7 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
   let reimported = 0;
   /** Was bleibt, wie es in Based steht: Ziele der Hinweise im Bericht. */
   const keptLocal: string[] = [], keptAdded: string[] = [], keptPlace: string[] = [], absent: string[] = [], trashedRows: string[] = [], removedBlocks: string[] = [];
-  const joined = joinedCopies(store, builder);
-  const isLive = (id: string) => store.blocks.get(id)?.trashedAt === undefined;
-  const rowsOfCopies = joined.flatMap(({ copy }) => store.children("d:" + copy.id).filter(isLive));
+  const tables = keptTables(store, builder);
   const clear = rowsToClear(store, builder);
   let keptChanges: KeptCount | undefined, keptAdditions: KeptCount | undefined;
   store.transact(name, (tx) => {
@@ -591,11 +589,12 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
     const kids = store.children(parent);
     let rootKey: string | undefined = kids.length ? store.blocks.get(kids[kids.length - 1]!)?.sk : undefined;
     // Datenbanken und Ansichten zuerst, damit Blöcke auf sie zeigen können; Eigenes und Geändertes bleibt.
-    const databases = reimportDatabases(store, tx, builder, clear);
+    const databases = reimportDatabases(store, tx, builder, clear, tables);
     const written: string[] = [], keptLines: Block[] = [];
     // In Based gelöschte Vorlagen bleiben gelöscht, mit ihrem Inhalt (Eltern stehen vor ihren Kindern).
     const skipped = new Set(databases.droppedTemplates);
     for (const src of builder.blocks) {
+      if (tables.has(src.id)) continue;
       if (skipped.has(src.id) || (src.parent.startsWith("b:") && skipped.has(src.parent.slice(2)))) { skipped.add(src.id); continue; }
       const b = structuredClone(src);
       const existing = store.blocks.get(b.id);
@@ -694,10 +693,8 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
   if (keptChanges && keptTotal(keptChanges) > 0) report.warnings.unshift(`Kept the Based version of ${keptText(keptChanges)} (different from the source).`);
   tell(keptAdded, (n) => `Kept ${n} block${n === 1 ? "" : "s"} added in Based (not in the source).`);
   tell(keptLocal, (n) => `Kept ${n} block${n === 1 ? "" : "s"} changed in Based since the last import (not overwritten).`);
-  tell(joined.map((x) => x.original.id), () => joinedText(joined), "database");
+  tell([...tables], (n) => `Kept ${n} table${n === 1 ? "" : "s"} where this export shows another database: nothing proves that ${n === 1 ? "its" : "their"} rows are the same ones.`);
   const titles = (ids: readonly string[]) => listTitles(ids.map((id) => titleInReport(store, id)));
-  const copiedRows = rowsOfCopies.filter((id) => !isLive(id) && !trashedRows.includes(id));
-  tell(copiedRows, (n) => `Moved ${n} unchanged row${n === 1 ? "" : "s"} of these copies to the Trash because the original has the same row${n === 1 ? "" : "s"} with the same values: ${titles(copiedRows)}`);
   tell(keptPlace, (n) => `Kept ${n} row${n === 1 ? "" : "s"} in ${n === 1 ? "its" : "their"} database, with all values there: this export has the page${n === 1 ? "" : "s"}, but not the complete database ${n === 1 ? "it belongs" : "they belong"} to.`);
   tell(trashedRows, (n) => `Moved ${n} unchanged row${n === 1 ? "" : "s"} to the Trash because the complete list of ${n === 1 ? "its" : "their"} database no longer has ${n === 1 ? "it" : "them"}: ${titles(trashedRows)}`);
   tell(absent, (n) => `Not in this export, kept: ${n} page${n === 1 ? "" : "s"}, row${n === 1 ? "" : "s"} or database${n === 1 ? "" : "s"}: ${titles(absent)}`);

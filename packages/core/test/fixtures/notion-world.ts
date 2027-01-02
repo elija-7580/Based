@@ -5,8 +5,11 @@
 // (GitHub #622). Jede Zeile trägt ihr Kennzeichen in der Spalte „Key“ und im Text ihrer Seite: so fällt jede
 // Vermischung auf, gleich welcher Titel.
 import { plainText, WorkspaceStore, MemoryPersistence, type Block, type Database, type DatabaseView } from "../../src/index.js";
+import { IMPORT_FINGERPRINT_KEY } from "../../src/interop/importids.js";
+import { importedBlockFingerprint } from "../../src/interop/reimport-merge.js";
 import { loadHTML, loadMarkdown, type Tree } from "./notion-zip.js";
 import stock from "./notion-main-stock.json" with { type: "json" };
+import foreign from "./notion-main-foreign.json" with { type: "json" };
 
 export const hexOf = (n: number): string => "7c" + n.toString(16).padStart(30, "0");
 export const idOf = (n: number): string => hexOf(n).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
@@ -112,12 +115,9 @@ export const tablesShown = (s: WorkspaceStore): string[] => [...s.databases.valu
 type Stock = { d: Database[]; b: Block[]; v: DatabaseView[] };
 export type StockName = keyof typeof stock;
 
-/**
- * Bestand, den der Import von `main` (611c10541) aus `stockWorld` geschrieben hat, Record für Record. Nicht neu erzeugen:
- * er steht für Arbeitsbereiche, die es schon gibt.
- */
-export function mainStock(name: StockName): WorkspaceStore {
-  const s = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "t" }), from = stock[name] as unknown as Stock;
+/** Records, wie sie dastehen, in einen leeren Arbeitsbereich. */
+function opened(from: Stock): WorkspaceStore {
+  const s = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "t" });
   s.transact("stock", (tx) => {
     tx.preserveTimestamps = true;
     for (const data of from.d) tx.put({ kind: "database", data });
@@ -125,6 +125,23 @@ export function mainStock(name: StockName): WorkspaceStore {
     for (const data of from.v) tx.put({ kind: "view", data });
   });
   return s;
+}
+
+/**
+ * Bestand, den der Import von `main` (611c10541) aus `stockWorld` geschrieben hat, Record für Record. Nicht neu erzeugen:
+ * er steht für Arbeitsbereiche, die es schon gibt.
+ */
+export const mainStock = (name: StockName): WorkspaceStore => opened(stock[name] as unknown as Stock);
+
+export type ForeignName = keyof typeof foreign;
+/**
+ * Ebenso, mit einer Datenbank „Tasks“, zu der die Tests eine fremde importieren (`notion-foreign-database.test.ts`).
+ * `rename`: Titel ersetzen, als hätte `main` sie so gelesen.
+ */
+export function foreignStock(name: ForeignName, rename: Readonly<Record<string, string>> = {}): WorkspaceStore {
+  const named = (x: unknown): unknown => (typeof x === "string" ? rename[x] ?? x : Array.isArray(x) ? x.map(named) : typeof x === "object" && x !== null ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, named(v)])) : x);
+  const from = named(foreign[name]) as Stock;
+  return opened({ ...from, b: from.b.map((b) => ({ ...b, [IMPORT_FINGERPRINT_KEY]: importedBlockFingerprint(b) })) });
 }
 export const RED = "red thing that is long enough to be a text and not any sort of option";
 export const BLUE = "blue thing that is long enough to be a text and not any sort of option";

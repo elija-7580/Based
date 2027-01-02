@@ -24,7 +24,8 @@ import type { History, Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { useChatSearch } from "./useChatSearch.js";
-import { lazy, useContext, useRef } from "react";
+import { useContext, useRef } from "react";
+import { part } from "../shell/part.js";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/Layout";
@@ -82,7 +83,7 @@ import { ArtifactDock, ArtifactMenu, ArtifactWorkspace } from "./ArtifactWorkspa
 import { answerSources } from "./artifacts.js";
 import "./chat.css";
 
-const ProjectChat = lazy(() => import("./ProjectChat.js").then(m => ({ default: m.ProjectChat })));
+const ProjectChat = part(() => import("./ProjectChat.js").then((m) => m.ProjectChat));
 const NO_SOURCES: readonly string[] = [];
 /** Quellen und Zusätze gehören dem offenen Chat, nicht dem Gespräch mit dem Hauptagenten. */
 const PLAIN_ANSWER: AnswerHooks = { useText: (text) => text };
