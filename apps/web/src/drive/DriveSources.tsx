@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { sidePart } from "../shell/part.js";
 import { BasedButton, BasedInlineForm, BasedLinkRow } from "@based/ui/astryx";
 import type { AgentSnapshot } from "@based/brain";
 import { computerRoots, type ComputerRoot } from "./computer.js";
@@ -13,7 +14,7 @@ import { mcpRuntime } from "../chat/mcp.js";
 import { googleAccess, subscribeGoogleAccess } from "./googleAccess.js";
 import { driveReview } from "../team/routines.js";
 
-const Routine = lazy(() => import("../team/RoutineEditor.js").then(m => ({ default: m.RoutineEditor })));
+const Routine = sidePart("Routine", () => import("../team/RoutineEditor.js").then((m) => m.RoutineEditor), <p role="status">Loading routine…</p>);
 export type DrivePanel = "icloud" | "google" | "automate";
 
 /**
@@ -108,6 +109,6 @@ export function DriveSources({ client, navigate, google, panel, show }: {
         </>}
       </div>
     </BasedInlineForm>}
-    {snap && <Suspense fallback={<p role="status">Loading routine…</p>}><Routine client={client} snap={snap} preset={driveReview} onClose={()=>setSnap(undefined)} onNavigate={navigate}/></Suspense>}
+    {snap && <Routine client={client} snap={snap} preset={driveReview} onClose={()=>setSnap(undefined)} onNavigate={navigate}/>}
   </section>;
 }

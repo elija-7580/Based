@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type WebSocket as PageSocket } from "@playwright/test";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -48,7 +48,7 @@ test.beforeAll(async ({ browserName }) => {
   home = mkdtempSync(join(tmpdir(), "based-e2e-home-"));
   writeCliHistory(home, root);
   const agents = join(dataDir, "agents.json");
-  writeFileSync(agents, JSON.stringify([{ id: "fake", name: "Fake Agent", command: process.execPath, args: [FAKE] }, { id: "antigravity", enabled: false }, { id: "claude", enabled: false }, { id: "codex", enabled: false }, { id: "gemini", enabled: false }, { id: "opencode", enabled: false }]));
+  writeFileSync(agents, JSON.stringify([{ id: "fake", name: "Fake Agent", command: process.execPath, args: [FAKE] }, { id: "claude", enabled: false }, { id: "codex", enabled: false }, { id: "gemini", enabled: false }, { id: "opencode", enabled: false }, { id: "antigravity", enabled: false }]));
   server = spawn("pnpm", ["exec", "tsx", "src/main.ts", "--db", join(dataDir, "based.sqlite"), "--port", String(serverPort), "--host", "127.0.0.1",
     "--public-url", `http://localhost:${webPort}`, "--coding-root", root, "--coding-agents", agents], {
     cwd: serverDir,
@@ -501,6 +501,8 @@ test("BSD-313: / zeigt die Befehle, @ sucht Dateien im Ordner, ⇧Tab wechselt d
 // BSD-314: echtes Terminal je Sitzung (xterm.js + PTY auf dem Server), im Arbeitsordner der Sitzung.
 test("BSD-314: Terminal-Reiter – echo im Arbeitsordner, Farben hell/dunkel, Größe folgt dem Fenster", async ({ page, browserName }) => {
   test.setTimeout(60_000);
+  const sockets = new Set<PageSocket>();
+  page.on("websocket", (w) => { if (/terminal/.test(w.url())) sockets.add(w); });
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
@@ -527,6 +529,17 @@ test("BSD-314: Terminal-Reiter – echo im Arbeitsordner, Farben hell/dunkel, Gr
   await expect(page.getByTestId("coding-console")).toBeVisible();
   await page.getByRole("radio", { name: "Terminal" }).click();
   await expect(term.locator(".xterm-rows")).toContainText("hi-42", { timeout: 15_000 });
+  // Jeder Wechsel baut die vorige Ansicht ab: ein Terminal mit einer Verbindung, einmal „Changes“, ein Eingabefeld.
+  for (let round = 0; round < 3; round += 1) {
+    await page.getByRole("radio", { name: "Changes" }).click();
+    await expect(page.getByRole("region", { name: "Session changes" })).toHaveCount(1);
+    await expect(term).toHaveCount(0);
+    await page.getByRole("radio", { name: "Terminal" }).click();
+    await expect(term).toHaveCount(1);
+    await expect(page.getByRole("region", { name: "Session changes" })).toHaveCount(0);
+  }
+  await expect(page.getByTestId("coding-send")).toHaveCount(1);
+  await expect.poll(() => [...sockets].filter((w) => !w.isClosed()).length).toBe(1);
   if (browserName === "chromium") {
     for (const theme of ["light", "dark"] as const) {
       await page.evaluate((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);

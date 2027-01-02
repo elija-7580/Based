@@ -5,12 +5,13 @@
 // alles andere bietet den Download an. Gemeinsam für Drive (FileView.tsx) und Mail-Anhänge (mail/AttachmentPreview.tsx).
 import { previewFile, previewKind, type FilePreview as Preview } from "@based/core";
 import { BasedButton, BasedMediaPlayer } from "@based/ui/astryx";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { sidePart } from "../shell/part.js";
 import { Icon } from "../icons.js";
 import { sniffedBlob } from "./files.js";
 import "./drive.css";
 
-const PdfView = lazy(() => import("./PdfView.js").then((m) => ({ default: m.PdfView })));
+const PdfView = sidePart("PDF", () => import("./PdfView.js").then((m) => m.PdfView), <p className="t-desc drive-file-note" role="status">Loading PDF…</p>);
 
 /** Text und Tabellen: so viel wird höchstens gelesen und gezeigt. */
 export const TEXT_LIMITS = { maxBytes: 2 * 1024 * 1024, maxRows: 2000, maxColumns: 60 };
@@ -34,9 +35,7 @@ export function FilePreview({ file, bytes, page, onDownload }: { file: Previewed
 
   if (preview.kind === "pdf") {
     return (
-      <Suspense fallback={<p className="t-desc drive-file-note" role="status">Loading PDF…</p>}>
-        <PdfView bytes={bytes} name={file.name} startPage={page} />
-      </Suspense>
+      <PdfView bytes={bytes} name={file.name} startPage={page} />
     );
   }
   if (preview.kind === "image") return url ? <div className="drive-file-image" data-testid="drive-image"><img src={url} alt={file.name} draggable={false} /></div> : null;

@@ -6,7 +6,8 @@
 import { isRunFinished, type CodingTaskRun } from "@based/brain";
 import { circleOf, StatusCircle } from "@based/ui";
 import { BasedButton } from "@based/ui/astryx";
-import { lazy, Suspense, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
+import { sidePart } from "../shell/part.js";
 import { useCodingTask } from "../coding/work.js";
 import { useMayAssign } from "../components/AssignSource.js";
 import { useNow } from "../home/hooks.js";
@@ -18,7 +19,7 @@ import type { StoreClient } from "../worker/client.js";
 import "./tasks.css";
 
 // Die Verbindung zum Server der Sitzungen lädt erst, wenn an der Aufgabe eine läuft.
-const Live = lazy(() => import("../coding/TaskSession.js").then((m) => ({ default: m.TaskSession })));
+const Live = sidePart("Coding session", () => import("../coding/TaskSession.js").then((m) => m.TaskSession));
 
 let client: StoreClient | undefined;
 /** In pageParts.tsx: den Client bekannt machen (der Steckplatz bekommt nur die Zeile). */
@@ -49,7 +50,7 @@ export function TaskCoding({ rowID, readOnly, drawn }: RowActivityProps) {
                 <span className="t-meta">{elapsed(now - r.startedAtMs)}</span>
                 <span className="t-desc task-coding-folder" title={r.coding.folder}>{r.coding.folder}</span>
               </span>
-              {may && !readOnly && client && !isRunFinished(r.status) ? <Suspense fallback={null}><Live client={client} run={r} /></Suspense> : null}
+              {may && !readOnly && client && !isRunFinished(r.status) ? <Live client={client} run={r} /> : null}
             </li>
           ))}
         </ul>

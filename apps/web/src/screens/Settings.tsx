@@ -7,7 +7,8 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { BasedButton, BasedField } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { sidePart } from "../shell/part.js";
 import type { Appearance } from "../appearance.js";
 import { Icon, type IconName } from "../icons.js";
 import type { Route } from "../shell/router.js";
@@ -25,7 +26,7 @@ import { nativeScreens } from "../mobile/nativeScreens.js";
 import { NARROW_WINDOW } from "../components/Sidebar.js";
 import { SYNC_LABEL } from "../shell/syncText.js";
 import { AstryxKit } from "./settings/AstryxKit.js";
-const UxUpgradeDemo = lazy(() => import("./settings/uxDemo/UxUpgradeDemo.js").then((m) => ({ default: m.UxUpgradeDemo })));
+const UxUpgradeDemo = sidePart("UX demo", () => import("./settings/uxDemo/UxUpgradeDemo.js").then((m) => m.UxUpgradeDemo));
 import { LinkRows, SYNC_PROBLEM } from "./settings/parts.js";
 import { settingsRegistry } from "./settings/registry.js";
 import { registerBuiltinSettings } from "./settings/sections.js";
@@ -253,7 +254,7 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
       start={<LayoutPanel label="Settings pages" role="navigation" width={248} padding={3} className="settings-nav">{nav}</LayoutPanel>}
       content={
         <LayoutContent padding={narrow ? 4 : 8} label={kit ? "Design kit" : uxDemo ? "UX upgrade demo" : page.title}>
-          {kit ? <AstryxKit /> : uxDemo ? <Suspense fallback={null}><UxUpgradeDemo appearance={value} onChangeAppearance={onChange} /></Suspense> : (
+          {kit ? <AstryxKit /> : uxDemo ? <UxUpgradeDemo appearance={value} onChangeAppearance={onChange} /> : (
             <VStack key={page.id} gap={6} className="settings-page" data-testid="settings-page" data-page={page.id}>
               {narrow || parent ? <span className="settings-back"><BasedButton label={direct ? "Back" : backTo.label} variant="ghost" icon={<Icon name="back" size={16} />}
                 onClick={() => direct ? onClose() : onNavigate({ name: "settings", ...(backTo.page ? { page: backTo.page } : {}) })} /></span> : null}

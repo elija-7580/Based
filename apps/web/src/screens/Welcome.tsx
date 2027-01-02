@@ -10,7 +10,8 @@ import { commandVisible } from "../shell/beta.js";
 import { AI_OPTION, aiSetting } from "../shell/ai.js";
 import { BasedButton } from "@based/ui/astryx";
 import { STARTER_TEMPLATES, type StarterTemplateID } from "@based/core";
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
+import { sidePart } from "../shell/part.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { firstDays } from "../home/firstDays.js";
@@ -26,7 +27,7 @@ import "./welcome.css";
 export { meetingNotesOptionText } from "./WelcomeTour.js";
 
 /** Erst laden, wenn jemand dort ankommt: Anbieter, Agenten und MCP braucht der übrige Einstieg nicht. */
-const AiSetup = lazy(() => import("./AiSetup.js").then((m) => ({ default: m.AiSetup })));
+const AiSetup = sidePart("AI setup", () => import("./AiSetup.js").then((m) => m.AiSetup));
 
 interface Props {
   client: StoreClient;
@@ -141,7 +142,7 @@ export function Welcome(props: Props) {
       <div className="content welcome" data-testid="welcome">
         <div className="column">
           {isSetupStep(at) ? (
-            <Suspense fallback={null}><AiSetup key={at} step={at} steps={steps} client={client} onGo={(s) => firstRun.setStep(s)} onNavigate={onNavigate} onImport={onImport} /></Suspense>
+            <AiSetup key={at} step={at} steps={steps} client={client} onGo={(s) => firstRun.setStep(s)} onNavigate={onNavigate} onImport={onImport} />
           ) : <TourStep key={at} step={at} env={env} onGo={(s) => firstRun.setStep(s)} onNavigate={onNavigate} />}
         </div>
       </div>

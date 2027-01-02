@@ -15,12 +15,12 @@ import { Filing, ideaRoute, type IdeaRule } from "./filing.js";
 
 export { ideaFiling };
 
-export function IdeaFilingHost({ client }: { client: StoreClient }) {
+export function IdeaFilingHost({ client, onClose }: { client: StoreClient; onClose: () => void }) {
   const open = useSyncExternalStore(ideaFiling.subscribe, ideaFiling.get);
   if (!open) return null;
-  return <BasedDialog open onClose={ideaFiling.close} title="File ideas automatically" testID="idea-filing">
-    <div className="idea-settings"><Filing client={client} back={ideaFiling.close}
-      onServer={() => { ideaFiling.close(); window.location.hash = routeToHash({ name: "settings", page: "sync" }); }} /><VoiceModel /></div>
+  return <BasedDialog open onClose={onClose} title="File ideas automatically" testID="idea-filing">
+    <div className="idea-settings"><Filing client={client} back={onClose}
+      onServer={() => { onClose(); window.location.hash = routeToHash({ name: "settings", page: "sync" }); }} /><VoiceModel /></div>
   </BasedDialog>;
 }
 

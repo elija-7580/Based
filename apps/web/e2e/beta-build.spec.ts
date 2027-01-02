@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { overflows, overlaps } from "./layout-checks.js";
 import { routeReports, startReportServer } from "./report-server.js";
 import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
+import { fullShell } from "./full-shell.js";
 
 // BSD-305 Teil 5 (Beta-Umfang): Durchgang im echten Beta-Build. Läuft nur, wenn der Build mit BASED_CHANNEL=beta
 // entsteht – Playwright baut den Server mit der Umgebung des Aufrufs:
@@ -332,6 +333,34 @@ test("Beta-Build: die Offline-Liste enthält alles, was ihre Dateien fest einbin
     }
   }
   expect(missing).toEqual([]);
+});
+
+// #1013: Die Einstellungen brauchen AI-Code und öffnen in der Beta offline noch nicht. Bis dahin steht dort die Fehlerseite,
+// statt dass das Fenster bei „Opening…“ bleibt und tausende Anfragen stellt.
+test("Beta-Build: nie geöffnete Einstellungen zeigen offline die Fehlerseite, online öffnen sie danach", async ({ playwright, browserName, baseURL }) => {
+  test.skip(browserName !== "chromium", "Playwright sieht in WebKit die Anfragen hinter dem Offline-Worker nicht");
+  const { page, close } = await fresh(playwright, browserName, baseURL!, "light");
+  try {
+    await fullShell(page.context());
+    await page.goto("/");
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 30_000 }).toBe(true);
+    await page.context().setOffline(true);
+    await page.reload();
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    let lost = 0;
+    page.on("requestfailed", (r) => { if (/\/assets\//.test(r.url())) lost += 1; });
+    await page.evaluate(() => { location.hash = "prefs-appearance"; });
+    const failed = page.getByTestId("view-error");
+    await expect(failed).toBeVisible();
+    await page.waitForTimeout(1200);
+    expect(lost).toBeLessThanOrEqual(30);
+    await page.context().setOffline(false);
+    await failed.getByRole("button", { name: "Reload this view" }).click();
+    await expect(page.getByRole("heading", { name: "Appearance" }).first()).toBeVisible();
+  } finally {
+    await close();
+  }
 });
 
 // BSD-630: Auch in der Beta steht unter Connect AI apps die Adresse des lokalen Servers für MCP-Clients kopierbar da

@@ -1009,7 +1009,7 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .to
 .notion-ok { margin: 0; color: var(--ink); }
 .screen-loading { flex: 1; min-height: var(--space-8); }
 /* Dauert es (erster Start auf langsamer Leitung), steht statt einer leeren Fläche dasselbe Wort wie auf einer Seite da. */
-.screen-loading:empty::after { content: "Opening…"; display: block; padding: var(--space-8) var(--space-4); text-align: center; color: var(--muted); font-size: var(--type-description-size); animation: fade-in var(--duration-fast) var(--ease-out) calc(var(--duration-fast) * 16) both; }
+:is(.screen-loading, .part-loading):empty::after { content: "Opening…"; display: block; padding: var(--space-8) var(--space-4); text-align: center; color: var(--muted); font-size: var(--type-description-size); animation: fade-in var(--duration-fast) var(--ease-out) calc(var(--duration-fast) * 16) both; }
 
 /* Native-App-Hygiene: Bedienoberfläche ist standardmäßig nicht markierbar (body { user-select: none; cursor: default }).
    Echte Inhalte, Leseflächen, Code, Protokolle, Fehlermeldungen und Eingabefelder sind gezielt markier- und kopierbar. */
@@ -1351,6 +1351,15 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
 .view-error { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); min-height: calc(var(--space-8) * 4); padding: var(--space-6); text-align: center; }
 .view-error.is-start { box-sizing: border-box; min-height: 100dvh; }
 .view-error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
+/* Teile neben der Ansicht (Dialog, Leiste am Telefon) melden sich gestapelt in `.shell-cards` (shell/beside.ts): am Rechner
+   Karten über dem Knopf zum Hauptagenten und links vom Chat (`--chat-space`, ChatDock.tsx), am Telefon niedrige Zeilen. */
+.shell-cards { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-3); }
+.shell-cards > .view-error { flex: none; align-self: stretch; min-height: 0; padding: var(--space-4); }
+.shell-cards > .part-loading:empty::after { padding: var(--space-2) var(--space-4); }
+.shell:not([data-phone]) > .shell-cards { --card: min(22rem, calc(100vw - 2 * var(--space-5))); position: fixed; z-index: 1000; bottom: calc(var(--control-md) + var(--space-6));
+  inset-inline-end: min(calc(var(--chat-space, 0px) + var(--space-5)), calc(100vw - var(--card) - var(--space-5))); }
+.shell:not([data-phone]) > .shell-cards > .view-error { box-sizing: border-box; width: var(--card); }
+.shell:not([data-phone]) > .shell-cards > .view-error, .shell:not([data-phone]) > .shell-cards > .part-loading:empty::after { background: var(--surface-card); border-radius: var(--radius-xl); box-shadow: var(--shadow-float); }
 
 /* Logo eines KI-Anbieters vor dem Namen eines Modells (connections/ConnectionIcon.tsx) */
 .model-logo { display: inline-block; flex: none; vertical-align: text-bottom; }
