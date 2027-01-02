@@ -707,7 +707,7 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
   tell([...tables], (n) => `Kept ${n} table${n === 1 ? "" : "s"} where this export shows another database: nothing proves that ${n === 1 ? "its" : "their"} rows are the same ones.`);
   const titles = (ids: readonly string[]) => listTitles(ids.map((id) => titleInReport(store, id)));
   tell(keptPlace, (n) => `Kept ${n} row${n === 1 ? "" : "s"} in ${n === 1 ? "its" : "their"} database, with all values there: this export has the page${n === 1 ? "" : "s"}, but not the complete database ${n === 1 ? "it belongs" : "they belong"} to.`);
-  tell(trashedRows, (n) => `Moved ${n} unchanged row${n === 1 ? "" : "s"} to the Trash because the complete list of ${n === 1 ? "its" : "their"} database no longer has ${n === 1 ? "it" : "them"}: ${titles(trashedRows)}`);
+  tell(trashedRows, (n) => `Moved ${n} unchanged row${n === 1 ? "" : "s"} to the Trash because all rows in the complete list of ${n === 1 ? "its" : "their"} database are there without ${n === 1 ? "it" : "them"}: ${titles(trashedRows)}`);
   tell(absent, (n) => `Not in this export, kept: ${n} page${n === 1 ? "" : "s"}, row${n === 1 ? "" : "s"} or database${n === 1 ? "" : "s"}: ${titles(absent)}`);
   if (removedBlocks.length > 0) report.warnings.unshift(`Removed ${removedBlocks.length} unchanged block${removedBlocks.length === 1 ? "" : "s"} from an earlier import because ${removedBlocks.length === 1 ? "its page" : "their pages"} no longer ${removedBlocks.length === 1 ? "has it" : "have them"}.`);
   if (reimported > 0) report.warnings.unshift(`Updated ${reimported - keptLocal.length} existing blocks from an earlier import.`);
