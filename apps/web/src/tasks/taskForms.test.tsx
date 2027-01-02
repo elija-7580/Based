@@ -6,6 +6,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ShellState, StoreClient } from "../worker/client.js";
+import { ANSWER_PAUSE_MS } from "../components/answering.js";
 import { IssuesBoard } from "./IssuesBoard.js";
 import { AgentSettingsSection } from "./AgentSettingsSection.js";
 import { connectTaskActivity, TaskActivity } from "./TaskActivity.js";
@@ -184,6 +185,10 @@ it("E2-024, E2-025: die Karte zählt den Hauptagenten mit und nimmt bis zur Antw
   expect(rt.confirm).toHaveBeenCalledOnce();
   expect(rt.dismiss).not.toHaveBeenCalled();
   await act(async () => confirm.done());
+  // Kurz nach der Antwort gehört ein Klick noch zum Doppelklick auf die alte Karte.
+  await click("File as note");
+  expect(rt.dismiss).not.toHaveBeenCalled();
+  await act(() => new Promise<void>((r) => setTimeout(r, ANSWER_PAUSE_MS + 20)));
   await click("File as note");
   expect(rt.dismiss).toHaveBeenCalledOnce();
 });
