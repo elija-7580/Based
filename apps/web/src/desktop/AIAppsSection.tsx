@@ -110,16 +110,15 @@ function ClientRows({ target, make, disabled, revoked }: { target: AIAppTarget; 
 }
 
 function localHint(enabled: boolean, status: string, error: string | undefined): string {
-  if (!enabled) return "Apps reach Based through a small server on this Mac (127.0.0.1 only). It is off.";
-  if (status === "running") return "Running. Apps reach Based on this Mac while the app is open.";
+  if (!enabled) return "Apps reach Based through it, only on this Mac.";
+  if (status === "running") return "Running while the app is open.";
   if (status === "failed") return `Stopped with an error${error ? `: ${error}` : "."}`;
   return "Starting…";
 }
 
 /** BSD-630: Adresse des lokalen Servers für MCP-Clients, die HTTP sprechen (127.0.0.1, Token des Macs als Bearer). */
-function LocalMcpAddress({ url, inDialog = false }: { url: string; inDialog?: boolean }) {
-  const setups = inDialog ? "The setups above find the token automatically" : "The setups under Connect… find the token automatically";
-  return <CopyAddress label="Local MCP address" hint={`HTTP clients need this Mac’s local token. ${setups}.`} address={mcpEndpoint(url)} testID="ai-apps-local-mcp" />;
+function LocalMcpAddress({ url }: { url: string }) {
+  return <CopyAddress label="Local MCP address" hint="HTTP clients need this Mac’s local token." address={mcpEndpoint(url)} testID="ai-apps-local-mcp" />;
 }
 
 function MacTarget() {
@@ -128,24 +127,24 @@ function MacTarget() {
   const s = useSyncExternalStore(ls.subscribe, ls.getState);
   useEffect(() => { void ls.cliStatus(); }, [ls]);
   if (s.status === "unavailable") {
-    return <Note testID="ai-apps-mac-unavailable">Open Based on your Mac to connect apps there. The Mac app runs Based for them while it is open.</Note>;
+    return <Note testID="ai-apps-mac-unavailable">Open Based on your Mac to connect apps there.</Note>;
   }
   const command = s.cli.target ?? PLACES.cliName;
   const elsewhere = serverTarget(sync, s.url);
   return (
     <Lines gap={4}>
-      {elsewhere ? <Note testID="ai-apps-mac-elsewhere">Your mail accounts and pages are on {hostOf(elsewhere.url)}. Apps connected here don’t see them. Choose Server instead.</Note> : null}
+      {elsewhere ? <Note testID="ai-apps-mac-elsewhere">Your mail and pages are on {hostOf(elsewhere.url)}. Apps connected here don’t see them. Choose Server instead.</Note> : null}
       <Row label="Local server" hint={localHint(s.enabled, s.status, s.error)}>
         {s.enabled
           ? <BasedButton label="Turn off" variant="ghost" onClick={() => void ls.setEnabled(false)} />
           : <BasedButton label="Turn on" onClick={() => void ls.setEnabled(true)} />}
       </Row>
-      <Row label="Command line tool" hint={s.cli.installed ? `Apps start \`${PLACES.cliName} mcp\`. Installed at ${s.cli.target ?? ""}.` : `Apps start \`${PLACES.cliName} mcp\`, so no token ends up in their settings. Install the command first.`}>
+      <Row label="Command line tool" hint={s.cli.installed ? s.cli.target : `Apps start \`${PLACES.cliName} mcp\`. Install it first.`}>
         {s.cli.installed ? null : <BasedButton label="Install…" disabled={s.cli.busy} onClick={() => void ls.installCli()} />}
       </Row>
       {s.cli.message ? <Note>{s.cli.message}</Note> : null}
       <ClientRows target="mac" disabled={!s.cli.installed} make={async (c) => ({ text: macSetup(c, command) })} />
-      {s.status === "running" && s.url ? <LocalMcpAddress url={s.url} inDialog /> : null}
+      {s.status === "running" && s.url ? <LocalMcpAddress url={s.url} /> : null}
     </Lines>
   );
 }
@@ -240,7 +239,7 @@ function ServerTarget({ onOpenSync }: { onOpenSync: () => void }) {
   if (!target) {
     return (
       <Lines gap={3}>
-        <Note testID="ai-apps-no-server">Connect this workspace to a Based server first. Apps then reach the same pages through it.</Note>
+        <Note testID="ai-apps-no-server">Connect this workspace to a Based server first.</Note>
         <Row label="Sync & server"><BasedButton label="Open Sync & server" onClick={onOpenSync} /></Row>
       </Lines>
     );
@@ -304,7 +303,7 @@ function ServerApps({ target, command, missing }: { target: Target; command: str
         setSaved(selection && edit !== "new" ? "Saved access for " + edit.name : "");
         setEdit(undefined);
       }} />}
-      <CopyAddress label="MCP address" serverURL={url.replace(/\/+$/, "")} hint="Claude and ChatGPT on the web: add this address under Connectors or Plugins, then sign in with your Based account. The server needs a public https address. Replace old tokens marked “Owner access”." address={mcpEndpoint(target.url)} testID="ai-apps-server-mcp" />
+      <CopyAddress label="MCP address" serverURL={url.replace(/\/+$/, "")} hint="For Claude and ChatGPT on the web: add it under Connectors, then sign in. Needs a public https address." address={mcpEndpoint(target.url)} testID="ai-apps-server-mcp" />
       {error && <span role="alert">{error}</span>}
       {error && <BasedButton label="Retry" onClick={() => {
         setError(undefined);
@@ -315,7 +314,7 @@ function ServerApps({ target, command, missing }: { target: Target; command: str
       <Row label="Access for the next app" hint={names && catalog ? accessSummary(catalog, names) : error ? "Permissions unavailable" : "Loading permissions…"}>
         <BasedButton label="Edit access" disabled={!names} onClick={() => setEdit("new")} />
       </Row>
-      <Note>Copy setup creates a separate token per app. They cannot sync the workspace or administer the server.</Note>
+      <Note>Each app gets its own token. They cannot sync the workspace or administer the server.</Note>
       <ClientRows target="server" disabled={!names} make={make} revoked={revoked} />
       {tokens.length > 0 ? (
         <Lines gap={2} testID="ai-apps-tokens">
@@ -346,7 +345,7 @@ function ConnectAIAppsDialogContent({ open, onClose, onOpenSync, initialTarget }
     return initialTarget ?? (serverTarget(syncConfig.get(), local.url) ? "server" : "mac");
   });
   return (
-    <BasedDialog open={open} onClose={onClose} title="Connect AI apps" subtitle="Use Based from Claude Code, Claude Desktop, Cursor, Codex or OpenCode." width={640} testID="ai-apps-dialog"
+    <BasedDialog open={open} onClose={onClose} title="Connect AI apps" width={640} testID="ai-apps-dialog"
       actions={<BasedButton label="Done" variant="primary" onClick={onClose} />}>
       <BasedSwitcher label="Where Based runs for the app" items={TARGETS} value={target} onChange={(v) => setTarget(v as AIAppTarget)} testID="ai-apps-target" />
       {target === "mac" ? <MacTarget /> : <ServerTarget onOpenSync={onOpenSync} />}
@@ -362,7 +361,7 @@ function AIAppsSection({ navigate }: SettingsSectionProps) {
   return (
     <Group>
       <Row label="Claude Code, Claude Desktop, Cursor, Codex, OpenCode"
-        hint={`Apps read and edit this workspace through the Based MCP server.${rules ? " Writing follows the permission rules under Agents." : ""}`}>
+        hint={`They can read and edit this workspace.${rules ? " Writing follows the rules under Agents." : ""}`}>
         <BasedButton label="Connect…" variant="primary" onClick={() => setOpen(true)} />
       </Row>
       {local.status === "running" && local.url ? <LocalMcpAddress url={local.url} /> : null}

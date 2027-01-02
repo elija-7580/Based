@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+ *
+ * Papierkorb: eine Zeile je Seite. „Restore“ steht da, der Rest kommt mit Zeiger, Fokus oder Auswahl. */
+.trash-list { border: 0; padding: 0; }
+.trash-list > .row { padding-block: 0; }
+.trash-list > .row:hover { background: var(--surface-raised); }
+.trash-icon { display: inline-flex; flex: none; color: var(--muted); }
+.trash-name { display: flex; align-items: baseline; gap: var(--space-2); overflow: hidden; white-space: nowrap; }
+.trash-name > * { overflow: hidden; text-overflow: ellipsis; }
+.trash-name > .t-desc { flex: 0 9 auto; }
+.trash-date { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (hover: hover) and (min-width: 40rem) {
+  .trash-list .trash-rare, .trash-list [data-pick] { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+  .trash-list > .row:hover :is(.trash-rare, [data-pick]), .trash-list > .row:focus-within :is(.trash-rare, [data-pick]), .trash-list:has([data-pick] [aria-label^="Deselect"]) [data-pick] { opacity: 1; }
+}
+/* Schmal: Name und Datum bekommen eine eigene Zeile, die Knöpfe stehen darunter. */
+@media (max-width: 40rem) {
+  .trash-list > .row { flex-wrap: wrap; row-gap: 0; padding-block: var(--row-pad); }
+  .trash-list .trash-name { flex-basis: 50%; }
+  .trash-list > .row > :not(.trash-icon, .trash-name, .trash-date) { order: 1; }
+}

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // Bereich „Team“ (Elija 11.12.2026): eigene Agenten anlegen und ändern, Squad mit Leitung und Mitgliedern, Aufgabe an
 // einen Agenten und an einen Squad (die Leitung gibt mit delegate_task weiter) – mit Scripted-Engines, ohne Netz.
@@ -8,6 +8,9 @@ import { expect, test, type Page } from "@playwright/test";
 
 const hook = (page: Page, fn: string, ...args: unknown[]) =>
   page.evaluate(([f, a]) => ((globalThis as unknown as { __basedTasks: Record<string, (...x: unknown[]) => void> }).__basedTasks[f as string]!)(...(a as unknown[])), [fn, args] as const);
+
+/** Aktionen einer Zeile blenden beim Überfahren ein (BasedListRow). */
+const press = async (b: Locator) => { await b.hover({ force: true }); await b.click(); };
 
 async function open(page: Page) {
   await page.goto("/#team");
@@ -86,7 +89,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("form").getByLabel("Name").fill("Writer");
     await page.getByRole("form").getByRole("button", { name: "Save" }).click();
     await expect(agents.getByRole("listitem", { name: "Writer", exact: true })).toBeVisible();
-    await expect(page.getByTestId("team-tab-agents")).toHaveText("Agents3");
+    await expect(page.getByTestId("team-tab-agents")).toHaveText("Agents");
     await shots(page, "agents", theme, browserName);
 
     // Squad: Leitung Researcher, Mitglied Writer
@@ -104,8 +107,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(squadDialog.getByTestId("squad-seat")).toHaveCount(2);
     if (theme === "light") await shots(page, "squad-dialog", theme, browserName);
     await squadDialog.getByRole("button", { name: "Create squad" }).click();
-    await expect(page.getByTestId("team-squads").getByRole("listitem", { name: "Launch" })).toContainText("Lead: Researcher · Writer");
-    await expect(page.getByTestId("team-tab-squads")).toHaveText("Squads1");
+    await expect(page.getByTestId("team-squads").getByRole("region", { name: "Launch at work" })).toContainText(/Researcher.*Writer/);
+    await expect(page.getByTestId("team-tab-squads")).toHaveText("Squads");
 
     // Aufgabe an den Squad: die Leitung gibt an Writer weiter, beide Läufe werden fertig
     await hook(page, "useSquadScript", [{ tool: "delegate_task", input: { agent: "Writer", task: "Draft the launch post from the notes." } }, { text: "Writer drafts the post." }], [{ text: "Draft is on the page." }]);
@@ -120,10 +123,10 @@ for (const theme of ["light", "dark"] as const) {
     const work = page.getByTestId("team-work");
     const lead = work.getByRole("listitem", { name: "Write a launch post for Based" });
     await expect(lead).toHaveAttribute("data-status", "done", { timeout: 15_000 });
-    await expect(lead).toContainText("Researcher · Launch · Done · Writer drafts the post.");
+    await expect(lead).toContainText("Researcher · Launch · Writer drafts the post.");
     const part = work.getByRole("listitem", { name: "Draft the launch post from the notes." });
     await expect(part).toHaveAttribute("data-status", "done", { timeout: 15_000 });
-    await expect(part).toContainText("Writer · Launch · Done · Draft is on the page.");
+    await expect(part).toContainText("Writer · Launch · Draft is on the page.");
     await expect(work.getByRole("listitem")).toHaveCount(2);
     // Squad als Bild: Leitung oben, Writer darunter mit einer Übergabe; ein Klick öffnet seinen Lauf
     const map = page.getByTestId("squad-map");
@@ -155,7 +158,8 @@ for (const theme of ["light", "dark"] as const) {
     // Neuladen: alles ist noch da (WebKit behält den Workspace nur in einem dauerhaften Profil, siehe home.spec.ts)
     if (browserName !== "webkit") {
       await page.reload();
-      await expect(page.getByTestId("team-tab-agents")).toHaveText("Agents2", { timeout: 10_000 });
+      await expect(page.getByTestId("team-tab-agents")).toBeVisible({ timeout: 10_000 });
+      await expect(agents.getByRole("listitem")).toHaveCount(2);
     }
   });
 }
@@ -177,7 +181,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(presets.getByRole("button", { name: "Add Review changed files" })).toBeVisible();
 
     // Vorlage: der Dialog ist ausgefüllt, ein Klick legt an
-    await presets.getByRole("button", { name: "Add Morning briefing" }).click();
+    await press(presets.getByRole("button", { name: "Add Morning briefing" }));
     const dialog = page.getByRole("form");
     await expect(dialog.getByLabel("Name")).toHaveValue("Morning briefing");
     await expect(dialog.getByLabel("When")).toHaveValue("daily 07:00");
@@ -185,7 +189,8 @@ for (const theme of ["light", "dark"] as const) {
     await dialog.getByRole("button", { name: "Create routine" }).click();
     await expect(page.getByRole("form")).toHaveCount(0);
     const row = routines.getByRole("listitem", { name: "Morning briefing" }).first();
-    await expect(row).toContainText(/daily 07:00 · next (\w{3} )?07:00/);
+    await expect(row).toContainText("Daily at 07:00");
+    await expect(row.locator("[data-tip*='Next run']")).toHaveAttribute("data-tip", /Next run (\w{3} )?07:00/);
     await expect(presets.getByRole("listitem")).toHaveCount(9);
 
     // Eigene Routine: unlesbare Zeit wird am Feld abgelehnt
@@ -203,39 +208,40 @@ for (const theme of ["light", "dark"] as const) {
     await shots(page, "routines", theme, browserName);
 
     // Pausieren und fortsetzen
-    await row.getByRole("button", { name: "Pause Morning briefing" }).click();
-    await expect(row).toContainText("daily 07:00 · off");
-    await row.getByRole("button", { name: "Resume Morning briefing" }).click();
-    await expect(row).toContainText(/next (\w{3} )?07:00/);
+    await press(row.getByRole("button", { name: "Pause Morning briefing" }));
+    await expect(row).toContainText("Daily at 07:00 · off");
+    await press(row.getByRole("button", { name: "Resume Morning briefing" }));
+    await expect(row).not.toHaveAttribute("data-off");
 
     // Ändern und entfernen
-    await row.getByRole("button", { name: "Edit Morning briefing" }).click();
+    await press(row.getByRole("button", { name: "Edit Morning briefing" }));
     await dialog.getByLabel("When").fill("daily 06:30");
     await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(row).toContainText(/daily 06:30 · next (\w{3} )?06:30/);
-    await row.getByRole("button", { name: "Edit Morning briefing" }).click();
+    await expect(row).toContainText("Daily at 06:30");
+    await press(row.getByRole("button", { name: "Edit Morning briefing" }));
     await dialog.getByRole("button", { name: "Remove routine" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove routine" }).click();
     await expect(routines.getByRole("list", { name: "Your routines" }).getByRole("listitem")).toHaveCount(1);
     await expect(presets.getByRole("listitem")).toHaveCount(10);
 
-    // Analytics: leer, dann mit einem erledigten Lauf
+    // Analytics: leer nur der eine Satz, keine Nullen; dann mit einem erledigten Lauf
     await page.getByTestId("team-more").click();
     await tab(page, "Analytics").click();
     const stats = page.getByTestId("team-analytics");
     await expect(page.getByTestId("team-analytics-empty")).toBeVisible();
-    await expect(stats.locator(".team-tile")).toHaveCount(6);
-    await expect(page.getByTestId("team-chart").locator(".team-chart-day")).toHaveCount(14);
+    await expect(stats.locator(".team-tile")).toHaveCount(0);
+    await expect(page.getByTestId("team-chart")).toHaveCount(0);
     await hook(page, "useAgentScript", [{ text: "Found three sources." }], 100);
     await tab(page, "Agents").click();
     await page.getByTestId("team-agents").getByRole("button", { name: /^Main agent/ }).click();
-    await page.getByRole("button", { name: /^Assign a task to Main agent/ }).click();
+    await page.locator(".area-topbar").getByRole("button", { name: /^Assign task/ }).click();
     await page.getByTestId("team-assignment").getByRole("textbox", { name: /^Task/ }).fill("Find sources for the launch post");
     await page.getByTestId("team-assignment").getByRole("button", { name: /^Assign task/ }).click();
     await expect(page.getByTestId("team-work").getByRole("option").first()).toHaveAttribute("data-status", "done", { timeout: 15_000 });
     await tab(page, "Analytics").click();
     await expect(page.getByTestId("team-analytics-empty")).toHaveCount(0);
     await expect(stats.locator(".team-tile").first()).toContainText("1");
+    await expect(page.getByTestId("team-chart").locator(".team-chart-day")).toHaveCount(14);
     await expect(page.getByTestId("team-by-agent").getByRole("row", { name: /Main agent/ })).toBeVisible();
     await expect(page.getByTestId("team-chart")).toHaveAttribute("aria-label", /1$/);
     // Tabellen und Kacheln bleiben in der Spalte
@@ -256,11 +262,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("team-by-agent").locator(".team-rank-bar")).toHaveCount(1);
     // Tasten: M wechselt die Größe, T den Zeitraum (ab 31 Tagen Wochenbalken)
     await page.keyboard.press("m");
-    await expect(page.getByTestId("team-chart")).toHaveAttribute("aria-label", /^Cost per day, last 14 days/);
+    await expect(page.getByTestId("team-chart")).toHaveAttribute("aria-label", /^Run time per day, last 14 days/);
     await page.keyboard.press("t");
     await expect(page.getByTestId("team-chart").locator(".team-chart-day")).toHaveCount(30);
     await page.keyboard.press("t");
-    await expect(page.getByTestId("team-chart")).toHaveAttribute("aria-label", /^Cost per week, last 90 days/);
+    await expect(page.getByTestId("team-chart")).toHaveAttribute("aria-label", /^Run time per week, last 90 days/);
     await expect(page.getByTestId("team-chart").locator(".team-chart-day")).toHaveCount(13);
     await page.getByTestId("team-period").getByRole("radio", { name: "14 days" }).click();
     await page.getByTestId("team-metric").getByRole("radio", { name: "Runs" }).click();
@@ -282,10 +288,10 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("team-working")).toHaveCount(0);
     await main.getByRole("button").click();
     const bar = page.getByTestId("team-agent-bar");
-    await expect(bar.getByTestId("team-spark")).toHaveAttribute("aria-label", "Last 7 days: 0 runs");
+    await expect(bar.getByTestId("team-spark")).toHaveCount(0);
 
     await hook(page, "useAgentScript", [{ text: "Found three sources." }], 1500);
-    await bar.getByRole("button", { name: /^Assign a task to Main agent/ }).click();
+    await page.locator(".area-topbar").getByRole("button", { name: /^Assign task/ }).click();
     await page.getByTestId("team-assignment").getByRole("textbox", { name: /^Task/ }).fill("Find sources for the launch post with a very long title that keeps going and going on");
     await page.getByTestId("team-assignment").getByRole("button", { name: /^Assign task/ }).click();
     await expect(main).toHaveAttribute("data-presence", "working", { timeout: 10_000 });
@@ -328,9 +334,9 @@ test("Team: Agent mit festen Skills und Verbindungen", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: "New agent" }).click();
   const dialog = page.getByTestId("team-agent-form");
-  await expect(dialog.getByTestId("team-agent-skills")).toBeVisible();
-  await expect(dialog.getByTestId("team-agent-connections")).toBeVisible();
-  await expect(dialog.getByTestId("team-agent-skills")).toContainText(/No skills yet|Skills/);
+  // Ohne Skills und Verbindungen steht kein leerer Abschnitt da
+  await expect(dialog.getByRole("textbox", { name: /^Instructions/ })).toBeVisible();
+  await expect(dialog).not.toContainText(/No skills yet|None shared/);
   await dialog.getByRole("textbox", { name: /^Name/ }).fill("Writer");
   await dialog.getByRole("button", { name: "Create agent" }).click();
   await expect(page.getByTestId("team-agents").getByRole("listitem", { name: "Writer" })).toBeVisible();
@@ -377,7 +383,7 @@ for (const theme of ["light", "dark"] as const) {
     await dialog.getByRole("button", { name: "Create agent" }).click();
     await expect(dialog).toHaveCount(0);
     await tab(page, "Routines").click();
-    await page.getByTestId("team-routine-presets").getByRole("button", { name: "Add Morning briefing" }).click();
+    await press(page.getByTestId("team-routine-presets").getByRole("button", { name: "Add Morning briefing" }));
     await page.getByTestId("routine-agent").click();
     await page.getByRole("menuitem", { name: "Writer" }).click();
     await dialog.getByRole("button", { name: "Create routine" }).click();
@@ -395,21 +401,21 @@ for (const theme of ["light", "dark"] as const) {
     await expect(confirm).toHaveCount(0);
 
     await tab(page, "Routines").click();
-    await expect(row).toContainText("off");
+    await expect(row).toHaveAttribute("data-off", "");
     await expect(row).toContainText("Removed agent");
-    await row.getByRole("button", { name: "Resume Morning briefing" }).click();
+    await press(row.getByRole("button", { name: "Resume Morning briefing" }));
     await expect(page.getByTestId("routine-error")).toContainText("choose who runs it");
     await fits(page);
     await shots(page, "routine-agent-removed", theme, browserName);
 
     // Auch ohne weiteren eigenen Agenten steht „Run by“ im Dialog.
-    await row.getByRole("button", { name: "Edit Morning briefing" }).click();
+    await press(row.getByRole("button", { name: "Edit Morning briefing" }));
     await expect(page.getByTestId("routine-agent")).toContainText("Removed agent");
     await page.getByTestId("routine-agent").click();
     await page.getByRole("menuitem", { name: "Main agent" }).click();
     await dialog.getByRole("button", { name: "Save" }).click();
-    await row.getByRole("button", { name: "Resume Morning briefing" }).click();
-    await expect(row).toContainText(/next (\w{3} )?07:00/);
+    await press(row.getByRole("button", { name: "Resume Morning briefing" }));
+    await expect(row).not.toHaveAttribute("data-off");
     await expect(page.getByTestId("routine-error")).toHaveCount(0);
   });
 }

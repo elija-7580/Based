@@ -207,6 +207,7 @@ test("/research ohne Frage erklärt sich; /remember speichert; Skill aus einer A
   await page.getByRole("menuitem", { name: /Save as skill/ }).click();
   const dialog = page.getByTestId("chat-save-skill");
   await expect(dialog.getByLabel("Name")).toHaveValue("Packing list");
+  await expect(dialog.getByLabel("Name")).toBeFocused();
   await dialog.getByRole("button", { name: /Save skill/ }).click();
   await expect(page.getByTestId("chat-toast")).toContainText("Saved skill “Packing list”. Type /packing-list to use it.");
   await input(page).fill("/pack");

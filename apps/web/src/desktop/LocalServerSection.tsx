@@ -25,11 +25,11 @@ import { syncConfig } from "../shell/storage.js";
 import { appShellPort } from "../desktop.js";
 import { localServer, PLACES } from "./localServer.js";
 
-const STATUS: Record<string, string> = { off: "Off", starting: "Starting…", running: "Running", stopping: "Stopping…", failed: "Stopped with an error", unavailable: "Only in the desktop app" };
+const STATUS: Record<string, string> = { off: "Off", starting: "Starting…", running: "Running", stopping: "Stopping…", failed: "Stopped with an error" };
 
 /** Die Einstellungen dieses Macs ließen sich nicht ablegen (Speicher voll oder gesperrt). */
 function Unsaved() {
-  return <Text type="supporting" color="secondary" role="alert" data-testid="local-server-unsaved">Based couldn't save your last change. It applies until you quit Based; after that the previous setting is back. Free up storage and change it again.</Text>;
+  return <Text type="supporting" color="secondary" role="alert" data-testid="local-server-unsaved">Based couldn't save your last change. It applies only until you quit Based. Free up storage and change it again.</Text>;
 }
 
 /** „Details“ auf- und zuklappen – derselbe Knopf wie „Steps“ bei den Hängern. */
@@ -63,14 +63,7 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
   const s = useSyncExternalStore(ls.subscribe, ls.getState);
   const [message, setMessage] = useState<string>();
   const [details, setDetails] = useState(false);
-  if (s.status === "unavailable") {
-    return (
-      <Group>
-        <Row label="Local server and command line" hint="In the Based desktop app you can turn on a local server and install the `based` command — no server of your own needed." />
-        <Value testID="local-server-status">{STATUS.unavailable}</Value>
-      </Group>
-    );
-  }
+  if (s.status === "unavailable") return null;
 
   const syncsHere = !!current && current.url === s.url;
   const running = s.status === "running";
@@ -88,12 +81,14 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
       <Group>
         <Switch
           label="Local server"
-          description="Lets your phone, AI apps and the terminal command use this workspace while Based is open. Only this computer can reach it unless you turn on phone access."
+          description="For your phone, AI apps and the terminal. Only this computer can reach it unless you turn on phone access."
           value={s.enabled} onChange={(on) => void ls.setEnabled(on)} labelPosition="start" labelSpacing="spread" width="100%"
         />
         <Row label="Local server status" hint={s.error}>
           <HStack gap={2} vAlign="center">
-            <Value testID="local-server-status">{STATUS[s.status] ?? s.status}</Value>
+            {/* „Off“ und „Running“ zeigt schon der Schalter darüber. */}
+            {s.status === "off" || running ? <span className="sr-only" data-testid="local-server-status">{STATUS[s.status]}</span>
+              : <Value testID="local-server-status">{STATUS[s.status] ?? s.status}</Value>}
             {s.status === "failed" && <BasedButton label="Retry" onClick={() => void ls.setEnabled(true)} />}
             <DetailsToggle open={details} onToggle={() => setDetails((d) => !d)} what="the local server" />
           </HStack>
@@ -101,15 +96,14 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
         {nodeProblem ? <Text type="supporting" color="secondary" role="status" data-testid="node-status">{s.node!.message}</Text> : null}
         {s.unsaved ? <Unsaved /> : null}
         {running && !current ? (
-          <Row label="Sync this app with it" hint="Use this workspace for your phone, local agents and the terminal command. Review existing data before merging.">
+          <Row label="Sync this app with it" hint="Shares this workspace with your phone, local agents and the terminal. You review existing data before merging.">
             <BasedButton label="Use for sync" onClick={() => void useForSync()} />
           </Row>
         ) : null}
-        {syncsHere ? <Text type="supporting" color="secondary">This app syncs with the local server.</Text> : null}
         {details ? (
           <VStack gap={3} data-testid="local-server-details">
-            <Row label="Address" hint="Reachable from this computer only (127.0.0.1)."><Value mono>{s.url ?? "—"}</Value></Row>
-            <Row label="Node.js" hint={s.node?.bundled ? "Comes with Based." : "Uses the Node.js installed on this computer."}>
+            <Row label="Address" ><Value mono>{s.url ?? "—"}</Value></Row>
+            <Row label="Node.js">
               <Value {...(nodeProblem ? {} : { testID: "node-status" })}>{s.node?.message ?? "Checking…"}</Value>
             </Row>
           </VStack>
@@ -121,9 +115,7 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
       <ToolCard
         testID="tool-agents"
         title="AI apps (Based MCP)"
-        description={running
-          ? "Claude Code, Codex, Cursor and other AI apps can read and edit your pages. Set each app up once."
-          : "Claude Code, Codex, Cursor and other AI apps can read and edit your pages. Turn on the local server first."}
+        description={running ? "Claude Code, Codex, Cursor and others can read and edit your pages." : "Turn on the local server first."}
         control={<BasedButton label="Set up…" variant="secondary" disabled={!running} onClick={() => navigate({ name: "settings", page: "ai-apps" })} />}
         details={<Text type="supporting" color="secondary">{`Apps start \`${PLACES.cliName} mcp\` (MCP), which talks to the local server. No token ends up in their settings.`}</Text>}
       />
@@ -133,8 +125,20 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
   );
 }
 
-// Am iPhone gibt es keinen lokalen Server; „Only in the desktop app“ half dort niemandem.
-if (!appShellPort()) registerSettingsSection({ id: "local-server", page: "sync", title: "This computer", order: 20, component: LocalServerSection, keywords: ["Local server", "AI apps", ["MCP", "AI apps"], "Backups", "Backup folder", "iCloud Drive", "Google Drive", "kDrive", "Tailscale", "Pair a device", "Reachable from your phone"] });
+/** Meldet einen Abschnitt nur dort an, wo es den lokalen Server gibt: nicht im Browser und nicht am Telefon. */
+function registerOnDesktop(section: Parameters<typeof registerSettingsSection>[0]) {
+  if (appShellPort()) return;
+  let off: (() => void) | undefined;
+  const look = () => {
+    const there = localServer().getState().status !== "unavailable";
+    if (there) off ??= registerSettingsSection(section);
+    else { off?.(); off = undefined; }
+  };
+  localServer().subscribe(look);
+  look();
+}
+
+registerOnDesktop({ id: "local-server", page: "sync", title: "This computer", order: 20, component: LocalServerSection, keywords: ["Local server", "AI apps", ["MCP", "AI apps"], "Backups", "Backup folder", "iCloud Drive", "Google Drive", "kDrive", "Tailscale", "Pair a device", "Reachable from your phone"] });
 
 /**
  * Elijá, 24.12.2026 („Sync und Connect … so unfassbar viel Zeug in den Einstellungen“): „This computer“ zeigt vorn nur
@@ -147,15 +151,13 @@ function ComputerToolsSection({ client }: SettingsSectionProps) {
   const [target, setTarget] = useState("");
   useEffect(() => { void ls.cliStatus(); }, [ls]);
   useEffect(() => { if (s.cli.target && target === "") setTarget(s.cli.target); }, [s.cli.target, target]);
-  if (s.status === "unavailable") {
-    return <Group><Row label="Terminal command and connected folders" hint="Available in the Based desktop app." /></Group>;
-  }
+  if (s.status === "unavailable") return null;
   return (
     <VStack gap={0}>
       <ToolCard
         testID="tool-cli"
         title="Terminal command"
-        description={s.cli.installed ? `Type \`${PLACES.cliName}\` in Terminal to search, read and write pages.` : `Adds \`${PLACES.cliName}\` to Terminal: search, read and write pages from scripts and the command line.`}
+        description={`\`${PLACES.cliName}\` searches, reads and writes pages from Terminal.`}
         control={s.cli.installed
           ? <BasedButton label="Uninstall" variant="ghost" disabled={s.cli.busy} onClick={() => void ls.uninstallCli(s.cli.target)} />
           : <BasedButton label="Install…" disabled={s.cli.busy} onClick={() => void ls.installCli(target.trim() || undefined)} />}
@@ -163,7 +165,7 @@ function ComputerToolsSection({ client }: SettingsSectionProps) {
           <>
             {s.cli.installed
               ? <Row label="Installed at"><Value mono>{s.cli.target ?? ""}</Value></Row>
-              : <TextInput label="Install location" value={target} onChange={setTarget} placeholder={`~/.local/bin/${PLACES.cliName}`} description="Leave as is unless you keep your own commands somewhere else." />}
+              : <TextInput label="Install location" value={target} onChange={setTarget} placeholder={`~/.local/bin/${PLACES.cliName}`} />}
             <Text type="supporting" color="secondary">It runs with Node.js and talks to this app's local server, or to your own server.</Text>
           </>
         }
@@ -176,4 +178,4 @@ function ComputerToolsSection({ client }: SettingsSectionProps) {
   );
 }
 
-if (!appShellPort()) registerSettingsSection({ id: "computer-tools", page: "sync-advanced", title: "This computer", order: 20, component: ComputerToolsSection, keywords: ["Command line tool", "Terminal command", "based", "Connected folders", "Folder access", "iCloud Drive", "Google Drive", "Dropbox"] });
+registerOnDesktop({ id: "computer-tools", page: "sync-advanced", title: "This computer", order: 20, component: ComputerToolsSection, keywords: ["Command line tool", "Terminal command", "based", "Connected folders", "Folder access", "iCloud Drive", "Google Drive", "Dropbox"] });

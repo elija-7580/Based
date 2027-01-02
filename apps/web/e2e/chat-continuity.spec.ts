@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { expect, test } from "@playwright/test";
-import { areaMore } from "./area-more.js";
+import { classicHome } from "./classic-home.js";
 
 type Hooks = {
   __based: { client: { agents<T>(action: unknown): Promise<T>; chatList(): Promise<{ id: string }[]>; command(action: unknown): Promise<string> } };
@@ -236,7 +236,6 @@ test("Daily Home stays open during a late reply and Back restores the draft, fil
   await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await areaMore(page, /Use Daily Home/);
   await page.waitForFunction(() => "__basedTasks" in globalThis);
   const answer = (title: string, delay = 0) => page.evaluate(({ title, delay }) => {
     const text = Array.from({ length: 40 }, (_, i) => title + " " + (i + 1)).join("\n\n");
@@ -291,6 +290,7 @@ test("Daily Home stays open during a late reply and Back restores the draft, fil
 });
 
 test("Classic Home and Back keep a new chat draft without creating a session", async ({ page }) => {
+  await classicHome(page);
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
   await page.goto("/#home");
@@ -339,4 +339,26 @@ test("A rejected 33 KB replacement keeps the readable document and caption until
   await expect(full.locator(".attachment-preview")).toContainText("Code 9876");
   await expect(field).toHaveValue("Compare the plans");
   await expect(full.getByTestId("user-message")).toHaveCount(0);
+});
+
+test("Die Hauptunterhaltung nennt den Füllstand in „More“, auch wenn das Feld ihn noch nicht zeigt", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+  await page.goto("/#chat/main");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.waitForFunction(() => "__basedTasks" in globalThis);
+  const more = page.getByTestId("chat-page").getByRole("button", { name: "More", exact: true });
+  const usage = page.getByRole("menuitem", { name: /^Usage/ });
+  await more.click();
+  await expect(page.getByRole("menuitem").first()).toBeVisible();
+  await expect(usage).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => (globalThis as unknown as Hooks).__basedTasks.useTalkScript(
+    [{ text: "Plant in April." }, { event: { type: "usage", inputTokens: 0, outputTokens: 0, context: { source: "acp", used: 12, size: 100 } } }], []));
+  await page.getByRole("textbox", { name: "Message the main agent" }).fill("When do I plant?");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("chat-page")).toContainText("Plant in April.");
+  await expect(page.getByTestId("chat-context-usage")).toHaveCount(0);
+  await more.click();
+  await expect(usage).toContainText("Context · 12% used");
 });

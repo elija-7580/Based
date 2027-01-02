@@ -45,12 +45,11 @@ function Connect({ readers, close, apply }: { readers: ArtifactReader[]; close: 
     </> : <BasedButton label="Read data" variant="primary" disabled={!reader || busy} busy={busy} onClick={() => void read()} />}
   </>}>
     <section className="artifact-data">
-      {!readers.length ? <p className="t-desc">No available read-only tools. Check MCP connections and project access.</p> :
+      {!readers.length ? <p className="t-desc">No read-only tools. Check your MCP connections and this project’s access.</p> :
         reader && result ? <>
           <strong className="t-label">{reader.label}</strong>
           <pre>{result.result || "(empty result)"}</pre>
-          <p className="t-desc">This gives the app code the entire result{repeat ? " and updates every minute" : ""}.
-            Only continue if you trust the code. The preview will restart. App state is paused while connected.</p>
+          <p className="t-desc">The app code gets this whole result{repeat ? ", again every minute" : ""}. Continue only if you trust it. The preview restarts and can’t remember its state while connected.</p>
         </> : <>
           <BasedPicker label="Source" value={reader?.id ?? ""} testID="artifact-reader"
             options={[{ id: "", label: "Select tool" }, ...readers.map(({ id, label }) => ({ id, label }))]}
@@ -61,8 +60,7 @@ function Connect({ readers, close, apply }: { readers: ArtifactReader[]; close: 
             <BasedTextArea label="Tool arguments (JSON)" value={args} rows={3} disabled={busy} maxLength={16000} onChange={setArgs} />
             <BasedCheck label="Refresh every minute while visible" checked={repeat} disabled={busy} onChange={setRepeat} />
           </>}
-          <p className="t-desc">Only use trusted servers. The server marks this tool as read-only.
-            Reading sends the arguments to that server. You review the result before sharing it with the preview.</p>
+          {reader && <p className="t-desc">The arguments go to this server, which says the tool only reads. You see the result first.</p>}
         </>}
       {error && <p role="alert" className="t-desc">{error}</p>}
     </section>

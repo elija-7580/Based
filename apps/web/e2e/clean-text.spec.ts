@@ -103,14 +103,14 @@ test("In keinem Bereich überdecken sich Texte: 1280 × 820, 900 × 600 und schm
 test("Köpfe, Spaltennamen und Erklärtexte lassen sich nicht markieren, Fehler und Eingaben schon", async ({ page }) => {
   await open(page);
   const select = (css: string) => userSelect(page.locator(css).first());
-  for (const [area, selector] of [["home", ".t-greeting"], ["library", ".lib-columns span"], ["calendar", ".cal-period"], ["connections", ".conn-offer .t-desc"], ["team-routines", ".team-routines h2"], ["prefs-appearance", ".settings-title h1"]] as const) {
+  for (const [area, selector] of [["home", ".home-agenda-head h2"], ["library", ".lib-columns span"], ["calendar", ".cal-period"], ["connections", ".conn-offer .t-desc"], ["team-routines", ".team-routines h2"], ["prefs-appearance", ".settings-title h1"]] as const) {
     await go(page, area);
     await expect(page.locator(selector).first(), area).toBeVisible();
     expect(await select(selector), area).toBe("none");
   }
-  // und wirklich: ein Dreifachklick auf die Begrüßung nimmt nichts mit
+  // und wirklich: ein Dreifachklick auf die Überschrift nimmt nichts mit
   await go(page, "home");
-  await page.locator(".t-greeting").first().click({ clickCount: 3 });
+  await page.locator(".home-agenda-head h2").first().click({ clickCount: 3 });
   expect(await page.evaluate(() => String(getSelection()))).toBe("");
   await go(page, "connections");
   expect(await select("[data-testid=connections-search] input")).toBe("text");

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test as base, type Page } from "@playwright/test";
+import { classicHome } from "./classic-home.js";
 
 // WebKit bietet OPFS nur mit einem persistenten Profil. Playwright legt für "" pro Test ein temporäres Profil an.
 const test = base.extend({
@@ -38,6 +39,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
 }
 
 for (const theme of ["light", "dark"] as const) test(`Ein Lauf zeigt die Seite, die er angelegt hat: Lauf-Seite, Home, Agents · ${theme}`, async ({ page, browserName }) => {
+  await classicHome(page);
   test.setTimeout(90_000);
   await page.addInitScript((t) => {
     localStorage.setItem("based.appearance", JSON.stringify({ theme: t }));

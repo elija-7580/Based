@@ -23,8 +23,7 @@ import "./welcome.css";
 
 /** Die erste Frage. Sie liegt in der iPhone-App auch unter „Open your workspace“, wenn der Finger zurückzieht. */
 const QUESTION = {
-  title: "Where do you want to start?", lead: "Start with an empty workspace stored on this device, or connect to the workspace on your other devices.",
-  foot: "You can connect mail, calendars and models later in Connections.",
+  title: "Where do you want to start?", lead: "Your workspace is stored on this device. No account needed.",
 };
 const OPEN_TITLE = "Open your workspace", CODE_LABEL = "Code or device token";
 
@@ -167,13 +166,10 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   const scannable = !ticket && !company.waiting && mode !== "invite" && mode !== "recover";
   const lead = !join ? QUESTION.lead
     : ticket ? "Check the server address. Connect only if you created this invitation on your other device."
-    : mode === "account" ? "Sign in with the account on your Based server. If your other device shows a short code, choose Use a code."
-    : mode === "recover" ? "Use one of the recovery codes you saved when you created the account. Each code works once. All other devices and connected apps are signed out, and your company sign-in is disconnected."
-    : mode === "invite" ? "Enter the code you got from the person who manages this workspace, and choose your password. The code works once."
-    : "On a device that already has your workspace, open Settings, Sync & server, and choose Add device. Scan the code it shows, or type its address and short code here.";
-  const foot = !join ? QUESTION.foot
-    : byAccount ? "Signing in gives this device its own key. You can sign it out later in Sync & server on any signed-in device."
-    : "This device gets its own key. You can revoke it later under Devices on your other device.";
+    : mode === "account" ? "Use the account on your Based server."
+    : mode === "recover" ? "Each recovery code works once. This signs out all other devices and connected apps, and disconnects your company sign-in."
+    : mode === "invite" ? "The code comes from whoever manages this workspace and works once."
+    : "On your other device: Settings, Sync & server, Add device.";
   const submitLabel = !byAccount ? "Connect" : mode === "recover" ? "Reset password" : mode === "invite" ? "Set password and sign in" : "Sign in";
   const companyLabel = companyName ? (mode === "invite" ? `Join with ${companyName} instead` : `Sign in with ${companyName}`) : "";
   const problem = error || company.error;
@@ -203,7 +199,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   };
   const canSend = company.waiting ? !!company.code?.field?.value.trim() && !company.busy : !waiting && !!url.trim() && (typed || ready);
   const opened: NativeStartStep = {
-    id: "join", tone: "sun", figure: "plug", title: OPEN_TITLE, lead, ...(waiting || company.waiting ? {} : { back: "question" }), foot,
+    id: "join", tone: "sun", figure: "plug", title: OPEN_TITLE, lead, ...(waiting || company.waiting ? {} : { back: "question" }),
     fields: fields.map(({ set: _, ...field }) => field), tools: tools.map(({ run: _, ...t }) => t), ...(scannable && !waiting ? { link: true as const } : {}),
     ...(company.code ? { status: company.code.text } : {}), ...(pairing.code ? { code: { value: pairing.code, text: PAIRING_CODE_TEXT } } : {}), ...(problem ? { error: problem, tries } : {}), ...(waiting ? { busy: true as const } : {}),
     buttons: pairing.code ? [{ id: "cancel", label: "Cancel pairing" }] : [
@@ -215,8 +211,8 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   const now = setup.now, copyBack = now?.codes ? now.codes.join("\n") : now?.secret ?? "";
   const securing: NativeStartStep | undefined = now && {
     id: "secure", tone: "sun", figure: "plug", title: now.codes ? "Save your recovery codes" : "Set up two-step sign-in",
-    lead: now.codes ? "If you lose your phone, enter one of these codes instead of the one from the app. Each code works once. They are shown only now."
-      : "This workspace requires two-step sign-in. Add this key to your authenticator app, for example Apple Passwords, then enter the six digits it shows.",
+    lead: now.codes ? "Use one when your phone is gone. Each code works once. They are shown only now."
+      : "This workspace requires it. Add this key to your authenticator app, then enter the six digits it shows.",
     status: now.codes ? copyBack : readableSecret(now.secret),
     fields: now.codes ? [] : [{ id: "setup", label: "Code", value: now.code, placeholder: "123456", keys: "code", fill: "one-time-code", focus: true, ...(now.busy ? { disabled: true as const } : {}) }],
     tools: [{ id: "copy", label: now.codes ? "Copy codes" : "Copy key" }], ...(now.error ? { error: now.error, tries: 1 } : {}), ...(now.busy ? { busy: true as const } : {}),
@@ -271,13 +267,13 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
         {problem ? <p role="alert" className="t-desc dialog-error">{problem}</p> : null}
         {!pairing.code ? <footer className="tour-actions">
           <BasedButton label="Back" type="button" variant="ghost" disabled={waiting} onClick={leave} />
+          <span className="grow" />
           {company.waiting ? null : <BasedButton label={submitLabel} type="submit" variant="primary" busy={busy} disabled={waiting || !url.trim() || !(typed || ready)} />}
         </footer> : null}
       </form> : <div className="welcome-choices">
         <BasedButton label="Start on this device" variant="primary" onClick={begin} />
         <BasedButton label="Open an existing workspace" onClick={() => setJoin(true)} />
       </div>}
-      <p className="t-desc">{foot}</p>
     </div>
     <Figure name={join ? "plug" : "run"} />
     {native ? null : setup.dialogs}

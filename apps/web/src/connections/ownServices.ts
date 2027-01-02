@@ -124,7 +124,7 @@ export function ownHome(c: Connection): OwnPlace | undefined {
 /** Warum hier keiner eingetragen werden kann. */
 export function ownBlocked(): string {
   const s = sharedAccounts().getState();
-  if (!sharedAccounts().url()) return "Connect your Based server first (Settings → Sync & server). It keeps the sign-in and reaches the service for all your devices and agents.";
+  if (!sharedAccounts().url()) return "Connect your Based server first. It keeps the sign-in and reaches the service for all your devices.";
   if (s.unreachable) return "Your Based server could not be reached. Try again.";
   if (s.available && !s.own) return "Update your Based server to add your own services.";
   return "Only the owner of this Based server can add services, on a signed-in device.";

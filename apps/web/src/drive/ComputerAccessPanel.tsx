@@ -69,9 +69,9 @@ export function ComputerAccessPanel({ client }: { client: StoreClient }) {
         <BasedPicker label="Folder" options={folders} value={root} onChange={select} />
         <BasedPicker label="Allow" options={agents} value={user} onChange={choose} />
         <BasedSwitcher label="Permission" items={modes} value={mode} onChange={v => update(v as AccessMode)} fill disabled={busy} />
-        <p className="t-desc">Access includes subfolders. Names and file contents may be sent to your AI provider.
-          {mode === "create" && " Create includes reading. New text files always need your confirmation. Existing files stay unchanged."}</p>
-        <p className="t-desc">Manage runs on the Mac server separately in Sync &amp; server.</p>
+        <p className="t-desc">Includes subfolders. Names and contents may be sent to your AI provider.
+          {mode === "create" && " Includes reading. New text files need your OK; existing files stay unchanged."}</p>
+        <p className="t-desc">Runs on the Mac server have their own access in Sync &amp; server.</p>
       </section>}
       {busy && !binding && <p role="status">Loading permissions…</p>}
       {error && <p role="alert">{error}</p>}

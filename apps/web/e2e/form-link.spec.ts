@@ -79,7 +79,7 @@ test("Formular teilen: ohne Server steht da, was fehlt; Fremder antwortet; die Z
   await seedForm(page);
   const panel = page.getByTestId("form-share");
   await page.getByRole("button", { name: "Share form" }).click();
-  await expect(panel).toContainText("Connect a Based server");
+  await expect(panel).toContainText("Sharing needs a Based server");
   await shots(page, "no-server", [SIZES[0]!]);
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
@@ -92,6 +92,8 @@ test("Formular teilen: ohne Server steht da, was fehlt; Fremder antwortet; die Z
   await expect(page.getByTestId("form-view")).toBeVisible();
   if (!(await panel.isVisible())) await page.getByRole("button", { name: "Share form" }).click();
   await expect(panel.getByRole("button", { name: "Create link" })).toBeVisible({ timeout: 20_000 });
+  // Vor dem Teilen steht da, was Fremde sehen: auch Titel und Auswahlwerte.
+  await expect(panel).toContainText("Anyone with the link can answer without an account. They see the title, questions and options, never the responses.");
   await shots(page, "create", [SIZES[0]!]);
   await panel.getByRole("button", { name: "Create link" }).click();
   const field = panel.getByLabel("Public link");

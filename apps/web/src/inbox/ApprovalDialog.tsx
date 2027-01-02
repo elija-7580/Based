@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { dateText } from "@based/core";
 import { ChangePreview } from "../components/ChangePreview.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { useEffect, useRef, useState } from "react";
@@ -66,7 +67,6 @@ function ApprovalDialogContent({ client, snapshot, request, onClose }: {
   };
 
   return <BasedDialog open busy={busy} onClose={onClose} title="AI requests" testID="inbox-requests"
-    subtitle="Clearing a notification leaves the request pending. Check the app, action and details before allowing it."
     actions={selected && !failed && !stale ? <>
       <BasedButton label="Back" variant="ghost" disabled={busy} onClick={() => setSelected(undefined)} />
       <BasedButton label="Decline" disabled={busy} onClick={() => void decide(false)} />
@@ -74,10 +74,10 @@ function ApprovalDialogContent({ client, snapshot, request, onClose }: {
     </> : <BasedButton label="Close" onClick={onClose} />}>
     {message ? <p role="status">{message}</p> : null}
     {failed ? <><p role="alert">Could not load requests.</p><BasedButton label="Retry" onClick={() => setRefresh(n => n + 1)} /></>
-      : !items ? <p role="status">Loading requests…</p>
+      : !items ? <p role="status">Loading…</p>
       : stale ? <><p role="alert">This request changed or was answered elsewhere.</p><BasedButton label="View pending requests" onClick={() => setSelected(undefined)} /></>
       : selected ? <section className="inbox-request">
-        <p className="t-meta">{selected.app} · {selected.tool} · {new Date(selected.askedAt).toLocaleString()}</p>
+        <p className="t-meta">{selected.app} · {selected.tool} · {dateText(selected.askedAt, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</p>
         <h2 className="t-heading">{selected.question}</h2>
         <p>{selected.effect}</p>
         {mail.needed ? null : <ChangePreview text={selected.preview} />}
@@ -88,7 +88,7 @@ function ApprovalDialogContent({ client, snapshot, request, onClose }: {
       </section>
       : items.length === 0 ? <p>No pending requests.</p> :
         <ul className="group">{items.map(row => <li className="row" key={row.id}>
-          <div className="grow inbox-text"><strong>{row.question}</strong><span className="t-meta">{row.app} · {row.tool}</span></div>
+          <div className="grow inbox-text"><strong>{row.question}</strong><span className="t-meta">{row.app}</span></div>
           <BasedButton label="Review" ariaLabel={`Review: ${row.question}`} onClick={() => { setMessage(""); setSelected(row); }} />
         </li>)}</ul>}
   </BasedDialog>;

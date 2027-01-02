@@ -102,7 +102,6 @@ test("Einstellungen: einladen, Code weitergeben, Rolle ändern, zurücksetzen, e
   // Leer: der Besitzer steht da, sonst niemand.
   const list = page.getByTestId("members-list");
   await expect(list).toContainText(LOGIN);
-  await expect(page.getByTestId("members-empty")).toBeVisible();
   await page.getByTestId("members-list").evaluate((el) => el.scrollIntoView({ block: "center" }));
   await shots(page, "empty", browserName);
 
@@ -136,7 +135,7 @@ test("Einstellungen: einladen, Code weitergeben, Rolle ändern, zurücksetzen, e
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await openSync(page);
-  await expect(list).toContainText(`${ADMIN} · Member · nothing shared yet · signed in on 1 device`);
+  await expect(list).toContainText(`${ADMIN} · Member`);
   await page.getByTestId("members-list").evaluate((el) => el.scrollIntoView({ block: "center" }));
   await shots(page, "list", browserName);
 
@@ -146,7 +145,7 @@ test("Einstellungen: einladen, Code weitergeben, Rolle ändern, zurücksetzen, e
   await shots(page, "menu", browserName, ["light"]);
   await page.getByRole("menuitem", { name: /Make admin/ }).click();
   await expect(page.getByTestId("end-member")).toContainText("Make Noah an admin?");
-  await expect(page.getByTestId("given-none")).toHaveText("Noah gave no one else access.");
+  await expect(page.getByTestId("end-member")).not.toContainText("gave no one");
   await shots(page, "confirm", browserName, ["light"]);
   await page.getByTestId("end-member").getByRole("button", { name: "Make admin" }).click();
   await expect(list).toContainText(`${ADMIN} · Admin · not signed in`);
@@ -189,7 +188,7 @@ test("Frisches Gerät: Mitglied löst den Code ein und sieht nur Freigegebenes",
     await page.getByRole("button", { name: "Set password and sign in" }).click();
     // Noch ist nichts freigegeben: das Mitglied ist angemeldet und liest, was zu tun ist. Kein Arbeitsbereich des Besitzers.
     await expect(page.getByRole("heading", { name: "Nothing is shared with you yet" })).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator("#root").getByText(`You are signed in as ${MEMBER}.`)).toBeVisible();
+    await expect(page.locator("#root").getByText(`Signed in as ${MEMBER}.`)).toBeVisible();
     await shots(page, "member-empty", browserName);
     // Der Code gilt einmal, das Mitglied ist am Server angemeldet.
     expect((await api("/members/v1/join", { code: memberCode, password: MEMBER_PASSWORD })).status).toBe(401);
@@ -237,12 +236,12 @@ test("Frisches Gerät: Admin meldet sich an und verwaltet Mitglieder, aber nicht
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30_000 });
     await openSync(page);
-    await expect(page.getByText(`${ADMIN} · Admin · signed in on this device`)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(`${ADMIN} · Admin`, { exact: true })).toBeVisible({ timeout: 20_000 });
     // Kein Schalter für das Server-Token, keine Wiederherstellungs-Codes: beides gehört dem Besitzer.
     await expect(page.getByText("Server token from other devices")).toHaveCount(0);
     const list = page.getByTestId("members-list");
-    await expect(list).toContainText(`${ADMIN} · Admin · you · signed in on 1 device`);
-    await expect(list).toContainText(`${MEMBER} · Member · 1 page shared · signed in on 1 device`);
+    await expect(list).toContainText(`${ADMIN} · Admin · you`);
+    await expect(list).toContainText(`${MEMBER} · Member · 1 page shared`);
     // Die eigene Zeile hat kein Menü, die des Mitglieds schon.
     await expect(list.getByRole("button", { name: "Manage" })).toHaveCount(1);
     await page.getByTestId("members-list").evaluate((el) => el.scrollIntoView({ block: "center" }));
@@ -284,7 +283,7 @@ test("Admin entfernen: Based zeigt, was er anderen gegeben hat, und beendet, was
   expect((await api("/members/v1/join", { code: invited.code, password: ADMIN_PASSWORD })).status).toBe(201);
   await connect(page);
   const list = page.getByTestId("members-list");
-  await expect(list).toContainText("lea@example.org · Member · 1 page shared · signed in on 1 device · code from " + ADMIN);
+  await expect(list).toContainText("lea@example.org · Member · 1 page shared · code from " + ADMIN);
   await list.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await shots(page, "code-from", browserName);
   // Noah steht vor den anderen; sein Menü ist das erste.

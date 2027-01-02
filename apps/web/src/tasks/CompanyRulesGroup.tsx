@@ -17,7 +17,7 @@ const CHOICES = [{ id: "none", label: "No rule" }, { id: "ask", label: "Always a
 
 /** Ein Satz über das, was gilt: „Blocked: Delete. Always asked: Send messages, Share pages.“ */
 export function policySummary(p: CompanyPolicy | undefined): string {
-  if (!limitsAnything(p)) return "No rules yet. What agents may do is up to each person.";
+  if (!limitsAnything(p)) return "No rules. Each person decides.";
   const of = (e: CompanyEffect) => COMPANY_GROUP_IDS.filter((g) => p.groups?.[g] === e).map((g) => COMPANY_GROUPS[g].label);
   const denied = of("deny"), asked = [...(p.askBeforeChanges ? ["Every change"] : []), ...of("ask")];
   const more = parseCompanyRules(p.rules ?? "").rules.length;
@@ -78,13 +78,13 @@ function Rules({ server, synced, openSync }: CompanyRulesGroupProps & { server: 
   const who = !state || state.canChange ? "" : " Only the owner of this server can change this.";
   return (
     <Group>
-      <Row label="Rules for everyone" hint={<span data-testid="company-rules-summary">{policySummary(policy)}{who}{needsAccount ? " Create your account on this server first: changing these rules needs its password." : ""}</span>}>
+      <Row label="Rules for everyone" hint={<span data-testid="company-rules-summary">{policySummary(policy)}{who}{needsAccount ? " Create your account on this server first." : ""}</span>}>
         {needsAccount ? <BasedButton label="Open Sync & server" onClick={openSync} />
           : state?.canChange ? <span ref={edit}><BasedButton label="Edit rules" onClick={() => { setSaved(false); setEditing(true); }} /></span> : null}
       </Row>
       {!state?.canChange && policy?.rules?.trim() ? <Snippet testID="company-rules-text">{policy.rules}</Snippet> : null}
       {error ? <p role="alert" className="dialog-error">{error}</p> : null}
-      {saved ? <p role="status" className="t-desc" data-testid="company-rules-saved">Saved. The rules apply to all agents now.</p> : null}
+      {saved ? <p role="status" className="t-desc" data-testid="company-rules-saved">Saved</p> : null}
     </Group>
   );
 }
@@ -129,14 +129,14 @@ function RulesForm({ server, initial, onClose, onSaved }: { server: SyncConfig; 
 
   return (
     <BasedInlineForm title="Rules for everyone" testID="company-rules-form" busy={busy} onClose={onClose} onSubmit={() => void save()}
-      subtitle="These rules apply to every agent on this server, whatever a person allows for themselves. They can only limit, never allow more. Without a rule, each person’s own setting counts."
+      subtitle="They limit every agent on this server, whatever a person allows for themselves."
       actions={<>
         <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={onClose} />
         <BasedButton label="Save rules" variant="primary" busy={busy} disabled={!ready} onClick={() => void save()} keys="Mod+Enter" />
       </>}>
       <div className="form-wide">
         <Lines gap={4}>
-          <Row label="Every change" hint="Ask before an agent changes anything, also where someone chose “Work freely”">
+          <Row label="Every change" hint="Also where someone chose “Work freely”">
             <BasedSwitcher label="Every change" value={every ? "ask" : "none"} disabled={busy} onChange={(v) => setEvery(v === "ask")} items={CHOICES.slice(0, 2)} />
           </Row>
           {COMPANY_GROUP_IDS.map((g) => (
@@ -147,25 +147,25 @@ function RulesForm({ server, initial, onClose, onSaved }: { server: SyncConfig; 
         </Lines>
       </div>
       <BasedTextArea label="Rules for single tools" rows={3} value={rules} onChange={setRules} disabled={busy} placeholder={"ask based.create_page\ndeny based.*(path:Private/**)"}
-        hint="Optional. One rule per line: ask or deny, then a tool, like in your own rules."
+        hint="One per line: ask or deny, then a tool."
         {...(unread.length ? { error: `Only ask and deny rules work here: ${unread.join(" · ")}` } : {})} />
       <div className="form-wide">
         <Lines gap={4}>
-          <Row label="Providers" hint="Only listed providers can run agents. An empty list blocks all providers.">
+          <Row label="Providers" hint={providers === undefined ? undefined : "An empty list blocks all providers."}>
             <BasedSwitcher label="Providers" disabled={busy} value={providers === undefined ? "all" : "list"}
               items={[{ id: "all", label: "Any" }, { id: "list", label: "Only listed" }]}
               onChange={v => setProviders(v === "list" ? policy.execution?.providers?.join("\n") ?? "" : undefined)} />
           </Row>
           {providers !== undefined && <BasedTextArea label="Allowed providers" rows={2} disabled={busy} value={providers} onChange={setProviders}
             hint="One provider ID per line, such as chatgpt or anthropic." />}
-          <Row label="Models" hint="Models must also match the provider rule. An empty list blocks all models.">
+          <Row label="Models" hint={models === undefined ? undefined : "They must also match the provider rule. An empty list blocks all models."}>
             <BasedSwitcher label="Models" disabled={busy} value={models === undefined ? "all" : "list"}
               items={[{ id: "all", label: "Any" }, { id: "list", label: "Only listed" }]}
               onChange={v => setModels(v === "list" ? policy.execution?.models?.join("\n") ?? "" : undefined)} />
           </Row>
           {models !== undefined && <BasedTextArea label="Allowed models" rows={2} disabled={busy} value={models} onChange={setModels}
             hint="One exact provider/model ID per line, such as chatgpt/auto." />}
-          <Row label="When a subscription runs out" hint="Scheduled tasks without a fixed model or account may use this other subscription. API credits are never used as a fallback.">
+          <Row label="When a subscription runs out" hint="For scheduled tasks without a fixed model. API credits are never used.">
             <BasedSwitcher label="Subscription fallback" disabled={busy} value={fallback || "wait"}
               items={[{ id: "wait", label: "Wait" }, { id: "claude/auto", label: "Claude" }, { id: "chatgpt/auto", label: "ChatGPT" }]}
               onChange={v => setFallback(v === "wait" ? "" : v)} />
@@ -173,11 +173,11 @@ function RulesForm({ server, initial, onClose, onSaved }: { server: SyncConfig; 
         </Lines>
       </div>
       <BasedField label="Monthly budget (EUR)" disabled={busy} value={budget} onChange={setBudget}
-        hint="Leave blank for no workspace limit. Enter 0 to block paid usage."
+        placeholder="No limit" hint="0 blocks paid usage."
         {...(!validBudget ? { error: "Enter a nonnegative amount." } : {})} />
       {validBudget && !limits.ok && <p role="alert" className="dialog-error">Check the provider and model IDs. Use one ID per line without spaces.</p>}
       <BasedField label="Your password" type="password" autoComplete="current-password" value={password} onChange={(v) => { setPassword(v); setError(""); }} disabled={busy}
-        hint="The password of your account on this server. It keeps agents from changing their own rules." />
+        hint="Keeps agents from changing their own rules." />
       {second.field({ disabled: busy, onEnter: () => void save() })}
       {error ? <p role="alert" className="dialog-error">{error}</p> : null}
     </BasedInlineForm>

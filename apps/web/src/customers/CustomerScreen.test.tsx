@@ -137,3 +137,19 @@ it("Zeile aus der eigenen Personen-Datenbank: das Menü bietet kein Archivieren 
   await vi.waitFor(() => expect(items().some((t) => t.startsWith("Open as page"))).toBe(true));
   expect(items().some((t) => t.startsWith("Archive person"))).toBe(false);
 });
+
+it("leere Angaben stehen nicht als Zeilen da, sondern warten in „Add detail“; eine gewählte Zeile ist gleich offen", async () => {
+  expect(row("email")).toBeTruthy();
+  for (const id of ["title", "company", "linkedin", "rhythm"]) expect(row(id), id).toBeNull();
+  expect(host.textContent).not.toMatch(/Not yet|Add a |No stage/);
+  press("Add detail");
+  const items = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+  await vi.waitFor(() => expect(items().map((x) => x.textContent)).toEqual(expect.arrayContaining(["Job title", "Company", "LinkedIn", "Stay in touch"])));
+  expect(items().some((x) => x.textContent === "Email")).toBe(false);
+  flushSync(() => items().find((x) => x.textContent === "Job title")!.click());
+  await vi.waitFor(() => expect(field("title")).toBeTruthy());
+  type("title", "Owner");
+  key("title", "Enter");
+  await vi.waitFor(() => expect(value("title")).toBe("Owner"));
+  expect(updates).toEqual([{ title: "Owner" }]);
+});

@@ -95,7 +95,6 @@ export function ProjectChatDiscussion({ client, projectID, pageID, snap, writabl
     <div className="thread-actions">
       <PageDiscussion client={client} pageID={pageID} place={place} />
       {writable && agents.length > 0 && <BasedButton label="Ask about a comment" variant="ghost" busy={busy && !threads} onClick={open} />}
-      <span className="t-meta">Page comments are visible to people with page access. Comments never start agent runs.</span>
     </div>
     <div ref={setPlace} />
     {!threads && error && <p role="alert">{error}</p>}
@@ -107,7 +106,7 @@ export function ProjectChatDiscussion({ client, projectID, pageID, snap, writabl
       </>}>
       {review ? <>
         <p>{thread?.body}</p>
-        <p>Everyone with page access can read this reply from you, credited to {review.agent}. Remove private details before posting.</p>
+        <p>Everyone with page access can read this reply, credited to you and {review.agent}.</p>
         <BasedTextArea label="Reply to post" rows={6} maxLength={7600} value={review.body} onChange={body => setReview({ ...review, body })} />
         <BasedButton label="Back to answers" disabled={busy} onClick={() => setReview(undefined)} />
       </> : threads.length ? <>
@@ -116,7 +115,7 @@ export function ProjectChatDiscussion({ client, projectID, pageID, snap, writabl
         <p>{thread?.body}</p>
         <BasedPicker label="Agent" value={agentID} options={[{ id: "", label: "Choose an agent" }, ...agents.map(a => ({ id: a.id, label: a.name + " · " + a.id.slice(-8) }))]} onChange={setAgent} />
         <BasedTextArea label="Question" rows={3} maxLength={2000} value={question} onChange={setQuestion} />
-        <p className="t-desc">The agent receives your question and the selected comment. Review the answer in project chat. Nothing is posted to the discussion automatically.</p>
+        <p className="t-desc">The agent gets your question and this comment. Nothing is posted until you review it.</p>
         {runs.map(({ id, data }) => {
           const agent = name(data.agentID), result = data.status === "done" && data.result;
           return <section key={id}>

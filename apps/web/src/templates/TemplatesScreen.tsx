@@ -107,8 +107,8 @@ function Templates({ client, state, page, onNavigate, onOpenPage }: Props) {
   return (
     <div className="tpl" ref={root} data-testid="templates" data-loaded={own ? "" : undefined} data-open={current && !form ? "" : undefined}
       onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented && current && !form) { e.preventDefault(); close(); } }}>
-      <AreaActions count={<p className="t-meta area-count" role="status" aria-live="polite">{note || `${shown} ${shown === 1 ? "template" : "templates"}`}</p>}
-        more={readOnly ? undefined : [{ label: "Add from file…", description: "A template someone saved as a file", onSelect: () => file.current?.click() }]} />
+      <AreaActions count={<p className="t-meta area-count" role="status" aria-live="polite">{note}</p>}
+        more={readOnly ? undefined : [{ label: "Add from file…", onSelect: () => file.current?.click() }]} />
       <input ref={file} type="file" accept=".zip" multiple hidden tabIndex={-1} aria-hidden="true" data-testid="templates-file" onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
       {form ?? <>
         <BasedToolbar label="Template tools" className="based-tools tpl-tools">
@@ -125,15 +125,14 @@ function Templates({ client, state, page, onNavigate, onOpenPage }: Props) {
             {failed ? <LoadProblem what="your templates" retry={retry} /> : null}
             {groups.map((g) => g.entries.length ? (
               <section key={g.id} className="tpl-group" aria-labelledby={`tpl-${g.id}`}>
-                <h2 id={`tpl-${g.id}`} className="t-heading">{g.title}</h2>
+                <h2 id={`tpl-${g.id}`} className={category ? "sr-only" : "t-heading"}>{g.title}</h2>
                 <BasedOfferGrid label={g.title}>
-                  {g.entries.map((e) => <BasedOfferCard key={e.key} title={e.title} description={e.description} selected={e.key === current?.key} testID={`template-${e.key}`}
+                  {g.entries.map((e) => <BasedOfferCard key={e.key} title={e.title} selected={e.key === current?.key} testID={`template-${e.key}`}
                     picture={<BasedShapePicture shape={e.shape} tone={e.tone} />} onClick={() => { setNote(""); setOpen(e.key); }} />)}
                 </BasedOfferGrid>
               </section>
             ) : null)}
             {shown === 0 ? <BasedEmpty title={`No template matches “${text.trim()}”`} action={{ label: "Clear search", variant: "ghost", onClick: () => { setText(""); setCategory(undefined); search.current?.focus(); } }} /> : null}
-            {!saved.length && own && shown > 0 && !query && !category && !readOnly ? <p className="t-desc tpl-hint">To make your own, open any page and choose “Save as template…” in its menu.</p> : null}
           </div>
           {current ? <>
             <PaneDivider initial={0.5} label="Resize templates and preview" storageKey="based.templates.share" />
@@ -184,7 +183,7 @@ function Detail({ entry, client, readOnly, onClose, onOpenPage, onNote }: { entr
           {readOnly ? null : <BasedButton label="Use template" variant="primary" busy={busy} disabled={!preview} onClick={() => void use()} />}
           {own && !readOnly ? <BasedMenu label="Template actions" icon={<Icon name="more" size={20} />} items={[
             { label: "Edit name and description…", onSelect: () => setEditing(true) },
-            { label: "Save as file", description: "To share it. People and links to your other pages are left out.", onSelect: () => void run(async () => { const f = await client.exportTemplate(own.id); download(f); onNote(f.summary); }) },
+            { label: "Save as file", description: "Leaves out people and links to other pages", onSelect: () => void run(async () => { const f = await client.exportTemplate(own.id); download(f); onNote(f.summary); }) },
             {},
             { label: "Delete template", danger: true, onSelect: () => void run(async () => { onClose(); await runUndoable(client, { op: "deleteTemplate", id: own.id }, "Template deleted"); }) },
           ]} /> : null}
@@ -231,9 +230,9 @@ function SaveForm({ client, pageID, title, onSaved, onClose }: { client: StoreCl
   }, [client, pageID]);
   if (problem) return <BasedEmpty title="This page can’t become a template" description={problem} action={{ label: "Show templates", onClick: onClose }} />;
   return (
-    <NameForm title="Save as template" subtitle="A copy of this page and its sub-pages. Later changes to the page don’t change the template." name={title} description="" action="Save template"
+    <NameForm title="Save as template" subtitle="Copies this page and its sub-pages." name={title} description="" action="Save template"
       onClose={onClose} onSubmit={async (name, description) => { onSaved(await client.command<string>({ op: "saveTemplate", pageID, name, description, entries }), name); }}>
-      {count ? <BasedCheck label={count === 1 ? "Include the 1 database entry" : `Include the ${count} database entries`} description="Off: databases start empty, with the same columns, views and row templates." checked={entries} onChange={setEntries} /> : null}
+      {count ? <BasedCheck label={count === 1 ? "Include the 1 database entry" : `Include the ${count} database entries`} checked={entries} onChange={setEntries} /> : null}
     </NameForm>
   );
 }

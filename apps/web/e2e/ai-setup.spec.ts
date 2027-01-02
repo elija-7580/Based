@@ -145,7 +145,7 @@ test("Einstieg mit KI: Modell, Team, Kontext und eine KI-App am echten Server", 
     await expect(step(page)).not.toContainText("medication");
     await look(page, "review", browserName);
     await button(page, "Leave out: Uses a Mac and an iPhone.").click();
-    await button(page, "Look at it").click();
+    await button(page, "Show private details").click();
     await expect(step(page)).toContainText("Takes medication every morning.");
     await button(page, "Save 2 memories").click();
     await expect(page.getByTestId("setup-memories")).toContainText("Saved 2 memories from ChatGPT");
@@ -199,7 +199,7 @@ test("Kontext: abgebrochene Antwort nur mit ganzen Einträgen, mehr als 200 in z
     await page.getByRole("button", { name: "Start on this device" }).click();
     await at(page, "welcome");
     for (const next of ["data", "models", "team", "context"]) {
-      await button(page, next === "data" ? "Continue tour" : "Continue").click();
+      await button(page, "Continue").click();
       await at(page, next);
     }
     const answer = page.getByLabel("Answer");

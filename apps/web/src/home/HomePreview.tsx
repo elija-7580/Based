@@ -8,9 +8,9 @@ import { IssueReview } from "./IssueReview.js";
 import { TaskContext } from "./TaskContext.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import type { AgentSnapshot } from "@based/brain";
-import { dateText, markdownPlain } from "@based/core";
+import { markdownPlain } from "@based/core";
 import type { HomeItem, NeedsYou } from "@based/brain/home";
-import { approvalSentence } from "@based/brain/home";
+import { approvalSentence, approvalText, dayText } from "@based/brain/home";
 import { BasedButton, BasedEmbed, BasedIconButton, BasedMenu } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
 import { BlockView } from "../components/BlockView.js";
@@ -25,9 +25,9 @@ import { KIND_LABEL } from "./HomeList.js";
 import { RunResultPage } from "./RunResultPage.js";
 import { TaskAnswer, TaskCard, type TaskCardHandlers } from "./TaskCard.js";
 
-const dayLabel = (ms: number) => dateText(ms, { weekday: "long", day: "numeric", month: "long" });
+const dayLabel = (ms: number) => dayText(ms, "long");
 
-/** „Friday 11 December · 14:00–15:00“ bzw. „… · all day“. */
+/** „Friday, December 11 · 14:00–15:00“ bzw. „… · all day“. */
 function eventTime(it: HomeItem): string {
   if (it.allDay) return `${dayLabel(it.atMs)} · all day`;
   const end = it.endMs !== undefined && it.endMs > it.atMs ? `–${clock(it.endMs)}` : "";
@@ -62,7 +62,7 @@ function PagePreview({ client, pageID, focusBlock, writable, onEdited, onOpenPag
   }, [client, pageID]);
   if (failed) return <p className="t-desc" role="status">This page could not be opened.</p>;
   if (!replica) return <p className="t-desc" aria-busy="true">Opening…</p>;
-  if (!writable && replica.store.children("b:" + pageID).length === 0) return <p className="t-desc home-preview-sub" data-testid="home-preview-page">Nothing written on this page yet.</p>;
+  if (!writable && replica.store.children("b:" + pageID).length === 0) return <p className="t-desc home-preview-sub" data-testid="home-preview-page">Empty page</p>;
   const Editor = slots.PageEditor;
   return (
     <div className="home-preview-page" data-testid="home-preview-page">
@@ -97,6 +97,8 @@ export interface PreviewHandlers {
   /** Den Termin im Kalender zeigen; Enter und Doppelklick öffnen dagegen seine Notizen. */
   onMeetingNotes: (item: HomeItem) => void;
   onRetry?: (() => void) | undefined;
+  /** Statt „Retry“, solange das Modell fehlt, an dem der Lauf scheiterte. */
+  onSetUpModel?: (() => void) | undefined;
   retrying?: boolean;
   blocked?: string | undefined;
   sourceTask?: AgentSnapshot["tasks"][number] | undefined;
@@ -139,7 +141,7 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
     : item.kind === "due" && item.due?.todoID ? `To-do in ${item.context ?? "a page"}`
     : item.kind === "due" && item.due?.undated ? `${item.context ?? ""} · no date`
     : item.kind === "due" ? `${item.context ?? ""} · due ${dayLabel(item.atMs)}${item.allDay ? "" : ` ${clock(item.atMs)}`}`
-    : item.kind === "question" ? undefined
+    : item.kind === "question" || item.kind === "stale" ? undefined
     // Ein fertiger Lauf zeigt darunter sein Ergebnis als Seite; warum einer scheiterte, steht hier ganz.
     : item.kind === "finished" && item.card?.state === "failed" ? markdownPlain(item.card.result ?? item.context ?? "")
     : resultRun(item) ? undefined : item.context;
@@ -161,9 +163,10 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
   </div>;
   return (
     <section className="home-preview" data-inline={h.inline ? "" : undefined} data-testid="home-preview" data-kind={item.kind} aria-label={`Preview: ${item.title}`}>
-      <header className="home-preview-head" data-retry={h.onRetry ? "" : undefined}>
+      <header className="home-preview-head" data-retry={h.onRetry || h.onSetUpModel ? "" : undefined}>
         {h.inline ? title : <span className="home-preview-kind t-meta">{mail ? "Mail" : item.card?.state === "failed" && h.onSnooze ? "Failed" : KIND_LABEL[item.kind]}</span>}
         <span className="home-preview-tools">
+          {h.onSetUpModel && <BasedButton label="Set up a model" onClick={h.onSetUpModel} />}
           {h.onRetry && <BasedButton label={h.retrying ? "Retrying…" : "Retry"} keys="R" disabled={!!h.retrying} onClick={h.onRetry} />}
           {item.canDone ? (
             <span className="home-preview-done">
@@ -187,23 +190,19 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
         <p className="t-desc home-preview-sub" data-testid="home-preview-assignee">Assigned to {h.assign.assigned.join(", ")}{h.assign.status ? ` · ${h.assign.status}` : ""}</p>
       ) : null}
 
-      {item.kind === "notification" && !openable ? <p className="t-desc">No linked item is available for this update.</p> : null}
       {/* „Hide“ nimmt den Termin nur aus dieser Liste; ansehen und ändern geht im Kalender (Astra, 26. 12. 2026, Befund 33). */}
       {item.event ? <section className="home-preview-actions">
         <BasedButton label="Open event" icon={<Icon name="calendar" size={16} />} onClick={() => h.onOpen(item)} />
-        {h.writable ? <>
-          <BasedButton label="Meeting notes" icon={<Icon name="page" size={16} />} onClick={() => h.onMeetingNotes(item)} />
-          <p className="t-desc">Notes open this event’s page or start a new one. Recording stays off.</p>
-        </> : null}
+        {h.writable ? <BasedButton label="Meeting notes" icon={<Icon name="page" size={16} />} onClick={() => h.onMeetingNotes(item)} /> : null}
       </section> : null}
       {project && !h.inline ? <p className="t-desc">{project}</p> : null}
       {n?.kind === "approval" ? (h.inline ? approval(n) :
-        <BasedEmbed tone="needs" icon={<Icon name="perm" size={16} />} title={n.tool.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}>{approval(n)}</BasedEmbed>
+        <BasedEmbed tone="needs" icon={<Icon name="perm" size={16} />} title={approvalText(n.tool, n.args, askedPage(n.args))}>{approval(n)}</BasedEmbed>
       ) : null}
       {n?.kind === "task" ? <TaskCard card={n.card} bare={!!h.inline} projectName={h.projectName} {...h.taskHandlers(n.taskID)} /> : null}
       {n?.kind === "stale" ? (
         <>
-          <p className="t-desc home-preview-sub">This run was waiting for an answer when Based was closed. Stop it, or open it to see how far it got.</p>
+          <p className="t-desc home-preview-sub">Based closed before you answered this run.</p>
           <div className="home-preview-actions"><BasedButton label="Stop run" onClick={() => h.onStopRun(n.runID)} /></div>
         </>
       ) : null}
@@ -247,7 +246,7 @@ export function HomeBatch({ items, onDone, onClear }: { items: readonly HomeItem
   return (
     <section className="home-preview" data-testid="home-batch" aria-label={`${items.length} selected`}>
       <header className="home-preview-head">
-        <span className="home-preview-kind t-meta">Selection</span>
+        <h2 tabIndex={-1} className="t-label home-preview-kind">{items.length} selected</h2>
         <span className="home-preview-tools">
           <span className="home-preview-done">
             <BasedButton label="Mark done" icon={<Icon name="check" size={16} />} keys={ACTION_KEYS.done} onClick={onDone} />
@@ -255,7 +254,6 @@ export function HomeBatch({ items, onDone, onClear }: { items: readonly HomeItem
           <BasedButton label="Clear" variant="ghost" keys="Esc" onClick={onClear} />
         </span>
       </header>
-      <h2 tabIndex={-1} className="t-section home-preview-title">{items.length} selected</h2>
       <p className="t-desc home-preview-sub">{shown.map((it) => it.title).join(" · ")}{items.length > shown.length ? ` · and ${items.length - shown.length} more` : ""}</p>
     </section>
   );

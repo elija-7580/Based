@@ -4,6 +4,7 @@
 // Mac so stimmig wie das iPhone, aber für den Rechner gebaut (Elijá, 28.12.2026): die erste Freigabe zeigt ihre Angaben in der
 // Zeile, mit den Knöpfen am Zeilenende; eine Seite trägt die Farbe ihrer Karte auf Home.
 import { expect, test, type Page } from "@playwright/test";
+import { classicHome } from "./classic-home.js";
 import { goHash, ready } from "./crawl-tools.js";
 
 type Client = { agents(a: unknown): Promise<unknown>; chatTool(n: string, i: unknown): Promise<{ text: string }> };
@@ -56,7 +57,9 @@ test("Freigabe auf Home im kleinen Fenster: nichts ragt hinaus", async ({ page }
   expect(await open.evaluate((el) => { const right = el.getBoundingClientRect().right + 1; return [...el.querySelectorAll("*")].filter((x) => x.getBoundingClientRect().right > right).length; })).toBe(0);
 });
 
-test("Eine Seite ohne Icon trägt die Farbe ihrer Karte auf Home; der Workspace hat sein gelbes Zeichen", async ({ page }) => {
+test("Eine Seite ohne Icon trägt die Farbe ihrer Karte auf Home; der Workspace hat sein gelbes Zeichen", async ({ page, context }) => {
+  // Die Karten stehen auf dem klassischen Home.
+  await classicHome(context);
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/#home");
   await ready(page);

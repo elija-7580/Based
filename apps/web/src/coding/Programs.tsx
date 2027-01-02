@@ -54,13 +54,13 @@ function ProgramList({connection}: {connection: ProgramHost}) {
     wait(true);note("");
     try{
       set(await runtimeRequest<Data>(connection,"programs",action?{action,program}:undefined));
-      if(action){await connection.runtime.refresh();note("Saved. Choose an enabled program in Chat.");}
+      if(action){await connection.runtime.refresh();note("Saved. Choose it in Chat.");}
     }catch{note("Check the installed command and server version. Only the server owner can change programs.");}
     finally{wait(false);}
   };
-  const copy=(id:string)=>void copyText(mcpSetup(id)).then(ok=>note(ok?"Copied setup for the Based CLI on this computer.":"Clipboard unavailable."));
+  const copy=(id:string)=>void copyText(mcpSetup(id)).then(ok=>note(ok?"Copied. Run it in a terminal where the based command is installed. Other programs: use based mcp as the command.":"Clipboard unavailable."));
   const row=(p:Entry,custom:boolean)=><li className="row" key={p.id}>
-    <div className="grow"><strong>{p.name}</strong><p className="t-desc">{custom?"Added":p.enabled?"Enabled":p.installed?"Installed":"Not found"} · {[p.command,...p.args].join(" ")}</p>
+    <div className="grow"><strong>{p.name}</strong><p className="t-desc">{custom?"":p.enabled?"Enabled · ":p.installed?"":"Not found · "}{[p.command,...p.args].join(" ")}</p>
     {p.id === "antigravity-acp" && !p.installed && <p className="t-desc">Install Google Antigravity CLI on {connection.source === "local" ? "this Mac" : "your server"} and run agy login there.</p>}</div>
     <BasedButton label="Copy setup" ariaLabel={"Copy setup for "+p.name} onClick={()=>copy(p.id)}/>
     {custom?<BasedButton label="Remove" disabled={busy} onClick={()=>void load("remove",{id:p.id})}/>:p.installed&&!p.enabled?
@@ -69,7 +69,7 @@ function ProgramList({connection}: {connection: ProgramHost}) {
   return <>
     <div className="ai-actions"><BasedButton label={data?"Hide agent programs":"Agent programs"} busy={busy} onClick={()=>data?set(undefined):void load()}/></div>
     {msg?<p role="status">{msg}</p>:null}
-    {data?<><p>{connection.source === "local" ? "This Mac" : "Your server"} · Install and sign in on this computer. Only enable programs you trust. Choose them in Chat. Copy setup lets a program take your tasks from Based and report back. Run it in Terminal where the based command is installed. For other client formats use based mcp as the command.</p>
+    {data?<><p className="t-desc">These run on {connection.source === "local" ? "this Mac" : "your server"}. Only enable programs you trust.</p>
       <BasedField label="Find a program" value={query} onChange={filter}/>
       <ul className="group lines">{data.available.filter(p=>(p.name+" "+p.command).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number(b.installed)-Number(a.installed)).map(p=>row(p,false))}</ul>
       <h3>Custom ACP programs</h3>

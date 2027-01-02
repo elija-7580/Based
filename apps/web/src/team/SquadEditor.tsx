@@ -30,7 +30,7 @@ function Seat({ p, lead, drag, mark, index, menu }: { p: Person; lead?: boolean;
   return (
     <div className="seat-card" {...drag.grab(p.id, p.name, HERE)} {...(index === undefined ? {} : { "data-seat": index })} data-drop={mark} data-testid="squad-seat" role="group" aria-label={p.name + (lead ? ", lead" : "")}>
       <Icon name="agent" size={16} />
-      <span className="team-text"><strong title={p.name}>{p.name || "New agent"}</strong><span className="t-meta">{[lead ? "Lead" : "", p.isNew ? "New" : ""].filter(Boolean).join(" · ") || "Member"}</span></span>
+      <span className="team-text"><strong title={p.name}>{p.name || "New agent"}</strong>{lead || p.isNew ? <span className="t-meta">{[lead ? "Lead" : "", p.isNew ? "New" : ""].filter(Boolean).join(" · ")}</span> : null}</span>
       <BasedMenu label={`More for ${p.name || "new agent"}`} icon={<Icon name="more" />} variant="ghost" align="end" items={menu} />
       {p.role ? <span className="t-desc seat-role" title={p.role}>{p.role}</span> : null}
     </div>
@@ -152,7 +152,7 @@ export function SquadEditor({ client, snap, id, preset, onClose, onCreated }: {
             <div className="seat-lead" data-seat-drop="lead"><Seat p={person(seats.leaderID)} lead drag={drag} mark={drag.mark(HERE, "lead")} menu={menu(seats.leaderID)} /></div>
             <div className="seat-row" data-seat-drop="member" data-empty={seats.memberIDs.length ? undefined : ""} data-drop={drag.mark(HERE, "member", undefined, seats.memberIDs.length)}>
               {seats.memberIDs.map((m, i) => <Seat key={m} p={person(m)} index={i} drag={drag} mark={drag.mark(HERE, "member", i, seats.memberIDs.length)} menu={menu(m)} />)}
-              {seats.memberIDs.length ? null : <p className="t-desc">Drag an agent here, or press Add below.</p>}
+              {seats.memberIDs.length ? null : <p className="t-desc">Drag an agent here</p>}
             </div>
           </div>
           {full ? <p className="t-desc">A squad has up to {SQUAD_MEMBERS_MAX} members.</p> : null}
@@ -168,7 +168,8 @@ export function SquadEditor({ client, snap, id, preset, onClose, onCreated }: {
             <ul className="seat-picks" data-testid="squad-suggestions">{fits.map((s) => <Pick key={s.key} id={s.id ?? s.key} name={s.draft.name} role={s.draft.role} drag={drag} disabled={full || busy} onAdd={() => move(s.id ?? s.key, { at: "member" })} />)}</ul></> : null}
           {others.length ? <><h3 className="t-meta">Your agents</h3>
             <ul className="seat-picks" data-testid="squad-agents">{others.map((a) => <Pick key={a.id} id={a.id} name={a.name} role={a.detail} drag={drag} disabled={full || busy} onAdd={() => move(a.id, { at: "member" })} />)}</ul></> : null}
-          <p className="t-desc">New agents are saved with the squad. They use your default model and the connections you share with agents.{ai.model ? " “Draft with AI” sends the name and text above, the names and roles of your agents and a project you mention to " + ai.model + "." : ""}</p>
+          {[seats.leaderID, ...seats.memberIDs].some((p) => fresh[p]) ? <p className="t-desc">New agents use your default model and the connections you share with agents.</p> : null}
+          {ai.model ? <p className="t-desc">Draft with AI sends the name and text above, your agents’ names and roles and a project you mention to {ai.model}.</p> : null}
         </section>
         {error?.at === "form" ? <p role="alert" className="routine-error">{error.text}</p> : null}
       </BasedInlineForm>

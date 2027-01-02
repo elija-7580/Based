@@ -142,7 +142,7 @@ internal fun QuestionScreen(shell: Shell, name: String, page: String, form: Ques
         item("send") {
             Column(Modifier.padding(horizontal = Margin).fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                 MainButton(form.submit ?: "Submit", Modifier.fillMaxWidth().semantics { testTag = "form-submit" }, form.submit != null && !sending.busy) { submit() }
-                Words(form.responses, Modifier.fillMaxWidth(), Type.foot.digits(), palette.quiet, align = TextAlign.Center)
+                if (form.responses.isNotEmpty()) Words(form.responses, Modifier.fillMaxWidth(), Type.foot.digits(), palette.quiet, align = TextAlign.Center)
             }
         }
     }

@@ -42,7 +42,7 @@ export function useSecondFactor(): SecondFactor {
     code, setCode,
     field: ({ disabled, onEnter }) => needed ? (
       <BasedField label="Code from your authenticator app" autoComplete="one-time-code" autoFocus value={code} onChange={setCode} disabled={disabled} {...(onEnter ? { onEnter } : {})}
-        hint="Six digits. A recovery code works too." />
+        hint="Or a recovery code." />
     ) : null,
   };
 }

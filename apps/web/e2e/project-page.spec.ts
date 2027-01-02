@@ -48,7 +48,10 @@ test("Projektseite: Name, Ziel, Stand und Budget ändert man an ihrer Stelle", a
   await expect(d.getByTestId("project-goal-text")).toHaveText("Take reservations online");
 
   // Budget: falsche Eingabe bleibt im Feld und sagt, was fehlt
-  await d.getByTestId("project-budget-text").click();
+  await expect(d.getByTestId("project-budget-text")).toHaveCount(0);
+  await d.getByRole("button", { name: "Add property" }).click();
+  await page.getByRole("menuitem", { name: "Monthly budget" }).click();
+  await expect(d.getByTestId("project-budget").getByRole("textbox")).toBeFocused();
   await page.keyboard.type("viel");
   await page.keyboard.press("Enter");
   await expect(d.getByTestId("project-budget")).toContainText("Enter an amount like 20 or 12.50.");
@@ -70,6 +73,28 @@ test("Projektseite: Name, Ziel, Stand und Budget ändert man an ihrer Stelle", a
   expect(p.data.goal).toBe("Take reservations online");
   expect(p.data.budgetEUR).toBe(20);
   expect(p.data.status).toBe("active");
+});
+
+test("Projektseite: ein leeres Projekt zeigt nur den Stand, den Rest holt „Add property“", async ({ page }) => {
+  await openProject(page, "Dine");
+  const d = page.getByTestId("project-detail"), props = d.getByRole("region", { name: "Properties" });
+  await expect(props.locator(".based-property")).toHaveCount(1);
+  await expect(props.locator(".based-property")).toContainText("Active");
+  await expect(d.getByRole("heading", { level: 2 })).toHaveCount(0);
+  await expect(d.getByRole("button", { name: "Add milestone" })).toBeVisible();
+  await expect(d.getByRole("button", { name: "Link…" })).toBeVisible();
+
+  await props.getByRole("button", { name: "Add property" }).click();
+  await page.getByRole("menuitem", { name: /^Automatic review/ }).click();
+  await expect(props.locator(".based-property").filter({ hasText: "Review" })).toContainText("Automatic");
+  // „Project agent“ öffnet gleich die Auswahl
+  await props.getByRole("button", { name: "Add property" }).click();
+  await page.getByRole("menuitem", { name: "Project agent" }).click();
+  await expect(props.getByTestId("project-lead")).toContainText("Main agent");
+  await expect(page.getByRole("menuitem", { name: "Manage agents" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await props.getByRole("button", { name: "Add property" }).click();
+  await expect(page.getByRole("menuitem")).toHaveText([/Monthly budget/]);
 });
 
 test("Projektseite: der Text lässt sich direkt schreiben, die Seite entsteht erst mit dem Schreiben", async ({ page }) => {
@@ -137,7 +162,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(d.getByTestId("project-body").locator("[contenteditable=true]").first()).toBeFocused();
       await page.keyboard.type("The booking page is up. The confirmation mail is still missing.");
       await expect(d.getByTestId("project-roadmap").getByTestId("roadmap-milestone")).toHaveCount(2);
-      await expect(d.getByTestId("project-progress")).toContainText("Beta is out");
+      await expect(d.getByTestId("project-progress")).toHaveCount(0); // ohne Aufgaben kein Fortschritt
 
       // kein waagrechter Rollbalken, keine erklärenden Absätze, keine Seitenspalte
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -154,3 +179,17 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
+
+test("Projektseite: das Feld zum Vergeben endet über dem Reiter, „Set up a model“ bleibt anklickbar (1280 × 820)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await openProject(page, "Spring garden");
+  await page.getByRole("button", { name: /^Assign task/ }).first().click();
+  const setup = page.getByTestId("team-assignment").getByRole("button", { name: "Set up a model" });
+  await expect(setup).toBeVisible();
+  const tab = page.locator(".agent-tab");
+  await expect(tab).toBeVisible();
+  const box = (await setup.boundingBox())!, over = (await tab.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(over.y);
+  await setup.click();
+  await expect(page.getByTestId("assignment-settings")).toBeVisible();
+});

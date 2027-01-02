@@ -350,8 +350,8 @@ test("Board, Timeline, Kalender, Liste, Galerie: eine Kante, volle Breite, Statu
 });
 
 // 22. 11. 2026 (wie basednotes.app): der Seitenkopf zeigt nur, was man ständig braucht. Export und Papierkorb stehen im
-// •••-Menü, „Edited …“ steht einmal (oben rechts), nicht noch einmal unter dem Titel.
-test("Seitenkopf ruhig: Export und Papierkorb nur im Menü, „Edited“ nur einmal", async ({ page, browserName }) => {
+// •••-Menü, „Created …“ und „Edited …“ auch.
+test("Seitenkopf ruhig: Export und Papierkorb nur im Menü, „Created“ und „Edited“ auch", async ({ page, browserName }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
@@ -360,13 +360,15 @@ test("Seitenkopf ruhig: Export und Papierkorb nur im Menü, „Edited“ nur ein
   const top = page.locator(".topbar");
   await expect(top.getByRole("button", { name: "Export" })).toHaveCount(0);
   await expect(top.getByRole("button", { name: "Move to Trash" })).toHaveCount(0);
-  await expect(page.locator(".meta-line")).toContainText("Created");
-  await expect(page.locator(".meta-line")).not.toContainText("Edited");
-  await expect(page.getByTestId("page-edited")).toBeVisible();
+  // Erstellt und bearbeitet stehen im Menü; der Kopf spricht nur, wenn etwas nicht gespeichert ist.
+  await expect(page.locator(".page-head")).not.toContainText(/Created|Edited/);
+  await expect(page.getByTestId("page-edited")).toHaveText(/^$|Not saved/);
   await top.getByRole("button", { name: "Page menu" }).click();
   const menu = page.getByRole("menu", { name: "Page menu" });
   await expect(menu.getByRole("menuitem", { name: "Export…" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Move to Trash" })).toBeVisible();
+  await expect(menu.getByTestId("page-menu-created")).toHaveText(/^Created /);
+  await expect(menu.getByTestId("page-menu-edited")).toHaveText(/^Edited /);
   await page.keyboard.press("Escape");
 
   if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {

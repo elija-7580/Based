@@ -181,7 +181,9 @@ test("Settings → Diagnostics: Gruppen, Log mit Stufe und Suche, Entwickler-Ans
   await ready(page, "prefs-diagnostics");
   for (const id of ["status", "details", "dev"]) await expect(page.getByTestId(`settings-section-diagnostics-${id}`)).toBeVisible();
   await expect(page.getByTestId("diagnostics-version")).toContainText("commit");
-  await expect(page.getByTestId("settings-section-diagnostics-status")).toContainText("Nothing to report");
+  // Normal ist still: ohne Auffälligkeit steht nur der Bericht da.
+  await expect(page.getByTestId("settings-section-diagnostics-status")).not.toContainText("to look at");
+  await expect(page.getByTestId("diagnostics-errors")).toHaveCount(0);
   await expect(page.getByTestId("settings-missing")).toHaveCount(0);
 
   await page.evaluate(() => setTimeout(() => { throw new Error("boom for the filter"); }));

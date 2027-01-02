@@ -55,15 +55,15 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("menuitem", { name: /Sync contacts/ }).click();
     const dialog = page.getByTestId("phone-dialog");
     // Abgleich mit iCloud (14.12.): ohne Konto unter Connections ein Weg dorthin
-    await expect(dialog.getByTestId("phone-sync-empty")).toContainText("Choose where your contacts are");
+    await expect(dialog.getByTestId("phone-sync-empty")).toBeVisible();
     await expect(dialog.getByRole("button", { name: "iCloud…" })).toBeVisible();
     // das nur lesbare Adressbuch über Tailscale liegt eingeklappt darunter
     await dialog.getByRole("button", { name: "Without iCloud: read-only address book…" }).click();
     await expect(dialog.getByTestId("phone-qr")).toBeVisible();
     await expect(dialog.getByLabel("User name")).toHaveValue("based");
     await expect(dialog.getByLabel("Server")).toHaveValue(/\/carddav\/principal\/$/);
-    // die Person kommt per Sync auf den Server; der Zähler zählt, was dort liegt
-    await expect(dialog.getByTestId("phone-count")).toContainText(/(person|people) with a phone number or email/);
+    // Eine Zahl steht nicht da; gesagt wird nur, wenn auf dem Server noch niemand mit Nummer oder Adresse liegt
+    await expect(dialog).not.toContainText(/(person|people) with a phone number or email/);
     if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
       await dialog.getByTestId("phone-readonly").scrollIntoViewIfNeeded();
       for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
@@ -112,9 +112,9 @@ for (const theme of ["light", "dark"] as const) {
     await areaMore(page);
     await page.getByRole("menuitem", { name: /Sync contacts/ }).click();
     const dialog = page.getByTestId("phone-dialog");
-    await expect(dialog.getByTestId("phone-sync-status")).toHaveText("Off");
+    await expect(dialog.getByTestId("phone-sync-status")).toHaveCount(0);
     await dialog.getByRole("button", { name: "Turn on" }).click();
-    await expect(dialog.getByTestId("phone-sync-status")).toHaveText(/^214 people in step · synced just now$/);
+    await expect(dialog.getByTestId("phone-sync-status")).toHaveText("Synced just now");
     await expect(dialog.getByTestId("phone-sync-report")).toHaveText("Last change: 187 contacts came from your address book, 26 people went to your address book.");
     if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
       for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {

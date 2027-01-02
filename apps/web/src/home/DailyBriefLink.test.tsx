@@ -38,8 +38,7 @@ it("opens only the main chat, with the most recent visible update for this day",
     view.render(<DailyBriefLink runs={[...runs, manual]} nowMs={nowMs} onNavigate={go} />);
     expect(view.text()).toContain("The review is due.");
     view.render(<DailyBriefLink runs={runs} nowMs={nowMs + 86_400_000} onNavigate={go} />);
-    expect(view.text()).toContain("Daily briefing");
-    expect(view.text()).not.toMatch(/Please reply|Later/);
+    expect(view.host.innerHTML).toBe("");
   } finally { view.unmount(); }
 });
 
@@ -91,7 +90,7 @@ it("shows a late message once, opens the local source and drops withdrawn previe
   const view = mount(<DailyBriefLink runs={[]} nowMs={nowMs} onNavigate={go} />);
   try {
     expect(view.text()).toContain("Moved to Monday");
-    view.host.querySelectorAll("button")[1]!.click();
+    view.host.querySelector("button")!.click();
     expect(go).toHaveBeenCalledExactlyOnceWith({ name: "notifications" });
     receive(chat, page, false);
     await settle();

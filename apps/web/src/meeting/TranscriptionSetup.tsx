@@ -5,6 +5,7 @@
 // Quelle, Größe und Prüfsumme prüft der Server). In der Mac-App läuft whisper.cpp über den lokalen Server auf diesem
 // Mac; „Turn on“ startet ihn und lädt das Modell in einem Schritt. Im Browser: über den verbundenen Server.
 import { BasedButton, BasedMenu } from "@based/ui/astryx";
+import { openSync } from "../connections/ConnectionForm.js";
 import { isTauri } from "../desktop.js";
 import { Row } from "../screens/settings/parts.js";
 import { useTranscriptionSetup, type TranscriptionSetupState } from "./useTranscription.js";
@@ -22,8 +23,8 @@ export function transcriptionHint(step: TranscriptionStep, o: { local: boolean; 
   switch (step) {
     case "no-server":
       return o.desktop
-        ? "Off. Turn it on to get transcripts of your recordings, made on this Mac. Based downloads a speech model once (488 MB) from huggingface.co."
-        : "Needs a Based server that offers transcription. Connect one in Sync & server.";
+        ? "Made on this Mac. Downloads a speech model once (488 MB) from huggingface.co."
+        : "Needs a Based server with transcription.";
     case "no-engine":
       return o.local
         ? "This build of Based doesn't include whisper.cpp. In Terminal, run “brew install whisper-cpp”, then check again."
@@ -31,16 +32,16 @@ export function transcriptionHint(step: TranscriptionStep, o: { local: boolean; 
     case "no-model": {
       if (o.status?.model.source === "file") return "The server's speech model file is missing.";
       const tier = o.choice ? MODEL_TIERS[o.choice.id]?.hint : undefined;
-      return `Download a speech model once from huggingface.co; after that, transcription works offline.${tier ? ` ${tier}` : ""}${failed}`;
+      return `Downloads a speech model once from huggingface.co.${tier ? ` ${tier}` : ""}${failed}`;
     }
     case "downloading": {
       const pct = model ? downloadPercent(model) : undefined;
       return `Downloading ${tierOf(o.choice)}${model?.size ? ` (${megabytes(model.size)})` : ""}…${pct === undefined ? "" : ` ${pct} %`}`;
     }
     case "ready": {
-      const where = o.local ? "Recordings are transcribed on this Mac; the audio doesn't leave it." : "Recordings are transcribed on your server.";
+      const where = o.local ? "On this Mac; the audio doesn't leave it." : "On your server.";
       if (o.choice && !o.choice.installed) return `Ready with another model. ${MODEL_TIERS[o.choice.id]?.hint ?? ""}${failed}`.trim();
-      return `Ready${o.choice?.active ? ` with ${tierOf(o.choice)}` : ""}. ${where}`;
+      return where;
     }
   }
 }
@@ -82,7 +83,8 @@ function SetupRow({ label, t }: { label: string; t: TranscriptionSetupState }) {
           }))}
         />
       ) : null}
-        {t.step === "no-server" && desktop ? <BasedButton label="Turn on" busy={t.busy} onClick={t.turnOn} /> : null}
+        {t.step !== "no-server" ? null : desktop ? <BasedButton label="Turn on" busy={t.busy} onClick={t.turnOn} />
+          : <BasedButton label="Open Sync & server" variant="ghost" onClick={openSync} />}
         {t.step === "no-engine" ? <BasedButton label="Check again" busy={t.busy} onClick={t.refresh} /> : null}
         {t.step === "downloading" ? <BasedButton label="Cancel" variant="ghost" onClick={() => t.act("cancel")} /> : null}
         {(t.step === "no-model" || t.step === "ready") && c && !c.installed ? <BasedButton label="Download" busy={t.busy} onClick={() => t.act("download")} /> : null}

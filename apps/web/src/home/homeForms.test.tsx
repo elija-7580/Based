@@ -100,7 +100,7 @@ it("E1-038: ein anderer Lauf zeigt nie die Schritte des vorigen", async () => {
 
 const mile = (id: string, name: string, day: string) => ({ id, name, day, state: "onTrack", total: 0, done: 0, tasks: [] });
 const road = { milestones: [mile("a", "Alpha", "2027-01-10"), mile("b", "Beta", "2027-02-10")], later: { total: 0, tasks: [] }, undated: { total: 0, tasks: [] } };
-const roadmap = (client: StoreClient) => <ProjectRoadmap client={client} projectID="p" projectName="P" writable refresh={0} hasTasks={false} onOpenTask={() => {}} />;
+const roadmap = (client: StoreClient) => <ProjectRoadmap client={client} projectID="p" writable refresh={0} onOpenTask={() => {}} />;
 
 it("E1-010, E1-002: „Rename“ sendet nur den Namen, und die späte Antwort schließt nur das eigene Formular", async () => {
   const save = later<unknown>();

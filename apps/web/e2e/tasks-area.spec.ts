@@ -70,7 +70,7 @@ for (const theme of ["light", "dark"] as const) {
     await open(page);
     const screen = page.getByTestId("tasks-screen");
     const tracker = page.getByTestId("tasks-tracker");
-    await expect(page.getByRole("heading", { name: "Tasks", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Task list", level: 1 })).toBeVisible();
     expect((await viewNames(tracker)).sort()).toEqual(["All tasks", "Board", "By project", "Calendar", "Gantt"]);
     for (const column of ["Name", "Priority", "Due", "Project", "Assignee"]) await expect(tracker.getByRole("columnheader").getByRole("button", { name: column, exact: true })).toBeVisible();
     await expect(page.getByTestId("tasks-count")).toHaveCount(0);
@@ -79,7 +79,7 @@ for (const theme of ["light", "dark"] as const) {
     // zwei Aufgaben: neu = „Not started“; Priorität setzen
     await addTask(page, "Compare three calendar APIs");
     await addTask(page, "Write the launch post for Based with a very long title that has to be cut off somewhere in the row");
-    await expect(page.getByTestId("tasks-count")).toHaveText("2 open");
+    await expect(tracker.locator(".dbui-vrow[data-row-id]")).toHaveCount(2);
     await expect(stage(page, "Compare three")).toHaveAccessibleName("Status: " + "Not started");
     await (await cell(page, "Compare three", "Priority")).click();
     await page.getByRole("option", { name: "High" }).click();
@@ -96,7 +96,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("Escape");
     await expect(assignee).toHaveText(/Main agent/);
     await expect(stage(page, "Compare three")).toHaveAccessibleName("Status: " + "In review", { timeout: 15_000 });
-    await expect(page.getByTestId("tasks-count")).toHaveText("2 open · 1 in review");
+    await expect(page.getByTestId("tasks-count")).toHaveCount(0); // gezählt wird je Gruppe
     await shots(page, "list", theme, browserName);
     await fits(page);
 
@@ -158,7 +158,7 @@ test("Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansic
     await page.keyboard.press("Enter");
     await expect(tracker.getByRole("row").filter({ hasText: title })).toBeVisible();
   }
-  await expect(page.getByTestId("tasks-count")).toHaveText("2 open");
+  await expect(tracker.locator(".dbui-vrow[data-row-id]")).toHaveCount(2);
   const active = () => tracker.getByRole("grid").evaluate((g) => document.getElementById(g.getAttribute("aria-activedescendant") ?? "")?.closest("[role=row]")?.textContent ?? "");
   await expect(tracker.getByRole("grid")).toBeFocused();
   await expect.poll(active).toContain("Second task");
@@ -169,7 +169,6 @@ test("Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansic
   await page.keyboard.press("k");
   await page.keyboard.press("e");
   await expect(stage(page, "First task")).toHaveAccessibleName("Status: " + "Completed");
-  await expect(page.getByTestId("tasks-count")).toHaveText("1 open");
   // Enter auf dem Namen öffnet die Aufgabe, Esc schließt sie
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("row-peek")).toBeVisible();
@@ -322,14 +321,14 @@ for (const theme of ["light", "dark"] as const) {
     await expect(projects.getByRole("button")).toHaveText(["Launch1", "App1"]);
     await projects.getByRole("button", { name: /^Launch/ }).click();
     // Titel bleibt der Bereich, das Projekt steht im Kopf neben der Anzahl
-    await expect(page.getByTestId("tasks-count")).toHaveText("Launch · 1 open");
+    await expect(page.getByTestId("tasks-count")).toHaveText("Launch");
     await expect(tracker.getByRole("row").filter({ hasText: "Write the press release" })).toBeVisible();
     await expect(tracker.getByRole("row").filter({ hasText: "Fix the login bug" })).toHaveCount(0);
     // Neue Aufgabe gehört zum gewählten Projekt
     await addTask(page, "Book the photographer");
     await expect(await cell(page, "Book the photographer", "Project")).toHaveText("Launch");
     await expect(projects.getByRole("button", { name: /^Launch/ })).toHaveText("Launch2");
-    await expect(page.getByTestId("tasks-count")).toHaveText("Launch · 2 open");
+    await expect(page.getByTestId("tasks-count")).toHaveText("Launch");
     // Auch Board und Gantt sind gefiltert
     await pickView(tracker, "Board");
     await expect(tracker.getByText("Fix the login bug")).toHaveCount(0);
@@ -339,8 +338,8 @@ for (const theme of ["light", "dark"] as const) {
     // Nochmal klicken: alles wieder da
     await projects.getByRole("button", { name: /^Launch/ }).click();
     await expect(tracker.getByText("Fix the login bug")).toBeVisible();
-    await expect(page.getByTestId("tasks-count")).not.toContainText("Launch");
-    await expect(page.getByRole("heading", { name: "Tasks", level: 1 })).toBeVisible();
+    await expect(page.getByTestId("tasks-count")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Task list", level: 1 })).toBeVisible();
   });
 }
 
@@ -405,7 +404,7 @@ test("Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Auf
     await expect(tracker.getByRole("row").filter({ hasText: title })).toBeVisible();
     await page.keyboard.press("Escape");
   }
-  await expect(page.getByTestId("tasks-count")).toHaveText("2 open");
+  await expect(tracker.locator(".dbui-vrow[data-row-id]")).toHaveCount(2);
 });
 
 test("Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet", async ({ page }) => {
@@ -443,7 +442,7 @@ test("Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verla
   await (await cell(page, "Plan the offsite", "Name")).hover();
   await tracker.getByRole("button", { name: "Open Plan the offsite" }).click();
   const activity = page.getByTestId("row-peek").getByTestId("task-activity");
-  await expect(activity).toContainText("No comments yet");
+  await expect(activity.getByTestId("task-comment")).toHaveCount(0);
   await activity.getByRole("textbox", { name: /^Comment/ }).fill("@Main agent what should we book first?");
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(activity.getByTestId("task-comment").first()).toContainText("what should we book first?");

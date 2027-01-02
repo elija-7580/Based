@@ -83,7 +83,6 @@ export function HomeBriefExport({ request, ...props }: BriefInput & { request: n
         <BasedButton label="Save EPUB" variant="primary" onClick={save} />
       </>}>
       <BasedSwitcher label="Include in briefing" items={range} value={focus ? "focus" : "home"} onChange={v => setFocus(v === "focus")} />
-      <p className="t-desc paper-help">For reMarkable, import the saved EPUB or PDF. This copy won’t sync changes.</p>
       {error && <p role="alert" className="home-error">{error}</p>}
       <PaperView brief={brief} />
     </BasedDialog>}

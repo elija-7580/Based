@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useEffect, useState } from "react";
-import type { FinishedCursor, FinishedPage, HomeItem } from "@based/brain/home";
+import { dayText, type FinishedCursor, type FinishedPage, type HomeItem } from "@based/brain/home";
 import { BasedButton, BasedDialog, BasedLinkRow } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
 
@@ -28,10 +28,10 @@ export function FinishedHistory({ client, sinceMs, onOpen, onClose }: {
   }, [client, sinceMs, request]);
 
   return <BasedDialog open title="Completed work" onClose={onClose} testID="finished-history"
-    subtitle={"On this device since " + new Date(sinceMs).toLocaleString()}>
+    subtitle={"On this device since " + dayText(sinceMs, "dayYear")}>
     {result?.items.map(item => <section key={item.key}>
       {item.pageID || item.runID
-        ? <BasedLinkRow label={item.title} meta={new Date(item.atMs).toLocaleDateString()} onClick={() => onOpen(item)} />
+        ? <BasedLinkRow label={item.title} meta={dayText(item.atMs, "dayYear")} onClick={() => onOpen(item)} />
         : <strong>{item.title}</strong>}
       {item.context && <p className="t-desc">{item.context}</p>}
     </section>)}

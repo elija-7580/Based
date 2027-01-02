@@ -32,8 +32,8 @@ function PeopleDatabaseDialogContent({ client, onClose, onDone }: { client: Stor
   useEffect(load, [load]);
   const choice = state?.choices.find((c) => c.databaseID === dbID);
   const dbOptions = useMemo<BasedPickerOption[]>(() => [
-    { id: NONE, label: "None", description: "People live only in the Customers list" },
-    ...(state?.choices ?? []).map((c) => ({ id: c.databaseID, label: c.title, description: c.rows === 1 ? "1 row" : `${c.rows} rows` })),
+    { id: NONE, label: "None" },
+    ...(state?.choices ?? []).map((c) => ({ id: c.databaseID, label: c.title })),
   ], [state]);
   const columnOptions: BasedPickerOption[] = [{ id: NONE, label: "None" }, ...(choice?.columns ?? []).map((c) => ({ id: c.id, label: c.name }))];
   const pickDB = (id: string) => { setDB(id); setColumns(state?.choices.find((c) => c.databaseID === id)?.guess ?? {}); };
@@ -48,12 +48,12 @@ function PeopleDatabaseDialogContent({ client, onClose, onDone }: { client: Stor
   };
   return (
     <BasedDialog open onClose={onClose} title="Your people database" busy={busy} onSubmit={() => void save()} testID="people-db-dialog"
-      subtitle="Pick the database where you keep people. Its rows show up as people in Customers, in @ mentions and on your phone. Nothing is copied."
+      subtitle="Its rows show up as people here, in @ mentions and on your phone. Nothing is copied."
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label="Save" variant="primary" onClick={() => void save()} disabled={!state} busy={busy} /></>}>
-      <BasedPicker label="Database" options={dbOptions} value={dbID} onChange={pickDB} testID="people-db-pick" />
+      {!state && !error ? <p className="t-desc" aria-busy="true">Loading…</p> : null}
+      <BasedPicker label="Database" disabled={!state} options={dbOptions} value={dbID} onChange={pickDB} testID="people-db-pick" />
       {choice ? (
         <>
-          <p className="t-desc">The name is the row title. Match the other columns:</p>
           {FIELDS.map((f) => (
             <BasedPicker key={f.id} label={f.label} options={columnOptions} value={columns[f.id] ?? NONE} testID={`people-db-${f.id}`}
               onChange={(id) => setColumns((c) => { const n = { ...c }; if (id) n[f.id] = id; else delete n[f.id]; return n; })} />

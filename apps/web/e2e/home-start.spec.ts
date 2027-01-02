@@ -2,6 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
 import { areaMore } from "./area-more.js";
+import { classicHome } from "./classic-home.js";
+
+// This spec is about the classic Home; Daily Home has its own (daily-home.spec.ts).
+test.beforeEach(({ context }) => classicHome(context));
 
 // Elija 24.12.2026 (Test der Mac-App): (1) Die Antwort auf eine kurze Frage stand als dritter Reiter unter „Projects“.
 // (2) „Home“ öffnete eine Seite, die er nie gewählt hatte. (3) Im Menü oben rechts ließ sich Home nicht wählen.

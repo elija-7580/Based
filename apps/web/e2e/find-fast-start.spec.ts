@@ -48,7 +48,11 @@ test("Fast start: ⌘K zeigt erst die Titel, dann den Seitentext, und Erwähnung
   await dialog.getByRole("combobox", { name: "Search pages" }).fill("vienna");
   await expect(options).toHaveCount(2);
   await expect(options.first()).toHaveAttribute("aria-selected", "true");
-  await expect(dialog.getByTestId("qf-head")).toHaveText("Best matches · Searching page text…");
+  await expect(dialog.getByTestId("qf-text-late")).toHaveText("Searching page text…");
+  // In einem Zug gemessen: Der Dialog kann noch in seiner Öffnungsbewegung stecken.
+  const gap = await dialog.getByRole("listbox", { name: "Results" }).evaluate((list) =>
+    list.querySelector("[data-testid='qf-text-late']")!.getBoundingClientRect().top - [...list.querySelectorAll("[role='option']")].at(-1)!.getBoundingClientRect().bottom);
+  expect(gap, "Der Hinweis steht unter den Treffern und verschiebt keinen").toBeGreaterThanOrEqual(0);
   const chosen = await options.first().innerText();
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
@@ -58,7 +62,7 @@ test("Fast start: ⌘K zeigt erst die Titel, dann den Seitentext, und Erwähnung
   await page.evaluate(() => (globalThis as unknown as Hooks).finishSearch());
   await expect(options).toHaveCount(3);
   await expect(options.filter({ hasText: "Weekly notes" }).getByTestId("qf-snippet")).toContainText("We booked the Vienna trip");
-  await expect(dialog.getByTestId("qf-head")).toHaveText("Best matches");
+  await expect(dialog.getByTestId("qf-text-late")).toHaveCount(0);
   await expect(options.and(page.locator("[aria-selected='true']"))).toHaveText(chosen.replace(/\s*\n\s*/g, ""), { useInnerText: false });
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });

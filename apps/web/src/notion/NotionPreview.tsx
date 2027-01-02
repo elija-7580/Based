@@ -38,7 +38,7 @@ export default function NotionPreview({id, client, open}: { id: string; client: 
   }, [api, id, visible]);
   const current = api && visible && preview;
   const status = !api ? "No access. Reconnect in Connections." : error ||
-    (current ? (current.database ? "Database" : "Page") + " · Loaded " + new Date(current.loaded).toLocaleTimeString() : "Loading…");
+    (current ? "Notion" : "Loading…");
   return <div ref={element} data-testid="notion-preview">
     <BasedLinkRow object={objectAttr("notion", id)} label={current ? [current.icon, current.title].filter(Boolean).join(" ") : "Notion"}
       meta={status} onClick={open} />

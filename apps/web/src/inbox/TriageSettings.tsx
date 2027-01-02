@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { BasedButton, BasedConfirm } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedSwitch } from "@based/ui/astryx";
 import { FilingRules } from "./FilingRules.js";
+import { openSync } from "../connections/ConnectionForm.js";
 import { Group, Row } from "../screens/settings/parts.js";
 import { syncConfig } from "../shell/storage.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -47,20 +48,20 @@ export function TriageSettings({ state }: { client: StoreClient; state: ShellSta
   }
 
   const label = "Summarize new Inbox captures";
-  const hint = !server ? "Connect a Based server in Sync & server to use automatic summaries."
-    : error ? "Couldn’t check the server setting. Reload to see whether summaries are enabled."
-    : !status ? "Checking the workspace setting…"
-    : status.enabled ? `On for this workspace with ${status.model}. Files wait for review unless you enable a rule below. Turning summaries off also removes the rules.`
-    : !status.available ? "Off. Configure a project model and background processing on your Based server to enable this."
-    : `Off. Use ${status.model} to suggest a category, a summary and filing details for new captures.`;
+  const hint = !server ? "Needs a Based server."
+    : error ? "Couldn’t check your server."
+    : !status ? "Checking…"
+    : status.enabled ? `Sends new captures to ${status.model}.`
+    : !status.available ? "Needs a project model and background processing on your server."
+    : undefined;
 
   return (
     <Group>
       <Row label={label} hint={hint}>
-        {error ? <BasedButton label="Reload" onClick={() => setRetry(n => n + 1)} />
+        {!server ? <BasedButton label="Open Sync & server" variant="ghost" onClick={openSync} />
+          : error ? <BasedButton label="Reload" onClick={() => setRetry(n => n + 1)} />
           : status?.available || status?.enabled ? (
-            <BasedButton label={status.enabled ? "Turn off" : "Turn on"} ariaLabel={status.enabled ? "Turn off capture summaries" : "Turn on capture summaries"}
-              busy={busy} disabled={state.status.state === "readonly"} onClick={() => setConfirm(status.enabled ? "off" : "on")} />
+            <BasedSwitch label={label} on={status.enabled} disabled={busy || state.status.state === "readonly"} onChange={() => setConfirm(status.enabled ? "off" : "on")} />
           ) : null}
       </Row>
       {server && status?.enabled && state.status.state !== "readonly" ? <FilingRules target={server} onCount={setRules} /> : null}
@@ -71,7 +72,7 @@ export function TriageSettings({ state }: { client: StoreClient; state: ShellSta
       ) : null}
       {confirm === "on" && status ? (
         <BasedConfirm open title="Summarize new captures?" actionLabel="Turn on" danger={false} busy={busy}
-          description={`For every device in this workspace, your server will send new capture text, filenames, available transcripts and recognized image text to ${status.model}. This may incur model costs. Original files stay out of the model request. Only Inbox suggestions change.`}
+          description={`Your server sends the text, filenames, transcripts and recognized image text of new captures from every device to ${status.model}. This may cost money. Original files are not sent.`}
           onClose={() => setConfirm(undefined)} onConfirm={() => update(true)} />
       ) : null}
     </Group>

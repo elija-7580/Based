@@ -90,16 +90,16 @@ function ActivityBody({ state }: SettingsSectionProps) {
     } catch (e) { setError(message(e, "Could not export the activity log.")); setBusy(false); }
   };
 
-  if (access === "refused") return <BasedEmpty testID="activity-refused" title="Only the owner and admins see this log" description="Sign in to the server with an owner or admin account to read it." />;
-  if (access === "missing") return <BasedEmpty testID="activity-missing" title="This server keeps no activity log yet" description="Update the server. It starts recording from then on." />;
+  if (access === "refused") return <BasedEmpty testID="activity-refused" title="Only the owner and admins see this log" description="Sign in with an owner or admin account." />;
+  if (access === "missing") return <BasedEmpty testID="activity-missing" title="This server keeps no activity log yet" description="Update the server to start one." />;
 
   return <Group>
     {url && token && entries && <Notices url={url} token={token} />}
-    <Row label="What happened on this server" hint="Pages appear by name only on devices that have them. The log and its exports hold no page contents, passwords or codes.">
+    <Row label="What happened on this server" hint="Holds no page contents, passwords or codes.">
       <BasedPicker label="Show" options={ACTIVITY_FILTERS} value={category} defaultValue="" onChange={(id) => { setEntries(undefined); setMore(false); setCategory(id); }} testID="activity-filter" />
       <span data-testid="activity-export"><BasedMenu label="Export" align="end" items={[
-        { label: "CSV", description: "For Excel, Numbers and Google Sheets", onSelect: () => void save("csv") },
-        { label: "JSON", description: "For other programs", onSelect: () => void save("json") },
+        { label: "CSV", onSelect: () => void save("csv") },
+        { label: "JSON", onSelect: () => void save("json") },
       ]} /></span>
     </Row>
     {server && access === "ok" && entries ? <ActivityRetention key={server.url + server.token} server={server} onChanged={() => void load()} /> : null}
@@ -107,7 +107,7 @@ function ActivityBody({ state }: SettingsSectionProps) {
     {entries?.length ? <Lines gap={3} testID="activity-list">
       {entries.map((e) => <Row key={e.seq} label={activityText(e, (id) => state.titles.get(id))} hint={`${activityActor(e)} · ${when(e.at)}`} />)}
     </Lines> : null}
-    {entries && !entries.length ? <BasedEmpty testID="activity-empty" title={category ? "Nothing here yet" : "Nothing recorded yet"} description={category ? "Choose “All” to see everything else." : "Sign-ins, invitations, shared pages and agent approvals appear here from now on."} /> : null}
+    {entries && !entries.length ? <BasedEmpty testID="activity-empty" title={category ? "Nothing here yet" : "Nothing recorded yet"} {...(category ? {} : { description: "Sign-ins, invitations, shared pages and approvals appear here." })} /> : null}
     {!entries && !error ? <Note testID="activity-loading">Loading…</Note> : null}
     {more ? <span><BasedButton label="Show older" busy={busy} onClick={() => void load(entries?.at(-1)?.seq)} /></span> : null}
   </Group>;
