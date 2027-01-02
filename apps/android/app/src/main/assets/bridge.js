@@ -31,6 +31,48 @@
     if (document.querySelector(".content.welcome")) root.setAttribute("data-native-start", "");
     return box()?.querySelector("[role=alert]")?.textContent ?? "";
   };
+  // The voice button calls PhoneCapture synchronously. Bound only its request, never a camera or a meeting.
+  // A rejection opens the existing microphone error sheet. A late grant belongs to the expired request.
+  let startingNote = false;
+  const media = navigator.mediaDevices;
+  if (media?.getUserMedia) {
+    const get = media.getUserMedia.bind(media);
+    media.getUserMedia = (constraints) => {
+      const request = get(constraints);
+      if (!startingNote || !constraints?.audio || constraints.video) return request;
+      return new Promise((resolve, reject) => {
+        let expired = false;
+        const timer = setTimeout(() => {
+          expired = true;
+          reject(new Error("Microphone unavailable"));
+        }, 12000);
+        request.then((stream) => {
+          clearTimeout(timer);
+          const track = stream.getAudioTracks()[0];
+          if (expired || document.hidden || !track || track.readyState === "ended" || track.muted) {
+            stream.getTracks().forEach((t) => t.stop());
+            reject(new Error("Microphone unavailable"));
+          } else resolve(stream);
+        }, (error) => { clearTimeout(timer); reject(error); });
+      });
+    };
+  }
+  // The seat identifies a conversation, not an answer. Remember both the start of a run (also for
+  // Regenerate) and the last turn (a queued answer can follow without an idle picture in between).
+  let sequence = 0, running, lastTurn = null;
+  const bars = (body) => {
+    if (body.op === "part" && body.part === "turns") lastTurn = body.model?.order.at(-1) ?? null;
+    if (body.op === "part" && body.part === "chat") {
+      const field = body.model?.field;
+      if (!field?.running) running = undefined;
+      else {
+        const seat = field.draft.id;
+        if (running?.seat !== seat) running = { seat, id: ++sequence };
+        body = { ...body, model: { ...body.model, field: { ...field, run: running.id } } };
+      }
+    }
+    return ask("bars", body);
+  };
   const run = async ({ target, name, values }) => {
     if (target === "safe") {
       ["top", "right", "bottom", "left"].forEach((side, i) => document.documentElement.style.setProperty("--safe-" + side, values[i] + "px"));
@@ -38,7 +80,17 @@
     }
     if (target === "screens") return window.basedScreens?.act(...values);
     // Only while what was tapped still stands there. Null: it did not arrive.
-    if (target === "seated") return window.basedScreens?.from(...values);
+    if (target === "seated") {
+      const [part, seat, action, run, turn] = values;
+      if (part === "chat" && action === "stop" && run != null &&
+          (running?.seat !== seat || running.id !== run || lastTurn !== turn)) return null;
+      return window.basedScreens?.from(...values);
+    }
+    if (target === "bars" && name === "speak" && values[0] === "voice") {
+      startingNote = true;
+      try { return window.basedBars?.speak?.("voice"); }
+      finally { startingNote = false; }
+    }
     // A Stop names the recording it was tapped for. Taking the event says that this one really ends.
     if (target === "stop") return !window.dispatchEvent(new CustomEvent("based:recording-stop", { cancelable: true, detail: values[0] }));
     if (target === "scan") return scan(values[0]);
@@ -58,7 +110,7 @@
     }
   };
   Object.defineProperty(window, "webkit", { value: { messageHandlers: {
-    basedBars: { postMessage: (body) => ask("bars", body) },
+    basedBars: { postMessage: bars },
     basedCapture: { postMessage: (body) => ask("capture", body) },
   } } });
   // The app draws the screens only where the workspace has its phone layout (PHONE_LAYOUT_QUERY in

@@ -47,7 +47,15 @@ private val CHROMIUM = Regex("""Chrome/(\d+)""")
 fun drawsWorkspace(agent: String?): Boolean = (agent?.let(CHROMIUM::find)?.groupValues?.get(1)?.toIntOrNull() ?: LEAST_WEBVIEW) >= LEAST_WEBVIEW
 
 /** What the web view of this device calls itself. Null where it can't be asked, for example while it is being updated. */
-fun webViewAgent(context: Context): String? = try { WebSettings.getDefaultUserAgent(context) } catch (error: RuntimeException) { Log.w("Based", "The web view does not say what it is", error); null }
+fun webViewAgent(context: Context): String? = try {
+    WebSettings.getDefaultUserAgent(context)
+} catch (error: RuntimeException) {
+    Log.w("Based", "The web view does not say what it is", error)
+    null
+} catch (error: LinkageError) {
+    Log.w("Based", "The web view could not be loaded", error)
+    null
+}
 
 /**
  * The only way between the workspace and the app. The web part talks to `window.webkit.messageHandlers`, as it does on the
@@ -62,8 +70,17 @@ class Bridge(private val receive: (to: String, body: JsonObject, reply: (Any?, S
     private val waiting = HashMap<Int, (JsonElement?) -> Unit>()
 
     companion object {
-        fun supported(context: Context): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
-            drawsWorkspace(webViewAgent(context))
+        fun supported(context: Context): Boolean = supported(WebViewFeature::isFeatureSupported) { webViewAgent(context) }
+
+        // Even asking about a feature can load the provider, before a WebView exists.
+        internal fun supported(feature: (String) -> Boolean, agent: () -> String?): Boolean = try {
+            feature(WebViewFeature.WEB_MESSAGE_LISTENER) && feature(WebViewFeature.DOCUMENT_START_SCRIPT) && agent()?.let(::drawsWorkspace) == true
+        } catch (_: RuntimeException) {
+            false
+        } catch (_: LinkageError) {
+            // A failed class initializer, also on a second attempt.
+            false
+        }
     }
 
     @SuppressLint("RequiresFeature")
