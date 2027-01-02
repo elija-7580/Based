@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject
 import { useNow } from "../home/hooks.js";
 import { useNativeForm } from "../mobile/nativeForm.js";
 import { isGuest } from "../shell/guest.js";
+import { routeToHash } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
 import { aiConfig } from "./aiConfig.js";
 import { modelText } from "./modelChoices.js";
@@ -91,37 +92,35 @@ function useSchedule({ client, snap, initial, projectID }: Pick<Props, "client" 
       setError(e instanceof Error ? e.message : "Could not save. Try again.");
     } finally { setBusy(false); }
   };
-  const runner = [project ? project.name + " · " : "", agents.length ? "" : "Main agent · ", model?.title ?? (server ? "Server model" : "No task model available")].join("");
-  const where = (server ? "Runs on your server, even when Based is closed." : choice ? "Keep Based open on this device for the run." : "Set up a task model and keep Based open.") + " The agent uses its own permissions.";
+  const runner = [project?.name, agents.length ? "" : "Main agent", model?.title ?? (server ? "Server model" : "")].filter(Boolean).join(" · ");
+  const where = (server ? "Runs on your server. " : "Keep Based open for the run. ") + "The agent’s own permissions apply.";
   return { prompt, setPrompt: (v: string) => { setPrompt(v); setError(""); }, timing, change, next, agent, pickAgent: (v: string) => { setAgent(v); setError(""); },
-    people: agents.length ? [{ id: MAIN_AGENT_ID, label: "Main agent" }, ...agents.map(a => ({ id: a.id, label: a.name }))] : [], runner, where,
+    unset: !server && !choice, people: agents.length ? [{ id: MAIN_AGENT_ID, label: "Main agent" }, ...agents.map(a => ({ id: a.id, label: a.name }))] : [], runner, where,
     // Was beim Aufgehen schon dastand (der Text aus dem Gespräch), geht beim Schließen nicht verloren.
     dirty: prompt.trim() !== first.prompt.trim() || agent !== MAIN_AGENT_ID || approved !== "" || (Object.keys(first.timing) as (keyof Timing)[]).some((k) => timing[k] !== first.timing[k]),
     billed: !!billing, allowed: approved === billing, allow: (ok: boolean) => { approve(ok ? billing : ""); setError(""); }, error, busy, saved, submit,
     ready: !!next.when && !!prompt.trim() && !!selected && (!billing || approved === billing) };
 }
 
-const LATER = "Find results in Agents → Runs. Your chat draft stays here.";
-
 export function ChatSchedule({ close, manage, held, ...given }: Props) {
   const s = useSchedule(given), { timing, change, next, saved, busy } = s, dirty = s.dirty && !saved;
-  const [leaving, setLeaving] = useState(false);
+  const [leaving, setLeaving] = useState<() => void>();
+  const leave = (go: () => void) => (dirty ? setLeaving(() => go) : go());
   useLayoutEffect(() => { if (held) held.current = { dirty, busy }; }, [held, dirty, busy]);
   if (saved) return <BasedInlineForm title="Task scheduled" onClose={close} testID="chat-scheduled"
     actions={<><BasedButton label="Manage schedule" variant="ghost" onClick={() => manage(saved.id)} />
       <BasedButton label="Done" variant="primary" onClick={close} /></>}>
     <p role="status">Next run · {saved.label}</p>
-    <p className="t-desc">{LATER}</p>
   </BasedInlineForm>;
   return <BasedInlineForm title="Schedule task" onClose={close} busy={busy} onSubmit={() => void s.submit()} testID="chat-schedule"
     actions={<>
-      <BasedButton label="All routines" variant="ghost" disabled={busy} onClick={() => (dirty ? setLeaving(true) : manage())} />
+      <BasedButton label="All routines" variant="ghost" disabled={busy} onClick={() => leave(manage)} />
       <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
       <BasedButton label="Schedule" keys="Mod+Enter" variant="primary" busy={busy}
         disabled={!s.ready} onClick={() => void s.submit()} />
     </>}>
     <BasedTextArea label="Task" value={s.prompt} onChange={s.setPrompt} rows={2}
-      placeholder="Summarize my meetings for the day" hint="The agent receives the task without chat history." />
+      placeholder="Summarize my meetings for the day" hint="The agent doesn’t see this chat." />
     <section className="chat-timing form-stacked">
       <BasedPicker label="Repeat" options={[...repeats]} value={timing.repeat} onChange={repeat => change({ repeat: repeat as Timing["repeat"] })} />
       {timing.repeat === "weekly" && <BasedPicker label="Day" options={weekdays} value={timing.day} onChange={day => change({ day })} />}
@@ -129,16 +128,14 @@ export function ChatSchedule({ close, manage, held, ...given }: Props) {
       {timing.repeat === "monthly" && <BasedField label="Day of month" inputMode="numeric" value={timing.monthDay} onChange={monthDay => change({ monthDay })} />}
       <BasedField label="Time" placeholder="09:00" value={timing.time} onChange={time => change({ time })} />
     </section>
-    <p className="t-desc" role="status">{next.error ?? "Next run · " + next.label}</p>
+    {(next.error || timing.repeat !== "once") && <p className="t-desc" role="status">{next.error ?? "Next run · " + next.label}</p>}
     {s.people.length > 0 && <BasedPicker label="Run by" options={s.people} value={s.agent} onChange={s.pickAgent} />}
-    <section className="chat-runner">
-      <strong>{s.runner}</strong>
-      <p className="t-desc">{s.where}</p>
-    </section>
+    <div className="chat-runner t-desc"><span>{[s.runner, s.where].filter(Boolean).join(" · ")}</span>
+      {s.unset && <BasedButton label="Set up a model" disabled={busy} onClick={() => leave(() => { close(); window.location.hash = routeToHash({ name: "settings", page: "agents" }); })} />}</div>
     {s.billed && <BasedCheck checked={s.allowed} label="Allow possible API charges for each run" onChange={s.allow} />}
     {s.error && <p className="chat-error t-desc" role="alert">{s.error}</p>}
-    <BasedConfirm open={leaving} title="Leave without scheduling?" description="This task isn’t scheduled yet. Your changes to it would be lost." actionLabel="Leave"
-      onClose={() => setLeaving(false)} onConfirm={() => manage()} />
+    <BasedConfirm open={!!leaving} title="Leave without scheduling?" description="This task isn’t scheduled yet. Your changes to it would be lost." actionLabel="Leave"
+      onClose={() => setLeaving(undefined)} onConfirm={() => leaving?.()} />
   </BasedInlineForm>;
 }
 
@@ -152,12 +149,12 @@ export function NativeScheduleWait({ close }: { close: () => void }) {
 export function NativeSchedule({ close, manage, writable, ...given }: Props & { writable: boolean }) {
   const s = useSchedule(given), { timing, saved } = s, error = s.error || (writable ? "" : "This workspace is read-only.");
   useNativeForm(saved ? {
-    id: "chat-scheduled", title: "Task scheduled", half: true, close: "Done", lead: { title: "Next run", lines: [saved.label, LATER] },
+    id: "chat-scheduled", title: "Task scheduled", half: true, close: "Done", lead: { title: "Next run", lines: [saved.label] },
     sections: [{ id: "more", items: [{ kind: "button", id: "manage", label: "Manage schedule" }] }],
   } : {
     id: "chat-schedule", title: "Schedule task", ...(s.dirty ? { dirty: true as const } : {}), save: { label: "Schedule", ...(s.ready && writable ? {} : { disabled: true as const }) }, ...(s.busy ? { busy: true as const } : {}), ...(error ? { error } : {}),
     sections: [
-      { id: "task", note: "The agent receives the task without chat history.", items: [{ kind: "text", id: "prompt", label: "Task", value: s.prompt, placeholder: "Summarize my meetings for the day", long: true, ...(given.initial ? {} : { focus: true as const }) }] },
+      { id: "task", note: "The agent doesn’t see this chat.", items: [{ kind: "text", id: "prompt", label: "Task", value: s.prompt, placeholder: "Summarize my meetings for the day", long: true, ...(given.initial ? {} : { focus: true as const }) }] },
       { id: "when", title: "When", note: s.next.error ?? "Next run · " + s.next.label, items: [
         { kind: "pick", id: "repeat", label: "Repeat", value: timing.repeat, choices: [...repeats] },
         ...(timing.repeat === "weekly" ? [{ kind: "pick" as const, id: "day", label: "Day", value: timing.day, choices: weekdays }] : []),
@@ -166,7 +163,7 @@ export function NativeSchedule({ close, manage, writable, ...given }: Props & { 
       ] },
       { id: "who", title: "Runs", note: s.where, items: [
         ...(s.people.length ? [{ kind: "pick" as const, id: "agent", label: "Run by", value: s.agent, choices: s.people }] : []),
-        { kind: "info", id: "model", label: s.people.length ? "Model" : "Run by", value: s.runner },
+        { kind: "info", id: "model", label: s.people.length ? "Model" : "Run by", value: s.runner || "No model" },
         ...(s.billed ? [{ kind: "toggle" as const, id: "charges", label: "Allow possible API charges for each run", on: s.allowed }] : []),
       ] },
       { id: "all", items: [{ kind: "button", id: "all", label: "All routines", leaves: true, ...(s.busy ? { disabled: true as const } : {}) }] },

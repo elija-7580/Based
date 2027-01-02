@@ -81,8 +81,8 @@ export function TranscriptTask({ client, callID, passage, close, openTask }: {
           contacts.length > 0 && !busy ? <>
             <BasedPicker label="Link contact" value={personID} defaultValue="" onChange={setPersonID}
               options={[{ id: "", label: "None" }, ...contacts.map((c) => ({ id: c.id, label: c.name || c.email, description: c.email }))]} />
-            {contact ? <p className="call-result t-desc">The task and this meeting will appear on the contact for {contact.email}.</p> : null}
-          </> : !busy ? <p className="t-desc">The task will link to this meeting only. To link a contact, add their email under Details → Edit attendees.</p> : null}
+            {contact ? <p className="call-result t-desc">Also shown on the contact {contact.email}.</p> : null}
+          </> : !busy ? <p className="t-desc">To link a contact, add them under Edit attendees.</p> : null}
       </>}
     </BasedDialog>
   );

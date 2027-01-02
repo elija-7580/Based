@@ -36,15 +36,14 @@ export function DriveSidebar({ snap, route, at, onNavigate, onNewFolder, google 
       <AreaSection label="Drive">
         <BasedNavRow label="My Drive" icon={<Icon name="drive" size={16} />} current={view === "drive"} onClick={() => onNavigate({ name: "drive" })} testID="drive-nav-drive" />
         <BasedNavRow label="Recent" icon={<Icon name="history" size={16} />} current={view === "recent"} onClick={() => onNavigate({ name: "drive", view: "recent" })} testID="drive-nav-recent" />
-        <BasedNavRow label="Starred" icon={<Icon name="star" size={16} />} {...(data?.starred ? { count: data.starred } : {})} current={view === "starred"} onClick={() => onNavigate({ name: "drive", view: "starred" })} testID="drive-nav-starred" />
-        <BasedNavRow label="Trash" icon={<Icon name="trash" size={16} />} {...(data?.trash ? { count: data.trash } : {})} current={view === "trash"} onClick={() => onNavigate({ name: "drive", view: "trash" })} testID="drive-nav-trash" />
+        <BasedNavRow label="Starred" icon={<Icon name="star" size={16} />} current={view === "starred"} onClick={() => onNavigate({ name: "drive", view: "starred" })} testID="drive-nav-starred" />
+        <BasedNavRow label="Trash" icon={<Icon name="trash" size={16} />} current={view === "trash"} onClick={() => onNavigate({ name: "drive", view: "trash" })} testID="drive-nav-trash" />
       </AreaSection>
-      <AreaSection label="Folders" action={onNewFolder ? <BasedIconButton label="New folder" icon={<Icon name="plus" size={16} />} onClick={onNewFolder} testID="drive-nav-new-folder" /> : undefined}>
-        {data?.folders.map((f) => (
-          <BasedNavRow key={f.id} label={f.name} icon={<Icon name="folder" size={16} />} {...(f.count ? { count: f.count } : {})} current={top === f.id} onClick={() => onNavigate({ name: "drive", folder: f.id })} />
+      {data?.folders.length ? <AreaSection label="Folders" action={onNewFolder ? <BasedIconButton label="New folder" icon={<Icon name="plus" size={16} />} onClick={onNewFolder} testID="drive-nav-new-folder" /> : undefined}>
+        {data.folders.map((f) => (
+          <BasedNavRow key={f.id} label={f.name} icon={<Icon name="folder" size={16} />} current={top === f.id} onClick={() => onNavigate({ name: "drive", folder: f.id })} />
         ))}
-        {!route.source && data && data.folders.length === 0 ? <p className="t-desc area-section-note">No folders yet</p> : null}
-      </AreaSection>
+      </AreaSection> : null}
       <AreaSection label="External storage">
         {google && <BasedNavRow label="Google Drive" icon={<Icon name={google.connected ? "drive" : "plus"} size={16} />}
           current={route.source === "google"} onClick={google.connected ? () => onNavigate({ name: "drive", source: "google" }) : google.onOpen} testID="drive-nav-google" />}

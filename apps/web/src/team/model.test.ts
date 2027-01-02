@@ -20,11 +20,11 @@ describe("Team: Listen", () => {
     ],
   });
 
-  it("Agenten: Hauptagent zuerst, Rolle oder Hinweis, offene Läufe ohne Chats", () => {
+  it("Agenten: Hauptagent zuerst, Rolle oder nichts, offene Läufe ohne Chats", () => {
     expect(agentRows(s).map((r) => [r.name, r.detail, r.open, r.main])).toEqual([
-      ["Main agent", "Your conversation and project handoffs", 1, true],
+      ["Main agent", "", 1, true],
       ["Researcher", "finds sources", 1, false],
-      ["Writer", "No role yet", 0, false],
+      ["Writer", "", 0, false],
     ]);
   });
 

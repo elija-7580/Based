@@ -47,7 +47,7 @@ function GoneOnServerContent({ client, status, onOpen }: { client: StoreClient; 
         <BasedButton label={`Delete${some}`} variant="danger" disabled={busy || chosen.length === 0} onClick={() => void decide(false)} />
         <BasedButton label={`Keep${some}`} variant="primary" disabled={busy || chosen.length === 0} onClick={() => void decide(true)} />
       </>}>
-      <p className="t-desc">This device was offline for more than 90 days. You changed {items.length === 1 ? "this" : "these"} here, and {items.length === 1 ? "it was" : "they were"} deleted on your server in the meantime.</p>
+      <p className="t-desc">Deleted on your server and changed here, while this device was offline for more than 90 days.</p>
       <ul className="gone-list">
         {items.map((item) => {
           const page = pageOf(item);
@@ -62,8 +62,8 @@ function GoneOnServerContent({ client, status, onOpen }: { client: StoreClient; 
           );
         })}
       </ul>
-      <p className="t-desc">Keep brings {items.length === 1 ? "it" : "them"} back on all your devices. Delete removes {items.length === 1 ? "it" : "them"} here too, with your changes. You cannot undo this.</p>
-      <p className="t-desc">Until you decide, {items.length === 1 ? "it stays" : "they stay"} only on this device. You can come back to this in Settings, Sync &amp; server.</p>
+      <p className="t-desc">Keep brings {items.length === 1 ? "it" : "them"} back on all your devices. Delete removes {items.length === 1 ? "it" : "them"} here too, with your changes. You can’t undo this.</p>
+      <p className="t-desc">Until you decide, {items.length === 1 ? "it stays" : "they stay"} only on this device. Decide later in Settings, Sync &amp; server.</p>
       {error && <p role="alert" className="t-desc">{error}</p>}
     </BasedDialog>
   );

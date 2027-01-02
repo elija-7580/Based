@@ -415,7 +415,7 @@ test("Einstieg: Schritt Meeting notes mit „Turn on meeting notes“", async ({
     await next(page).click();
     await throughSetup(page);
     await expect(step(page)).toHaveAttribute("data-step", "beta");
-    await expect(step(page)).toContainText("meeting notes");
+    await expect(step(page)).toContainText("Not yet");
   } finally {
     await close();
   }
@@ -519,7 +519,7 @@ test("First launch: Skip leads to the choice, then home with bottom navigation a
     await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Search" }).click();
     await page.getByTestId("qf-command").filter({ hasText: "Projects" }).click();
     const projects = page.getByTestId("projects");
-    await expect(projects.getByRole("button", { name: /Status: All/ })).toBeVisible();
+    await expect(projects.getByRole("button", { name: "Status", exact: true })).toBeVisible();
     const search = projects.getByRole("searchbox", { name: "Find projects" });
     await search.fill("Missing");
     await expect(projects.getByText("No matching projects.")).toBeVisible();

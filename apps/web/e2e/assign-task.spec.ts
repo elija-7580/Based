@@ -44,7 +44,7 @@ test("Assign task: neue Aufgabe in Tasks, dann eine bestehende an einen zweiten 
   // Bestehende Aufgabe an Writer, keine zweite Zeile in Tasks.
   await page.goto("/#team");
   await page.getByTestId("team-agents").getByRole("button", { name: /^Writer/ }).click();
-  await page.getByRole("button", { name: /^Assign a task to Writer/ }).click();
+  await page.locator(".area-topbar").getByRole("button", { name: /^Assign task/ }).click();
   await expect(form.getByTestId("team-assign-to")).toContainText("Writer");
   await form.getByRole("radio", { name: "Existing task" }).click();
   const search = form.getByRole("searchbox");

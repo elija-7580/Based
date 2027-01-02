@@ -256,7 +256,6 @@ test("Formular: Fragen bearbeiten, ausfüllen, Pflicht/Typ prüfen, absenden →
   await page.getByRole("option", { name: "Doing" }).click();
   await form.getByRole("button", { name: "Submit" }).click();
   await expect(form.getByText("Response submitted")).toBeVisible();
-  await expect(form.getByText("1 page in this database", { exact: true })).toBeVisible();
   await expect(form.getByRole("textbox", { name: /Name/ })).toHaveValue("");
   await shots(page, "web-db-form");
 
@@ -499,7 +498,6 @@ test("5.000 Zeilen: Karte, Peek und Formular bleiben flüssig", { tag: "@perf" }
   await expect(form.getByText("Response submitted")).toBeVisible();
   report.formSubmitMs = Date.now() - t2;
   report.formLong = await longTasks();
-  await expect(form.getByText("5,002 pages in this database")).toBeVisible();
 
   console.log("perf 5000:", JSON.stringify(report));
   const worst = (k: string) => Math.max(0, ...(report[k] as number[]));

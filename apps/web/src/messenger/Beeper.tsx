@@ -86,11 +86,11 @@ function Reader({ session }: { session: NonNullable<ReturnType<typeof useBeeper>
     }, chat, !!before);
   };
   return <Lines gap={3}>
-    <Row label={device || "Beeper"} hint="Read only · Choose chats for Inbox, search and Home. Main chat access is optional and local. Disconnect, reload or revoked access clears this tab’s messages and drafts.">
+    <Row label={device || "Beeper"} {...(device ? { hint: "Disconnecting or reloading clears these messages and drafts." } : {})}>
       {device || busy ? <BasedButton label="Disconnect" onClick={() => disconnect()} /> :
         <BasedButton label="Find accounts" onClick={() => void load({ read: "accounts" }, page => connect(page.device, page.accounts))} />}
     </Row>
-    {!device && <Note>Use a read-only token on Beeper Desktop. Beeper Server sessions also allow writes. Based only reads.</Note>}
+    {!device && <Note>Based only reads. Use a read-only token from Beeper Desktop.</Note>}
     {busy && <p role="status" className="t-desc">Reading Beeper…</p>}
     {problem && <p role="alert" className="t-desc">{problem}</p>}
     {device && !accounts.length && <Note>No accounts found. Sign in to Beeper on {device}.</Note>}
@@ -147,11 +147,11 @@ function Conversation({ thread, query, view, busy, read, remove }: { thread: Thr
   const rows = messages.filter(m => target ? m === target : (!selected || selected === participantKey(chat, m)) && (view === "all" || (view === "open" ? open.has(m.id) : changes.includes(m.id))) &&
     searchText(thread, m, links.state?.agents).toLowerCase().includes(query));
   return <Lines>
-    <Row label={label(chat)} hint={<>{date(at)} · {cursor ? "Partial history" : "Available history only"} · {chat.id}{chat.unreadCount !== undefined && <> · {chat.unreadCount} unread in Beeper at discovery</>}</>}>
+    <Row label={label(chat)} hint={date(at)}>
       <BasedButton label="Refresh" disabled={busy} onClick={() => read(chat)} />
       <BasedButton label="Remove" variant="ghost" disabled={busy} onClick={remove} />
     </Row>
-    <Row label="Main chat" hint="Search and prepare replies in this tab only. No messages go to an external model.">
+    <Row label="Main chat" hint="Only in this tab. Nothing goes to a model.">
       <BasedButton label={thread.localAccess ? "Revoke local access" : "Allow local access"} onClick={() => updateThread(thread, { localAccess: !thread.localAccess })} />
     </Row>
     {!target && participants.size > 1 && <BasedPicker label="Sender" value={selected} onChange={setPerson}
@@ -168,7 +168,7 @@ function Conversation({ thread, query, view, busy, read, remove }: { thread: Thr
       {editing === m.id && <Details thread={thread} message={m} />}
     </Row>)}</Group> : <Note>No matching messages.</Note>}
     {cursor && <>
-      <Note>Refresh checks the loaded range. Older messages may be missing.</Note>
+      <Note>Older messages may be missing.</Note>
       <BasedButton label="Load older messages" disabled={busy} onClick={() => read(chat, cursor)} />
     </>}
     {draft === undefined ? <BasedButton label="Draft a reply" onClick={() => updateThread(thread, { draft: { body: "", original: target?.id } })} /> : <>
@@ -193,14 +193,14 @@ function Details({ thread, message }: { thread: Thread; message: Message }) {
   const set = (field: "project" | "person" | "company", value: string) =>
     patch({ [field]: value });
   return <Lines>
-    <Note>Private labels for this message only · {message.senderID}</Note>
+    <Note>Private, for this message only · {message.senderID}</Note>
     <BasedButton label={notes?.read ? "Mark unread in Based" : "Mark read in Based"} onClick={() => patch({ read: !notes?.read })} />
     {thread.chat.type === "single" && <BasedPicker label="Follow-up" value={notes?.reason ?? ""} options={[
       { id: "", label: "Automatic" }, ...["Your promise", "Question for you", "Waiting for them"].map(id => ({ id, label: id })),
     ]} onChange={id => patch({ reason: id ? id as Reason : undefined })} />}
     {!message.isSender && thread.chat.network && <>
       {!notes?.confirmed && !notes?.rejected && !!matches.length && <>
-        <Note>Previously confirmed for this sender on this network and account. Choose the correct contact.</Note>
+        <Note>Confirmed for this sender before. Choose the right contact.</Note>
         {matches.map(n => <BasedButton key={n.email} label={"Use " + n.email} onClick={() => patch({ ...n, confirmed: true })} />)}
         <BasedButton label="Dismiss matches" onClick={() => patch({ rejected: true })} />
       </>}
@@ -216,7 +216,7 @@ function Details({ thread, message }: { thread: Thread; message: Message }) {
     {project && navigate && <BasedButton label="Open project" onClick={() => navigate({ name: "project", id: project.id })} />}
     {!!tasks.length && <BasedPicker label="Existing task" value={task?.id ?? ""} options={[{ id: "", label: "None" },
       ...tasks.map(t => ({ id: t.id, label: t.title + " · " + t.data.state + " · " + t.id }))]} onChange={id => patch(taskLink(tasks.find(t => t.id === id)))} />}
-    {task && notes?.completedTask && <Note>Already completed when linked. This message stays available as evidence.</Note>}
+    {task && notes?.completedTask && <Note>Already completed when linked.</Note>}
     {task && dateConflict([message, { text: task.title }]) && <Note>Dates differ. Confirm the deadline before changing the task.</Note>}
     {task && navigate && <BasedButton label="Open task" onClick={() =>
       navigate({ name: "tasks", request: task.id })} />}

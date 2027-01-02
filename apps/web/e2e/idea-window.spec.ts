@@ -146,7 +146,7 @@ fs.writeFileSync(arg("-of") + ".json", JSON.stringify({ transcription: [
       if (interrupted) {
         await expect(panel.getByRole("alert")).toContainText("Not confirmed as saved");
         if (!voice) await expect(field).toBeDisabled();
-      } else await expect(panel.getByRole("status").filter({ hasText: "Saved on this device. Find" })).toBeVisible();
+      } else await expect(panel.getByRole("status").filter({ hasText: "Saved to Inbox" })).toBeVisible();
       ids.unshift(await panel.evaluate(() => localStorage.getItem("test-last-id")!));
       await panel.close();
     }

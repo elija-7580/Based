@@ -79,11 +79,11 @@ export function ProjectActivity({ activity, snap, history }: { activity: Activit
   const current = activity.current;
   const project = current && snap.projects.find(p => p.id === current.project);
   if (!project || !current?.shown || shelf) return null;
-  return <ActivityPanel key={current.key} current={current} activity={activity} snap={snap} history={history} name={project.name} />;
+  return <ActivityPanel key={current.key} current={current} activity={activity} snap={snap} history={history} />;
 }
 
-function ActivityPanel({ current, activity, snap, history, name }: {
-  current: Selection; activity: Activity; snap: AgentSnapshot; history: History; name: string;
+function ActivityPanel({ current, activity, snap, history }: {
+  current: Selection; activity: Activity; snap: AgentSnapshot; history: History;
 }) {
   const now = useNow(30_000);
   const groups = useMemo(() => liveActivity({ ...snap,
@@ -96,7 +96,6 @@ function ActivityPanel({ current, activity, snap, history, name }: {
       <h2 className="t-heading">Project activity</h2>
       <BasedIconButton label="Close project activity" onClick={activity.toggle} icon={<Icon name="close" />} />
     </header>
-    <p className="t-desc">Runs and requests · {name}</p>
     <BasedSwitcher label="Activity" value={current.view} items={groups.map(({ id, label }) => ({ id, label }))} onChange={activity.choose} />
     <section className="project-activity-list" aria-label={group.label}>
       {group.items.map(item => "taskID" in item
@@ -104,7 +103,7 @@ function ActivityPanel({ current, activity, snap, history, name }: {
             onClick={() => history.navigate({ name: "tasks", request: item.taskID })} />
         : <BasedLinkRow key={"run:" + item.runID} label={item.title} icon={<Icon name="agent" />} meta={item.agent}
             onClick={() => history.navigate({ name: "agent", id: item.runID })} />)}
-      {!group.items.length ? <p className="t-desc" role="status">{current.view === "needsYou" ? "Nothing needs you in this project." : "No matching activity in this project."}</p> : null}
+      {!group.items.length ? <p className="t-desc" role="status">{current.view === "needsYou" ? "Nothing needs you." : "No activity."}</p> : null}
     </section>
     {current.failed ? <p className="t-desc" role="alert">Could not save your view on this device.</p> : null}
     {current.pinned === current.view

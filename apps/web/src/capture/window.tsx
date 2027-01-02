@@ -60,9 +60,8 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
   const available = status?.persistent && status.state !== "readonly" && !error;
   const blocked = !available || !!busy || saved;
   const message = error || status?.state === "readonly" ? "Saving is blocked. Check storage in Based."
-    : status.state === "starting" ? "Opening local storage…" : !available ? "No permanent storage. Open Based in a regular window."
-    : status.state === "local" ? "Stays on this device." : status.state === "offline" || status.state === "error"
-      ? "Offline. Based syncs later." : "Saved on this device first.";
+    : status.state === "starting" ? "Opening…" : !available ? "No permanent storage. Open Based in a regular window."
+    : status.state === "offline" || status.state === "error" ? "Offline. Based syncs later." : "";
 
   function edit(text: string) {
     const next = { ...item, id: crypto.randomUUID(), text };
@@ -94,7 +93,7 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
   async function save() {
     if (locked.current || saved || (!mic && (blocked || (!audio && !item.text.trim())))) return;
     locked.current = true;
-    setBusy("Saving on this device…");
+    setBusy("Saving…");
     setProblem("");
     let recording = audio;
     try {
@@ -162,11 +161,12 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
     };
   });
 
+  const hint = problem || busy || (item.submitted ? "Not confirmed as saved. Try again." : message);
   return <section className="idea-window" aria-label="Capture idea" onKeyDown={e => e.stopPropagation()}>
-    {filing ? <Filing client={client} back={() => setFiling(false)} /> : saved ? <p role="status">Saved on this device. Find the idea in Inbox.</p> : <>
-      <p className="idea-hint" role={problem ? "alert" : "status"}>{problem || busy || (item.submitted ? "Not confirmed as saved. Try again." : message)}</p>
+    {filing ? <Filing client={client} back={() => setFiling(false)} /> : saved ? <p role="status">Saved to Inbox</p> : <>
+      {hint ? <p className="idea-hint" role={problem ? "alert" : "status"}>{hint}</p> : null}
       {mic ? <RecordingBlock recording compact status="recording">
-        <span className="t-desc">{paused ? "Paused" : "Microphone on"}</span>
+        <span className="t-desc">{paused ? "Paused" : "Recording"}</span>
         <span className="t-meta">{timecode(seconds)} / 5:00</span>
         <RecordingControls paused={paused} stop={() => void save()} toggle={() => {
           if (paused) mic.resume(); else mic.pause();

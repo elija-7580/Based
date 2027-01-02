@@ -116,10 +116,10 @@ function ObjectPickerContent({ client, title, subtitle, types, exclude = [], act
   return (
     <BasedDialog open onClose={onClose} title={title} {...(subtitle ? { subtitle } : {})} busy={busy} onSubmit={() => void choose(current)} {...(testID ? { testID } : {})}
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label={action} variant="primary" keys="Enter" busy={busy} disabled={!current} onClick={() => void choose(current)} /></>}>
-      <BasedField label="Search" labelHidden type="search" value={q} onChange={setQ} placeholder="Find a page, task, person, file, project, agent…" autoFocus onKeyDown={onKeyDown} />
+      <BasedField label="Search" labelHidden type="search" value={q} onChange={setQ} placeholder="Search" autoFocus onKeyDown={onKeyDown} />
       {pickError && <p role="alert">Couldn’t save. Check the connection and try again.</p>}
       {failed && <LoadProblem what="some results" retry={retry} />}
-      {loading ? <p role="status">Searching…</p> : failed && !hits.length ? null : hits.length === 0 ? <p className="t-desc">{q.trim() ? "Nothing found." : "Type to search."}</p> : (
+      {loading ? <p role="status">Searching…</p> : failed && !hits.length ? null : hits.length === 0 ? (q.trim() ? <p className="t-desc">Nothing found.</p> : null) : (
         <div className="backlinks-list object-picker-list" role="listbox" id={listID} aria-label="Results" aria-activedescendant={current ? `${listID}-${at}` : undefined}>
           {hits.map((h, i) => (
             <BasedLinkRow object={`${h.type}:${h.id}`} key={`${h.type}:${h.id}`} id={`${listID}-${i}`} option selected={i === at} label={h.title} meta={h.eventTime ? "Event · " + h.eventTime : objectNoun(h.type)}

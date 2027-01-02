@@ -97,7 +97,8 @@ test("Touch and hold: letting go opens the menu, dragging sorts, a sorted view o
   await expect(page.getByRole("menu")).toHaveCount(0);
   expect(await names(page)).toEqual(["Alpha", "Beta", "Gamma", "Delta"]);
 
-  const drop = async (name: string, onto: string) => { const [x, y] = await middle(row(page, onto)); await finger(row(page, name), [HOLD, { to: [x, y + 12] }]); };
+  // Erst messen, wenn die Zeile steht: nach dem Umsortieren gleitet sie noch an ihren Platz.
+  const drop = async (name: string, onto: string) => { await row(page, onto).click({ trial: true }); const [x, y] = await middle(row(page, onto)); await finger(row(page, name), [HOLD, { to: [x, y + 12] }]); };
   await drop("Alpha", "Gamma");
   await expect(page.locator(".row-ghost")).toHaveCount(0);
   expect(await names(page)).toEqual(["Alpha", "Beta", "Gamma", "Delta"]);
@@ -202,4 +203,20 @@ test("Inbox on a phone: touch and hold shows what a notification can do", async 
   await expect(menu).toBeVisible();
   await menu.getByRole("menuitem", { name: "Mark done" }).tap();
   await expect(page.locator(".inbox-row")).toHaveCount(0);
+});
+
+test.describe("Schmales Fenster mit Maus", () => {
+  test.use({ viewport: { width: 1280, height: 820 }, hasTouch: false, isMobile: false });
+  test("Nach dem Verkleinern steht jede Aufgabe auf einer Kante, ohne Platz für unsichtbare Werkzeuge", async ({ page }) => {
+    await ready(page);
+    await seedTasks(page);
+    await page.goto("/#tasks");
+    await expect(page.locator(".dbui-body").first()).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(rows(page)).toHaveCount(4);
+    await expect(page.locator(".dbui-view-pill")).toBeVisible();
+    await expect(page.locator(".dbui-list-tools:visible, .dbui-more-views:visible")).toHaveCount(0);
+    const starts = await rows(page).locator(".dbui-list-title").evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().left)));
+    expect(new Set(starts).size).toBe(1);
+  });
 });

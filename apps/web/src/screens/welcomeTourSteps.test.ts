@@ -47,7 +47,7 @@ describe("welcomeTour", () => {
     expect(tourStepText("data", mac).title).toBe("Your data stays on this Mac");
     expect(t).toMatch(/before it installs an update/);
     expect(t).toMatch(/every hour/);
-    expect(t).toMatch(/Export a page or the whole workspace/);
+    expect(t).toMatch(/A page or the whole workspace, as Markdown, HTML or a Based archive/);
     expect(t).toMatch(/hello@basednotes\.app/);
     expect(tourStepText("beta", mac).points.find((p) => p.keys === "Mod+Shift+B")).toBeTruthy();
     // BSD-646: ⇧⌘B schickt den Bericht mit einem Klick (BSD-632) – nicht mehr „saves a report“
@@ -63,26 +63,25 @@ describe("welcomeTour", () => {
     const web: TourEnv = { mac: false, meetings: false };
     expect(tourStepText("data", web).title).toBe("Your data stays on this device");
     expect(allText(web)).not.toMatch(/Mac|every hour|Help →/);
-    expect(tourStepText("beta", web).points[0]!.text).not.toMatch(/meeting/);
   });
 
-  it("sagt je Kanal, was es wirklich gibt: der volle Build hat Mail, Teilen und Sync über den eigenen Server", () => {
+  it("sagt je Kanal, was noch fehlt, und zählt nicht auf, was da ist", () => {
     for (const env of [mac, { mac: false, meetings: false }]) {
       const point = (channel: "dev" | "beta", title: string) => tourStepText("beta", env, channel).points.find((p) => p.title === title)!.text;
-      expect(point("dev", "In this beta")).toMatch(/own Based server also mail, sharing and sync/);
+      expect(tourStepText("beta", env, "dev").points.map((p) => p.title)).not.toContain("In this beta");
       expect(point("dev", "Not yet")).not.toMatch(/iPhone|sharing|iCloud/);
-      expect(point("beta", "In this beta")).not.toMatch(/mail|server|calendar/);
       expect(point("beta", "Not yet")).toMatch(/iPhone app and sharing/);
     }
   });
 
-  it("kurz: jeder Text höchstens zwei Sätze, keine Gedankenstriche", () => {
+  it("kurz: jeder Text höchstens zwei Sätze und 90 Zeichen, keine Gedankenstriche", () => {
     for (const env of [mac, { mac: false, meetings: false }]) {
       for (const s of ["welcome", "data", "meetings", "beta"] as const) {
         const t = tourStepText(s, env);
         for (const x of [t.lead, ...t.points.map((p) => p.text)]) {
           expect(x, x).not.toMatch(/ – | — /);
           expect(x.split(/(?<=[.?!])\s/).length, x).toBeLessThanOrEqual(3);
+          expect(x.length, x).toBeLessThanOrEqual(90);
         }
       }
     }

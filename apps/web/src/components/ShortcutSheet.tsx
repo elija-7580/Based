@@ -18,7 +18,7 @@ export function ShortcutSheet({ ai, onClose, commands }: { ai: boolean; onClose:
   }, [ai, query, label]);
   return (
     <BasedDialog open onClose={onClose} title="Keyboard shortcuts" width={760} testID="shortcut-sheet"
-      subtitle={`Hold ${isApple() ? "⌘" : "Ctrl"} anywhere to see the keys for where you are.`}>
+      subtitle={`Hold ${isApple() ? "⌘" : "Ctrl"} anywhere to see them in place.`}>
       <div className="keys-body">
         <BasedField label="Search shortcuts" labelHidden placeholder="Search shortcuts" value={query} onChange={setQuery} autoFocus />
         <BasedCheck label="Always show keyboard hints below lists" checked={pinned} onChange={value => {

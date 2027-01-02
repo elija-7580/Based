@@ -120,7 +120,7 @@ test("Busy-Loops von 300 ms und 1 s erscheinen mit Dauer, Aktivität, Ursache un
   await expect(page.getByTestId("diagnostics-log")).toContainText("main thread blocked for");
   if (browserName === "chromium") {
     // … und das ganze Log (gezeigte Zeilen) auf einmal
-    await page.getByRole("button", { name: /^Copy log \(\d+\)$/ }).click();
+    await page.getByRole("button", { name: "Copy log", exact: true }).click();
     const logText = await page.evaluate(() => navigator.clipboard.readText());
     expect(logText).toContain("main thread blocked for");
     expect(logText.split("\n").length).toBeGreaterThan(1);

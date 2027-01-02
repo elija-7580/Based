@@ -4,13 +4,15 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BasedButton, BasedCheck, BasedIconButton, BasedLinkRow } from "@based/ui/astryx";
 import { StatusCircle } from "@based/ui";
-import type { HomeList } from "@based/brain/home";
+import { HOME_FINISHED_MAX, type HomeItem, type HomeList } from "@based/brain/home";
 import type { SyncConfig } from "../worker/protocol.js";
 import { Icon } from "../icons.js";
 import { isGuest } from "../shell/guest.js";
-import { readLayout, updateLayout, type LayoutOptions } from "../shell/layoutOptions.js";
+import { readLayout, type LayoutOptions } from "../shell/layoutOptions.js";
 import { offerUndo } from "../shell/pageUndo.js";
 import { profileKey } from "../shell/profileKey.js";
+import { chooseHome } from "./dailyHome.js";
+import { sameNamed } from "./HomeList.js";
 import { deviceNode, syncConfig } from "../shell/storage.js";
 
 const labels = {
@@ -115,9 +117,7 @@ export function DailyLayoutPanel({ layout }: { layout: ReturnType<typeof useDail
     });
   };
   return <section className="layout-options daily-layout" data-testid="overview-layout">
-    <BasedCheck label="Daily Home on desktop" checked onChange={() => updateLayout({ daily: false })} />
-    <strong className="t-label">Your day</strong>
-    <p className="t-desc">Decisions stay first. Changes apply to this profile on this device.</p>
+    <BasedCheck label="Daily Home on desktop" checked onChange={() => chooseHome("classic")} />
     {!available && <p className="t-desc" role="status">A verified profile is needed to save this layout.</p>}
     {failed && <p className="t-desc" role="alert">Couldn’t save your layout. Changes last until you leave Home.</p>}
     <ol aria-label="Daily Home sections">
@@ -136,9 +136,11 @@ export function DailyLayoutPanel({ layout }: { layout: ReturnType<typeof useDail
 }
 
 /** Preview the same entries as All work without putting undated items on the calendar. */
-export function UndatedTasks({ list, onSelect, onAll }: { list: HomeList; onSelect: (key: string) => void; onAll: () => void }) {
+export function UndatedTasks({ list, onSelect, onAll, onDone }: { list: HomeList; onSelect: (key: string) => void; onAll: () => void; onDone?: ((item: HomeItem) => void) | undefined }) {
   const open = list.groups.find(g => g.id === "open")?.items;
   if (!open?.length) return null;
+  // Woher eine Aufgabe kommt, steht nur da, wo zwei gleich heißen.
+  const twins = sameNamed(open);
   return <section className="home-continue" aria-label={labels.undated} data-testid="home-undated">
     <header className="daily-needs-head">
       <h2 className="t-heading">{labels.undated}</h2>
@@ -146,7 +148,22 @@ export function UndatedTasks({ list, onSelect, onAll }: { list: HomeList; onSele
     </header>
     {open.slice(0, 3).map(item => item.kind === "more"
       ? <BasedButton key={item.key} label="Open all work" variant="ghost" onClick={onAll} />
-      : <BasedLinkRow key={item.key} label={item.title} icon={<StatusCircle state="open" size={16} />} meta={item.context}
-          onClick={() => onSelect(item.key)} />)}
+      : <BasedLinkRow key={item.key} label={item.title} icon={<StatusCircle state="open" size={16} />}
+          {...(twins.has(item.title) && item.context ? { meta: item.context } : {})} onClick={() => onSelect(item.key)}
+          action={onDone && item.canDone ? <BasedIconButton label={"Mark done: " + item.title} tooltip="Mark done" icon={<Icon name="check" size={16} />} onClick={() => onDone(item)} /> : undefined} />)}
+  </section>;
+}
+
+/** What agents finished in the last day, folded to one row. A row opens its preview (follow up, undo, done). */
+export function FinishedWork({ list, onSelect, onHistory }: { list: HomeList; onSelect: (key: string) => void; onHistory: () => void }) {
+  const [open, setOpen] = useState(false);
+  const items = list.groups.find(g => g.id === "finished")?.items ?? [];
+  if (!items.length) return null;
+  // The list stops at its limit, failures included: from there on the number is a minimum.
+  const cut = list.items.filter(item => item.group === "finished").length >= HOME_FINISHED_MAX;
+  return <section className="home-continue" aria-label="Finished work" data-testid="home-finished">
+    <BasedLinkRow label={items.length + (cut ? "+" : "") + " finished"} expanded={open} onClick={() => setOpen(v => !v)} icon={<StatusCircle state="done" size={16} />} />
+    {open && items.map(item => <BasedLinkRow key={item.key} label={item.title} {...(item.context ? { snippet: item.context } : {})} onClick={() => onSelect(item.key)} />)}
+    {open && cut && <BasedLinkRow label="All completed work" onClick={onHistory} />}
   </section>;
 }

@@ -9,8 +9,9 @@ import { useChatScroll } from "./useChatScroll.js";
 import { isGuest } from "../shell/guest.js";
 import { useModel } from "../ai/model.js";
 import { routeToHash } from "../shell/router.js";
-import { ModelState } from "../components/ModelState.js";
+import { ModelSetupButton, ModelState, useModelMissing } from "../components/ModelState.js";
 import { ContextRing } from "./ContextRing.js";
+import { contextReading } from "./contextReading.js";
 import { GithubReview } from "./GithubReview.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
 import { AreaActions } from "../shell/AreaActions.js";
@@ -49,6 +50,7 @@ import { BasedEmpty } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { keyLabel } from "../shell/keyHints.js";
 import { AiSettingsSection, PERMISSIONS, QuickModelSetup } from "./AiSettingsSection.js";
+import { DEFAULT_PERMISSION } from "./permissionChoices.js";
 import { ModelPicker } from "./ModelPicker.js";
 import { applyRow, modelChoices } from "./modelChoices.js";
 import { aiConfig, splitModelRef, type AiConfig, type ProviderKind } from "./aiConfig.js";
@@ -98,7 +100,6 @@ function ViewContextBar() {
   if (!s.context) return null;
   return (
     <div className="chat-context" role="group" aria-label="What Based sees" data-testid="chat-context">
-      <span className="t-meta chat-context-lead">Looking at</span>
       <BasedChip
         label={s.context.label} pressed={!s.dismissed} testID="chat-context-chip"
         tooltip={s.dismissed ? "Not sent with your message. Press to include it again." : s.context.key.startsWith("text:") ? "Based gets the text you marked. Press to leave it out." : "Based knows what you have open. Press to leave it out."}
@@ -226,8 +227,8 @@ export function ChatHistoryList({ client, chats, list, active = {}, current, onO
       ))}
     </BasedShowMore>}
     {/* Nur Mitschriften von Agenten: die Suche steht trotzdem da */}
-    {searching || pinned.length || recent.length ? null : <AreaSection label="Your chats" action={searchButton}><p className="t-desc chat-history-empty">No chats of your own yet.</p></AreaSection>}
-    {query.trim() || !agent.length ? null : <BasedShowMore items={agent} limit={reach(agent, 0)} noun="agent transcripts">
+    {searching || pinned.length || recent.length ? null : <AreaSection label="Your chats" action={searchButton}><p className="t-desc chat-history-empty">No chats yet.</p></AreaSection>}
+    {query.trim() || !agent.length ? null : <BasedShowMore items={agent} limit={reach(agent, 0)} noun="transcripts">
       {(shown) => shown.length > 0 ? <AreaSection label="Agent transcripts"><List density="compact">{shown.map(row)}</List></AreaSection> : null}
     </BasedShowMore>}
     {importer}
@@ -260,6 +261,8 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
   const s = useSyncExternalStore(controller.subscribe, controller.getState);
   const ai = useSyncExternalStore(config.subscribe, config.getState);
   const [comparing, setComparing] = useState(false);
+  /** How full the context of the main conversation is; only it knows its last turn. */
+  const [talkFilled, setTalkFilled] = useState<string>();
   const [githubOpen, setGithubOpen] = useState(0);
   const [github, setGithub] = useState({ text: "", n: 0 });
   const [setupKind, setSetupKind] = useState<ProviderKind>();
@@ -614,12 +617,9 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
 
   // Ohne Modell steht die Einrichtung einmal da: über dem Feld, neben der Modellwahl (25.12.2026). Vorher sagten es die
   // Mitte, ein Hinweis und die Wahl zugleich.
+  const modelMissing = useModelMissing(config) && !s.ready && !models.length;
   const needsSetup = !s.ready && mode === "page" && !compact && !serverMissing && !s.error && !modelState.checking && !models.length;
-  const empty = s.ready ? (
-    <BasedEmpty figure={<EmptyDesk area="chat" />} headingLevel={2} title="Ask Based" description="Ask about your workspace, draft a page or schedule a task." />
-  ) : needsSetup ? (
-    <BasedEmpty figure={<EmptyDesk area="chat" />} headingLevel={2} title="Ask Based" description="Ask about your workspace, draft a page or schedule a task." />
-  ) : null;
+  const empty = s.ready || needsSetup ? <BasedEmpty figure={<EmptyDesk area="chat" />} headingLevel={2} title="Ask Based" /> : null;
 
   const showSettings = pane === "settings";
   const wasSettings = useRef(false);
@@ -764,19 +764,22 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
     ...(writable ? { fork: (n: number) => { if (held(n)) fork(n); }, handedOver, savePage: (n: number, shown?: string) => { if (held(n)) report(saveAsPage(n, shown)); }, ...(brain ? { saveSkill: (n: number, shown?: string) => { if (held(n)) report(draftSkill(n, shown)); } } : {}) } : {}) };
   // Neben dem Inhalt steht über dem Gespräch mit dem Hauptagenten nur, was dazu gehört; die anderen Chats führt „More“.
   const inTalk = talk && mode === "panel" && !showHistory;
+  const own = !cli && !talk;
+  const filled = pane !== "chat" || cli || s.loading ? undefined : talk ? talkFilled : contextReading(s.events, config.activeModel()?.ref)?.label;
+  const usage = pane === "chat" ? [own && total, filled].filter(Boolean).join(" · ") : "";
   const moreItems: BasedMenuItem[] = [
     ...(inTalk ? [
       { label: "Other chats", onSelect: () => setPane("history") },
       { label: "New chat", onSelect: startNew },
     ] : []),
     ...(!cli && !talk && pane === "chat" ? [
-      { label: "Compare models…", description: "One question, two answers side by side", disabled: s.loading || s.running, onSelect: () => setComparing(true) },
-      { label: "Open GitHub link…", description: "Read an issue or pull request here", onSelect: () => { setGithub((g) => ({ ...g, text: draft })); setGithubOpen((n) => n + 1); } },
+      { label: "Compare models…", disabled: s.loading || s.running, onSelect: () => setComparing(true) },
+      { label: "Open GitHub link…", onSelect: () => { setGithub((g) => ({ ...g, text: draft })); setGithubOpen((n) => n + 1); } },
       ...(canHandOver ? [{ label: "Hand over a password or key…", description: "Agents can use it, the AI never sees it", onSelect: () => setHanding({}) }] : []),
     ] : []),
-    {},
-    ...(total && !cli && !talk && pane === "chat" ? [{ label: "Usage", description: `${total} in this chat`, disabled: true }] : []),
-    { label: "Chat settings…", description: "Models, providers and rules", onSelect: chatSettings },
+    ...(inTalk || (!cli && !talk && pane === "chat") ? [{}] : []),
+    ...(usage ? [{ label: "Usage", description: usage, disabled: true }] : []),
+    { label: "Chat settings…", onSelect: chatSettings },
   ];
   const saveSkill = async (d: SkillDraft) => {
     await brain!.client.saveSkill(d.name, d.description, d.body);
@@ -798,7 +801,7 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
   const talkInput = `${inputID}-main`;
   const goTo = (r: Route) => { if (history) history.navigate(r); else window.location.hash = routeToHash(r); };
   const talkView = <AnswerHooksContext.Provider value={PLAIN_ANSWER}><MainConversation client={client} chats={chats} compact={compact} inputID={talkInput} autoFocus={!untouched.current && !globalThis.document?.documentElement.hasAttribute("data-phone")}
-    context={context} onNavigate={goTo} onSetup={chatSettings} /></AnswerHooksContext.Provider>;
+    context={context} onNavigate={goTo} onSetup={chatSettings} onFilled={setTalkFilled} /></AnswerHooksContext.Provider>;
   const projects = agents?.projects.filter(p => p.data.status === "active" || p.id === projectID);
   const choices = <>
     {talkRow}
@@ -880,10 +883,10 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
           {pane === "chat" && !talk && <GithubReview text={draft} request={githubOpen} />}
           {switcher}
           {/* Dieselbe Ordnung wie in jedem Bereich (docs/design/elements.md): anlegen, dann „More“. */}
-          {/* BSD-300: Im leeren neuen Chat gibt es nichts neu anzufangen – Knopf aus statt ohne Wirkung. */}
+          {/* BSD-300: Im leeren neuen Chat gibt es nichts neu anzufangen, dort fehlt der Knopf. */}
           {showSettings ? <BasedButton label="Back to chat" variant="ghost" icon={<Icon name="back" size={16} />} onClick={() => setPane("chat")} />
-            : inTalk ? null : compact ? <BasedIconButton label="New chat" tooltip="New chat" icon={<Icon name="plus" size={18} />} disabled={nothingNew} onClick={startNew} />
-            : <BasedButton label="New chat" icon={<Icon name="plus" size={16} />} disabled={nothingNew} onClick={startNew} />}
+            : inTalk || nothingNew ? null : compact ? <BasedIconButton label="New chat" tooltip="New chat" icon={<Icon name="plus" size={18} />} onClick={startNew} />
+            : <BasedButton label="New chat" icon={<Icon name="plus" size={16} />} onClick={startNew} />}
           {showSettings ? null : <BasedMenu label="More" icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={moreItems} />}
           {size}{close}
         </span>
@@ -923,7 +926,6 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
                     const caption = attachedDocuments(w.text)?.caption ?? w.text;
                     return (
                       <li key={w.id} className="chat-queued">
-                        <span className="t-meta">Waiting</span>
                         <span className="chat-queued-text" title={caption}>{caption}</span>
                         <Button variant="ghost" label="Send now" onClick={() => controller.sendNow(w.id)} />
                         <IconButton variant="ghost" label="Remove waiting message" icon={<Icon name="close" size={14} />} onClick={() => controller.removeQueued(w.id)} />
@@ -986,19 +988,17 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
                   {!s.loading && <ContextRing events={s.events} selected={config.activeModel()?.ref} />}
                 </div>}
                 {showSettings ? null : needsSetup ? <div className="chat-setup" data-testid="chat-setup">
-                  <p className="t-desc">Draft now. Connect a model to send.</p>
                   <QuickModelSetup onChoose={kind => { setSetupKind(kind); setPane("settings"); }} />
-                  <BasedButton variant="ghost" label="Set up a model" onClick={openModelSettings} />
-                </div> : <ModelState context="chat" ready={s.ready} config={config} onSetup={openModelSettings} />}
+                </div> : <ModelState context="chat" inField ready={s.ready} config={config} onSetup={openModelSettings} />}
                 {config.needsApproval() && <BasedInlineStatus message="The server default uses a separately billed API."
                   action={<BasedButton variant="ghost" label="Review model" onClick={openModelPicker} />} />}
                 <Composer client={client} key={draftKey} draftKey={draftKey}
                   pictures={pictures} pictureRecipient={chatPictureRecipient(config.activeModel())} onDraftChange={onDraft}
                   showDetails={false}
-                  tools={writable ? <BasedIconButton label="Schedule" icon={<Icon name="calendar" size={16} />} onClick={() => schedule(draft)} /> : null}
+                  tools={writable && !showSettings ? <BasedIconButton label="Schedule" icon={<Icon name="calendar" size={16} />} onClick={() => schedule(draft)} /> : null}
                   inputID={inputID}
                   autoFocus={!untouched.current && !globalThis.document?.documentElement.hasAttribute("data-phone")}
-                  placeholder={!s.ready ? "Draft a message…" : s.running ? compact ? "Queue a message" : "Queue a message for when Based is done" : s.editing !== undefined ? "Edit your message" : compact ? "Ask Based · / for commands" : "Ask Based anything · / for commands"}
+                  placeholder={!s.ready ? "Draft a message…" : s.running ? "Queue a message" : s.editing !== undefined ? "Edit your message" : "Ask Based · / for commands"}
                   submitRequest={submitRequest}
                   onSubmit={submit}
                   busy={s.running}
@@ -1006,10 +1006,10 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
                   disabled={s.loading}
                   sendDisabled={(!s.ready || config.needsApproval()) && !worksWithoutModel(draft)}
                   list={<SlashMenu items={slash.items} active={slash.active} onPick={pickCommand} />}
-                  modelPicker={<>{!phone && scope}<ModelPicker config={config} testID="chat-model" short={compact ? "thinking" : undefined}
+                  modelPicker={<>{!phone && scope}{modelMissing ? (showSettings ? null : <ModelSetupButton onSetup={openModelSettings} />) : <ModelPicker config={config} testID="chat-model" brief short={compact ? "thinking" : undefined}
                     fallback={s.ready ? "Scripted" : modelState.checking ? "Checking…" : offline ? "Server offline" : "No model"}
-                    setup={{ label: offline ? "Sync & server…" : models.length ? "Manage models…" : serverMissing ? "Check sign-in…" : "Set up a model…", open: (kind) => { if (kind && !offline) setSetupKind(kind); openModelSettings(); } }} /></>}
-                  permission={<BasedPicker label="Permission" brief testID="chat-permission" options={permissionOptions} value={ai.settings.permission ?? "askEdits"}
+                    setup={{ label: offline ? "Sync & server…" : models.length ? "Manage models…" : serverMissing ? "Check sign-in…" : "Set up a model…", open: (kind) => { if (kind && !offline) setSetupKind(kind); openModelSettings(); } }} />}</>}
+                  permission={<BasedPicker label="Permission" brief testID="chat-permission" options={permissionOptions} defaultValue={DEFAULT_PERMISSION} value={ai.settings.permission ?? DEFAULT_PERMISSION}
                     onChange={(mode) => config.setPermission(mode as PermissionMode)} />}
                 />
               </div>

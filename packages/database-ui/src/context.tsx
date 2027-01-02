@@ -40,6 +40,8 @@ export const DBContext = createContext<DBContextValue | null>(null);
 /** Wie die Zeilen dieser Ansicht heißen (Einzahl, Mehrzahl), z. B. „task“/„tasks“ im Bereich Tasks. Standard „page“. */
 /** Die Suche der Ansicht leeren („Clear search“ an der leeren Liste). */
 export const ClearSearch = createContext<(() => void) | undefined>(undefined);
+/** Ob man hier filtern kann. In einer fertigen App hat der Ersteller gefiltert, eine leere Liste nennt das nicht. */
+export const OwnFilters = createContext(true);
 export const RowNoun = createContext<readonly [string, string] | undefined>(undefined);
 
 /** Ob ein Zeichen auf einer Tabellenzelle sofort ins Feld schreibt (Standard). Aus, wo Buchstaben Befehle des Bereichs

@@ -110,31 +110,29 @@ export function AppsStep({ client, steps, next, back, skip, onNavigate }: SetupP
   };
 
   return (
-    <SetupFrame step="apps" steps={steps} title="One memory for all of them" lead="Claude, Codex and Cursor can read and add to the same memory in Based."
+    <SetupFrame step="apps" steps={steps} title="One memory for all of them" lead={`Claude, Codex and Cursor can read your workspace and save memories. They can’t change your pages.${mac ? " They work while this app is open." : ""}`}
       back={back} leave={{ label: "Skip", onClick: skip }} next={{ label: "Continue", onClick: next }} forward={next}>
       <ul className="tour-points">
         {target || mac ? AI_APP_CLIENTS.map((c) => {
           const { used, first } = own(c.id, c.name), setup = made[c.id], shown = open === c.id && setup;
           // Eine alte Erinnerung sagt nicht, dass die App noch verbunden ist (Astra, E14-020). Am Mac ist eine neue nach dem Einrichten das einzige Zeichen.
           const on = !!used || (!target && !!first && !!setup && (first.createdAt ?? 0) >= setup.at);
-          const text = shown && !on ? whereToPaste(c.id, target ? "server" : "mac") : first ? `It saved a memory: “${first.title}”` : used ? "It can look things up here and save what it learns."
-            : "It reads your workspace and saves memories. It can’t change your pages.";
-          return <SetupRow key={c.id} testID={`setup-app-${c.id}`} mark={<ModelLogo model={c.id} size={20} />} title={c.name} text={mac && !shown && !first ? "It works with Based while this app is open." : text}
+          const text = shown && !on ? whereToPaste(c.id, target ? "server" : "mac") : first ? `It saved a memory: “${first.title}”` : undefined;
+          return <SetupRow key={c.id} testID={`setup-app-${c.id}`} mark={<ModelLogo model={c.id} size={20} />} title={c.name} text={text}
             aside={on ? <Connected /> : <BasedButton label={shown ? "New setup" : "Connect"} ariaLabel={shown ? `New setup for ${c.name}` : `Connect ${c.name}`} variant={shown ? "ghost" : "secondary"} busy={busy === c.id} disabled={!!busy} onClick={() => void connect(c.id)} />}>
             {shown && !on ? <>
               <Snippet>{setup.text}</Snippet>
               <span className="tour-actions">
                 <BasedButton label={setup.copied ? "Copied" : "Copy"} ariaLabel={`Copy the setup for ${c.name}`} variant="secondary" onClick={() => void copyText(setup.text).then((copied) => markCopied(c.id, setup.text, copied))} />
-                <span className="t-desc" role="status">{target ? `Waiting for ${c.name}. This row changes as soon as it asks Based something.` : `Then ask ${c.name}: “What do you know about me in Based?”`}</span>
+                <span className="t-desc" role="status">{target ? `Waiting for ${c.name} to ask Based something.` : `Then ask ${c.name}: “What do you know about me in Based?”`}</span>
               </span>
               {ownMemoryOff(c.id) ? <span className="t-desc">{ownMemoryOff(c.id)}</span> : null}
             </> : null}
           </SetupRow>;
         }) : (
-          <SetupRow testID="setup-apps-none" mark={<Icon name="sync" size={20} />} title="They need a place to meet" text={here.offered ? "Based runs a small server on this Mac for them. Only this Mac can reach it." : "Apps reach Based through your Mac or your own Based server. Set one up, then come back here."}
+          <SetupRow testID="setup-apps-none" mark={<Icon name="sync" size={20} />} title="Apps need a server" text={here.offered ? "A small one on this Mac. Only this Mac can reach it." : "The one in the Mac app, or your own Based server."}
             aside={here.offered ? <BasedButton label="Start on this Mac" variant="secondary" busy={here.busy} onClick={() => void here.start()} /> : <BasedButton label="Open Sync & server" variant="secondary" onClick={() => onNavigate({ name: "settings", page: "sync" })} />} />
         )}
-        <SetupRow mark={<Icon name="history" size={20} />} title="What happens then" text="Before an app answers, it can look here. Lasting facts it learns go here too, so the next app knows them. You see who saved what under Agents, Memory." />
       </ul>
       {error ?? here.error ? <p className="chat-error t-desc" role="alert">{error ?? here.error}</p> : null}
     </SetupFrame>

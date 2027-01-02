@@ -13,6 +13,7 @@ import { dictationProfile, type DictationProfile, type DictationTarget } from ".
 import { draftDictation, type DictationReceiver } from "./draftDictation.js";
 import { DictationMeter } from "./DictationMeter.js";
 import { syncConfig } from "../shell/storage.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import "./dictation.css";
 
 /** Darf das Feld den Fokus zurückholen? Nur, wenn er noch im Eingabebereich steht oder nirgends: wer schon anderswo tippt, schreibt dort weiter. */
@@ -27,6 +28,7 @@ const DENIED: Partial<Record<MacAccessKind, string>> = {
 };
 
 export function useDictation(field: RefObject<HTMLTextAreaElement | null>, update: (text: string) => void, disabled: boolean, scope?: string, client?: object, recipient?: string) {
+  const phone = useIsPhone();
   const workspace = useRef({});
   const key = client ?? workspace.current;
   const probe = useRef<AbortController | undefined>(undefined);
@@ -160,7 +162,7 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
       const found = canRecord && !browser ? await readyServer(check.signal, only).catch(() => undefined) : undefined;
       if (check.signal.aborted) return;
       if (!account.valid()) return reset();
-      if (!found && only) return help("Voice model unavailable. Check your connection or open Dictation settings.");
+      if (!found && only) return help("Voice model unavailable. Check your connection or change the voice settings.");
       if (!found && !speechInput(window)) return help(canRecord ? "Set up a voice model on your Based server." : "This browser cannot start dictation.");
       if (found?.local) setMac(found);
       setServer(found);
@@ -189,8 +191,8 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
     button: <span className="dictation-trigger"
       onContextMenu={e => { e.preventDefault(); configure(); }}
       onClickCapture={e => { if (e.shiftKey && !active) { e.stopPropagation(); configure(); } }}>
-      <BasedIconButton label="Dictation settings" icon={<Icon name="settings" size={18} />} disabled={disabled || active || state === "explain"} onClick={configure} />
-      <BasedIconButton label={label} tooltip={active ? label : "Dictate · Shift-click for language and voice settings"}
+      {phone && <BasedIconButton label="Dictation settings" icon={<Icon name="settings" size={18} />} disabled={disabled || active || state === "explain"} onClick={configure} />}
+      <BasedIconButton label={label} tooltip={active ? label : "Dictate · Shift-click for settings"}
       icon={<Icon name={recording ? "stop" : "mic"} size={18} />} disabled={disabled || state === "stopping" || state === "checking" || state === "explain"} testID="dictate"
       onClick={() => { if (active) session.stop(); else void start(); }} />
     </span>,

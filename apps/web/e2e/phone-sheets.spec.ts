@@ -202,7 +202,7 @@ test("Agenda von Home: Tage als Reiter, Gruppen, und zurück", async ({ page }) 
   const now = (await sheet(page, "panel"))!;
   expect(now.tabs!.choices).toHaveLength(7);
   expect(now.tabs!.choices[0]!.label).toBe("Today");
-  expect(now.sections.find((s) => s.title === "Needs you")!.count).toBe("4");
+  expect(now.sections.find((s) => s.title === "Needs you")!.items).toHaveLength(4);
   await act(page, "panel", "set", now.tabs!.id, now.tabs!.choices[1]!.id);
   await expect.poll(async () => (await sheet(page, "panel"))!.tabs!.choices[1]!.on).toBe(true);
   await call(page, "press", (await bars(page))!.back);

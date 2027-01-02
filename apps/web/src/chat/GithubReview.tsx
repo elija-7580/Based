@@ -89,6 +89,10 @@ function Review({ link }: { link: Link }) {
   if (!item) return <p role="status">Loading from GitHub…</p>;
   const failed = checks?.runs.filter(c => c.conclusion && !["success", "neutral", "skipped"].includes(c.conclusion)) ?? [];
   const pending = checks?.runs.filter(c => c.status !== "completed").length ?? 0;
+  const reviewers = item.requested_reviewers?.map(r => r.login).join(", "), labels = item.labels.map(l => l.name).join(" · ");
+  const checked = checks === null ? "Checks unavailable" : !checks ? "Loading checks…" : !checks.runs.length ? "" :
+    [failed.length ? failed.length + " unsuccessful" : "", pending ? pending + " pending" : "",
+      checks.total > checks.runs.length ? `first ${checks.runs.length} of ${checks.total} checks` : checks.runs.length === 1 ? "1 check" : checks.runs.length + " checks"].filter(Boolean).join(" · ");
   return <article className="gh-review">
     {link.pull && <BasedSwitcher label="Pull request" value={tab} onChange={setTab} items={[
       { id: "summary", label: "Summary" }, { id: "changes", label: "Changes +" + item.additions + " −" + item.deletions },
@@ -99,21 +103,19 @@ function Review({ link }: { link: Link }) {
     {tab === "summary" ? <>
       <div className="gh-status">
         {link.pull && <>
-          <div>Reviewers · {item.requested_reviewers?.map(r => r.login).join(", ") || "None requested"}</div>
-          <div className={failed.length ? "gh-minus" : ""}>{checks === null ? "Checks unavailable" : !checks ? "Loading checks…" :
-            !checks.runs.length ? "No checks" : [failed.length ? failed.length + " unsuccessful" : "", pending ? pending + " pending" : "",
-              checks.total > checks.runs.length ? `first ${checks.runs.length} of ${checks.total} checks` : checks.runs.length === 1 ? "1 check" : checks.runs.length + " checks"].filter(Boolean).join(" · ")}</div>
+          {reviewers && <div>Reviewers · {reviewers}</div>}
+          {checked && <div className={failed.length ? "gh-minus" : ""}>{checked}</div>}
           {failed.map((c,i) => <div key={i} className="gh-minus">{c.name} · {c.conclusion}</div>)}
         </>}
-        <div className="t-desc">{item.labels.map(l => l.name).join(" · ") || "No labels"}</div>
+        {labels && <div className="t-desc">{labels}</div>}
       </div>
       {item.body && <AgentText text={item.body} />}
-      <strong>Comments</strong>
-      {comments === null ? "Comments unavailable" : !comments ? "Loading…" : !comments.length ? "No comments yet" :
-        comments.map((c,i) => <section key={i}><strong>{c.user.login}</strong> · {new Date(c.created_at).toLocaleDateString()}<AgentText text={c.body} /></section>)}
+      {comments?.length === 0 ? null : <strong>Comments</strong>}
+      {comments === null ? "Comments unavailable" : !comments ? "Loading…" :
+        comments.map((c,i) => <section key={i}><strong>{c.user.login}</strong> · {new Date(c.created_at).toLocaleDateString("en-US")}<AgentText text={c.body} /></section>)}
       {comments?.length === 50 && <span>Showing the first 50 comments.</span>}
     </> : files === null ? "File changes unavailable" : !files ? "Loading changes…" : <>
-      <span>{files.length} of {item.changed_files} files</span>
+      {files.length !== item.changed_files && <span>{files.length} of {item.changed_files} files</span>}
       {files.map(f => <section key={f.filename}>
         <strong>{f.filename}</strong> <span className="gh-plus">+{f.additions}</span> <span className="gh-minus">−{f.deletions}</span>
         {f.patch ? <pre>{f.patch.split("\n").map((line,i) => <span key={i} className={line.startsWith("+") ? "gh-plus" : line.startsWith("-") ? "gh-minus" : ""}>{line}{"\n"}</span>)}</pre> : <p>Diff unavailable</p>}

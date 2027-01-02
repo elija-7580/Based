@@ -48,6 +48,7 @@ function setup(strict = false) {
     showDetails={false} onSubmit={text => submit(project, text)} />;
   const show = (...views: ReturnType<typeof view>[]) => flushSync(() => root.render(strict ? <StrictMode>{views}</StrictMode> : <>{views}</>));
   const field = (id: string) => host.querySelector<HTMLTextAreaElement>("#" + id)!;
+  const settings = (id: string) => flushSync(() => field(id).closest(".composer")!.querySelector('[data-testid="dictate"]')!.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true })));
   const click = (id: string, selector: string) => flushSync(() => field(id).closest(".composer")!.querySelector<HTMLButtonElement>(selector)!.click());
   const type = (id: string, text: string) => flushSync(() => {
     const input = field(id);
@@ -70,7 +71,7 @@ function setup(strict = false) {
   const end = (id: string) => click(id, '[data-testid="dictate"]');
   const finish = (words: string) => flushSync(() => voice.recordDictation.mock.calls[0]![2].finish(words));
   const send = (id: string) => flushSync(() => { field(id).form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
-  return { view, show, field, click, type, start, pick, end, finish, send, first, second, submit, abort, stop, host, store };
+  return { view, show, field, settings, click, type, start, pick, end, finish, send, first, second, submit, abort, stop, host, store };
 }
 
 it.each([false, true])("hands off Home, panel and full view with one insertion at the original selection (Strict Mode %s)", async strict => {
@@ -186,14 +187,14 @@ it("remembers just the approved destination for this device and account after re
   expect(voice.recordDictation).toHaveBeenCalledTimes(2);
   device.mockReturnValue("first-workspace");
   t.show(t.view("panel"));
-  t.click("panel", '[aria-label="Dictation settings"]');
+  t.settings("panel");
   await vi.waitFor(() => expect(t.host.textContent).toContain("Forget choice"));
   await t.pick("panel", "English");
   t.click("panel", ".dictation-status button");
   expect(voice.recordDictation.mock.calls[2]![1]).toBe("en");
   t.end("panel");
   flushSync(() => voice.recordDictation.mock.calls[2]![2].finish(""));
-  t.click("panel", '[aria-label="Dictation settings"]');
+  t.settings("panel");
   await vi.waitFor(() => expect(t.host.textContent).toContain("Forget choice"));
   flushSync(() => Array.from(t.host.querySelectorAll("button")).find(b => b.textContent === "Forget choice")!.click());
   reopen();

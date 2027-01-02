@@ -23,9 +23,9 @@ export function AddMailConnection(props: { google?: boolean; /** Mit `google`: a
     window.location.hash = routeToHash({ name: "settings", page: "sync" });
   };
   return <div className="mail-form">
-    <p className="t-desc">{s.error || (local ? "Mail runs through Based's local server on this Mac, so your password and your mail stay here."
+    <p className="t-desc">{s.error || (local ? "Mail needs the local server. Your password and your mail stay on this Mac."
       : s.availability === "server-too-old" ? "Mail requires a server update."
-      : "Mail runs through a Based server. Connect yours first, then come back here. The Mac app can also run one locally.")}</p>
+      : "Mail needs a Based server. The Mac app can run one.")}</p>
     <div className="mail-form-actions">
       <BasedButton variant="ghost" label="Back" onClick={props.onCancel} />
       {local ? <BasedButton variant="primary" label="Turn on local server" busy={s.serverStarting} onClick={() => void store.startServer()} />

@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
+import { classicHome } from "./classic-home.js";
+
+// This spec is about the classic Home; Daily Home has its own (daily-home.spec.ts).
+test.beforeEach(({ context }) => classicHome(context));
 
 // Abnahme Runde 2 (22.12.2026), B4 und A9:
 //   · Eine Aufgabe lässt sich in der Vorschau auf Home einem Agenten oder Squad geben („Assign“, Taste W) und wieder

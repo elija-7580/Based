@@ -162,9 +162,8 @@ export function useInvite(m: MailMessage, store: MailStore, client: StoreClient 
   const state = invite.method === "cancel" ? `${host ?? "The organizer"} cancelled this event.`
     : invite.later === "cancelled" ? "This event was cancelled later." : invite.later ? "A newer message changes this event."
     : [invite.answer && !again ? SAID[invite.answer] : undefined,
-      linked || unlinked ? "It is in your Based calendar." : twin ? `It is already in ${twin.calendarID === LOCAL_CALENDAR.id ? "your Based calendar" : twin.calendar ? `“${twin.calendar}”` : "your calendar"}.` : undefined,
+      unlinked ? "It is in your Based calendar." : linked ? undefined : twin ? `It is already in ${twin.calendarID === LOCAL_CALENDAR.id ? "your Based calendar" : twin.calendar ? `“${twin.calendar}”` : "your calendar"}.` : undefined,
       linked && invite.repeats && !invite.recurrence ? "Only the first date was added." : undefined,
-      invite.answer !== "declined" && !past && events && !clash && !alike ? linked || unlinked || twin ? undefined : "Nothing else is planned then." : undefined,
       past ? "This event is over." : undefined].filter(Boolean).join(" ");
   const overlap = (alike || clash) && invite.method !== "cancel" && !invite.later && invite.answer !== "declined" && !past
     ? [alike ? `Another “${alike.title}” starts at the same time.` : undefined, clash && clash !== alike ? `Overlaps with “${clash.title}”.` : undefined].filter(Boolean).join(" ") : undefined;

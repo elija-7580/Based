@@ -163,7 +163,7 @@ test("A5: Ablage einrichten, Idee sichern, der Server arbeitet sie aus und legt 
   await page.goto("/#notifications");
   await row("Loyalty card for regulars").click();
   const status = page.locator(".inbox-idea");
-  await expect(status).toContainText("Automatic filing is off, so this stays in Inbox.");
+  await expect(status).toContainText("Automatic filing is off.");
   // Die Größen- und Themenprüfung lädt neu. WebKit behält in Playwright ohne festes Profil den lokalen Speicher nicht
   // (andere Specs nehmen dafür `launchPersistentContext`); die noch nicht abgeglichene Idee wäre danach weg.
   if (browserName === "chromium") await polish(page, "r2-kette-a5-ohne-regel", () => status, async () => {
@@ -197,5 +197,5 @@ test("A5: Ablage einrichten, Idee sichern, der Server arbeitet sie aus und legt 
   // Die frühere Idee bleibt, wo sie ist: die Zustimmung gilt ab der Einrichtung.
   await page.goto("/#notifications");
   await row("Loyalty card for regulars").click();
-  await expect(status).toContainText("Saved before idea filing was turned on");
+  await expect(status).toContainText("Saved before automatic filing was turned on");
 });

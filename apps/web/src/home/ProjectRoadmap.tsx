@@ -14,6 +14,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
 import { formatDay, parseDay } from "./milestoneDay.js";
+import "./projects.css";
 
 const STATE: Record<domain.MilestoneState, string> = { done: "Done", onTrack: "On track", late: "Late" };
 const row = { display: "flex", alignItems: "center", gap: "var(--space-2)", minWidth: 0 } as const;
@@ -21,16 +22,13 @@ const grow = { flex: 1, minWidth: 0 } as const;
 
 type Editing = { mode: "add" } | { mode: "rename" | "date"; milestone: domain.RoadmapMilestone } | { mode: "remove"; milestone: domain.RoadmapMilestone };
 
-export function ProjectRoadmap({ client, projectID, projectName, writable, refresh, hasTasks, onOpenTask, onOpenTimeline, onRoad }: {
-  client: StoreClient; projectID: string; projectName: string; writable: boolean;
+export function ProjectRoadmap({ client, projectID, writable, refresh, onOpenTask, onOpenTimeline }: {
+  client: StoreClient; projectID: string; writable: boolean;
   /** Ändert sich, wenn Aufgaben oder das Projekt sich geändert haben: dann neu lesen. */
   refresh: unknown;
-  hasTasks: boolean;
   onOpenTask: (id: string) => void;
   /** Zum Gantt mit Abhängigkeiten im Bereich Tasks; fehlt, solange das Projekt dort keine Aufgaben hat. */
   onOpenTimeline?: (() => void) | undefined;
-  /** Die gelesene Roadmap für den Kopf der Projektseite (nächster Meilenstein in „Progress“). */
-  onRoad?: ((road: domain.ProjectRoadmap | undefined) => void) | undefined;
 }) {
   const [road, setRoad] = useState<domain.ProjectRoadmap>();
   const [rev, setRev] = useState(0);
@@ -50,7 +48,7 @@ export function ProjectRoadmap({ client, projectID, projectName, writable, refre
   }, []);
   useEffect(() => {
     let live = true;
-    client.agents<domain.ProjectRoadmap | undefined>({ op: "projectRoadmap", id: projectID, nowMs: Date.now() }).then((r) => { if (live) { setRoad(r); setFailed(false); onRoad?.(r); } }, () => { if (live) setFailed(true); });
+    client.agents<domain.ProjectRoadmap | undefined>({ op: "projectRoadmap", id: projectID, nowMs: Date.now() }).then((r) => { if (live) { setRoad(r); setFailed(false); } }, () => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [client, projectID, refresh, rev, day]);
 
@@ -92,14 +90,15 @@ export function ProjectRoadmap({ client, projectID, projectName, writable, refre
       }} />
   );
 
-  // Ohne Meilenstein und ohne Schreibrecht gibt es nichts zu zeigen
+  // Ohne Meilenstein bleibt vom Abschnitt nur, was man hier tun kann, ohne Schreibrecht nichts.
+  const empty = road.milestones.length === 0 && editing?.mode !== "add";
   if (road.milestones.length === 0 && !writable && !editing) return failure;
   return (
-    <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }} aria-label="Roadmap" data-testid="project-roadmap">
+    <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }} aria-label="Roadmap" data-testid="project-roadmap" data-empty={empty && !failed && !error ? "" : undefined}>
       <span style={{ ...row, flexWrap: "wrap" }}>
-        <h2 className="t-section" style={grow}>Milestones</h2>
+        {road.milestones.length ? <h2 className="t-section" style={grow}>Milestones</h2> : null}
+        {writable && editing?.mode !== "add" ? <BasedButton variant="ghost" label="Add milestone" {...(empty ? { icon: <Icon name="plus" size={20} /> } : {})} onClick={() => void start({ mode: "add" })} /> : null}
         {onOpenTimeline ? <BasedButton variant="ghost" label="Open timeline" onClick={onOpenTimeline} /> : null}
-        {writable && editing?.mode !== "add" ? <BasedButton variant="ghost" label="Add milestone" onClick={() => void start({ mode: "add" })} /> : null}
       </span>
       {editing?.mode === "add" ? form(editing) : null}
       {road.milestones.length === 0 ? null : (
@@ -110,10 +109,10 @@ export function ProjectRoadmap({ client, projectID, projectName, writable, refre
             if (editing && (editing.mode === "rename" || editing.mode === "date") && editing.milestone.id === m.id) return <li key={m.id} style={{ paddingBlock: "var(--space-2)" }}>{form(editing)}</li>;
             return (
               <li key={m.id} data-testid="roadmap-milestone" data-state={m.state} style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-                <span style={row}>
+                <span style={row} className={writable ? "quiet-menu-row" : undefined}>
                   <span style={grow}>
                     <BasedLinkRow label={m.name} icon={chevron(isOpen)} expanded={isOpen} onClick={() => toggle(m.id)}
-                      meta={[formatDay(m.day), m.total ? `${m.done}/${m.total}` : undefined, STATE[m.state]].filter(Boolean).join(" · ")} />
+                      meta={[formatDay(m.day), m.total ? `${m.done}/${m.total}` : undefined, m.state === "onTrack" ? undefined : STATE[m.state]].filter(Boolean).join(" · ")} />
                   </span>
                   {writable ? <BasedMenu label={`More for ${m.name}`} icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[
                     { label: "Rename…", onSelect: () => void start({ mode: "rename", milestone: m }) },
@@ -125,7 +124,7 @@ export function ProjectRoadmap({ client, projectID, projectName, writable, refre
                     { label: "Remove…", danger: true, onSelect: () => void start({ mode: "remove", milestone: m }) },
                   ]} /> : null}
                 </span>
-                {isOpen ? tasks(m, hasTasks ? `No tasks are due by ${formatDay(m.day)}.` : `Tasks of ${projectName} with a due date up to ${formatDay(m.day)} appear here.`, `Tasks for ${m.name}`) : null}
+                {isOpen ? tasks(m, `No tasks are due by ${formatDay(m.day)}.`, `Tasks for ${m.name}`) : null}
               </li>
             );
           })}
@@ -167,7 +166,7 @@ function MilestoneForm({ editing, onSave, onClose }: {
       <BasedField label="Name" value={name} onChange={setName} autoFocus={editing.mode !== "date"} required placeholder="Beta is out"
         {...(tried && !name.trim() ? { error: "Give the milestone a name." } : {})} />
       <BasedField label="Date" value={date} onChange={setDate} autoFocus={editing.mode === "date"} required placeholder="YYYY-MM-DD" onEnter={save}
-        hint="Tasks due on or before this day count toward the milestone."
+        hint="Tasks due by this day count toward it."
         {...(tried && !day ? { error: "Enter a date like 2027-01-31." } : {})} />
       {error ? <p role="alert" className="t-desc">{error}</p> : null}
     </BasedInlineForm>

@@ -305,13 +305,14 @@ test("Feedback 17. 11.: ohne Transkription aufnehmen, später einrichten → „
   await expect(block(page).getByRole("button", { name: "Transcribe recording" })).toHaveCount(0);
 });
 
-// Einstellungen → Meeting notes: im Browser ohne Server steht, was fehlt – kein Knopf, der ins Leere führt.
+// Einstellungen → Meeting notes: im Browser ohne Server steht, was fehlt und der Knopf dorthin – keiner, der ins Leere führt.
 test("Feedback 17. 11.: Einstellungen nennen den fehlenden Schritt für die Transkription", async ({ page, browserName }) => {
   await page.goto("/#prefs-meetings");
   await expect(page.getByTestId("settings-page")).toBeVisible();
   const section = page.getByTestId("settings-section-meetings");
   await expect(section).toContainText("Transcription");
-  await expect(section).toContainText("Needs a Based server that offers transcription. Connect one in Sync & server.");
+  await expect(section).toContainText("Needs a Based server with transcription.");
+  await expect(section.getByRole("button", { name: "Open Sync & server" })).toBeVisible();
   await expect(section.getByRole("button", { name: /Download model|Check again|Remove model/ })).toHaveCount(0);
   if (SHOTS && browserName === "chromium") {
     await page.setViewportSize({ width: 1280, height: 820 });
@@ -380,7 +381,7 @@ test("Elija 17.11.: Einstellungen – Modell wählen, laden mit Fortschritt, ber
   // vorausgewählt: Balanced (small); nichts wird von selbst geladen
   const pick = (label: RegExp | string) => section.getByRole("button", { name: label });
   await expect(pick("Balanced · 488 MB")).toBeVisible();
-  await expect(section).toContainText("Download a speech model once from huggingface.co");
+  await expect(section).toContainText("Downloads a speech model once from huggingface.co");
   expect(posts).toEqual([]);
   await shot("choose");
   await section.getByRole("button", { name: "Download", exact: true }).click();
@@ -389,7 +390,8 @@ test("Elija 17.11.: Einstellungen – Modell wählen, laden mit Fortschritt, ber
   expect(posts).toEqual([{ action: "download", id: "whisper-small" }]);
   await shot("downloading");
   hold = false;
-  await expect(section).toContainText("Ready with Balanced.", { timeout: 10_000 });
+  await expect(section).toContainText("On your server.", { timeout: 10_000 });
+  await expect(section).not.toContainText("Ready");
   await expect(pick("Balanced · 488 MB · downloaded")).toBeVisible();
   await expect(section.getByRole("button", { name: "Remove" })).toBeVisible();
   await shot("ready");
@@ -408,7 +410,8 @@ test("Elija 17.11.: Einstellungen – Modell wählen, laden mit Fortschritt, ber
   await pick(/Best/).click();
   await page.getByRole("menuitem", { name: /Balanced/ }).click();
   await section.getByRole("button", { name: "Use this model" }).click();
-  await expect(section).toContainText("Ready with Balanced.");
+  await expect(section).toContainText("On your server.");
+  await expect(section.getByRole("button", { name: "Use this model" })).toHaveCount(0);
   await section.getByRole("button", { name: "Remove" }).click();
   await expect(section.getByRole("button", { name: "Download", exact: true })).toBeVisible();
   expect(posts.at(-1)).toEqual({ action: "remove", id: "whisper-small" });

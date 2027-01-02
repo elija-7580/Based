@@ -17,7 +17,7 @@ export function NotifyDeviceSection() {
 
 export function NotifyMoreSection({ navigate }: SettingsSectionProps) {
   return <LinkRows label="Related settings" links={[
-    { id: "inbox", label: "Open Inbox", hint: "Everything Based has told you so far.", icon: "inbox", onOpen: () => navigate({ name: "notifications" }) },
-    { id: "agent-work", label: "What agents may do alone", hint: "Decides how often an approval reaches you.", icon: "agent", onOpen: () => navigate({ name: "settings", page: "agent-work" }) },
+    { id: "inbox", label: "Open Inbox", icon: "inbox", onOpen: () => navigate({ name: "notifications" }) },
+    { id: "agent-work", label: "What agents may do alone", icon: "agent", onOpen: () => navigate({ name: "settings", page: "agent-work" }) },
   ]} />;
 }

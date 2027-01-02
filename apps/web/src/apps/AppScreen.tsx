@@ -48,10 +48,13 @@ function Screen(p: Props) {
   if (failed) return <div className="content"><LoadProblem what="this app" retry={retry} /></div>;
   if (!store) return <div className="screen-loading" role="status" aria-label="Loading app" />;
   const app = appInfo(store, p.appID);
-  if (!app || store.blocks.get(p.appID)?.trashedAt !== undefined) return (
-    <div className="content"><BasedEmpty icon={<Icon name="apps" size={20} />} headingLevel={2} title="This app was deleted" description="You can restore it from the list of your apps."
-      action={{ label: "Show apps", onClick: () => p.onNavigate({ name: "apps" }) }} /></div>
-  );
+  if (!app || store.blocks.get(p.appID)?.trashedAt !== undefined) {
+    const list = { label: "Show apps", onClick: () => p.onNavigate({ name: "apps" }) };
+    return (
+      <div className="content"><BasedEmpty icon={<Icon name="apps" size={20} />} headingLevel={2} title="This app was deleted"
+        {...(app && p.state.status.state !== "readonly" ? { action: { label: "Restore", onClick: () => void changeApp(p.client, { op: "restore", id: p.appID }, "App restored") }, secondary: list } : { action: list })} /></div>
+    );
+  }
   return <Loaded {...p} store={store} app={app} />;
 }
 
@@ -128,8 +131,8 @@ function Loaded({ client, state, store, app, pageID, rowID, onSettle, onNavigate
           </div> : null}
           <div className="app-panes">
             {listShown ? <ListPane key={page!.id} store={store} db={listDB} view={view} rows={rows} search={search} onSearch={setSearch} name={listName} rowID={current} readOnly={readOnly} onPick={pick} opens={!split} adding={adding} onAdding={setAdding} /> : null}
-            {pageShown && listDB && !rows.length && !row && !editing ? <main className="app-main" data-testid="app-page">
-              <BasedEmpty icon={<Icon name="plus" size={20} />} headingLevel={2} title={`Nothing in ${listName} yet`} description="Add the first entry, and everything about it shows up here."
+            {pageShown && listDB && !rows.length && !search && !row && !editing ? <main className="app-main" data-testid="app-page">
+              <BasedEmpty icon={<Icon name="plus" size={20} />} headingLevel={2} title={`Nothing in ${listName} yet`}
                 {...(readOnly ? {} : { action: { label: "Add entry", onClick: () => setAdding(true) } })} />
             </main> : pageShown ? <main className="app-main" data-testid="app-page" data-row={row ? "" : undefined}>
               {row ? <header className="app-row-head">
@@ -137,7 +140,7 @@ function Loaded({ client, state, store, app, pageID, rowID, onSettle, onNavigate
                 <h2 className="t-heading">{row.title}</h2>
                 <BasedButton label="Open page" variant="ghost" onClick={() => onOpenPage(row.id)} />
               </header> : null}
-              <Blocks {...{ client, store, page, row, readOnly, onNavigate, onOpenPage, editing, selected, select, edit }} onDropNew={(key, to) => { const a = ADDABLE.find((x) => x.key === key); if (a) void add(a, to); }} />
+              <Blocks {...{ client, store, page, row, readOnly, onNavigate, onOpenPage, editing, selected, select, edit }} onEdit={toggle} onDropNew={(key, to) => { const a = ADDABLE.find((x) => x.key === key); if (a) void add(a, to); }} />
             </main> : !page ? <main className="app-main"><BasedEmpty icon={<Icon name="apps" size={20} />} headingLevel={2} title="This app has no pages" {...(readOnly ? {} : { action: { label: "Add page", onClick: () => { setEditing(true); void addPage(); } } })} /></main> : null}
             {editing && page ? <EditPanel {...{ store, app, page, block, databases, tab, edit, onOpenPage }} onTab={setTab} onSelect={select} onAdd={(a) => void add(a)} onAddPage={() => void addPage()} onOpenPageOf={openPageOf}
               onDragAdd={(e, a) => { e.dataTransfer.setData(DRAG, "new:" + a.key); e.dataTransfer.effectAllowed = "copyMove"; }} /> : null}
@@ -161,9 +164,10 @@ interface BlocksProps {
   select: (id: string | undefined) => void;
   edit: (...edits: AppEdit[]) => Promise<boolean>;
   onDropNew: (key: string, to: number) => void;
+  onEdit: () => void;
 }
 
-function Blocks({ page, editing, selected, select, edit, onDropNew, ...rest }: BlocksProps) {
+function Blocks({ page, editing, selected, select, edit, onDropNew, onEdit, ...rest }: BlocksProps) {
   const { store, readOnly } = rest;
   const grid = useRef<HTMLDivElement>(null);
   const [drop, setDrop] = useState<{ id: string; after: boolean }>();
@@ -217,7 +221,7 @@ function Blocks({ page, editing, selected, select, edit, onDropNew, ...rest }: B
   if (!blocks.length) return (
     <div className="app-blank" data-drop={drop ? "" : undefined} onDragOver={(e) => { if (editing && e.dataTransfer.types.includes(DRAG)) e.preventDefault(); }} onDrop={dropped}>
       <BasedEmpty icon={<Icon name="apps" size={20} />} headingLevel={2} title="Nothing on this page yet"
-        description={editing ? "Choose a block on the right, or drag it here." : readOnly ? "Blocks show up here once someone adds them." : "Choose Edit app to add your databases, mail, calendar and tasks."} />
+        {...(editing ? { description: "Choose a block or drag it here." } : readOnly ? {} : { action: { label: "Edit app", onClick: onEdit } })} />
     </div>
   );
   return (

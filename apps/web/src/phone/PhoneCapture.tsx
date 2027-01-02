@@ -118,8 +118,8 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const client = editorClient();
   const [panel, show] = useState<Panel>();
   const [voice, setVoice] = useState<Voice>();
-  const [filed, setFiled] = useState(false);
-  const held = !!panel || !!voice || filed;
+  const [filed, setFiled] = useState<"Note" | "Voice note">();
+  const held = !!panel || !!voice || !!filed;
   useEffect(() => onHeld?.(held), [held, onHeld]);
   const shown = useRef<Panel | undefined>(undefined);
   shown.current = panel;
@@ -240,7 +240,9 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       if (chosen) { setPicked(undefined); await dropFile(); }
       else if (item.file) await forgetVoice(item).catch(() => {});
       if (item.text || chosen) { passed.current = true; unsent.acknowledge(stored(typed as typeof note, mark.current)); mark.current = undefined; setNote(textDraft("")); setUnkept({ text: false, file: false }); }
-      show("saved");
+      // Eine getippte Notiz ist fertig: kurzer Hinweis statt eines Blatts. Eine gerettete Aufnahme will man noch hören.
+      if (native || item.file) show("saved");
+      else { close(); setFiled("Note"); }
       feel("success");
     } catch (e) {
       const reason = e instanceof Error ? e.message : "Couldn’t save this note.";
@@ -276,7 +278,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       // The note is in Inbox. A failed cleanup of the device copy must not read as "not saved".
       await forgetVoice(item).catch(() => {});
       setVoice(undefined);
-      setFiled(true);
+      setFiled("Voice note");
       // Während der Aufnahme schaltet iOS die Haptik stumm; erst hier kommt sie wieder an.
       feel("success");
     } catch (e) {
@@ -320,7 +322,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     missed.current = undefined;
     const request = new AbortController();
     permission.current = request;
-    setFiled(false);
+    setFiled(undefined);
     setVoice("starting");
     feel("medium");
     try {
@@ -423,7 +425,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const play = (data?: NotificationData) => data?.captureFile?.mime?.startsWith("audio/")
     ? <Playback key={data.captureFile.id} client={client} file={data.captureFile} /> : null;
   const line = <>
-    {queued && !native ? <section className="phone-pending">
+    {inbox && pending.length && !native ? <section className="phone-pending">
       <BasedNavRow label={queueTitle} count={pending.length} testID="phone-pending" onClick={() => show("queue")} />
     </section> : null}
     {writable && openRecording ? <section className="phone-capture">
@@ -439,8 +441,8 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   </>;
   return <>
     {slot ? createPortal(line, slot) : voice ? <div className="phone-capture-free">{line}</div> : null}
-    <BasedToast open={filed && !voice} onClose={() => setFiled(false)} testID="phone-voice-saved"
-      action={<BasedButton variant="ghost" label="Open" onClick={() => { setFiled(false); openInbox(); }} />}>Voice note saved to Inbox</BasedToast>
+    <BasedToast open={!!filed && !voice} onClose={() => setFiled(undefined)} testID="phone-voice-saved"
+      action={<BasedButton variant="ghost" label="Open" onClick={() => { setFiled(undefined); openInbox(); }} />}>{`${filed} saved to Inbox`}</BasedToast>
     {panel && !native ? <BasedDialog open testID="phone-note" busy={busy} form title={panel === "text" ? (status?.persistent ? "Quick note" : "Temporary note") : panel === "queue" ? queueTitle : panel === "error" ? "No recording" : panel === "retry" ? "Not saved yet" : panel === "discard" ? "Discard note" : "Inbox"}
       onClose={close} {...(panel === "text" ? { onSubmit: submit } : {})}
       actions={panel === "text" ? <BasedButton variant="primary" label="Save" disabled={!text.trim()} onClick={submit} />
@@ -452,14 +454,11 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
             <BasedButton variant="ghost" label="Discard…" onClick={() => show("discard")} />
             <BasedButton variant="primary" label="Retry" onClick={() => void save(draft.current!)} />
           </>
-        : panel === "error" ? <>
-            <BasedButton variant="secondary" label="Write a note" onClick={() => show("text")} />
-            <BasedButton variant="primary" label="Done" onClick={close} />
-          </>
-        : !busy ? <BasedButton variant="primary" label="Done" onClick={close} /> : null}>
+        : panel === "error" ? <BasedButton variant="secondary" label="Write a note" onClick={() => show("text")} />
+        : !busy && panel !== "queue" ? <BasedButton variant="primary" label="Done" onClick={close} /> : null}>
       {temporary && panel !== "text" ? <span role="alert">Temporary storage. Notes may disappear on reload.</span> : null}
       {panel === "text" && !text && !picked && !fetching ? <span hidden ref={emptyNoteBack(close)} /> : null}
-      {panel === "text" ? <BasedTextArea label="Note" value={text} onChange={edit} autoFocus /> : null}
+      {panel === "text" ? <BasedTextArea label="Note" labelHidden value={text} onChange={edit} autoFocus /> : null}
       {panel === "saving" ? <span role="status">Saving…</span> : null}
       {panel === "error" || panel === "retry" ? <span role="alert">{error}</span> : null}
       {panel === "discard" ? <span>This removes the unsaved draft from this screen.</span> : null}
@@ -476,7 +475,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
         <section key={id} className="phone-note-row" aria-label={data.title}>
           <BasedNavRow label={data.title} onClick={() => { if (data.target?.type === "page") { close(); openPage(data.target.id); } }} />
           {play(data)}
-          {receipt(data)}
+          {filing(data).label === queueTitle ? null : receipt(data)}
           {data.captureFiling && (data.captureIdea || data.captureFile?.mime?.startsWith("audio/")) ? <small>{copied(data.captureFiling)}</small> : null}
         </section>
       )) : null}

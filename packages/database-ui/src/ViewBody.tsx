@@ -3,7 +3,7 @@
 import { memo, useContext, useMemo } from "react";
 import type { DatabaseView, QueryResult } from "@based/core";
 import { scoped } from "./logic/filters.js";
-import { ShellSlots, useDB } from "./context.js";
+import { OwnFilters, ShellSlots, useDB } from "./context.js";
 import { BoardLayout } from "./layouts/Board.js";
 import { CalendarLayout } from "./layouts/Calendar.js";
 import { ChartLayout } from "./layouts/Chart.js";
@@ -23,10 +23,10 @@ export function useQuery(view: DatabaseView, search: string): QueryResult {
 
 export const ViewBody = memo(function ViewBody({ view, search, compact, requestEdit }: { view: DatabaseView; search: string; compact?: boolean; requestEdit?: { rowID: string } | undefined }) {
   const result = useQuery(view, search);
-  const { renderForm } = useContext(ShellSlots);
+  const { renderForm } = useContext(ShellSlots), own = useContext(OwnFilters);
   const { store, db, locked } = useDB();
   // Board und Kalender bleiben bei der Suche stehen. Das erhält auch den gewählten Monat.
-  const filtered = !!view.filter?.items.length;
+  const filtered = own && !!view.filter?.items.length;
   const noMatches = !result.rows.length && (search.trim() || filtered) ? <NoRows search={search} filtered={filtered} /> : null;
   switch (view.type) {
     case "form": return renderForm ? <>{renderForm({ store, db, view, locked, responses: result.rows.length })}</> : <EmptyState>Forms open in the Based app ({result.rows.length} pages).</EmptyState>;

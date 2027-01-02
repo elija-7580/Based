@@ -162,20 +162,20 @@ export function GithubSetup({ deps, onDone, onCancel, onSaved }: { deps: GithubD
 
   if (saved && connection) {
     return <ConnectionForm submit="Done" onSubmit={() => onDone(`GitHub connected. Open issues of ${reposText(connection.repositories.length)} appear in Tasks within a minute.`)}>
-      <p className="t-desc" data-testid="github-saved">Saved. Based now checks GitHub every 15 minutes.</p>
+      <p className="t-desc" data-testid="github-saved">Saved. Checks GitHub every 15 minutes.</p>
       <WebhookHelp webhook={webhook} />
     </ConnectionForm>;
   }
   if (needsToken || !connection) {
     return <ConnectionForm submit="Connect" busy={busy} disabled={!server || !connection || token.trim().length < 20} onSubmit={() => void connect()} onCancel={replace ? () => { setReplace(false); setFailure(undefined); } : onCancel}>
-      <p className="t-desc">Issues become tasks of a project. Pull requests, CI status, labels and comments show on the task. Nothing is written to GitHub without your confirmation.</p>
-      <p className="t-desc">Create a <a href={TOKEN_URL} target="_blank" rel="noopener noreferrer">fine-grained access token</a> for the repositories you want. Permissions: Issues (read and write), Pull requests, Checks and Commit statuses (read-only). The token is stored encrypted on your Based server and never leaves it.</p>
+      <p className="t-desc">Create a <a href={TOKEN_URL} target="_blank" rel="noopener noreferrer">fine-grained access token</a>: Issues (read and write), Pull requests, Checks and Commit statuses (read-only).</p>
+      <p className="t-desc">It stays encrypted on your Based server. Nothing is written to GitHub without your confirmation.</p>
       <SetupPrompt disabled={busy} text={secretSetupPrompt({ kind: "access token", provider: "GitHub", url: TOKEN_URL, requirements: [
         "Type: fine-grained personal access token",
         "Repository access: only the repositories I name when you ask me",
         "Repository permissions: Issues read and write; Pull requests, Checks (if listed) and Commit statuses read-only; nothing else",
       ] })} />
-      {connection?.source === "environment" ? <p className="t-desc" data-testid="github-env">GitHub is currently set up with environment variables on the server. A connection saved here takes over; disconnecting returns to them.</p> : null}
+      {connection?.source === "environment" ? <p className="t-desc" data-testid="github-env">Replaces the GitHub setup from the server’s environment variables until you disconnect.</p> : null}
       <BasedField label="Access token" type="password" value={token} onChange={(v) => { setToken(v); setFailure(undefined); }} autoFocus autoComplete="off" required disabled={busy || !server} placeholder="github_pat_…" />
       {failure ? <p className="t-desc conn-error" role="alert">{failure}</p> : null}
     </ConnectionForm>;
@@ -185,10 +185,10 @@ export function GithubSetup({ deps, onDone, onCancel, onSaved }: { deps: GithubD
       <p className="t-desc" data-testid="github-login">Signed in as <strong>@{connection.login ?? "unknown"}</strong></p>
       <BasedButton label="Replace token…" variant="ghost" disabled={busy} onClick={() => { setReplace(true); setFailure(undefined); }} />
     </div>
-    <p className="t-desc">{picked ? `${reposText(picked)} synced. ` : ""}Choose a project for each repository whose issues should become tasks.</p>
+    {picked ? null : <p className="t-desc">Choose a project to turn a repository’s issues into tasks.</p>}
     {(repos?.length ?? 0) > 8 ? <BasedField label="Filter repositories" labelHidden type="search" placeholder="Filter repositories" value={filter} onChange={setFilter} /> : null}
     {repos === undefined && !failure ? <p className="t-desc">Loading repositories…</p> : null}
-    {repos && shown.length === 0 ? <p className="t-desc" data-testid="github-no-repos">{filter ? "No repository matches." : "This token has no access to a repository. Add repositories to the token on GitHub, then open this again."}</p> : null}
+    {repos && shown.length === 0 ? <p className="t-desc" data-testid="github-no-repos">{filter ? "No repository matches." : "This token has no repositories. Add them on GitHub, then open this again."}</p> : null}
     <ul className="group lines gh-repos" aria-label="Repositories">
       {shown.map((r) => {
         const c = choices[r.repo] ?? { projectID: "", write: false };
@@ -212,9 +212,9 @@ function WebhookHelp({ webhook }: { webhook: GithubWebhook | undefined }) {
   if (!webhook) return null;
   return <section className="gh-webhook" aria-label="Webhook" data-testid="github-webhook">
     <h3 className="t-label">Instant updates (optional)</h3>
-    <p className="t-desc">In the repository on GitHub: Settings → Webhooks → Add webhook. Content type application/json; events: Issues, Issue comments, Pull requests, Check runs and Statuses.</p>
+    <p className="t-desc">On GitHub: Settings → Webhooks → Add webhook. Content type application/json. Events: Issues, Issue comments, Pull requests, Check runs and Statuses.</p>
     {webhook.url ? <Copy label="Payload URL" value={webhook.url} testID="github-webhook-url" />
-      : <p className="t-desc" data-testid="github-webhook-nourl">Your server has no public address yet (BASED_SHARE_URL). Use its public address followed by <code>{webhook.path}</code>. A tailnet-only server cannot receive webhooks; the regular check still keeps tasks up to date.</p>}
+      : <p className="t-desc" data-testid="github-webhook-nourl">Needs a public server address (BASED_SHARE_URL), followed by <code>{webhook.path}</code>. Without one, the regular check keeps tasks up to date.</p>}
     <Copy label="Secret" value={webhook.secret} testID="github-webhook-secret" />
   </section>;
 }
@@ -256,11 +256,11 @@ export function githubConnectionSource(deps: GithubDeps): ConnectionSource {
           confirm: "Removes the token from your Based server and stops syncing. Tasks that already exist stay; nothing changes on GitHub.",
           run: () => withServer(async (s) => { await deps.api.disconnect(s); }) }] : []),
       ] });
-      return item ? [offline ? { ...item, stateText: "The server could not be reached" } : item] : [];
+      return item ? [offline ? { ...item, stateText: "The server could not be reached", notice: "The server could not be reached" } : item] : [];
     },
     offers: () => !connection || connection.source === "connection" ? [] : [{
       id: GITHUB_OFFER, group: "tools", name: "GitHub issues and pull requests", icon: "branch", category: "Projects & code", access: "write", how: "Access token",
-      purpose: "Issues become tasks of a project, with pull requests, CI status, labels and comments. Changes on GitHub need your confirmation.",
+      purpose: "Issues as tasks, with pull requests and CI",
       keywords: ["github", "issues", "pull request", "ci", "checks", "labels", "repository", "tasks"],
       Form: ({ onDone, onCancel }) => <GithubSetup deps={deps} onSaved={() => void refresh()} onCancel={onCancel} onDone={(m) => { void refresh(); onDone(m); }} />,
     } satisfies ConnectionOffer],

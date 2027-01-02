@@ -19,10 +19,10 @@ const BLANK = "11111111-1111-4111-8111-111111111111", PLAN = "22222222-2222-4222
 /** Mehr als zwei Teile eines Abgleichs (`PULL_PAGE_MAX`). */
 const LINES = 12_000;
 let server: ChildProcess, line: http.Server, dataDir: string, direct = "", url = "";
-/** `held`: Der Rest und einzelne Seiten bleiben aus. `down`: Niemand antwortet. */
-let state: "ok" | "held" | "down" = "ok";
+/** `filling`: Kein Abruf geht durch. `held`: Der Rest und einzelne Seiten bleiben aus. `down`: Niemand antwortet. */
+let state: "ok" | "filling" | "held" | "down" = "ok";
 const waiting = new Set<() => void>();
-const become = (next: typeof state) => { state = next; for (const go of waiting) go(); waiting.clear(); };
+const become = (next: typeof state) => { state = next; const all = [...waiting]; waiting.clear(); for (const go of all) go(); };
 const late = (path: string) => /\/sync\/v2\/first\?.*page=/.test(path) || (path.startsWith("/sync/v2/pull") && Number(new URL(path, "http://x").searchParams.get("after")) >= 10_000);
 
 const block = (id: string, type: string, parent: string, sk: string, text: string) => ({ kind: "block", data: { id, type, parent, sk, text, createdAt: 0, updatedAt: 0, stamp: { millis: Date.now(), counter: 0, node: "owner" } } });
@@ -48,7 +48,7 @@ test.beforeEach(async ({}, info) => {
   line = http.createServer((q, r) => {
     const pass = () => {
       if (state === "down") return void r.destroy();
-      if (state === "held" && q.method !== "OPTIONS" && late(q.url!)) return void waiting.add(pass);
+      if (q.method !== "OPTIONS" && (state === "held" ? late(q.url!) : state === "filling" && q.url!.startsWith("/sync/v2/pull"))) return void waiting.add(pass);
       const up = http.request({ host: "127.0.0.1", port, path: q.url, method: q.method, headers: q.headers }, (a) => { r.writeHead(a.statusCode!, a.headers); a.pipe(r); });
       up.on("error", () => r.destroy());
       r.on("close", () => up.destroy());
@@ -122,8 +122,10 @@ test("beginnt ein großer Abgleich, bleiben Cursor und Eingabe in einer offenen 
     const seen = ((globalThis as unknown as { __notes: string[] }).__notes = []) as string[];
     new MutationObserver(() => { const e = document.querySelector(".page-opening, [data-testid=page-missing]"); if (e) seen.push(e.textContent ?? ""); }).observe(document, { childList: true, subtree: true });
   });
-  state = "held";
+  // Erst abrufen, wenn alles oben ist: Ein Gerät, das beim Hochladen Schritt hält, bekäme nur kleine ganze Abgleiche.
+  state = "filling";
   await pushMuch();
+  become("held");
   await expect.poll(() => arriving(page), { timeout: 30_000 }).toBe(true);
   await expect(title(page)).toBeFocused();
   await page.keyboard.type(" page");

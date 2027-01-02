@@ -57,18 +57,17 @@ export function EndMember({ server, member, title, description, action, danger, 
       </>}>
       {!given && !error ? <Note>Checking what {member.name} gave others…</Note> : null}
       {found?.accounts.length ? <Lines gap={1} testID="given-accounts">
-        <Note>{found.accounts.length === 1 ? "This person" : "These people"} joined or set their password with a code from {member.name}, and {found.accounts.length === 1 ? "keeps" : "keep"} access unless you remove them too.</Note>
+        <Note>{found.accounts.length === 1 ? "This person" : "These people"} joined with a code from {member.name} and {found.accounts.length === 1 ? "keeps" : "keep"} access unless you remove them too.</Note>
         {found.accounts.map((a) => may(a)
           ? <BasedCheck key={a.id} label={`Also remove ${a.name}`} description={`${a.login} · ${ROLE_LABEL[a.role] ?? a.role}`} checked={accounts.includes(a.id)} disabled={busy}
               onChange={(on) => setAccounts((l) => (on ? [...l, a.id] : l.filter((x) => x !== a.id)))} />
           : <Note key={a.id}>{a.login}{a.login === self ? " · you" : " · admin, only the owner can remove them"}</Note>)}
       </Lines> : null}
       {found?.access.length ? <Lines gap={1} testID="given-access">
-        <BasedCheck label={`End the page access ${member.name} gave (${found.access.length})`} description="Otherwise it stays as it is." checked={access} onChange={setAccess} disabled={busy} />
+        <BasedCheck label={`End the page access ${member.name} gave (${found.access.length})`} checked={access} onChange={setAccess} disabled={busy} />
         {found.access.slice(0, LISTED).map((a, i) => <Note key={i}>{accessLine(a)}</Note>)}
         {found.access.length > LISTED ? <Note>and {found.access.length - LISTED} more</Note> : null}
       </Lines> : null}
-      {found && !found.accounts.length && !found.access.length ? <Note testID="given-none">{member.name} gave no one else access.</Note> : null}
       {error ? <p role="alert" className="dialog-error">{error}</p> : null}
     </BasedDialog>
   );

@@ -78,7 +78,7 @@ test("Suche: findet einzelne Einstellungen, verzeiht Tippfehler, Tastatur öffne
   await search(page).fill("font");
   await expect(results(page).first()).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 1280, height: 820 });
-  await search(page).fill("backup folder");
+  await search(page).fill("pairing link");
   await expect(results(page).first()).toContainText("Sync & server");
 
   // ↓ wandert, Enter öffnet den gewählten Treffer; Abschnitt weiter unten wird in den Blick gerollt

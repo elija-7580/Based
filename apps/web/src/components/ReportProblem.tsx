@@ -70,7 +70,7 @@ export function ReportProblemDialog({ onOpenDiagnostics }: { onOpenDiagnostics: 
       const sent = send.kind === "sent";
       return (
         <BasedDialog open busy={!sent} onClose={closeReport} title={sent ? "Sent. Thank you!" : "Sending report…"}
-          subtitle={sent ? "It’s with the Based team now. You don’t need to do anything else." : "Saved on this device. Sending it to the Based team."}
+          subtitle={sent ? undefined : "Saved on this device. Sending it to the Based team."}
           actions={<>
             <BasedButton label="Open Diagnostics" variant="ghost" onClick={() => { closeReport(); onOpenDiagnostics(); }} />
             <BasedButton label="Done" variant="primary" busy={!sent} onClick={closeReport} />
@@ -127,7 +127,7 @@ export function ReportProblemDialog({ onOpenDiagnostics }: { onOpenDiagnostics: 
   const events = draft.frozen.events.length;
   return (
     <BasedDialog open form busy={busy} onClose={closeReport} width={480} title="Report a problem"
-      subtitle={`Based kept the last ${events} editor event${events === 1 ? "" : "s"} and the layout from the moment you asked.`}
+      subtitle={`Includes the last ${events} editor event${events === 1 ? "" : "s"} and the layout.`}
       actions={<>
         <BasedButton label="Cancel" variant="ghost" onClick={closeReport} />
         <BasedButton label="Save report" disabled={busy || !note.trim()} onClick={() => void save(false)} />

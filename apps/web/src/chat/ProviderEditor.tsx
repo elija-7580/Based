@@ -143,18 +143,18 @@ export function ProviderEditor({ config, kind, onDone, onCancel, removable = !on
     {(info.needsKey || info.optionalKey) && <BasedField type="password" label="API key" value={key} disabled={!!busy}
       autoComplete="off" onChange={(v) => { setKey(v); clearList(); }}
       placeholder={(hasKey || kept) && !fresh ? "Saved. Enter a new key to replace it" : info.optionalKey && !fresh ? "Optional" : "Paste your key"}
-      hint={remote ? "The key is on your Based server. Enter it again only to replace it or to load the list of models." : `${share.offered ? "" : "Stored encrypted on this device. "}Loading models and sending messages use this key.`} />}
+      hint={remote ? "On your Based server. Enter it again only to replace it or to load models." : share.offered ? undefined : "Stored encrypted on this device."} />}
     {showServer && <div onBlur={settleServer}><BasedField type="url" label="Server" value={baseURL} autoComplete="off" required disabled={!!busy}
       onChange={changeServer} placeholder="https://…"
       {...(baseURL && !base ? { error: "Enter an HTTP or HTTPS API address without credentials, query or fragment." } : open ? { error: KEY_NEEDS_HTTPS } : {})} /></div>}
     {dropped && !fresh && <p className="t-desc" role="status">The server changed. Enter the key for this server.</p>}
-    {fresh && !key.trim() && <p className="t-desc" role="status">Enter a new key for this server. Based will not forward the stored key to a different address.</p>}
+    {fresh && !key.trim() && <p className="t-desc" role="status">Enter a new key for this server. The stored key is not sent to another address.</p>}
     <div className="ai-actions">
       <BasedButton label="Load models" disabled={unreadable} busy={busy === "reading"} onClick={() => void read()} />
-      {base && <span className="t-meta ai-command">From {new URL(base).host}</span>}
+      {base && <span className="t-meta ai-command">{new URL(base).host}</span>}
     </div>
     {catalog.length > 0 && <section className="model-catalog" aria-label="Available models">
-      <p className="t-desc" role="status">Choose a chat model. The provider may also list models for other uses.</p>
+      <p className="t-desc" role="status">Choose a chat model.</p>
       {catalog.length > 6 && <BasedField label="Search available models" labelHidden type="search" placeholder="Search available models" value={query} onChange={setQuery} />}
       {!filtered.length && <p className="t-desc">No matching model.</p>}
       <BasedShowMore items={filtered} limit={6} noun="models">
@@ -167,7 +167,7 @@ export function ProviderEditor({ config, kind, onDone, onCancel, removable = !on
     </div>}
     {!advanced && list.length > 0 && <p className="t-desc" role="status">Selected models · {list.join(", ")}</p>}
     {advanced && <BasedTextArea label="Models" value={models} onChange={(v) => { setModels(v); reset(); }} rows={2} disabled={!!busy}
-      placeholder={info.modelsPlaceholder} hint="Choose above or enter IDs separated by commas. The first is the default for a new connection." required />}
+      placeholder={info.modelsPlaceholder} hint="Separated by commas. The first is the default." required />}
     {(info.needsKey || info.optionalKey) && <ShareCheck share={share} disabled={!!busy} then="Chat on your other devices and your agents can use it." />}
     {error && <p className="chat-error t-desc" role="alert">{error}</p>}
     <div className={onDone ? "conn-form-actions" : "ai-actions"}>
@@ -178,6 +178,6 @@ export function ProviderEditor({ config, kind, onDone, onCancel, removable = !on
     </div>
   </form>
   <BasedConfirm open={removing} title={`Remove the ${info.name} key?`} actionLabel="Remove key" onClose={() => setRemoving(false)}
-    description={shared ? "It is deleted from this device. Your Based server still has it." : `It is deleted from this device. To use ${info.name} here again, you need to enter it again.`}
+    description={shared ? "It is deleted from this device. Your Based server still has it." : "It is deleted from this device. To use it again, you need to enter it again."}
     onConfirm={() => { setRemoving(false); void removeKey(); }} /></>;
 }

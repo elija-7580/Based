@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { BasedButton, BasedField, BasedInlineForm, BasedPicker, BasedToolbar } from "@based/ui/astryx";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { workspaceKey } from "../shell/localWorkspace.js";
 
 type Filters = { team: string; owner: string; period: string };
@@ -18,7 +18,7 @@ function readViews(): View[] {
   } catch { return []; }
 }
 
-export function SalesViews({ current, apply }: { current: Filters; apply: (filters: Filters) => void }) {
+export function SalesViews({ current, apply, children }: { current: Filters; apply: (filters: Filters) => void; children?: ReactNode }) {
   const [views, setViews] = useState(readViews);
   const [name, setName] = useState<string>();
   const [error, setError] = useState("");
@@ -38,13 +38,14 @@ export function SalesViews({ current, apply }: { current: Filters; apply: (filte
     persist([...views, { ...current, name: label }]);
   };
   return <>
-    <BasedToolbar label="Sales views" className="based-tools based-tools-filters cust-bar">
-      {views.length ? <BasedPicker label="Saved view" value={selected?.name ?? ""} options={[{ id: "", label: "Reset filters" }, ...views.map(v => ({ id: v.name, label: v.name }))]}
+    <BasedToolbar label="Deal filters" className="based-tools based-tools-filters cust-bar">
+      {children}
+      {views.length ? <BasedPicker label="Saved view" value={selected?.name ?? ""} defaultValue="" emptyLabel="Saved view" options={[{ id: "", label: "Reset filters" }, ...views.map(v => ({ id: v.name, label: v.name }))]}
         onChange={id => apply(views.find(v => v.name === id) ?? { team: "", owner: "", period: "" })} /> : null}
       {selected ? <BasedButton label="Remove view" variant="ghost" ariaLabel={"Remove view " + selected.name} onClick={() => persist(views.filter(v => v !== selected))} />
-        : <BasedButton label="Save view" variant="ghost" onClick={() => setName("")} />}
+        : current.team || current.owner || current.period ? <BasedButton label="Save view" variant="ghost" onClick={() => setName("")} /> : null}
     </BasedToolbar>
-    {name !== undefined ? <BasedInlineForm title="Save view" subtitle="Save these filters on this device for this workspace." onClose={() => { setName(undefined); setError(""); }}
+    {name !== undefined ? <BasedInlineForm title="Save view" subtitle="Only on this device" onClose={() => { setName(undefined); setError(""); }}
       onSubmit={save} actions={<BasedButton label="Save" variant="primary" disabled={!name.trim()} onClick={save} />}>
       <BasedField label="View name" autoFocus value={name} onChange={setName} />
     </BasedInlineForm> : null}

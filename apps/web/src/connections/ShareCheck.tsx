@@ -27,5 +27,5 @@ export function useShare(possible = true, initial = true): Share {
 export function ShareCheck({ share, then, disabled = false }: { share: Share; then: string; disabled?: boolean }) {
   if (!share.offered) return null;
   return <BasedCheck label={SHARE_LABEL} checked={share.on} disabled={disabled} onChange={share.set}
-    description={share.on ? `Stored encrypted on ${serverPlace(sharedAccounts().url())}. ${then}` : "Stays encrypted on this device. Your other devices and your server cannot use it."} />;
+    description={share.on ? `Stored encrypted on ${serverPlace(sharedAccounts().url())}. ${then}` : "Stays encrypted on this device only."} />;
 }

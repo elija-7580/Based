@@ -2,15 +2,15 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { useSyncExternalStore } from "react";
-import { StatusCircle, type CircleState } from "@based/ui";
+import { StatusCircle } from "@based/ui";
 import { BasedButton } from "@based/ui/astryx";
+import { dayText } from "@based/brain/home";
 import { connectIntent } from "../connections/intent.js";
 import { sharedAccounts } from "../connections/shared.js";
 import { mailStore, type MailState } from "../mail/store.js";
 import { commandVisible } from "../shell/beta.js";
 import { isGuest } from "../shell/guest.js";
 import type { Route } from "../shell/router.js";
-import { clock } from "./hooks.js";
 import { calendarNotice } from "./overview.js";
 import "./sourceStatus.css";
 
@@ -23,81 +23,76 @@ type Calendar = Omit<Parameters<typeof calendarNotice>[0], "calendars"> & {
 interface Props {
   cal: Calendar;
   accounts: Parameters<typeof calendarNotice>[1];
-  showCalendar: boolean;
   now: number;
   onNavigate: (route: Route) => void;
 }
-interface Health { label: string; state: CircleState }
+/** `quiet`: no fault. It only explains a day without entries. */
+interface Trouble { label: string; action?: string; quiet?: boolean }
 
+const DAY = 86_400_000;
 // An account with a more recent sync cannot vouch for the others. Never infer a
 // completed sync from a successful sign-in, a cached list or the current time.
-function connected(name: string, timestamps: (number | undefined)[], now: number): Health {
-  let oldest = Infinity;
-  for (const ms of timestamps) {
-    if (!ms || !Number.isFinite(ms) || ms < 0 || ms > now) return { state: "open", label: name + " connected" };
-    oldest = Math.min(oldest, ms);
-  }
-  const date = new Date(oldest);
-  if (date.toDateString() === new Date(now).toDateString()) return { state: "done", label: name + " synced " + clock(oldest) };
-  const stamp = date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-  return { state: "open", label: name + " last sync " + stamp };
+function stale(name: string, timestamps: (number | undefined)[], now: number): Trouble | undefined {
+  const known = timestamps.filter((ms): ms is number => !!ms && Number.isFinite(ms) && ms > 0 && ms <= now);
+  const oldest = Math.min(...known);
+  if (!known.length || now - oldest < DAY) return undefined;
+  const date = dayText(oldest, "dayYear");
+  return { label: name + " last synced " + date, action: "Check connection" };
 }
 
-export function mailHealth(mail: Mail, now: number): Health {
-  if (mail.offline) return { state: "failed", label: "Mail offline" };
-  if (mail.serverStarting || mail.availability === "loading") return { state: "running", label: "Checking mail…" };
-  if (mail.availability === "no-server") return { state: "open", label: "Mail needs a server" };
-  if (mail.availability === "server-too-old") return { state: "failed", label: "Mail needs a server update" };
-  if (mail.unread || mail.error) return { state: "failed", label: "Mail unavailable" };
-  if (!mail.accounts.length) return { state: "open", label: "No mail account" };
-  if (mail.accounts.some(a => a.state === "reconnect")) return { state: "failed", label: "Mail needs attention" };
-  if (mail.accounts.some(a => a.state === "connecting")) return { state: "running", label: "Connecting mail…" };
-  if (mail.accounts.some(a => a.state === "paused")) {
-    return { state: "stopped", label: mail.accounts.every(a => a.state === "paused") ? "Mail paused" : "Some mail paused" };
-  }
-  return connected("Mail", mail.accounts.map(a => a.syncedAt), now);
+/** A working, missing or paused mailbox says nothing here. */
+export function mailTrouble(mail: Mail, now: number): Trouble | undefined {
+  const check = "Check connection";
+  if (mail.offline) return { label: "Mail offline", action: check };
+  if (mail.serverStarting || mail.availability === "loading" || mail.availability === "no-server") return undefined;
+  if (mail.availability === "server-too-old") return { label: "Mail needs a server update", action: check };
+  if (mail.unread || mail.error) return { label: "Mail unavailable", action: check };
+  if (mail.accounts.some(a => a.state === "reconnect")) return { label: "Mail disconnected", action: "Reconnect" };
+  return stale("Mail", mail.accounts.filter(a => a.state === "connected").map(a => a.syncedAt), now);
 }
 
-export function calendarHealth(cal: Calendar, accounts: Props["accounts"], now: number, unreachable = false): Health {
+/** Free, loading, not connected, paused and failed stay distinct (#707). `undefined`: an empty day is a free day. */
+export function calendarTrouble(cal: Calendar, accounts: Props["accounts"], now: number, unreachable = false): Trouble | undefined {
   // The server can retain its previous list when it cannot read the shared subscriptions.
-  if (unreachable) return { state: "failed", label: "Can’t check server calendars" };
+  if (unreachable) return { label: "Can’t check server calendars", action: "Check connection" };
   const label = calendarNotice(cal, accounts);
-  if (label === "Calendar sync incomplete") return { state: "failed", label };
-  if (label === "Loading calendars…") return { state: "running", label };
-  if (label === "No calendar connected") return { state: "open", label };
-  if (label) return { state: "stopped", label };
-  if (cal.calendars.some(c => c.paused)) return { state: "stopped", label: "Some calendars paused" };
-  // CalDAV exposes loading and errors but no timestamp covering all its accounts.
-  if (accounts.accounts.length) return { state: "open", label: "Calendar connected" };
-  return connected("Calendar", cal.calendars.map(c => c.fetchedAt), now);
+  if (label === "Calendar sync incomplete") return { label, action: "Check connection" };
+  if (label === "Loading calendars…") return { label, quiet: true };
+  if (label) return { label, action: label === "No calendar connected" ? "Connect calendar" : "Open connections", quiet: true };
+  return stale("Calendar", cal.calendars.filter(c => !c.paused).map(c => c.fetchedAt), now);
 }
 
-/** Reuse the subscriptions already active on Home. */
-export function SourceStatus(props: Props) {
-  if (isGuest() || !commandVisible("connections")) return null;
-  return <DailySources {...props} />;
+const go = (part: "calendar" | "mail", onNavigate: Props["onNavigate"]) => {
+  connectIntent.set("part:" + part);
+  onNavigate({ name: "connections" });
+};
+const canConnect = () => !isGuest() && commandVisible("connections");
+
+/** Only a fault, with the button that fixes it. Reuses the subscription already active on Home. */
+export function MailStatus({ now, onNavigate }: Pick<Props, "now" | "onNavigate">) {
+  return canConnect() && commandVisible("mail") ? <MailFault now={now} onNavigate={onNavigate} /> : null;
 }
 
-function DailySources({ cal, accounts, showCalendar, now, onNavigate }: Props) {
+function MailFault({ now, onNavigate }: Pick<Props, "now" | "onNavigate">) {
   const store = mailStore();
-  const mail = useSyncExternalStore(store.subscribe, store.getState);
+  const fault = mailTrouble(useSyncExternalStore(store.subscribe, store.getState), now);
+  return fault ? <Fault part="mail" fault={fault} onNavigate={onNavigate} /> : null;
+}
+
+/** Below the week: a fault always, everything else only when the day has nothing to show. */
+export function CalendarStatus({ cal, accounts, now, onNavigate, empty }: Props & { empty: boolean }) {
   const shared = sharedAccounts();
-  const unreachable = useSyncExternalStore(shared.subscribe, () => shared.getState().unreachable);
-  const status = mailHealth(mail, now);
-  const calendar = calendarHealth(cal, accounts, now, unreachable);
-  const mailTarget = mail.availability === "no-server" ? (mail.localOff ? "Mail" : "Sync & server") : "Connections";
-  const open = (part: "calendar" | "mail") => {
-    if (part === "mail" && mail.availability === "no-server") {
-      return onNavigate(mail.localOff ? { name: "mail" } : { name: "settings", page: "sync" });
-    }
-    connectIntent.set("part:" + part);
-    onNavigate({ name: "connections" });
-  };
-  return <nav className="home-source-status" aria-label="Daily sources" data-testid="home-sources">
-    {commandVisible("mail") && <BasedButton label={status.label} ariaLabel={status.label + ". Open " + mailTarget} variant="ghost" icon={<StatusCircle state={status.state} size={16} />}
-      testID="home-source-mail" onClick={() => open("mail")} />}
-    {commandVisible("calendar") && (showCalendar || calendar.state === "failed") &&
-      <BasedButton label={calendar.label} ariaLabel={calendar.label + ". Open Connections"} variant="ghost" icon={<StatusCircle state={calendar.state} size={16} />}
-        testID="home-source-calendar" onClick={() => open("calendar")} />}
-  </nav>;
+  const unreachable = useSyncExternalStore(shared.subscribe, () => !isGuest() && shared.getState().unreachable);
+  const fault = calendarTrouble(cal, accounts, now, unreachable);
+  if (fault && (empty || !fault.quiet)) return <Fault part="calendar" fault={fault} onNavigate={onNavigate} />;
+  return empty ? <p className="t-desc home-source" data-testid="home-free">Nothing scheduled</p> : null;
+}
+
+function Fault({ part, fault, onNavigate }: { part: "mail" | "calendar"; fault: Trouble; onNavigate: Props["onNavigate"] }) {
+  return <div className="home-source" data-testid={"home-source-" + part} data-quiet={fault.quiet ? "" : undefined}>
+    {!fault.quiet && <StatusCircle state="failed" size={16} />}
+    <span className="t-desc" role="status">{fault.label}</span>
+    {fault.action && canConnect() && <BasedButton label={fault.action} ariaLabel={fault.label + ". " + fault.action}
+      variant={fault.quiet ? "ghost" : "secondary"} onClick={() => go(part, onNavigate)} />}
+  </div>;
 }
