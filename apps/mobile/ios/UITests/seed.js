@@ -239,7 +239,6 @@
       await c.command({ op: "calendar", change: { kind: "create", fields: { title, startMs: from, endMs: to, allDay: false, location: "", notes: "", url: "", free: false, taskID: "", zone, ...extra } } }); }
   for (const title of ["Call the printer about the January issue", "Collect three quotes for the new site", "Renew the studio insurance"])
     await c.command({ op: 'linkedTask', title, from: o.p1 });
-  for (const id of [o.p2, o.db, o.p3, o.p1]) { location.hash = "page-" + id; await wait(700); }
   // Zwei gebaute Seiten: eine zeichnet, eine will Code aus dem Netz (testArtifact).
   { const city = await c.chatCreate("Build me a city"), shut = "</" + "script>", fence = "```";
     await c.chatSave(city.id, 0, [{ type: "userMessage", text: "Draw my workspace as a city", at: Date.now() - 7200e3 }, { type: "started", model: "claude-opus-5-6" },
@@ -263,13 +262,15 @@
     for (const name of ["Skip", "Start empty"]) press(name);
     await wait(400);
   }
+  // Erst nach der Tour: „Start empty“ öffnet die Willkommensseite, und Home zeigt nur vier Karten, Bearbeitetes zuerst.
+  for (const id of [o.p2, o.db, o.p3, o.p1]) { location.hash = "page-" + id; await wait(700); }
   await asks();
   location.hash = "home";
   await wait(800);
   // Ein ausgelastetes Gerät: Der gewählte Tag kommt erst nach dem nächsten Wisch an (testCalendarTapThenSwipe).
   if (window.basedSlowDays) {
     const act = window.basedScreens.act;
-    window.basedScreens.act = (part, name, ...values) => part === "calendar" && name === "day" ? wait(1000).then(() => act(part, name, ...values)) : act(part, name, ...values);
+    window.basedScreens.act = (part, name, ...values) => part === "calendar" && name === "day" ? wait(window.basedSlowDays).then(() => act(part, name, ...values)) : act(part, name, ...values);
   }
   ready();
 })().catch((e) => { document.title = "SEED " + e.message; console.error("SEED", e); });

@@ -247,22 +247,26 @@ export function indexedDBKV(name = "based-secrets", opts: IndexedDBKVOptions = {
     return p;
   };
 
-  const once = <T>(d: IDBDatabase, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>) => new Promise<T>((resolve, reject) => {
+  const once = <T>(d: IDBDatabase, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>, limit = mode === "readonly") => new Promise<T>((resolve, reject) => {
     const tx = d.transaction("kv", mode);
     const req = fn(tx.objectStore("kv"));
-    // Nur Lesen hat eine Frist: ein Schreiben, das noch unterwegs ist, darf ein späteres nie überholen.
-    const timer = mode === "readonly" ? setTimeout(() => reject(noAnswer()), answerMs) : undefined;
+    // Ein Schreiben hat keine Frist: eines, das noch unterwegs ist, darf ein späteres nie überholen. Ausnahme `deleteIf`:
+    // Der Abbruch nimmt es zurück, danach löscht es nichts mehr.
+    const timer = limit ? setTimeout(() => {
+      reject(noAnswer());
+      if (mode === "readwrite") try { tx.abort(); } catch { /* schon fertig */ }
+    }, answerMs) : undefined;
     const end = (run: () => void) => { clearTimeout(timer); run(); };
     tx.oncomplete = () => end(() => resolve(req.result));
     tx.onerror = () => end(() => reject(tx.error ?? new Error("IndexedDB")));
     tx.onabort = () => end(() => reject(tx.error ?? new Error("IndexedDB")));
   });
-  const run = async <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
+  const run = async <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>, limit?: boolean): Promise<T> => {
     for (let round = 1; ; round++) {
       const p = db();
       const d = await p;
       try {
-        return await once(d, mode, fn);
+        return await once(d, mode, fn, limit);
       } catch (e) {
         if (round >= 3 || !connectionLost(e)) throw e;
         if (opened === p) opened = undefined;
@@ -302,6 +306,6 @@ export function indexedDBKV(name = "based-secrets", opts: IndexedDBKVOptions = {
       const read = s.get(k) as IDBRequest<unknown>;
       read.onsuccess = () => { if (read.result !== undefined && test(read.result)) s.delete(k); };
       return read;
-    })),
+    }, true)),
   };
 }

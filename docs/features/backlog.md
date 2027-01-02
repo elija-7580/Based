@@ -368,7 +368,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#618](https://github.com/elija-7580/Based/issues/618) iPhone-App in den App Store bringen | [mobile.md](../../docs/mobile.md) | Entscheidung | Freigabe und App-Store-Voraussetzungen separat von TestFlight nachweisen. |
 | [#620](https://github.com/elija-7580/Based/issues/620) Push-Mitteilungen auf iPhone und Android | [mobile.md](../../docs/mobile.md) | Praxisnachweis offen | Zustellung einer Rückfrage auf beiden Plattformen bei geschlossener App belegen. |
 | [#680](https://github.com/elija-7580/Based/issues/680) iPad: Chat und Seitenfenster verdecken das Schließen, weitere Fehler | [ipad-touch.spec.ts](../../apps/web/e2e/ipad-touch.spec.ts) | Geschlossen | Praxisnachweis offen · Alle vier Punkte im iPad-Simulator behoben (testPadOverlays). Am echten iPad mit Tastatur nachprüfen. |
-| [#681](https://github.com/elija-7580/Based/issues/681) iPhone SE mit größter Schrift: abgeschnittene und verdeckte Texte | [BasedUITests.swift](../../apps/mobile/ios/UITests/BasedUITests.swift) | Praxisnachweis offen | Auf dem kleinen iPhone die größte Schriftstufe und erreichbare Aktionen prüfen. |
+| [#681](https://github.com/elija-7580/Based/issues/681) iPhone SE mit größter Schrift: abgeschnittene und verdeckte Texte | [BasedUITests.swift](../../apps/mobile/ios/UITests/BasedUITests.swift) | Praxisnachweis offen | Monatsname, untere Knöpfe, Stiftmenü und erster Start behoben und am iPhone SE im Simulator geprüft (testLargest, testAFirstStartLargest, testCalendarLongMonth, testPaste). VoiceOver und Tippflächen am echten Gerät nachprüfen. |
 
 ## Android
 
