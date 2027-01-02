@@ -6,12 +6,15 @@ import { personLabel } from "../model/people.js";
 import { calendarDayStart, resolveDate } from "../model/calendar-day.js";
 import type { Block, Database, DatabaseView, PropertySchema, PropertyValue, RichText } from "../model/records.js";
 import type { WorkspaceStore } from "../store/store.js";
+import { isTrashed } from "../store/trashed.js";
 import { Formula, FormulaError, type FormulaEnvironment } from "./formula.js";
 import {
   addCalendar, typeName, asList, bool, compareValues, date, daysBetween, describe, EMPTY, formatICU, fromJSDate, isEmptyValue, list,
   localizedStandardCompare, num, parseDate, parseSwiftDouble, plainNumber, startOfDay, str, toJSDate, truthy,
   type DateValue, type Value,
 } from "./value.js";
+
+export { isTrashed };
 
 export const TITLE_PROPERTY_ID = "title";
 
@@ -68,25 +71,6 @@ export function enumCase(v: unknown): [string, unknown] | undefined {
 export const richPlain = (t: RichText | undefined) => (t === undefined ? "" : typeof t === "string" ? t : t.map((r) => r.t ?? "").join(""));
 
 // MARK: Store-Helfer (Swift: PageOps, DatabaseOps, RelationIntegrity)
-
-export function isTrashed(store: WorkspaceStore, id: string): boolean {
-  let cur = store.blocks.get(id);
-  for (let n = 0; cur && n < 1000; n++) {
-    if (cur.trashedAt !== undefined) return true;
-    const p = cur.parent;
-    if (p === "w") return false;
-    if (p.startsWith("b:")) {
-      cur = store.blocks.get(p.slice(2));
-      if (!cur) return true;
-    } else {
-      const owner = store.databases.get(p.slice(2))?.blockID;
-      if (!owner) return true;
-      cur = store.blocks.get(owner);
-      if (!cur) return true;
-    }
-  }
-  return false;
-}
 
 export function titleOf(store: WorkspaceStore, id: string): string {
   const b = store.blocks.get(id);

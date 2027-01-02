@@ -844,7 +844,6 @@ export class StoreHost {
       }
       case "pageAncestors": return pageAncestors(store, c.id);
       case "pageDeleted": return !store.blocks.has(c.id) && this.ws?.persistence.change(`block:${c.id}` as RecordKeyString)?.deleted === true;
-      case "textArriving": return this.sync?.textArriving(c.id) === true;
       case "unsentText": return this.unsentText();
       case "addWelcomeGuides": return this.f.addWelcomeGuides(store, c.parent);
       case "addStarterTemplate": return this.f.addStarterTemplate(store, c.template);
@@ -1372,7 +1371,7 @@ export class StoreHost {
     for (const pageID of this.syncedDirty) this.refreshSyncedDeps(pageID);
     this.syncedDirty.clear();
     for (const [pageID, d] of this.pageDelta) {
-      if (d.upserts.size || d.deletions.size) this.opts.post({ type: "pageChanges", pageID, upserts: [...d.upserts.values()], deletions: [...d.deletions], ...(d.corrected ? { corrected: [...d.corrected] } : {}) });
+      this.opts.post({ type: "pageChanges", pageID, upserts: [...d.upserts.values()], deletions: [...d.deletions], waiting: this.textWaits(pageID), ...(d.corrected ? { corrected: [...d.corrected] } : {}) });
     }
     this.pageDelta.clear();
     const chats = this.chatHost?.takeList();
@@ -1385,6 +1384,16 @@ export class StoreHost {
   }
 
   // MARK: Offene Seiten (Repliken im Hauptthread)
+
+  private textWaits(pageID: string): boolean {
+    return this.sync?.textArriving(pageID) === true;
+  }
+
+  /** Den offenen Seiten sagen, ob ihr Text noch aussteht, auch wenn sich kein Record ändert. */
+  private tellWaiting() {
+    for (const pageID of this.openPages.keys()) this.deltaOf(pageID);
+    this.scheduleFlush();
+  }
 
   private belongsTo(key: RecordKeyString, pageID: string): boolean {
     const store = this.store;
@@ -1759,10 +1768,16 @@ export class StoreHost {
     return { found: true, records };
   }
 
-  private notePageChange(pageID: string, key: RecordKeyString, corrected = false) {
-    const keys = this.openPages.get(pageID)!;
+  /** Was `flush` den Fenstern zu dieser Seite schickt. */
+  private deltaOf(pageID: string) {
     let d = this.pageDelta.get(pageID);
     if (!d) this.pageDelta.set(pageID, (d = { upserts: new Map(), deletions: new Set() }));
+    return d;
+  }
+
+  private notePageChange(pageID: string, key: RecordKeyString, corrected = false) {
+    const keys = this.openPages.get(pageID)!;
+    const d = this.deltaOf(pageID);
     const r = this.store.record(key);
     if (r) {
       keys.add(key);
@@ -1913,7 +1928,7 @@ export class StoreHost {
     }
     this.syncedDeps.set(pageID, deps);
     this.history?.pageOpenedLater(pageID);
-    return { pageID, node: store.clock.node, records, propertyRecords: store.propertyRecords, ...(flat ? { flat } : {}) };
+    return { pageID, node: store.clock.node, records, propertyRecords: store.propertyRecords, ...(flat ? { flat } : {}), waiting: this.textWaits(pageID) };
   }
 
   // MARK: Seiten-Angaben, Seitensuche und Backlinks (Erwähnungen im Editor)
@@ -2563,6 +2578,7 @@ export class StoreHost {
     this.sync = undefined;
     const ws = this.ws;
     if (!ws) return;
+    this.tellWaiting();
     // BSD-220: ohne Echtzeit-Text gehen abgeleitete Text-Änderungen (nur über /collab gemeldet) doch per Push raus.
     if (!liveTextOn(cfg)) {
       try {
@@ -2603,7 +2619,7 @@ export class StoreHost {
       onGoneItems: () => { if (this.sync === sync) this.postStatus(); },
       openPage: () => this.lastOpened,
       firstMissing: this.opts.syncTiming?.firstMissing,
-      onArriving: () => { if (this.sync === sync) this.postStatus(); },
+      onArriving: () => { if (this.sync === sync) this.tellWaiting(); },
       onServerChange: (change) => {
         if (this.sync !== sync) return;
         if (change && !this.assetsOnHold) {

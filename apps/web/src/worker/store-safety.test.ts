@@ -128,7 +128,7 @@ it("volle Platte: Solange Getipptes auf Platz wartet, geht kein Echtzeit-Text au
   const t = await setup();
   const page = await t.client.openPage(t.home), block = page.store.children("b:" + t.home)[0]!;
   // Verbunden und sonst nichts offen
-  Object.assign(t.host, { sync: { stop: () => undefined, syncNow: async () => undefined, goneItems: () => undefined }, syncState: "synced" });
+  Object.assign(t.host, { sync: { stop: () => undefined, syncNow: async () => undefined, goneItems: () => undefined, textArriving: () => false }, syncState: "synced" });
   const { persistence } = (t.host as unknown as { ws: { persistence: SqlitePersistence } }).ws;
   persistence.setMeta(PUSHED_KEY, String(persistence.maxSeq()));
   expect(await t.client.pendingLocal(t.home)).toBe(false);

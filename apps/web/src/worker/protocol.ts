@@ -138,8 +138,6 @@ export type Command =
   | { op: "pageAncestors"; id: string }
   /** Weiß dieses Gerät, dass es die Seite gab und sie gelöscht wurde? Sonst ist sie vielleicht nur noch nicht hier. */
   | { op: "pageDeleted"; id: string }
-  /** Die Seite ist hier, ihr Text aber noch unterwegs (neues Gerät). Nur zu fragen, solange `StatusInfo.arriving` gesetzt ist. */
-  | { op: "textArriving"; id: string }
   /** Text dieses Geräts, den der Server nicht hat oder nicht annahm (Gast, dessen Zugang sich ändert); eine Zeile je Block. */
   | { op: "unsentText" }
   | { op: "linkedTask"; from: string; title: string }
@@ -252,6 +250,8 @@ export interface PageRecords {
   propertyRecords?: boolean;
   /** Die Zeilen kommen ohne ihren Inhalt (`rowContents` holt ihn). */
   flat?: boolean;
+  /** Der Text der Seite ist noch unterwegs (neues Gerät); danach gilt `pageChanges.waiting`. Ein älterer Store-Tab sagt nichts dazu. */
+  waiting?: boolean;
 }
 
 /** Eine Seite für Erwähnungen, das @-Menü und Backlinks (Titel, Icon, Papierkorb). */
@@ -557,7 +557,7 @@ export type Event =
   | { type: "objects" }
   /** Änderungen an einer offenen Seite (für die Replik im Hauptthread). */
   /** `corrected`: gilt im Fenster auch gegen einen neueren Stempel, weil der Worker dessen Fassung nicht angenommen hat. */
-  | { type: "pageChanges"; pageID: string; upserts: WireRecord[]; deletions: RecordKeyString[]; corrected?: RecordKeyString[] }
+  | { type: "pageChanges"; pageID: string; upserts: WireRecord[]; deletions: RecordKeyString[]; corrected?: RecordKeyString[]; /** wie `PageRecords.waiting`; fehlt es, bleibt es, wie es war */ waiting?: boolean }
   /** BSD-231: Fortschritt beim Laden eines lokalen Modells; `done` am Ende, `error` beim Scheitern/Abbruch. */
   | { type: "localModelProgress"; id: string; loaded: number; total: number; done?: boolean; error?: string }
   /**

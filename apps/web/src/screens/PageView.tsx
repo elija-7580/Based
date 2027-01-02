@@ -384,7 +384,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   // Ein neues Ziel auf derselben Seite (Suche, Erwähnung) geht dem Knopf vor, zu dem „Edit button“ geführt hat.
   useEffect(() => () => setAim(undefined), [pageID, focusBlock]);
   // Neues Gerät: Die Seite steht schon in der Seitenleiste, ihr Text ist noch unterwegs.
-  const arriving = useTextArriving(client, pageID, store && page?.type === "page" ? store.children("b:" + pageID).length === 0 : undefined);
+  const arriving = useTextArriving(replica, !!store && page?.type === "page" && store.children("b:" + pageID).length === 0);
   const native = !arriving && nativeScreens() && !!store && !!page && phone && plain !== pageID && pageDrawnNatively(store, page, readOnly);
   // Der Stand von jetzt, nicht der beim Zeichnen: Danach entscheidet sich, ob ein Tipp in der iPhone-App noch gilt.
   const standing = (): PageStanding => {

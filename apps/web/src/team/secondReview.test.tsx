@@ -550,8 +550,9 @@ it("E5-016: ein Auftrag unter Squads öffnet unter Agents kein Formular", async 
   await settle();
   expect(document.querySelector("[data-testid=team-assignment]")!.closest("[hidden]")).toBeNull();
   view.render(area({ agents: s }));
-  await settle();
-  expect(document.querySelector("[data-testid=agents-preview] [data-testid=team-assignment]")!.closest("[hidden]")).not.toBeNull();
+  // Der Bereich wechselt erst in einem Effekt: auf das Formular unter Agents warten, dann gleich prüfen, dass es verborgen ist.
+  const form = await vi.waitFor(() => { const el = document.querySelector("[data-testid=agents-preview] [data-testid=team-assignment]"); expect(el).not.toBeNull(); return el!; });
+  expect(form.closest("[hidden]")).not.toBeNull();
 });
 
 it("E5-021: ohne Daten steht ein Ladefehler da, kein leerer Bereich", async () => {
