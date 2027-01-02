@@ -45,7 +45,16 @@ async function toStart(page: Page) {
   await expect(step(page)).toHaveAttribute("data-step", "start");
 }
 
-test("Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home", { tag: "@smoke" }, async ({ playwright, browserName, baseURL }) => {
+/** „Start empty“ mit KI am Rechner endet auf Home, wo die Checkliste der ersten Tage steht (#624, first-days.spec.ts). */
+async function startEmpty(page: Page) {
+  await welcome(page).getByRole("button", { name: /Start empty/ }).click();
+  await expect(welcome(page)).toHaveCount(0);
+  await expect(page.getByTestId("home")).toBeVisible();
+  await expect(page.getByTestId("first-days")).toContainText("Your first two days");
+}
+const openGuides = (page: Page) => page.getByRole("treeitem", { name: "Welcome to Based" }).click();
+
+test("Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Home mit Checkliste, Anleitungsseiten bereit", { tag: "@smoke" }, async ({ playwright, browserName, baseURL }) => {
   const { page, close } = await fresh(playwright, browserName, baseURL!);
   try {
     await page.goto("/");
@@ -98,7 +107,8 @@ test("Frischer Speicher → Einstieg in Schritten → Set up connections → Sta
     await setup.getByRole("button", { name: "Finish" }).click();
     await expect(welcome(page)).toBeVisible();
 
-    await welcome(page).getByRole("button", { name: /Start empty/ }).click();
+    await startEmpty(page);
+    await openGuides(page);
     await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
     for (const t of ["Basics", "Databases", "Keyboard", "Your data"]) await expect(page.getByTestId("page-content").getByText(t, { exact: true })).toBeVisible();
 
@@ -133,8 +143,8 @@ test("Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect
     await expect(page.getByRole("dialog")).toHaveCount(0);
     // Abgebrochen ist nichts gewählt: der Einstieg steht noch da, auch die leere Seite und die Vorlagen
     await expect(welcome(page)).toBeVisible();
-    await welcome(page).getByRole("button", { name: /Start empty/ }).click();
-    await expect(welcome(page)).toHaveCount(0);
+    await startEmpty(page);
+    await openGuides(page);
     await expect(page.getByTestId("page-content").getByText("Your data", { exact: true })).toBeVisible();
   } finally {
     await close();
@@ -318,8 +328,7 @@ test("Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einst
       while ((await step(page).getAttribute("data-step")) !== "welcome") await welcome(page).getByRole("button", { name: "Back" }).click();
     }
     await toStart(page);
-    await welcome(page).getByRole("button", { name: /Start empty/ }).click();
-    await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
+    await startEmpty(page);
     await page.reload();
     await ready(page);
     await page.getByRole("button", { name: "Home" }).click();
@@ -339,8 +348,7 @@ test("Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape 
     await page.goto("/");
     await ready(page);
     await toStart(page);
-    await welcome(page).getByRole("button", { name: /Start empty/ }).click();
-    await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
+    await startEmpty(page);
     const tree = page.getByRole("treeitem");
     const before = await tree.count();
     const open = async () => {
@@ -361,7 +369,7 @@ test("Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape 
     await expect(tour.getByRole("button", { name: /Start empty|Import from Notion/ })).toHaveCount(0);
     await tour.getByRole("button", { name: "Done" }).click();
     await expect(tour).toHaveCount(0);
-    await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
+    await expect(page.getByTestId("first-days")).toBeVisible();
     expect(await tree.count()).toBe(before);
     await open();
     await tour.getByRole("button", { name: "Close" }).click();

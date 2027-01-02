@@ -289,6 +289,9 @@ test("Beta-Build: Start, Seite und Datenbank laden keinen Chat- oder Agenten-Cod
     await page.getByTestId("welcome").getByRole("button", { name: "Skip" }).click();
     await page.getByTestId("welcome").getByRole("button", { name: /Start empty/ }).click();
     await expect(page.getByLabel("Page title")).toBeVisible();
+    // Die Checkliste der ersten Tage steht auch hier, ohne den Schritt mit KI; ihr Agenten-Teil bleibt weg (home/prepareTask.ts)
+    await expect(page.getByTestId("first-days")).toContainText("1 of 3 done");
+    await expect(page.getByTestId("first-days").locator("[data-step=prepare]")).toHaveCount(0);
     await page.getByTestId("page-content").getByText("Your data", { exact: true }).click();
     await expect(page.getByLabel("Page title")).toHaveValue("Your data");
     // ans Ende der Seite (letzter Block ist ein Listenpunkt: zweimal Enter = neuer Textblock), dort /database

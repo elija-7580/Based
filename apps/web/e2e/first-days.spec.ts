@@ -13,7 +13,7 @@ const test = base.extend({
   },
 });
 
-// Checkliste der ersten zwei Tage (home/firstDays.ts), im Build aus; `__basedFirstDays` schaltet sie hier ein.
+// Checkliste der ersten zwei Tage (home/firstDays.ts), im Build an (#624); `__basedFirstDays: false` schaltet sie hier aus.
 // Der Store-Worker geht nach der echten Uhr. Deshalb beginnt der erste Tag gestern (Uhr der Seite), und „morgen“ ist
 // der echte heutige Tag: So tragen auch die Änderungen an der Aufgabe das richtige Datum.
 
@@ -26,12 +26,14 @@ type Browsers = Record<"chromium" | "webkit" | "firefox", BrowserType>;
 type Client = { command: (c: Record<string, unknown>) => Promise<unknown>; completeDue: (id: string) => Promise<boolean>; agents: (q: Record<string, unknown>) => Promise<unknown> };
 type Globals = { __based: { client: Client }; __basedTasks: { useAgentScript: (s: unknown, ms?: number) => void; useRules: () => void } };
 
-interface Options { on?: boolean; ai?: boolean }
-async function fresh(playwright: Browsers, browserName: keyof Browsers, baseURL: string, { on = true, ai = true }: Options = {}) {
+const PHONE = { width: 390, height: 844 };
+
+interface Options { on?: boolean; ai?: boolean; viewport?: { width: number; height: number } }
+async function fresh(playwright: Browsers, browserName: keyof Browsers, baseURL: string, { on = true, ai = true, viewport = { width: 1280, height: 820 } }: Options = {}) {
   const dir = mkdtempSync(join(tmpdir(), "based-first-days-"));
-  const ctx: BrowserContext = await playwright[browserName].launchPersistentContext(dir, { ...test.info().project.use.launchOptions, baseURL, viewport: { width: 1280, height: 820 }, deviceScaleFactor: process.env.BASED_SCREENSHOTS ? 2 : 1 });
+  const ctx: BrowserContext = await playwright[browserName].launchPersistentContext(dir, { ...test.info().project.use.launchOptions, baseURL, viewport, deviceScaleFactor: process.env.BASED_SCREENSHOTS ? 2 : 1 });
   await ctx.addInitScript(([first, agents]) => {
-    Object.assign(globalThis, { __basedWelcome: true, ...(first ? { __basedFirstDays: true } : {}) });
+    Object.assign(globalThis, { __basedWelcome: true, ...(first ? {} : { __basedFirstDays: false }) });
     if (localStorage.getItem("based.ai.enabled") === null) localStorage.setItem("based.ai.enabled", String(agents));
   }, [on, ai] as const);
   const page = ctx.pages()[0] ?? (await ctx.newPage());
@@ -90,6 +92,46 @@ test("ausgeschaltet: nach dem Einstieg ist alles wie bisher", async ({ playwrigh
     await expect(page.getByTestId("home")).toBeVisible();
     await expect(list(page)).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem("based.firstDays"))).toBeNull();
+  } finally { await close(); }
+});
+
+// Wer den Einstieg vor diesem Build beendet hat, hat keinen Merker. Für ihn ändert sich nichts.
+test("bestehender Workspace ohne Merker: keine Liste, mit KI nicht und ohne KI nicht", async ({ playwright, browserName, baseURL }) => {
+  const { page, close } = await fresh(playwright, browserName, baseURL!);
+  try {
+    await expect(list(page)).toBeVisible();
+    await page.evaluate(() => localStorage.removeItem("based.firstDays"));
+    await page.reload();
+    await ready(page);
+    await expect(page.getByTestId("home")).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(list(page)).toHaveCount(0);
+
+    // Ohne KI ist Home die Startseite; die Liste wird dort gar nicht erst geladen
+    await page.evaluate(() => localStorage.setItem("based.ai.enabled", "false"));
+    const loaded: string[] = [];
+    page.on("request", (r) => { if (r.url().includes("FirstDaysList")) loaded.push(r.url()); });
+    await page.goto("/#home");
+    await page.reload();
+    await ready(page);
+    await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
+    await expect(page.getByTestId("page-content").getByText("Your data", { exact: true })).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(list(page)).toHaveCount(0);
+    expect(loaded).toEqual([]);
+    expect(await page.evaluate(() => localStorage.getItem("based.firstDays"))).toBeNull();
+  } finally { await close(); }
+});
+
+test("am Telefon endet der Einstieg auf der Willkommensseite, ohne Liste", async ({ playwright, browserName, baseURL }) => {
+  const { page, close } = await fresh(playwright, browserName, baseURL!, { viewport: PHONE });
+  try {
+    await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
+    await expect(page.getByTestId("page-content").getByText("Your data", { exact: true })).toBeVisible();
+    await expect(list(page)).toHaveCount(0);
+    await page.goto("/#home");
+    await expect(page.getByTestId("home")).toBeVisible();
+    await expect(list(page)).toHaveCount(0);
   } finally { await close(); }
 });
 

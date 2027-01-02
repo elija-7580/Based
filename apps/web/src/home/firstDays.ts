@@ -5,8 +5,10 @@
 // Heute planen und vorbereiten lassen, morgen erledigen. Was erledigt ist, sagt die Aufgabe selbst und ihr Lauf, nicht
 // der Klick in der Liste; so zählt es auch, wenn jemand sie im Bereich Tasks abhakt.
 //
-// Aus, bis der Build sie einschaltet (BASED_FIRST_DAYS=on, vite.config.ts); ein Test nimmt `__basedFirstDays`. Der
-// Merker liegt nur auf diesem Gerät (localStorage), nichts davon verlässt es: keine Workspace-Records, kein Zählen.
+// An, außer der Build schaltet sie aus (BASED_FIRST_DAYS=off, vite.config.ts); ein Test nimmt `__basedFirstDays`. Der
+// Merker entsteht nur am Ende des Einstiegs (Welcome.tsx, App.tsx). Wer Based schon länger benutzt oder ein Gerät an
+// einen gefüllten Workspace koppelt, hat keinen und sieht die Liste nie (#624). Er liegt nur auf diesem Gerät
+// (localStorage), nichts davon verlässt es: keine Workspace-Records, kein Zählen.
 import { dayStart, type DueState } from "@based/brain/home";
 
 import { workspaceKey } from "../shell/localWorkspace.js";
@@ -19,7 +21,7 @@ export const FIRST_DAYS_MAX = 14;
 
 export function firstDaysOn(): boolean {
   const forced = (globalThis as { __basedFirstDays?: unknown }).__basedFirstDays;
-  return typeof forced === "boolean" ? forced : typeof __BASED_FIRST_DAYS__ === "boolean" && __BASED_FIRST_DAYS__;
+  return typeof forced === "boolean" ? forced : typeof __BASED_FIRST_DAYS__ !== "boolean" || __BASED_FIRST_DAYS__;
 }
 
 const guideSteps = ["members", "contacts", "client", "connections", "deal", "project", "agents", "sidebar"] as const;
@@ -135,3 +137,6 @@ export const firstDays = {
 /** Gehört die Liste gerade auf den Bildschirm? */
 export const firstDaysShown = (mark: FirstDaysMark | undefined, now: number): mark is FirstDaysMark =>
   !!mark && !mark.hidden && now < dayStart(mark.startedAt, FIRST_DAYS_MAX);
+
+/** Für die Startseite ohne KI (PageView.tsx): Nur dann lohnt es, die Liste zu laden. */
+export const firstDaysDue = (): boolean => firstDaysOn() && firstDaysShown(firstDays.get(), Date.now());

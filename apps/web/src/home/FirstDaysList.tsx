@@ -3,7 +3,7 @@
 //
 // „Your first two days“ auf Home (Regeln und Merker in firstDays.ts, Aussehen in docs/design/elements.md „Checkliste“).
 // Zeilen mit Kreis und Linie; nur ein Schritt, der jetzt geht, trägt eine Bedienung.
-import { agentName, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
+import type { AgentSnapshot } from "@based/brain";
 import { dayStart, dayText, type DueState } from "@based/brain/home";
 import { StatusCircle } from "@based/ui";
 import { BasedButton, BasedCheck, BasedField, BasedLinkRow, BasedPicker } from "@based/ui/astryx";
@@ -15,7 +15,6 @@ import { navRoute } from "../shell/sidebarNav.js";
 import { isGuest } from "../shell/guest.js";
 import { offerUndo, runUndoableResult } from "../shell/pageUndo.js";
 import type { Route } from "../shell/router.js";
-import { assignWithUndo } from "../team/unassign.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { reuse } from "../worker/reuse.js";
 import { firstDays, firstDaysOn, firstDaysShown, firstDaysView, type FirstDaysMark, type FirstDaysStep, type GuideStep } from "./firstDays.js";
@@ -36,10 +35,6 @@ interface Props {
   /** Auf Home geht das Abhaken denselben Weg wie dort in der Liste, samt Eingang und Undo. `undefined`: dort steht sie nicht. */
   onDone?: (rowID: string) => Promise<unknown> | undefined;
 }
-
-/** Was der Main Agent zur Aufgabe dazu gesagt bekommt. */
-const PREPARE = "Only prepare this task, do not carry it out. Collect what this workspace already says about it, list the open questions, say plainly what you could not find, and write a short first draft the person can finish. Do not contact anyone and do not mark the task as done.";
-
 
 export function FirstDays(props: Props) {
   const mark = useSyncExternalStore(firstDays.subscribe, () => firstDays.get());
@@ -110,7 +105,11 @@ function Checklist({ client, state, ai, ready, onOpenPage, onNavigate, onChanged
     });
   };
   // Ein gescheiterter oder zurückgenommener Lauf wird wiederholt: noch einmal zuweisen gälte als doppelt und täte nichts.
-  const prepare = () => act("prepare", () => run && !handed ? client.agents({ op: "retryRun", id: run.id, attempt: run.data.retryCount ?? 0 }) : assignWithUndo(client, taskID!, { agentID: MAIN_AGENT_ID }, agentName(MAIN_AGENT_ID, state.agents?.agents ?? []), PREPARE));
+  const prepare = () => act("prepare", async () => {
+    if (run && !handed) return client.agents({ op: "retryRun", id: run.id, attempt: run.data.retryCount ?? 0 });
+    const { prepareTask } = await import("./prepareTask.js");
+    return prepareTask(client, taskID!, state.agents?.agents ?? []);
+  });
   const markDone = () => act("finish", async () => {
     const settled = onDone?.(taskID!);
     if (settled) await settled;

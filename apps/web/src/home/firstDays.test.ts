@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { firstDays, firstDaysOn, firstDaysShown, firstDaysView, type FirstDaysMark } from "./firstDays.js";
+import { firstDays, firstDaysDue, firstDaysOn, firstDaysShown, firstDaysView, type FirstDaysMark } from "./firstDays.js";
 
 const at = (day: number, hour = 0, minute = 0) => new Date(2027, 0, day, hour, minute).getTime();
 const MON = at(4, 18), TUE = at(5);
@@ -61,14 +61,31 @@ describe("firstDays", () => {
   });
   afterEach(() => { vi.unstubAllGlobals(); firstDays._reset(); });
 
-  it("ist im Build aus: kein Merker, keine Liste", () => {
-    expect(firstDaysOn()).toBe(false);
-    expect(firstDays.start(MON)).toBe(false);
+  it("ist im Build an und beginnt mit dem Ende des Einstiegs", () => {
+    expect(firstDaysOn()).toBe(true);
+    expect(firstDays.start(Date.now())).toBe(true);
+    expect(firstDaysDue()).toBe(true);
+  });
+
+  it("wer Based schon länger benutzt, hat keinen Merker und bekommt keine Liste", () => {
+    expect(firstDaysOn()).toBe(true);
+    expect(firstDays.get()).toBeUndefined();
+    expect(firstDaysDue()).toBe(false);
+    firstDays.update({ guide: "team" }); // ohne Beginn entsteht auch später keiner
+    firstDays.check("members", true);
+    expect(firstDaysDue()).toBe(false);
     expect(kept.size).toBe(0);
   });
 
+  it("ausgeschaltet: kein Merker, und ein früherer zeigt nichts", () => {
+    vi.stubGlobal("__basedFirstDays", false);
+    expect(firstDays.start(MON)).toBe(false);
+    expect(kept.size).toBe(0);
+    firstDays.set({ startedAt: Date.now() });
+    expect(firstDaysDue()).toBe(false);
+  });
+
   it("beginnt einmal, übersteht Neuladen und nimmt Angaben wieder weg", () => {
-    vi.stubGlobal("__basedFirstDays", true);
     expect(firstDays.start(MON)).toBe(true);
     firstDays.start(TUE);
     firstDays.update({ task: { id: "T", at: MON }, hidden: true });

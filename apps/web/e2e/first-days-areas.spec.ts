@@ -14,7 +14,7 @@ async function checkGuide(page: Page) {
   await page.context().route("https://basednotes.app/**", route => route.abort());
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.addInitScript(() => {
-    Object.assign(globalThis, { __basedWelcome: true, __basedFirstDays: true });
+    Object.assign(globalThis, { __basedWelcome: true });
     localStorage.setItem("based.ai.enabled", "true");
   });
   await page.addLocatorHandler(page.getByTestId("workspace-start"), async () => {

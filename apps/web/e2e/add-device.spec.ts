@@ -149,6 +149,10 @@ test("ohne Kamera: Adresse und kurzer Code genügen", async ({ page, playwright,
   await mac.getByRole("button", { name: "Connect", exact: true }).click();
   await panel.getByRole("button", { name: await shown(mac), exact: true }).click();
   await expect(mac.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 25_000 });
+  // Dazugekommen statt angefangen: kein Einstieg und keine „Your first two days“ (home/firstDays.ts, #624)
+  await expect(mac.getByTestId("welcome")).toHaveCount(0);
+  await expect(mac.getByTestId("first-days")).toHaveCount(0);
+  expect(await mac.evaluate(() => localStorage.getItem("based.firstDays"))).toBeNull();
 });
 
 test("eine falsche Zahl oder „None of these“ lässt niemanden herein", async ({ page, playwright, browserName, baseURL }) => {

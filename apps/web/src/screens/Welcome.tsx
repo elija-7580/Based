@@ -15,6 +15,7 @@ import { sidePart } from "../shell/part.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { firstDays } from "../home/firstDays.js";
+import { isPhoneLayout } from "../phone/usePhoneLayout.js";
 import { firstRun, type WelcomePending } from "../shell/firstRun.js";
 import type { StoreClient } from "../worker/client.js";
 import { WELCOME_GUIDES } from "../worker/welcomeGuides.js";
@@ -121,7 +122,8 @@ export function Welcome(props: Props) {
     await guides();
     firstRun.done();
     // Mit der Checkliste (home/firstDays.ts) endet „Start empty“ auf Home, wo sie steht, statt auf der Willkommensseite.
-    if (firstDays.start() && how === "empty" && aiSetting.get()) return;
+    // Am Telefon steht sie nicht, dort bleibt es bei der Willkommensseite.
+    if (firstDays.start() && how === "empty" && aiSetting.get() && !isPhoneLayout()) return;
     onOpenPage(made ?? pending.page);
   };
   const setup = (id: string) => onNavigate(id === "connections" ? { name: "connections", setup: "welcome" } : { name: "settings", page: "agents" });
