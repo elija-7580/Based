@@ -128,3 +128,35 @@ for (const { name, from, record, here, sent, want } of [
   await sync.syncOnce();
   expect([plainText(ws.store.blocks.get("x")?.text), plainText(two.sync.store.blocks.get("x")?.text)]).toEqual([want, want]);
 });
+
+// #604: Der Server bestätigte die Löschung eines Worts und stürzte ab, bevor er sie speicherte.
+it.each([["sonst nichts", "milk tea bread", "milk bread"], ["jemand hängte etwas an", "milk tea bread jam", "milk bread jam"]])("ein gelöschtes Wort bleibt nach einem Neustart des Servers gelöscht (%s)", async (_, saved, want) => {
+  const file = openNodeDatabase();
+  const db = new Proxy(file, { get: (t, k) => { const v = Reflect.get(t, k) as unknown; return k === "close" ? () => undefined : typeof v === "function" ? v.bind(t) as unknown : v; } });
+  const before = await startApp({ db }), store = before.sync.store, page = createPage(store, { title: "Liste" }), now = store.now();
+  store.transact("t", (tx) => tx.put({ kind: "block", data: { id: "x", type: "text", parent: "b:" + page, sk: "a0", text: "milk tea bread", createdAt: now, updatedAt: now } as Block }));
+  const ws = openWorkspace(openNodeDatabase(":memory:"), { node: "AAAA0001" });
+  let url = before.url, disconnected = () => {};
+  const sync = new SyncClient(ws.store, ws.persistence, {
+    baseURL: "https://based.test", token: TOKEN,
+    beforePush: () => { disconnected(); return Promise.resolve(); },
+    fetch: (input, init) => fetch(String(input).replace("https://based.test", url), init),
+  });
+  await sync.syncOnce();
+  ws.store.setText("x", "milk bread");
+  ws.persistence.sentLive([["x", "milk bread"]], true);
+  if (saved !== "milk tea bread") store.setText("x", saved);
+  await before.close();
+
+  const after = await startApp({ db });
+  cleanup.push(() => after.close());
+  url = after.url;
+  // Beim Trennen nennt das Fenster auch den Stand vor dem zuletzt bestätigten (TextSession)
+  disconnected = () => { disconnected = () => {}; ws.persistence.sentLive([["x", "milk tea bread"], ["x", "milk bread"]], false); };
+  const shown: string[] = [];
+  ws.store.observe(() => { shown.push(plainText(ws.store.blocks.get("x")?.text)); });
+  await sync.syncOnce();
+  await sync.syncOnce();
+  expect([ws.store, after.sync.store].map((s) => plainText(s.blocks.get("x")?.text))).toEqual([want, want]);
+  expect(shown.filter((text) => text.includes("tea"))).toEqual([]);
+});

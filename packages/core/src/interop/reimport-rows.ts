@@ -57,7 +57,7 @@ function overExisting(row: Block, old: Block): Block {
 }
 
 function planRows(store: WorkspaceStore, dbID: string, origin: string, rows: readonly Block[], complete: ReadonlySet<string>, plan: Plan) {
-  const stored = store.children("d:" + dbID).flatMap((id) => { const b = store.blocks.get(id); return b && b.trashedAt === undefined && importFingerprint(b) !== undefined ? [b] : []; });
+  const stored = store.children("d:" + dbID).flatMap((id) => { const b = store.blocks.get(id); return b && b.trashedAt === undefined && b.props?.isTemplate !== true && importFingerprint(b) !== undefined ? [b] : []; });
   if (stored.length === 0) return;
   const open = new Map(stored.map((b) => [b.id, b]));
   const bySource = new Map(stored.flatMap((b) => { const s = sourceOf(b); return s === undefined ? [] : [[s, b] as const]; }));
