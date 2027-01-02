@@ -34,6 +34,9 @@ export function serverURL(input) {
   return url.origin + url.pathname.replace(/\/+$/, "").replace(/\/mcp$/, "");
 }
 
+/** Adresse ohne Protokoll, für Meldungen. */
+export const hostOf = (server) => server.replace(/^https?:\/\//, "");
+
 /** Das MCP-Token aus dem Feld; auch aus der ganzen Einrichtung, die Based kopiert. */
 export function mcpToken(input) {
   const text = String(input ?? "").trim();

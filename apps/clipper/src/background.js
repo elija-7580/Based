@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Speichern läuft hier und nicht im Popup: ein geschlossenes Popup bräche einen halben Clip ab.
-import { client, MAX_MARKDOWN, saveClip } from "./api.js";
+import { client, hostOf, MAX_MARKDOWN, saveClip } from "./api.js";
 import { extractPage } from "./extract.js";
 import { dropClip, keepClip, readClip, unsentClips } from "./unsent.js";
 
@@ -37,10 +37,10 @@ async function send(entry) {
   try {
     const { server, token } = await local.get(["server", "token"]);
     if (!server || !token) throw new Error("Connect Based first. Click the toolbar button.");
-    // Eine angefangene Seite gibt es nur auf dem Server, der sie angelegt hat.
-    const created = entry.server === server ? entry.created : undefined;
+    // Jeder Clip gehört zu dem Server, für den er gesichert wurde. Zu einem anderen schickt ihn nur `retry` nach einer Wahl im Popup.
+    if (entry.server !== server) throw new Error(`This clip was meant for ${hostOf(entry.server)}, and you are now connected to ${hostOf(server)}.`);
     const result = await saveClip(client({ server, token }).call, entry.clip, entry.target, {
-      captureID: entry.id, created, onCreated: (id) => keepClip(local, { ...entry, server, created: id }),
+      captureID: entry.id, created: entry.created, onCreated: (id) => keepClip(local, { ...entry, created: id }),
     });
     await dropClip(local, entry.id);
     return { pending: result.pending === true, cut: entry.clip.cut };
@@ -66,10 +66,11 @@ async function save(tabId, { title, kind, target } = {}) {
   try { return await send(entry); } catch (e) { return { error: e.message, kept: true }; }
 }
 
-async function retry(id, toInbox) {
+/** `server`: der Server, den das Popup beim Klick auf „Save to Inbox“ genannt hat. */
+async function retry(id, { toInbox, server }) {
   const entry = await readClip(local, id);
   if (!entry || sending.has(id)) return {};
-  const next = toInbox ? { ...entry, target: { kind: "inbox" }, created: undefined } : entry;
+  const next = toInbox ? { ...entry, server: server ?? entry.server, target: { kind: "inbox" }, created: undefined } : entry;
   await keepClip(local, next);
   return send(next);
 }
@@ -96,11 +97,13 @@ const handlers = {
   read: (m) => read(m.tabId, m.kind),
   save: (m) => save(m.tabId, m),
   waiting,
-  retry: (m) => retry(m.id, m.toInbox === true),
+  retry: (m) => retry(m.id, { toInbox: m.toInbox === true, server: m.server }),
   discard: async (m) => { await dropClip(local, m.id); await showWaiting(); return {}; },
 };
 
 ext.runtime.onInstalled.addListener(() => {
+  // Bis 0.1.0 lag der Entwurf samt Token hier.
+  void local.remove("draft");
   ext.contextMenus.create({ id: "save", title: "Save to Based", contexts: ["page", "selection"] });
 });
 ext.runtime.onStartup.addListener(() => void showWaiting());

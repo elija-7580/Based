@@ -80,6 +80,8 @@ async function shoot(popup: Popup, name: string) {
   for (const theme of ["light", "dark"] as const) { await popup.scheme(theme); await popup.screenshot(join(screens, `clipper-${name}-${theme}.png`)); }
   await popup.scheme("light");
 }
+/** Ein Speicherbereich der Erweiterung als Text. */
+const stored = (popup: Popup, area: "local" | "session") => popup.run<string>(`chrome.storage.${area}.get(null).then((v) => JSON.stringify(v))`);
 const expectStatus = (popup: Popup, text: string | RegExp) => expect.poll(() => popup.status(), { timeout: 15_000 }).toMatch(typeof text === "string" ? new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) : text);
 
 test.beforeAll(async ({ browserName }) => {
@@ -241,6 +243,57 @@ test("Server weg: der Clip bleibt, auch wenn die Seite zu ist, und geht später 
   expect(await popup.run<boolean>("document.getElementById('unsent').hidden")).toBe(true);
   expect(count(await based("list_pages", { limit: 200 }), "Kept clip")).toBe(1);
   expect(count(await pageText("Kept clip"), "First note")).toBe(1);
+  await page.close();
+});
+
+test("Zugriff nicht erlaubt: vom eingegebenen Token bleibt nichts liegen", async () => {
+  const page = await visit("/plain");
+  let popup = await browser.openPopup(page);
+  const settings = await stored(popup, "local");
+  await popup.click("Settings");
+  await popup.fill("server", "https://based.invalid");
+  await popup.fill("token", "bdm_not-a-real-token-0000");
+  await popup.click("Connect");
+  // Die Frage des Browsers schließt das Popup; niemand antwortet mit Ja.
+  await expect.poll(async () => (await stored(popup, "session")) + (await stored(popup, "local"))).toContain("not-a-real-token");
+  expect.soft(await stored(popup, "local"), "nie auf der Platte").not.toContain("not-a-real-token");
+  await popup.close();
+  popup = await browser.openPopup(page);
+  await expect.poll(async () => (await stored(popup, "session")) + (await stored(popup, "local"))).not.toContain("not-a-real-token");
+  expect(await stored(popup, "local"), "die alte Verbindung bleibt").toBe(settings);
+  await page.close();
+});
+
+test("Anderer Server: ein alter Clip geht erst nach einer klaren Wahl dorthin", async () => {
+  test.setTimeout(90_000);
+  const page = await visit("/plain");
+  const popup = await browser.openPopup(page);
+  await popup.fill("title", "Old server clip");
+  await stopServer();
+  await popup.click("Save");
+  await expectStatus(popup, "Not saved. Your clip is kept above.");
+  await startServer();
+  // Derselbe Testserver unter einem anderen Namen: für die Erweiterung ist das ein anderer Server.
+  await popup.click("Settings");
+  await popup.fill("server", `http://localhost:${serverPort}`);
+  await popup.click("Connect");
+  await expectStatus(popup, "Connected.");
+  const unsent = () => popup.run<string>("document.getElementById('unsent').innerText");
+  expect(await unsent()).toContain(`This clip was meant for 127.0.0.1:${serverPort}. “Save to Inbox” sends it to localhost:${serverPort} instead.`);
+  expect(await unsent()).not.toContain("Try again");
+  await shoot(popup, "other-server");
+  // Auch ein Aufruf am Popup vorbei (ein zweites, älteres Popup) sendet nicht still.
+  const reply = await popup.run<{ error?: string }>(`chrome.runtime.sendMessage({ type: "waiting" }).then(([c]) => chrome.runtime.sendMessage({ type: "retry", id: c.id }))`);
+  expect(reply.error).toContain("meant for");
+  expect(await based("list_pages", { limit: 200 })).not.toContain("Old server clip");
+  await popup.click("Save to Inbox");
+  await expectStatus(popup, "Saved to Based.");
+  expect(count(await based("list_pages", { limit: 200 }), "Old server clip")).toBe(1);
+  // Zurück zum ersten Namen für die nächsten Abläufe.
+  await popup.click("Settings");
+  await popup.fill("server", serverURL);
+  await popup.click("Connect");
+  await expectStatus(popup, "Connected.");
   await page.close();
 });
 

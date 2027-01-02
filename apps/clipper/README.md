@@ -28,21 +28,25 @@ and `127.0.0.1` only. Revoke the entry in Based to end access.
 - Toolbar button: title, content (selected text, article or whole page), destination, Save.
 - Context menu “Save to Based” or Alt+Shift+S: saves to the last destination without opening anything. The icon shows
   ✓ saved, ✂ saved but shortened, ? waiting for your approval, ! not saved.
-- A clip that could not be saved stays under “Not saved yet” until you try again or discard it.
+- A clip that could not be saved stays under “Not saved yet” until you try again or discard it. It belongs to the
+  server it was saved for. If you connect to another one, the popup names both, and only “Save to Inbox” sends it there.
 
 ## Privacy and security
 
 - The extension reads a page only after you click it, use the context menu or press the shortcut (`activeTab`). It asks
   for access to your server alone.
 - Token and unsent clips, including their page text, are stored unencrypted in the extension's local storage. Scripts in
-  web pages can't read it. A clip is removed once Based has answered.
-- Page content is untrusted: text is escaped, hidden text is left out, links are limited to http, https and mailto, and
+  web pages can't read it. A clip is removed once Based has answered. A token you enter is kept in memory until the
+  connection works and is forgotten if you don't allow access to the server.
+- Page content is untrusted: text is escaped, text you can't see is left out, links are limited to http, https and mailto, and
   HTML or Mermaid code is saved as plain code.
 
 ## Limits
 
 - Needs a Based server (Cloud or own). “This Mac” (stdio) has no token to enter.
 - Images stay links to the original site. Frames, canvas and PDF pages can't be clipped.
+- Hidden text is recognised by style and position. Text in the colour of its background still gets through, and text that
+  a page fades in only when you scroll to it is missing until then. Collapsed sections are left out.
 - Clips are cut at 200,000 characters. The popup says so before and after saving, and the clip ends with a note.
 - If the connection breaks after Based created a page or row but before its answer arrived, trying again can add a
   second one. The Inbox is not affected.
@@ -50,4 +54,5 @@ and `127.0.0.1` only. Revoke the entry in Based to end access.
 ## Test
 
 - `pnpm exec vitest run --config vitest.all.config.ts apps/server/test/clipper.test.ts`
-- `pnpm --filter @based/web exec playwright test clipper --project=chromium` (real Chromium with the unpacked extension)
+- `pnpm --filter @based/web exec playwright test clipper.spec --project=chromium` (real Chromium with the unpacked extension)
+- `pnpm --filter @based/web exec playwright test clipper-hidden` (hidden and visible text, Chromium and WebKit)
