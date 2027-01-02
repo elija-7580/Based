@@ -6,6 +6,7 @@
 // (`read_plan`, `list_plans`). Einzelne Läufe im Graphen legt `create_run` an. Ein Agent von außen trägt sich damit
 // selbst ein (`external: true`): Based führt diesen Lauf nie aus, der Agent meldet Stand, Ergebnis und Kosten mit
 // `update_run`. Die Rechnung (Wellen, Bereitschaft, Fortschritt) steht in agents/graph.ts.
+import { briefText, said } from "../agents/brief.js";
 import { AgentStore } from "../agents/store.js";
 import { computeWaves, dependencyState, PLAN_TEMPLATES, planProgress, runsByID, type AgentPlanData, type AgentPlanStatus, type PlanNode } from "../agents/graph.js";
 import { getRecord, MAIN_AGENT_ID, RUN_TYPE, type Rec, type RunData, type RunStatus } from "../agents/records.js";
@@ -251,19 +252,19 @@ export function graphTools(ctx: ToolCtx): ToolDef[] {
           const others = row ? s.runs().filter((r) => r.data.taskRowID === row.id && !isRunFinished(r.data.status)) : [];
           const run = s.createRun({
             kind: "subagent", status: "running", agentID: MAIN_AGENT_ID, title: assignmentTitle(title), external: true,
-            ...(instructions ? { instructions } : {}), ...(deps.length ? { dependsOn: deps } : {}), ...(wave !== undefined ? { wave } : {}),
+            ...(instructions ? { instructions: said(instructions) } : {}), ...(deps.length ? { dependsOn: deps } : {}), ...(wave !== undefined ? { wave } : {}),
             ...(role ? { role } : {}), ...(projectID ? { projectID } : {}), ...(parentID ? { parentID } : {}),
             ...(self ? { externalAgent: self } : {}), ...(row ? { taskRowID: row.id } : {}),
           });
           const files = !!db && !!taskGrant(store, MAIN_AGENT_ID, db);
-          const brief = row && db ? taskRowBrief(store, row, db) : "";
+          const brief = row && db ? briefText(taskRowBrief(store, row, db)) : "";
           if (row && db) startTaskRow(store, row, db, runActorName(run.data, (id) => s.agentName(id)));
           return `Registered your run (run id: ${run.id}). It shows as running in Based; report progress, result and cost with update_run, and set status done or failed when you finish.${files ? " The result is added to the task." : row ? " Based doesn't write to this database itself, so add the result to the task with your own tools if the user wants it there." : ""}`
             + (others.length ? `\nAlso open on this task: ${others.map((r) => `${runActorName(r.data, (id) => s.agentName(id))}, ${RUN_STATUS_LABEL[r.data.status] ?? r.data.status} (run id: ${r.id})`).join("; ")}. Tell the user before you do the same work twice.` : "")
             + (brief ? `\n\nThe task:\n${brief}` : "");
         }
         const who = agent?.trim() ? agentByRef(s, agent) : { id: MAIN_AGENT_ID, name: "Main agent" };
-        const run = s.assign({ agentID: who.id }, instructions || title, {
+        const run = s.assign({ agentID: who.id }, said(instructions || title), {
           title, ...(deps.length ? { dependsOn: deps } : {}), ...(wave !== undefined ? { wave } : {}), ...(role ? { role } : {}),
           ...(projectID ? { projectID } : {}), ...(parentID ? { parentID } : {}),
         });

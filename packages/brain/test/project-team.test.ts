@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { briefText } from "../src/index.js";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { expect, it, vi } from "vitest";
 import {
@@ -123,7 +124,7 @@ it("waits for declared run IDs and real evidence, including out-of-order sync, s
   copy.applyRemote(old);
   const after = new AgentStore(new WorkspaceStore({ node: "restart", persistence: copy.persistence! }));
   expect(t.progress(after).status).toBe("done");
-  const context = after.contextPack(t.ask(after).id);
+  const context = briefText(after.contextPack(t.ask(after).id));
   for (const item of [a, b, "Prepare two reports"]) expect(context).toContain(item);
   expect(context.length).toBeLessThan(8000);
   expect(t.progress(after).result?.split(b)).toHaveLength(2);
@@ -157,7 +158,7 @@ it("links a confirmed page and asks once for a missing finding before failing th
     expect(() => t.ask()).toThrow();
     t.agents.updateRun(labels.id, { status: "done", result: b });
     expect(t.progress().result).toContain(link);
-    expect(t.agents.contextPack(t.ask().id)).toContain(link);
+    expect(briefText(t.agents.contextPack(t.ask().id))).toContain(link);
   } finally { await r.shutdown(); }
 });
 
