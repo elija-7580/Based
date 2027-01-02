@@ -75,7 +75,7 @@ function RequestHistory({ request }: { request: NonNullable<Entry["request"]> })
 
 export function RequestEntry({ entry, client, runner, projectName, writable, disabled, busy, act, onNavigate }: {
   entry: Entry; client: StoreClient; runner: Pick<TaskRunner, "answer" | "confirm" | "dismiss" | "retry" | "undo">; projectName: (id: string) => string | undefined;
-  writable: boolean; disabled: boolean; busy: boolean; act: (id: string, action: () => Promise<unknown>) => void; onNavigate: (r: Route) => void;
+  writable: boolean; disabled: boolean; busy: boolean; act: (id: string, action: () => Promise<unknown>) => unknown; onNavigate: (r: Route) => void;
 }) {
   const { key, request, runs, updatedAt, needsYou, status, teamResult } = entry;
   const card = request && taskCard(request, runs, projectName);

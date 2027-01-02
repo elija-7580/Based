@@ -8,15 +8,17 @@ import { expect, test, vi } from "vitest";
 import { createTaskTracker, MemoryPersistence, titleOf, WorkspaceStore } from "@based/core";
 import { ShellDatabaseView } from "../databaseSlot.js";
 import { slots } from "../slots.js";
+import { mountView } from "../test/dom.js";
 import { aiSetting } from "../shell/ai.js";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { requestCreate } from "../shell/createIntent.js";
 import type { StoreClient, ShellState } from "../worker/client.js";
 import { TasksScreen } from "./TasksScreen.js";
 
+const seen = vi.hoisted(() => ({ answer: vi.fn() }));
 vi.mock("./runtime.js", () => {
   const ui = { ready: false, approvals: [] };
-  return { tasksRuntime: () => ({ getState: () => ui, subscribe: () => () => {} }) };
+  return { tasksRuntime: () => ({ getState: () => ui, subscribe: () => () => {}, runner: { answer: seen.answer } }) };
 });
 
 async function withTracker(tab: string, run: (host: HTMLElement, rows: () => string[], store: WorkspaceStore) => Promise<void>) {
@@ -150,4 +152,28 @@ test("a visible new task accepts input without waiting for an animation frame", 
       frame.mockRestore();
     }
   });
+});
+
+test("the second click of a double click never accepts a result that arrived in between", async () => {
+  const delegated = (resultKey: string, result: string) => ({ ready: true, status: { state: "ready" }, agents: { runs: [], projects: [], main: {}, spentEUR: 0,
+    tasks: [{ id: "x", data: { input: "Website", state: "question", runID: "main", delegatedRunIDs: ["main"], createdAt: 1, updatedAt: 2,
+      question: { text: result, options: ["Mark complete", "File as note"], resultKey } } }] } }) as unknown as ShellState;
+  const previousAI = aiSetting.get(), client = { command: async () => undefined } as unknown as StoreClient;
+  aiSetting.set(true);
+  const scroll = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  const screen = (state: ShellState) => <TasksScreen request="x" client={client} state={state} onReview={vi.fn()} />;
+  const view = mountView(screen(delegated("first", "First draft")));
+  const complete = () => view.maybeButton("Mark complete")!;
+  try {
+    seen.answer.mockRejectedValueOnce(new Error("The result changed."));
+    flushSync(() => complete().click());
+    expect(seen.answer).toHaveBeenCalledExactlyOnceWith("x", "Mark complete", expect.objectContaining({ resultKey: "first" }));
+    view.render(screen(delegated("second", "Second draft")));
+    await vi.waitFor(() => expect(view.host.textContent).toContain("The result changed."));
+    expect(view.host.textContent).toContain("Second draft");
+    flushSync(() => complete().click());
+    expect(seen.answer).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(complete().disabled).toBe(false), 3_000);
+  } finally { view.close(); aiSetting.set(previousAI); HTMLElement.prototype.scrollIntoView = scroll; }
 });

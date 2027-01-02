@@ -17,6 +17,7 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { AgentQuestion, AgentText } from "../components/AgentText.js";
+import { answerOnce, isAnswering, useAnswering } from "../components/answering.js";
 import { MentionText } from "../components/MentionText.js";
 import { dateAndTime } from "../shell/format.js";
 import { toMs, actionLabel, budgetLevel, usdToEUR, resultLine, graphWaves, formatEUR, INBOX_PAGE_ID, isTrashPlan, type Decision, type domain, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
@@ -230,15 +231,11 @@ function Requests({ target, client, state, onReview }: { target: string | undefi
 
   // Je Karte: oben sähe man die Antwort weiter unten in der Liste nicht.
   const [problems, setProblems] = useState<Record<string, string>>({});
-  // Bis zur Antwort nimmt eine Karte keine zweite Entscheidung an (Astra, E2-025).
-  const pending = useRef(new Set<string>());
-  const [answering, setAnswering] = useState<ReadonlySet<string>>(new Set());
+  // Bis zur Antwort und kurz danach nimmt eine Karte keine zweite Entscheidung an (Astra, E2-025).
   const act = (id: string, f: () => Promise<void>) => () => {
-    if (pending.current.has(id)) return;
-    const mark = (on: boolean) => { if (on) pending.current.add(id); else pending.current.delete(id); setAnswering(new Set(pending.current)); };
-    mark(true);
+    if (isAnswering(id)) return;
     setProblems(({ [id]: _, ...rest }) => rest);
-    f().catch((e: unknown) => setProblems((all) => ({ ...all, [id]: e instanceof Error ? e.message : String(e) }))).finally(() => mark(false));
+    answerOnce(id, f).catch((e: unknown) => setProblems((all) => ({ ...all, [id]: e instanceof Error ? e.message : String(e) })));
   };
   const projects = useMemo(() => new Map(snap?.projects.map((p) => [p.id, p.name])), [snap?.projects]);
   const projectName = (id: string) => projects.get(id);
@@ -295,7 +292,7 @@ function Requests({ target, client, state, onReview }: { target: string | undefi
           ) : (
             <VStack ref={list} gap={3} as="ul" className="task-list" aria-label="Tasks">
               {requests.map((t) => (
-                <TaskCard key={t.id} writable={writable} task={t} target={t.id === target} runs={runsByTask.get(t.id) ?? []} mainCost={mainCost(t)} busy={answering.has(t.id)} problem={problems[t.id]} projectName={projectName}
+                <TaskCard key={t.id} writable={writable} task={t} target={t.id === target} runs={runsByTask.get(t.id) ?? []} mainCost={mainCost(t)} problem={problems[t.id]} projectName={projectName}
                   onAnswer={(o) => act(t.id, () => rt.runner.answer(t.id, o, o === ACCEPT_RESULT ? resultAcceptance(t.data) : undefined))()} onConfirm={act(t.id, () => rt.runner.confirm(t.id))} onDismiss={act(t.id, () => rt.runner.dismiss(t.id))}
                   onUndo={act(t.id, () => rt.runner.undo(t.id))} onRetry={act(t.id, () => rt.runner.retry(t.id))} onOpen={(id) => { location.hash = "page-" + id; }} />
               ))}
@@ -312,7 +309,6 @@ interface CardProps {
   problem: string | undefined;
   runs: Rec<RunData>[];
   mainCost: number;
-  busy: boolean;
   projectName: (id: string) => string | undefined;
   onAnswer: (option: string) => void;
   onConfirm: () => void;
@@ -322,8 +318,8 @@ interface CardProps {
   onOpen: (pageID: string) => void;
 }
 
-function TaskCard({ writable, task, target, problem, runs, mainCost, busy, projectName, onAnswer, onConfirm, onDismiss, onUndo, onRetry, onOpen }: CardProps) {
-  const d = task.data;
+function TaskCard({ writable, task, target, problem, runs, mainCost, projectName, onAnswer, onConfirm, onDismiss, onUndo, onRetry, onOpen }: CardProps) {
+  const d = task.data, busy = useAnswering(task.id);
   const blocked = taskRetryBlock(d);
   const working = d.state === "understanding" || d.state === "executing" || runs.some((r) => r.data.status === "running" && r.data.kind !== "main");
   const plan = d.plan?.actions.filter((a) => a.type !== "ask" && a.type !== "answer") ?? [];

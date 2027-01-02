@@ -8,10 +8,13 @@ import { useSyncExternalStore } from "react";
 
 /** So lange nach einer Antwort gilt für denselben Auftrag keine weitere: Der Worker weist oft schneller ab, als ein Doppelklick dauert. */
 export const ANSWER_PAUSE_MS = 500;
+/** Bleibt eine Antwort ganz aus, ist der Auftrag danach trotzdem wieder frei. Ob ein Ergebnis noch gilt, prüft der Worker am `resultKey`; hier geht es nur um ungeduldige Klicks. */
+export const ANSWER_LIMIT_MS = 30_000;
 
-let answering: ReadonlySet<string> = new Set();
+/** Je Auftrag die laufende Antwort: Eine verspätete gibt nur ihre eigene Sperre frei, nicht die der nächsten. */
+let answering: ReadonlyMap<string, symbol> = new Map();
 const listeners = new Set<() => void>();
-const change = (next: ReadonlySet<string>) => { answering = next; for (const tell of [...listeners]) tell(); };
+const change = (next: ReadonlyMap<string, symbol>) => { answering = next; for (const tell of [...listeners]) tell(); };
 const subscribe = (tell: () => void) => { listeners.add(tell); return () => void listeners.delete(tell); };
 
 export const isAnswering = (taskID: string): boolean => answering.has(taskID);
@@ -19,9 +22,12 @@ export const isAnswering = (taskID: string): boolean => answering.has(taskID);
 /** Führt `send` aus, wenn für den Auftrag keine andere Antwort unterwegs oder eben erst angekommen ist. Sonst geschieht nichts. */
 export async function answerOnce(taskID: string, send: () => unknown): Promise<unknown> {
   if (isAnswering(taskID)) return undefined;
-  change(new Set([...answering, taskID]));
+  const mine = Symbol(taskID);
+  const release = () => { if (answering.get(taskID) === mine) change(new Map([...answering].filter(([id]) => id !== taskID))); };
+  change(new Map([...answering, [taskID, mine]]));
+  const limit = setTimeout(release, ANSWER_LIMIT_MS);
   try { return await send(); }
-  finally { setTimeout(() => change(new Set([...answering].filter((id) => id !== taskID))), ANSWER_PAUSE_MS); }
+  finally { clearTimeout(limit); setTimeout(release, ANSWER_PAUSE_MS); }
 }
 
 export const useAnswering = (taskID: string): boolean => {

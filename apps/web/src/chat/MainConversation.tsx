@@ -114,10 +114,10 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
   const more = entries.length > limit || (!older && turns.length >= STEP);
 
   const act = (id: string, action: () => Promise<unknown>) => {
-    if (pending || !writable) return;
+    if (pending || !writable) return undefined;
     setPending(id);
     setError(undefined);
-    action().catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setPending(undefined));
+    return action().catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setPending(undefined));
   };
   const projectName = (id: string) => snap?.projects.find((p) => p.id === id)?.name;
   // Wer hier liest, hat gesehen, was der Agent von selbst geschrieben hat: Punkt am Knopf und Eintrag im Eingang sind erledigt.

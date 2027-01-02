@@ -51,6 +51,19 @@ it("preserves the draft on failure and only submits once while busy", async () =
   expect(answer).toHaveBeenCalledTimes(2);
 });
 
+it("keeps the draft of a request when its answer fails, and takes it again after the pause", async () => {
+  answer.mockRejectedValueOnce(new Error("Offline"));
+  view = mountView(<QuestionChoices taskID="draft" question={question} onAnswer={answer} />);
+  view.press("Other answer");
+  view.type("Your answer", "On Friday");
+  view.press("Send answer");
+  await vi.waitFor(() => expect(view.host.textContent).toContain("Offline"));
+  expect(view.field("Your answer").value).toBe("On Friday");
+  await vi.waitFor(() => expect(view.maybeButton("Send answer")?.disabled).toBe(false), 3_000);
+  view.press("Send answer");
+  expect(answer).toHaveBeenCalledTimes(2);
+});
+
 it("combines compatible options in one answer only on explicit submit", async () => {
   view = mountView(<QuestionChoices question={{ ...question, options: ["Red", "Blue"], clarification: { ...clarification, multiple: true } }} onAnswer={answer} />);
   const inputs = view.host.querySelectorAll<HTMLElement>('input[type="checkbox"], [role="checkbox"]');

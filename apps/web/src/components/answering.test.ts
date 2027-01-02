@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ANSWER_PAUSE_MS, answerOnce, isAnswering } from "./answering.js";
+import { ANSWER_LIMIT_MS, ANSWER_PAUSE_MS, answerOnce, isAnswering } from "./answering.js";
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.runAllTimers(); vi.useRealTimers(); });
@@ -30,4 +30,25 @@ it("hält nur den Auftrag an, der gerade eine Antwort bekommt", async () => {
   await first;
   vi.runAllTimers();
   expect([isAnswering("a"), isAnswering("b")]).toEqual([false, false]);
+});
+
+it("eine Antwort, die nie ankommt, hält den Auftrag nicht für immer an", async () => {
+  void answerOnce("a", () => new Promise<void>(() => {}));
+  await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS - 1);
+  expect(isAnswering("a")).toBe(true);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(isAnswering("a")).toBe(false);
+  const again = vi.fn();
+  await answerOnce("a", again);
+  expect(again).toHaveBeenCalledOnce();
+});
+
+it("eine späte erste Antwort gibt die zweite nicht vorzeitig frei", async () => {
+  let end = () => {};
+  void answerOnce("a", () => new Promise<void>((done) => { end = done; }));
+  await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS);
+  void answerOnce("a", () => new Promise<void>(() => {}));
+  end();
+  await vi.advanceTimersByTimeAsync(ANSWER_PAUSE_MS);
+  expect(isAnswering("a")).toBe(true);
 });
