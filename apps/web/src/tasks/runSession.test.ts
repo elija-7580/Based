@@ -111,7 +111,7 @@ it.each(PLANS)("keeps the mailbox out of a run with others' text that the app ru
   // With a guest's text, a session gets no files and commands either. Codex can't work without them and says so.
   const shared = answer(s.target, kind, ids.shared);
   if (kind === "claude") expect(await shared).toEqual({ granted: true, text: REFUSED });
-  else await expect(shared).rejects.toThrow("Choose your Claude plan or a model with an API key");
+  else await expect(shared).rejects.toThrow("Use your Claude plan or an API key");
   const own = await answer(s.target, kind, ids.own);
   expect(own.granted).toBe(true);
   expect(own.text).toContain(SUBJECT);
