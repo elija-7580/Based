@@ -204,6 +204,8 @@ Entwicklungsbranch · Der Webclient bricht laufende Anfragen an gemeinsam verwal
 
 Dienste verbinden, Berechtigungen prüfen, eigene Anbieter einrichten und freigegebene Konten verwenden. Verfügbarkeit hängt vom Dienst ab.
 
+Entwicklungsbranch · Im Web bleiben **Connect Google** und **Add calendar** stehen, während ein Formular oder eine Rückfrage offen ist. Die Liste darunter verschiebt sich beim Öffnen und Schließen nicht. Der Fokus geht ins geöffnete Formular, auch wenn dessen Felder erst nach einer Prüfung der Anmeldung erscheinen. Belege: [connections.spec.ts](../../apps/web/e2e/connections.spec.ts) und [review-library.spec.ts](../../apps/web/e2e/review-library.spec.ts) in Chromium und WebKit, [secondReview.test.tsx](../../apps/web/src/connections/secondReview.test.tsx), native Apps nicht geprüft.
+
 Einstieg und Belege · [connections](../../apps/web/src/connections) · [connections.spec.ts](../../apps/web/e2e/connections.spec.ts) · [own-services.spec.ts](../../apps/web/e2e/own-services.spec.ts) · [common-services.spec.ts](../../apps/web/e2e/common-services.spec.ts) · [shared-accounts.spec.ts](../../apps/web/e2e/shared-accounts.spec.ts)
 
 Tickets · [#586](https://github.com/elija-7580/Based/issues/586) · [#587](https://github.com/elija-7580/Based/issues/587) · [#629](https://github.com/elija-7580/Based/issues/629) · [#731](https://github.com/elija-7580/Based/issues/731) · [#824](https://github.com/elija-7580/Based/issues/824) · [#840](https://github.com/elija-7580/Based/issues/840)
