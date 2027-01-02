@@ -340,6 +340,10 @@ test("Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielt
     await expect(welcome(c)).toHaveCount(1);
     await expect(c.getByTestId("welcome")).toHaveCount(0);
     await expect(c.getByTestId("block-editor").first()).toBeVisible();
+    // Der Workspace ist gefüllt, der Einstieg fiel hier weg: keine „Your first two days“ (home/firstDays.ts)
+    await c.waitForTimeout(500);
+    await expect(c.getByTestId("first-days")).toHaveCount(0);
+    expect(await c.evaluate(() => localStorage.getItem("based.firstDays"))).toBeNull();
     await C.ctx.close();
   });
   await test.step("beide bearbeiten offline verschiedene Absätze, starten neu und verbinden in umgekehrter Reihenfolge", async () => {

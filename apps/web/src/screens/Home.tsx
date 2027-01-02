@@ -47,6 +47,8 @@ import { ago, WorkStage, type StageView } from "../home/WorkStage.js";
 import { RequestView, StepView } from "../home/RequestView.js";
 import { projectMap, type MapStep, type ProjectsWork } from "../home/mapSteps.js";
 import { requestContext } from "../chat/requestContext.js";
+import { useModel } from "../ai/model.js";
+import { aiConfig } from "../chat/aiConfig.js";
 import { useHomeInput } from "../chat/chatInput.js";
 import { useProjectDelivery } from "../chat/projectDelivery.js";
 import { PlannerControls } from "../home/PlannerControls.js";
@@ -216,6 +218,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const showAgenda = !phone || section === "agenda";
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
+  // Der Chat kann ein anderes Modell haben als die Aufgaben; ob dessen Schlüssel da ist, sagt erst die Ablage.
+  const chatReady = useModel().ready;
+  useEffect(() => { if (!chatReady && !aiConfig().getState().loaded) void aiConfig().load(); }, [chatReady]);
   const snap = state.agents;
   const [error, setError] = useState<string>();
   const [projectID, changeProject] = useState(() => composerDraft("home-project").read());
@@ -1279,7 +1284,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
                 if (!snap || !run || (it.needs?.kind === "approval" && MAIL_TOOLS.has(it.needs.tool)) || run.data.status !== "needsYou" || state.status.state === "readonly" || !(run.data.approval ?? ui.approvals.some((a) => a.runID === run.id))) return undefined;
                 return <PhoneRequest desk client={client} snap={snap} runID={run.id} writable approvals={ui.approvals} onOpen={() => setSelectedKey(it.key)} />;
               }} />
-            {phone ? null : <FirstDays client={client} state={state} ai ready={ui.ready} onOpenPage={onOpenPage} onNavigate={onNavigate} onChanged={() => setDueRev((n) => n + 1)}
+            {phone ? null : <FirstDays client={client} state={state} ai ready={chatReady} onOpenPage={onOpenPage} onNavigate={onNavigate} onChanged={() => setDueRev((n) => n + 1)}
               onDone={(id) => {
                 const it = allItems.items.find((x) => x.kind === "due" && x.pageID === id && x.canDone && !x.due?.todoID);
                 if (!it) return undefined;

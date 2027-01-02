@@ -5,14 +5,16 @@ import { AgentStore } from "@based/brain";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { aiConfig } from "../chat/aiConfig.js";
 import { MainConversation } from "../chat/MainConversation.js";
+import { firstDays } from "../home/firstDays.js";
 import { composerDraft } from "../shell/composerDraft.js";
 import { mount, settle } from "../shell/testDom.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { Home } from "./Home.js";
 
+const ui = vi.hoisted(() => ({ ready: true, approvals: [], active: [] }));
 vi.mock("../tasks/runtime.js", () => {
-  const ui = { ready: true, approvals: [], active: [] };
   return { tasksRuntime: () => ({ canConverse: () => true, getState: () => ui, subscribe: () => () => undefined, agents: {} }) };
 });
 vi.mock("../home/HomeMailReview.js", () => ({ useHomeMail: () => ({ count: 0, action: null }) }));
@@ -23,7 +25,7 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
 });
-afterEach(() => { view?.unmount(); sessionStorage.clear(); vi.unstubAllGlobals(); });
+afterEach(() => { view?.unmount(); ui.ready = true; firstDays.set(undefined); sessionStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 function setup(inProject = false) {
   const store = new AgentStore(new WorkspaceStore({ node: "test", persistence: new MemoryPersistence() }));
@@ -98,4 +100,36 @@ it("keeps a separately addressed Home project and the main agent editable withou
   expect(field("home-ask").value).toBe("Project only");
   show();
   expect(field("home-ask").value).toBe("Project only");
+});
+
+const baseURL = "http://localhost:11434/v1", planned = () => firstDays.set({ startedAt: Date.now(), task: { id: "ROW-1", at: Date.now() } });
+
+it("asks for a model in the first-days list only while the chat has none, whatever the tasks use", async () => {
+  const config = aiConfig();
+  config.setProvider("ollama", { baseURL, models: ["A", "B"] });
+  config.setModel("ollama/A");
+  config.setModel("ollama/B");
+  config.setProvider("ollama", { baseURL, models: ["B"] });
+  ui.ready = config.taskModel() !== undefined;
+  expect(ui.ready).toBe(false);
+  planned();
+  setup();
+  await settle();
+  expect(view.button("Prepare it")).toBeTruthy();
+  view.unmount();
+  config.setProvider("ollama", { baseURL, models: [] });
+  ui.ready = true;
+  setup();
+  await settle();
+  expect(view.button("Prepare it")).toBeUndefined();
+});
+
+it("reads the stored keys when only the chat model needs one", async () => {
+  const config = aiConfig(), unread = { ...config.getState(), loaded: false };
+  vi.spyOn(config, "getState").mockReturnValue(unread);
+  const load = vi.spyOn(config, "load").mockResolvedValue();
+  planned();
+  setup();
+  await settle();
+  expect(load).toHaveBeenCalled();
 });

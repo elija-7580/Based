@@ -28,7 +28,7 @@ import { aiSetting } from "../shell/ai.js";
 import { useAskChat } from "../chat/askMarked.js";
 import { useHandwriting } from "../chat/handwriting.js";
 import { startPage } from "../shell/storage.js";
-import { firstDaysOn } from "../home/firstDays.js";
+import { firstDays, firstDaysDue } from "../home/firstDays.js";
 import { hasAddressBar, openPageWindow } from "../desktop.js";
 import { FindBar } from "../components/FindBar.js";
 import { BoardView, ExportDialog, MoveDialog, VersionHistory } from "../components/viewParts.js";
@@ -71,7 +71,7 @@ import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import type { HistoryRestoreResult } from "../worker/protocol.js";
 import "./pageView.css";
 
-// Nachgeladen: Die Liste zieht Agenten-Code mit, den die Beta nie laden darf (BSD-595, e2e/beta-build.spec.ts).
+// Nachgeladen, und nur solange die Checkliste ansteht: Wer den Einstieg nicht hier gemacht hat, lädt sie nie.
 const FirstDays = backgroundPart("First days", () => import("../home/FirstDaysList.js").then((m) => m.FirstDays));
 
 interface Props {
@@ -360,6 +360,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const chatOpen = useSyncExternalStore(subscribeChatPanel, isChatPanelOpen);
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const isHome = useSyncExternalStore(startPage.subscribe, ai ? startPage.withAgents : startPage.get) === pageID;
+  const firstDaysOpen = useSyncExternalStore(firstDays.subscribe, firstDaysDue);
   // BSD-255: eine Inline-Datenbank lässt sich per „Open as full page“ wie eine Datenbankseite öffnen.
   const dbID = page?.type === "databasePage" || page?.type === "databaseInline" ? page.props?.databaseID : undefined;
   const editedAt = useLastEdited(store, pageID, revision);
@@ -631,7 +632,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         data-full-width={format.fullWidth ? "" : undefined} data-locked={format.locked ? "" : undefined}>
         {store && page && page.props?.cover ? <PageCoverBand store={store} pageID={pageID} readOnly={readOnly} position={typeof page.props?.format?.coverPosition === "number" ? page.props.format.coverPosition : 0.5} /> : null}
         <div className="page-grid">
-          {isHome && !ai && !phone && !dbID && firstDaysOn() ? <FirstDays client={client} state={state} ai={false} onOpenPage={onOpenPage} onNavigate={onNavigate} /> : null}
+          {firstDaysOpen && isHome && !ai && !phone && !dbID ? <FirstDays client={client} state={state} ai={false} onOpenPage={onOpenPage} onNavigate={onNavigate} /> : null}
           <div className="page-head" data-object={"page:" + pageID}>
             {/* Solange die Seite lädt, hält eine leere Zeile den Platz frei – sonst springt der Titel beim Öffnen.
                 Beim Gast auch, wenn er nur lesen darf: sein Titel steht dann dort, wo er mit „Can edit“ steht, statt

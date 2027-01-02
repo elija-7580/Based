@@ -13,29 +13,32 @@ const test = base.extend({
   },
 });
 
-// Checkliste der ersten zwei Tage (home/firstDays.ts), im Build aus; `__basedFirstDays` schaltet sie hier ein.
+// Checkliste der ersten zwei Tage (home/firstDays.ts), im Build an (#624); `__basedFirstDays: false` schaltet sie hier aus.
 // Der Store-Worker geht nach der echten Uhr. Deshalb beginnt der erste Tag gestern (Uhr der Seite), und „morgen“ ist
 // der echte heutige Tag: So tragen auch die Änderungen an der Aufgabe das richtige Datum.
 
 // Bilder in allen Größen brauchen länger als der Test selbst.
 if (process.env.BASED_SCREENSHOTS) test.setTimeout(90_000);
 
-const DAY = 86_400_000;
+/** Jetzt, um ganze Kalendertage verschoben: Bei der Zeitumstellung hat ein Tag keine 24 Stunden. */
+const inDays = (days: number): Date => { const d = new Date(); d.setDate(d.getDate() + days); return d; };
 const SIZES = [[1280, 820], [900, 600], [1728, 1000]] as const;
 type Browsers = Record<"chromium" | "webkit" | "firefox", BrowserType>;
 type Client = { command: (c: Record<string, unknown>) => Promise<unknown>; completeDue: (id: string) => Promise<boolean>; agents: (q: Record<string, unknown>) => Promise<unknown> };
-type Globals = { __based: { client: Client }; __basedTasks: { useAgentScript: (s: unknown, ms?: number) => void; useRules: () => void } };
+type Globals = { __based: { client: Client }; __basedChat: { useScript: (steps: unknown[], ms?: number) => void } };
 
-interface Options { on?: boolean; ai?: boolean }
-async function fresh(playwright: Browsers, browserName: keyof Browsers, baseURL: string, { on = true, ai = true }: Options = {}) {
+const PHONE = { width: 390, height: 844 };
+
+interface Options { on?: boolean; ai?: boolean; viewport?: { width: number; height: number } }
+async function fresh(playwright: Browsers, browserName: keyof Browsers, baseURL: string, { on = true, ai = true, viewport = { width: 1280, height: 820 } }: Options = {}) {
   const dir = mkdtempSync(join(tmpdir(), "based-first-days-"));
-  const ctx: BrowserContext = await playwright[browserName].launchPersistentContext(dir, { ...test.info().project.use.launchOptions, baseURL, viewport: { width: 1280, height: 820 }, deviceScaleFactor: process.env.BASED_SCREENSHOTS ? 2 : 1 });
+  const ctx: BrowserContext = await playwright[browserName].launchPersistentContext(dir, { ...test.info().project.use.launchOptions, baseURL, viewport, deviceScaleFactor: process.env.BASED_SCREENSHOTS ? 2 : 1 });
   await ctx.addInitScript(([first, agents]) => {
-    Object.assign(globalThis, { __basedWelcome: true, ...(first ? { __basedFirstDays: true } : {}) });
+    Object.assign(globalThis, { __basedWelcome: true, ...(first ? {} : { __basedFirstDays: false }) });
     if (localStorage.getItem("based.ai.enabled") === null) localStorage.setItem("based.ai.enabled", String(agents));
   }, [on, ai] as const);
   const page = ctx.pages()[0] ?? (await ctx.newPage());
-  await page.clock.install({ time: Date.now() - DAY });
+  await page.clock.install({ time: inDays(-1) });
   await page.addLocatorHandler(page.getByTestId("workspace-start"), async () => { await page.getByRole("button", { name: "Start on this device" }).click(); });
   await page.goto("/");
   await ready(page);
@@ -50,7 +53,7 @@ const list = (page: Page) => page.getByTestId("first-days");
 const step = (page: Page, id: string) => list(page).locator(`[data-step=${id}]`);
 const doneSteps = (page: Page) => list(page).locator("[data-done]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.step));
 const taskID = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem("based.firstDays")!) as { task: { id: string } }).task.id);
-const nextDay = (page: Page) => page.clock.setSystemTime(new Date());
+const nextDay = (page: Page) => page.clock.setSystemTime(inDays(0));
 
 async function plan(page: Page, title = "Write the agenda for Thursday") {
   await list(page).getByLabel("Task for tomorrow").fill(title);
@@ -58,14 +61,13 @@ async function plan(page: Page, title = "Write the agenda for Thursday") {
   await expect(step(page, "plan")).toHaveAttribute("data-done", "");
 }
 
-/** Ein Modell nach Drehbuch: jeder Lauf bekommt diese eine Antwort. */
-async function scripted(page: Page, reply: Record<string, unknown>) {
-  await page.waitForFunction(() => "__basedTasks" in globalThis);
-  await page.evaluate((r) => {
-    const t = (globalThis as unknown as Globals).__basedTasks;
-    t.useAgentScript([r], 1500);
-    t.useRules();
-  }, reply);
+/** Der Chat hat ein Modell auf diesem Gerät, damit ist der Schritt frei. Die eine Antwort kommt nach Drehbuch. */
+async function scripted(page: Page, text: string) {
+  await page.evaluate(() => localStorage.setItem("based.ai", JSON.stringify({ model: "ollama/Sample", providers: { ollama: { baseURL: "http://localhost:11434/v1", models: ["Sample"] } } })));
+  await page.reload();
+  await ready(page);
+  await page.waitForFunction(() => "__basedChat" in globalThis);
+  await page.evaluate((answer) => (globalThis as unknown as Globals).__basedChat.useScript([{ text: answer }]), text);
 }
 
 async function shots(page: Page, name: string) {
@@ -93,6 +95,46 @@ test("ausgeschaltet: nach dem Einstieg ist alles wie bisher", async ({ playwrigh
   } finally { await close(); }
 });
 
+// Wer den Einstieg vor diesem Build beendet hat, hat keinen Merker. Für ihn ändert sich nichts.
+test("bestehender Workspace ohne Merker: keine Liste, mit KI nicht und ohne KI nicht", async ({ playwright, browserName, baseURL }) => {
+  const { page, close } = await fresh(playwright, browserName, baseURL!);
+  try {
+    await expect(list(page)).toBeVisible();
+    await page.evaluate(() => localStorage.removeItem("based.firstDays"));
+    await page.reload();
+    await ready(page);
+    await expect(page.getByTestId("home")).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(list(page)).toHaveCount(0);
+
+    // Ohne KI ist Home die Startseite; die Liste wird dort gar nicht erst geladen
+    await page.evaluate(() => localStorage.setItem("based.ai.enabled", "false"));
+    const loaded: string[] = [];
+    page.on("request", (r) => { if (r.url().includes("FirstDaysList")) loaded.push(r.url()); });
+    await page.goto("/#home");
+    await page.reload();
+    await ready(page);
+    await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
+    await expect(page.getByTestId("page-content").getByText("Your data", { exact: true })).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(list(page)).toHaveCount(0);
+    expect(loaded).toEqual([]);
+    expect(await page.evaluate(() => localStorage.getItem("based.firstDays"))).toBeNull();
+  } finally { await close(); }
+});
+
+test("am Telefon endet der Einstieg auf der Willkommensseite, ohne Liste", async ({ playwright, browserName, baseURL }) => {
+  const { page, close } = await fresh(playwright, browserName, baseURL!, { viewport: PHONE });
+  try {
+    await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
+    await expect(page.getByTestId("page-content").getByText("Your data", { exact: true })).toBeVisible();
+    await expect(list(page)).toHaveCount(0);
+    await page.goto("/#home");
+    await expect(page.getByTestId("home")).toBeVisible();
+    await expect(list(page)).toHaveCount(0);
+  } finally { await close(); }
+});
+
 test("alle vier Schritte: planen, vorbereiten lassen, am nächsten Tag erledigen", async ({ playwright, browserName, baseURL }) => {
   const { page, close } = await fresh(playwright, browserName, baseURL!);
   try {
@@ -113,20 +155,25 @@ test("alle vier Schritte: planen, vorbereiten lassen, am nächsten Tag erledigen
     // 3 ohne Modell: der Weg dorthin statt eines Laufs, der scheitert
     await expect(step(page, "prepare").getByRole("button", { name: "Set up a model" })).toBeFocused();
     await shots(page, "2-no-model");
-    await scripted(page, { text: "Draft: goals, open points, next steps." });
-    await step(page, "prepare").getByRole("button", { name: "Prepare it" }).click();
-    // Solange der Lauf arbeitet, ist nichts vorbereitet: getan ist der Schritt erst mit dem Ergebnis
-    await expect(step(page, "prepare")).toContainText("Writing a draft into the task");
-    expect(await doneSteps(page)).toEqual(["setup", "plan"]);
-    await expect(step(page, "prepare")).toHaveAttribute("data-done", "", { timeout: 15_000 });
+    await scripted(page, "I added a first draft to the task.");
+    await expect(step(page, "prepare")).toContainText("Asks for a first draft in the chat.");
+    await shots(page, "2-planned");
+    // Die Frage geht einmal in den Chat, auch bei einem Doppelklick, mit der Kennung der Aufgabe und ohne ihren Titel; an der Aufgabe hängt kein Lauf
+    await step(page, "prepare").getByRole("button", { name: "Prepare it" }).dblclick();
+    await expect(step(page, "prepare")).toHaveAttribute("data-done", "");
+    await expect(step(page, "prepare").getByRole("button")).toHaveText(["Open task"]);
     const id = await taskID(page);
-    const order = await page.evaluate(async (row) => ((await (globalThis as unknown as Globals).__based.client.agents({ op: "runs" })) as { data: Record<string, unknown> }[]).filter((r) => r.data.taskRowID === row).map((r) => JSON.stringify(r.data)), id);
-    expect(order).toHaveLength(1);
-    expect(order[0]).toContain("Only prepare this task");
+    const chat = page.getByTestId("chat-panel");
+    await expect(chat.getByTestId("user-message")).toHaveCount(1);
+    await expect(chat.getByTestId("user-message")).toContainText(id);
+    await expect(chat.getByTestId("user-message")).not.toContainText("Write the agenda");
+    await expect(chat).toContainText("I added a first draft to the task.");
+    expect(await page.evaluate(async (row) => ((await (globalThis as unknown as Globals).__based.client.agents({ op: "runs" })) as { data: Record<string, unknown> }[]).filter((r) => r.data.taskRowID === row).length, id)).toBe(0);
     // 4 ist heute noch zu
     await expect(list(page)).toContainText("3 of 4 done");
     await expect(list(page).getByRole("button", { name: "Mark done" })).toHaveCount(0);
     await shots(page, "3-waiting");
+    await chat.getByRole("button", { name: "Close chat" }).click();
 
     // Nächster Tag, die App blieb offen: der Schritt geht von selbst auf und übersteht Neuladen
     await nextDay(page);
@@ -137,7 +184,6 @@ test("alle vier Schritte: planen, vorbereiten lassen, am nächsten Tag erledigen
     await shots(page, "4-next-day");
     await step(page, "finish").getByRole("button", { name: "Open task" }).click();
     await expect(page.getByLabel("Page title")).toHaveValue("Write the agenda for Thursday");
-    await expect(page.getByText("Draft: goals, open points, next steps.").first()).toBeVisible();
     await page.goto("/#home");
     await step(page, "finish").getByRole("button", { name: "Mark done" }).click();
     await expect(list(page)).toContainText("4 of 4 done");
@@ -162,90 +208,43 @@ test("alle vier Schritte: planen, vorbereiten lassen, am nächsten Tag erledigen
 test("noch am selben Tag erledigt oder gelöscht: neu planen; am nächsten Tag zählt auch das Abhaken in Tasks", async ({ playwright, browserName, baseURL }) => {
   const { page, close } = await fresh(playwright, browserName, baseURL!);
   try {
-    await plan(page);
-    await scripted(page, { text: "Draft: goals, open points, next steps." });
-    await step(page, "prepare").getByRole("button", { name: "Prepare it" }).click();
-    // Mit Undo zurückgenommen, geht es noch einmal
-    await expect(page.getByText("Assigned to Main agent")).toBeVisible();
-    await page.getByRole("button", { name: "Undo" }).last().click();
-    await step(page, "prepare").getByRole("button", { name: "Prepare it" }).click();
-    await expect(step(page, "prepare")).toHaveAttribute("data-done", "", { timeout: 15_000 });
-    // Am selben Tag erledigt: der Worker stempelt mit der echten Uhr, also gilt hier „geplant heute“.
-    const id = await taskID(page);
+    // Der Worker stempelt mit der echten Uhr: Am selben Tag erledigt ist, was auch die Seite heute geplant hat.
     await nextDay(page);
-    await page.evaluate(() => {
-      const m = JSON.parse(localStorage.getItem("based.firstDays")!) as { task: { at: number } };
-      m.task.at = Date.now();
-      localStorage.setItem("based.firstDays", JSON.stringify(m));
-    });
-    await page.reload();
-    await ready(page);
+    await plan(page);
+    await scripted(page, "I added a first draft to the task.");
+    await step(page, "prepare").getByRole("button", { name: "Prepare it" }).click();
+    await expect(step(page, "prepare")).toHaveAttribute("data-done", "");
+    const id = await taskID(page);
     await page.evaluate((row) => (globalThis as unknown as Globals).__based.client.completeDue(row), id);
     await expect(step(page, "plan")).toContainText("That one is done already.");
     await expect(list(page)).toContainText("1 of 4 done");
     await shots(page, "6-again");
 
+    // Ab hier wieder gestern: So ist die zweite Aufgabe am echten heutigen Tag fällig und dann auch dran.
+    await page.clock.setSystemTime(inDays(-1));
     await plan(page, "Call the printer");
     const second = await taskID(page);
     expect(second).not.toBe(id);
-    // Der Entwurf gehörte zur ersten Aufgabe, für die neue ist noch nichts vorbereitet (nach dem Neuladen fehlt das Modell)
-    await expect(step(page, "prepare").getByRole("button", { name: "Set up a model" })).toBeVisible();
+    // Gefragt wurde nach der ersten Aufgabe, für die neue noch nicht
+    await expect(step(page, "prepare").getByRole("button", { name: "Prepare it" })).toBeVisible();
     expect(await doneSteps(page)).toEqual(["setup", "plan"]);
     await page.evaluate((row) => (globalThis as unknown as Globals).__based.client.command({ op: "trash", ids: [row] }), second);
     await expect(step(page, "plan")).toContainText("That task is gone.");
     // Zurückgeholt gilt sie wieder
     await page.evaluate((row) => (globalThis as unknown as Globals).__based.client.command({ op: "restore", ids: [row] }), second);
     await expect(step(page, "plan")).toContainText("Call the printer");
-    // Tags darauf außerhalb der Liste erledigt, ohne den Agenten: fertig, der ausgelassene Schritt bleibt offen
-    await page.evaluate(() => {
-      const m = JSON.parse(localStorage.getItem("based.firstDays")!) as { task: { at: number } };
-      m.task.at = Date.now() - 86_400_000;
-      localStorage.setItem("based.firstDays", JSON.stringify(m));
-    });
-    await page.evaluate((row) => (globalThis as unknown as Globals).__based.client.completeDue(row), second);
+    // Tags darauf außerhalb der Liste erledigt, ohne den Agenten: fertig, der ausgelassene Schritt bleibt ohne Haken
+    await nextDay(page);
     await page.reload();
     await ready(page);
-    await expect(list(page)).toContainText("3 of 4 done");
+    await expect(step(page, "finish").getByRole("button", { name: "Mark done" })).toBeVisible();
+    await page.evaluate((row) => (globalThis as unknown as Globals).__based.client.completeDue(row), second);
+    await expect(list(page).getByRole("heading", { name: "All done" })).toBeVisible();
+    await expect(list(page).getByRole("status")).toHaveText("All done");
+    await expect(step(page, "prepare")).toContainText(", skipped");
     expect(await doneSteps(page)).toEqual(["setup", "plan", "finish"]);
     await list(page).getByRole("button", { name: "Close checklist" }).click();
     await expect(list(page)).toHaveCount(0);
-  } finally { await close(); }
-});
-
-test("scheitert der Lauf, steht das da und der Weg zu ihm; der nächste Tag bleibt erreichbar", async ({ playwright, browserName, baseURL }) => {
-  const { page, close } = await fresh(playwright, browserName, baseURL!);
-  try {
-    await plan(page);
-    await scripted(page, { fail: "The model is out of credit." });
-    await step(page, "prepare").getByRole("button", { name: "Prepare it" }).click();
-    await expect(step(page, "prepare")).toContainText("That did not work.", { timeout: 15_000 });
-    await expect(step(page, "prepare")).not.toHaveAttribute("data-done", "");
-    await shots(page, "8-failed");
-    await nextDay(page);
-    await expect(step(page, "finish").getByRole("button", { name: "Mark done" })).toBeVisible();
-    await step(page, "prepare").getByRole("button", { name: "Open run" }).click();
-    await expect(page.getByText("The model is out of credit.").first()).toBeVisible();
-    // Gleich hier noch einmal versuchen, ohne Umweg
-    await page.goto("/#home");
-    await scripted(page, { text: "Draft: goals, open points, next steps." });
-    await step(page, "prepare").getByRole("button", { name: "Try again" }).click();
-    await expect(step(page, "prepare")).toHaveAttribute("data-done", "", { timeout: 15_000 });
-  } finally { await close(); }
-});
-
-test("fragt der Agent zurück, steht die Frage darüber und der Schritt gilt nicht als getan", async ({ playwright, browserName, baseURL }) => {
-  const { page, close } = await fresh(playwright, browserName, baseURL!);
-  try {
-    await plan(page);
-    await page.evaluate((row) => (globalThis as unknown as Globals).__based.client.agents({ op: "createRun", data: {
-      kind: "subagent", status: "needsYou", agentID: "00000000-0000-4000-8000-0000000a6e17", title: "Write the agenda", instructions: "Write the agenda", taskRowID: row,
-      approval: { callID: "c1", name: "create_page", arguments: { title: "Agenda" }, input: "{\"title\":\"Agenda\"}" },
-    } }), await taskID(page));
-    await expect(step(page, "prepare")).toContainText("Waiting for your answer under Needs you");
-    expect(await doneSteps(page)).toEqual(["setup", "plan"]);
-    await expect(step(page, "prepare").getByRole("button")).toHaveCount(0);
-    await expect(page.getByTestId("home").getByRole("group", { name: "Needs you" })).toContainText("Write the agenda");
-    await shots(page, "9-question");
   } finally { await close(); }
 });
 
@@ -256,7 +255,7 @@ test("ausblenden mit Undo; nach 14 Tagen verschwindet sie von selbst", async ({ 
     await expect(list(page)).toHaveCount(0);
     await page.getByRole("button", { name: "Undo" }).first().click();
     await expect(list(page)).toBeVisible();
-    await page.clock.setSystemTime(new Date(Date.now() + 14 * DAY));
+    await page.clock.setSystemTime(inDays(14));
     await page.reload();
     await ready(page);
     await expect(page.getByTestId("home")).toBeVisible();
@@ -275,6 +274,20 @@ test("ohne KI: drei Schritte über der Startseite", async ({ playwright, browser
     await nextDay(page);
     await step(page, "finish").getByRole("button", { name: "Mark done" }).click();
     await expect(list(page)).toContainText("3 of 3 done");
+  } finally { await close(); }
+});
+
+// #624: „Tomorrow“ stand mit der Höhe eines Knopfs in der Zeile und damit tiefer als der Titel daneben.
+test("der Tag eines späteren Schritts steht auf der Höhe seines Titels", async ({ playwright, browserName, baseURL }) => {
+  const { page, close } = await fresh(playwright, browserName, baseURL!);
+  try {
+    const middle = (selector: string) => step(page, "finish").locator(selector).evaluate((el) => {
+      const range = document.createRange(); range.selectNodeContents(document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!);
+      const r = range.getBoundingClientRect();
+      return r.top + r.height / 2;
+    });
+    await expect(step(page, "finish").locator(".first-days-aside")).toHaveText("Tomorrow");
+    expect(Math.abs(await middle(".first-days-aside") - await middle(".first-days-title"))).toBeLessThanOrEqual(1);
   } finally { await close(); }
 });
 

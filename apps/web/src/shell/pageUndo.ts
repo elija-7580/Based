@@ -132,12 +132,13 @@ export function offerUndo(text: string | undefined, undo: () => Promise<unknown>
 const wayBack = (step: string | undefined): WayBack | undefined => (step ? { op: "undoStep", step } : undefined);
 
 /** Schritt eines Befehls im Store merken; ⇧⌘Z führt denselben Befehl noch einmal aus. */
-function addCommand(client: StoreClient, command: UndoableCommand, step: string, text: string | undefined, after?: () => void, label?: string) {
+function addCommand(client: StoreClient, command: UndoableCommand, step: string, text: string | undefined, after?: () => void, label?: string, redone?: (value: unknown) => void) {
   add({ text, label, undo: { op: "undoStep", step }, after, redo: async () => {
-    const again = await client.command<{ step?: string } | undefined>({ op: "undoable", command });
+    const again = await client.command<{ step?: string; value?: unknown } | undefined>({ op: "undoable", command });
     const back = wayBack(again?.step);
     if (!back) throw nothing();
     after?.();
+    redone?.(again?.value);
     return { undo: back };
   } });
 }
@@ -151,10 +152,10 @@ export async function runUndoable(client: StoreClient, command: UndoableCommand,
   return done.ok;
 }
 
-/** Wie `runUndoable`, mit dem Ergebnis des Befehls; der Satz im Hinweis entsteht daraus. `undoable: false`: es gab nichts zu tun, kein Hinweis. */
-export async function runUndoableResult<T>(client: StoreClient, command: UndoableCommand, text: (value: T) => string): Promise<{ value: T; undoable: boolean }> {
+/** Wie `runUndoable`, mit dem Ergebnis des Befehls; der Satz im Hinweis entsteht daraus. `undoable: false`: es gab nichts zu tun, kein Hinweis. `redone`: Ergebnis nach ⇧⌘Z, Angelegtes hat dann eine neue Kennung. */
+export async function runUndoableResult<T>(client: StoreClient, command: UndoableCommand, text: (value: T) => string, redone?: (value: T) => void): Promise<{ value: T; undoable: boolean }> {
   const done = await client.command<{ value: T; step?: string }>({ op: "undoable", command });
-  if (done.step) addCommand(client, command, done.step, text(done.value));
+  if (done.step) addCommand(client, command, done.step, text(done.value), undefined, undefined, redone as (value: unknown) => void);
   return { value: done.value, undoable: !!done.step };
 }
 
