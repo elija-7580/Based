@@ -43,7 +43,18 @@ class Case {
 
   shape(first: boolean): Shape {
     const { dice } = this, hidden = new Set([...this.home.keys()].filter(() => dice.chance(0.4)));
-    return first && dice.chance(0.7) ? { noKey: true } : { csv: dice.of(["both", "all"] as const), hiddenPages: false, noKey: true, shown: (r) => !hidden.has(r.k) };
+    const plainFolder = dice.chance(0.5), beside = new Set([...hidden].filter(() => dice.chance(0.3)));
+    return first && dice.chance(0.7) ? { noKey: true, plainFolder } : { plainFolder, csv: dice.of(["both", "all"] as const), hiddenPages: (r) => beside.has(r.k), noKey: true, shown: (r) => !hidden.has(r.k) };
+  }
+
+  /**
+   * Eine Tabelle in einer Seite, von der keine Zeile mit Seite ankommt (HTML: zu sehen ist) und die genau die Zeilen einer
+   * anderen Datenbank nennt, sieht aus wie eine verknüpfte Ansicht davon. Ihre Zeilen stehen dann einmal da.
+   */
+  private isLikeView(t: WorldTable, shape: Shape, files: readonly string[]): boolean {
+    const list = (x: WorldTable) => x.rows.map((r) => `${r.title}|${r.info}`).sort().join("\n");
+    const arrives = (r: WorldRow) => ((this.format[0] as string) === "HTML" ? r.page && (shape.shown?.(r) ?? true) : files.some((f) => f.includes(rowHex(r))));
+    return t.inline && !t.rows.some(arrives) && this.world.tables.some((x) => x !== t && list(x) === list(t));
   }
 
   /** Importiert und nennt, was nicht stimmt. */
@@ -58,7 +69,7 @@ class Case {
     const look = (title: string, values: string) => `${title || "Untitled"}|${INFOS.find((x) => x !== "" && values.includes(x)) ?? ""}`, have = new Map<string, number>(), want = new Map<string, number>();
     const add = (to: Map<string, number>, x: string) => { for (const key of new Set([x, x.slice(0, x.indexOf("|") + 1)])) to.set(key, (to.get(key) ?? 0) + 1); };
     for (const b of rows) { const x = look(plainText(b.text), JSON.stringify(s.databases.get(b.parent.slice(2))!.properties.filter((p) => b.values?.[p.id]).map((p) => [b.values![p.id], p.options?.filter((o) => JSON.stringify(b.values![p.id]).includes(o.id)).map((o) => o.name)]))); add(have, x); }
-    for (const r of listed) { const x = look(r.title, r.info); add(want, x); }
+    for (const t of world.tables) if (!this.isLikeView(t, shape, files)) for (const r of t.rows) add(want, look(r.title, r.info));
     for (const [x, n] of want) if (x !== "Untitled|" && (have.get(x) ?? 0) < n) out.push(`„${x}“ ${n} gelistet, ${have.get(x) ?? 0} da`);
     // Eine Seite steht in der Datenbank, aus der sie kommt, mit ihrem Wert und nur ihrem Text.
     const tables = new Map<string, Set<number>>();
@@ -80,10 +91,12 @@ function run(seed: number, format: (typeof FORMATS)[number]): string | undefined
   const c = new Case(seed, format);
   for (let step = 0; step < STEPS; step++) {
     const shape = c.shape(step === 0);
-    for (const again of [false, true]) {
+    // Blieb im Zweifel eine Dublette ohne Seite stehen, darf der zweite Import sie räumen (`load` prüft jede Zeile der Liste).
+    // Dazu kommt nie etwas, und der dritte ändert nichts mehr.
+    for (const time of [1, 2, 3]) {
       const before = liveRows(c.s).length, found = c.load(shape), after = liveRows(c.s).length;
-      if (again && before !== after) found.push(`zweiter Import: ${before} → ${after} Zeilen`);
-      if (found.length > 0) return `Fall ${seed}, Schritt ${step}${again ? ", zweiter Import" : ""}: ${found.slice(0, 4).join("; ")}`;
+      if (time === 2 ? after > before : time === 3 && after !== before) found.push(`Import ${time}: ${before} → ${after} Zeilen`);
+      if (found.length > 0) return `Fall ${seed}, Schritt ${step}, Import ${time}: ${found.slice(0, 4).join("; ")}`;
     }
     c.changeInNotion();
   }
