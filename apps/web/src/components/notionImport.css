@@ -1,3 +1,3 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
-.notion-more { display: grid; gap: var(--space-3); padding-top: var(--space-3); }
+.notion-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding-top: var(--space-3); }

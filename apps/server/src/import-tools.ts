@@ -134,7 +134,7 @@ export function importTools(assets: AssetStore, local: boolean): (ctx: ToolCtx) 
       spec: {
         name: "import_files",
         description: [
-          "Import files into the workspace as pages and databases, with the importers of the app: Notion export (ZIP, HTML, CSV), Markdown, HTML, Word (.docx), Obsidian vault, Evernote (.enex), OPML, CSV/JSON Lines (become databases), Based archive (.based.zip, .jsonl).",
+          "Import files into the workspace as pages and databases, with the importers of the app: Notion export (ZIP, HTML, CSV), Markdown, HTML, Word (.docx), Obsidian vault, drawings (.excalidraw and .canvas become boards), Evernote (.enex), OPML, CSV/JSON Lines (become databases), Based archive (.based.zip, .jsonl).",
           `Sources: \`refs\` (files stored with upload_file), \`text\` with \`name\` (e.g. notes.md)${local ? ", or `path` (a file or folder on this computer)" : ""}.`,
           "`parent`: page to import under (default: top level). A Notion export or Based archive imported again updates what is there; other files become new pages each time. Returns the new top pages.",
         ].join(" "),

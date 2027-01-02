@@ -266,7 +266,7 @@ function Discussion({ client, pageID, request, known, onFeed, text, api, close, 
     return <article key={c.id} data-testid="page-comment">
       <header>
         <strong className="t-label">{c.name}</strong>
-        <time className="t-meta" dateTime={new Date(c.atMs).toISOString()} title={new Date(c.atMs).toLocaleString()}>{ago(c.atMs, now)}{c.editedAtMs ? " · edited" : ""}</time>
+        <time className="t-meta" dateTime={new Date(c.atMs).toISOString()} title={new Date(c.atMs).toLocaleString()}>{ago(c.atMs, now)}{c.editedAtMs ? " · edited" : ""}{c.from === "notion" ? " · from Notion" : ""}</time>
         {editing?.id !== c.id && <span className="discussion-actions">
           {c.canResolve && !c.resolvedAtMs && <BasedIconButton label="Resolve" icon={<Icon name="check" size={16} />} disabled={busy}
             onClick={() => void change(c.id, { resolved: true })} />}

@@ -799,7 +799,7 @@ test("Import-Dialog: Quellen als Liste, Knöpfe in allen Größen sichtbar (BSD-
   const list = dialog.getByTestId("import-sources");
   await expect(list).toBeHidden();
   await dialog.getByText("Where to find your export").click();
-  await expect(list.locator("dt")).toHaveCount(14);
+  await expect(list.locator("dt")).toHaveCount(15);
   await expect(list.locator("dt").first()).toHaveText("Notion");
   await expect(list.locator(".import-sources-row").filter({ hasText: "Obsidian" })).toContainText("Canvases and Excalidraw drawings become boards");
   for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {

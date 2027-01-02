@@ -110,7 +110,9 @@ Tickets · [#631](https://github.com/elija-7580/Based/issues/631) · [#632](http
 
 Verknüpfungen als Graph untersuchen. Elemente auf einer freien Fläche anordnen, verbinden und als Board bearbeiten.
 
-Einstieg und Belege · [whiteboard](../../packages/core/src/whiteboard) · [graph](../../packages/core/src/graph) · [graph-layout.spec.ts](../../apps/web/e2e/graph-layout.spec.ts) · [graph-overview.spec.ts](../../apps/web/e2e/graph-overview.spec.ts) · [board.spec.ts](../../apps/web/e2e/board.spec.ts) · [board-markdown.spec.ts](../../apps/web/e2e/board-markdown.spec.ts)
+Zeichnungen aus Excalidraw (.excalidraw) und JSON Canvas (.canvas) über Import in Web und Mac als Board übernehmen, einzeln, im Ordner oder im Obsidian-Vault. Eingebettete Bilder kommen mit, Einbettungen von Webseiten nicht.
+
+Einstieg und Belege · [whiteboard](../../packages/core/src/whiteboard) · [graph](../../packages/core/src/graph) · [graph-layout.spec.ts](../../apps/web/e2e/graph-layout.spec.ts) · [graph-overview.spec.ts](../../apps/web/e2e/graph-overview.spec.ts) · [board.spec.ts](../../apps/web/e2e/board.spec.ts) · [board-markdown.spec.ts](../../apps/web/e2e/board-markdown.spec.ts) · [board-file-import.test.ts](../../packages/core/test/board-file-import.test.ts) · [interop.spec.ts](../../apps/web/e2e/interop.spec.ts)
 
 Tickets · [#652](https://github.com/elija-7580/Based/issues/652) · [#654](https://github.com/elija-7580/Based/issues/654)
 
@@ -124,11 +126,11 @@ Tickets · [#600](https://github.com/elija-7580/Based/issues/600) · [#655](http
 
 ## Datenaustausch
 
-Seiten importieren und exportieren, Notion-Daten aus Export und API übernehmen. Datenbankvorlagen samt Standard kommen über die API mit, ohne Platzhalter und Wiederholung ([Test](../../packages/core/test/notion-templates.test.ts), noch ohne echten Export geprüft). Relationen und Anhänge beim Wechsel gesondert vergleichen.
+Seiten importieren und exportieren, Notion-Daten aus Export und API übernehmen. Datenbankvorlagen samt Standard kommen über die API mit, ohne Platzhalter und Wiederholung ([Test](../../packages/core/test/notion-templates.test.ts), noch ohne echten Export geprüft). Offene Kommentare kommen auf Wunsch in einer eigenen, fortsetzbaren Phase nach ([Test](../../packages/brain/test/notion-comments.test.ts), ebenfalls noch ohne echten Workspace geprüft). Vor dem Schreiben zeigt eine Vorschau Umfang, Ziel und bekannte Abweichungen, der Bericht danach verlinkt die betroffenen Stellen ([Test](../../apps/web/e2e/notion-preview.spec.ts) in Chromium und WebKit, Desktop-App und echter Workspace offen). Ein abgebrochenes oder gescheitertes „Update from Notion“ lässt den letzten fertigen Stand stehen ([Test](../../packages/core/test/notion-preview.test.ts)). Relationen und Anhänge beim Wechsel gesondert vergleichen.
 
 Einstieg und Belege · [interop](../../packages/core/src/interop) · [interop.spec.ts](../../apps/web/e2e/interop.spec.ts) · [notion-api.spec.ts](../../apps/web/e2e/notion-api.spec.ts) · [notion-hybrid.spec.ts](../../apps/web/e2e/notion-hybrid.spec.ts) · [notion-exit.spec.ts](../../apps/web/e2e/notion-exit.spec.ts)
 
-Tickets · [#899](https://github.com/elija-7580/Based/issues/899) · [#622](https://github.com/elija-7580/Based/issues/622) · [#648](https://github.com/elija-7580/Based/issues/648)
+Tickets · [#899](https://github.com/elija-7580/Based/issues/899) · [#900](https://github.com/elija-7580/Based/issues/900) · [#898](https://github.com/elija-7580/Based/issues/898) · [#622](https://github.com/elija-7580/Based/issues/622) · [#648](https://github.com/elija-7580/Based/issues/648)
 
 ## Aufgaben und GitHub
 

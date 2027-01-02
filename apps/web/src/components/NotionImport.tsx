@@ -4,12 +4,15 @@
 import { BasedButton } from "@based/ui/astryx";
 import { copyText } from "../shell/copyText.js";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { hybridDeviationWarnings, NotionWorkspaceImport, parseNotionTargets, type HybridMode } from "@based/core";
+import { hybridReportLines, NotionWorkspaceImport, parseNotionTargets, type HybridMode, type NotionPreview as Preview } from "@based/core";
 import { useEffect, useRef, useState } from "react";
 import { hybridImport } from "../worker/notionHybridClient.js";
+import { CommentsOption, CommentsStatusNote } from "./NotionComments.js";
+import { notionComments } from "../worker/notionCommentsClient.js";
+import { NotionPreview } from "./NotionPreview.js";
 import { HybridReport, HybridRunning, useHybridImport } from "./NotionHybrid.js";
 import { describeNotionError, notionBaseURL, notionTestRate, notionToken, notionTransport } from "../shell/notionTransport.js";
-import type { StoreClient } from "../worker/client.js";
+import type { ImportRun, StoreClient } from "../worker/client.js";
 import { ImportCancelledError } from "../worker/importClient.js";
 import type { ImportSummary } from "../worker/interop.js";
 import { NotionImportError, runNotionImport, type NotionImportJob } from "../worker/notionApiClient.js";
@@ -19,6 +22,7 @@ import "./notionImport.css";
 type Phase =
   | { k: "form" }
   | { k: "running"; fraction: number; message: string }
+  | { k: "preview"; preview: Preview }
   | { k: "writing" }
   | { k: "error"; message: string; report?: string | undefined };
 
@@ -28,6 +32,7 @@ interface Props {
   onDone: (summary: ImportSummary, report: string) => void;
   onBusy: (busy: boolean) => void;
   onClose: () => void;
+  onOpenPage?: ((id: string) => void) | undefined;
 }
 
 /** Name eines gewählten Exports; mehrere Teile als „erster Teil + N more“ (BSD-565). */
@@ -38,16 +43,17 @@ export const zipsLabel = (files: readonly { name: string }[]): string | undefine
 };
 const shortDate = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props) {
+export function NotionImport({ client, onBack, onDone, onBusy, onClose, onOpenPage }: Props) {
   const [phase, setPhase] = useState<Phase>({ k: "form" });
   const [token, setToken] = useState("");
   const [saved, setSaved] = useState(false);
   const [remember, setRemember] = useState(true);
   const [links, setLinks] = useState("");
   const [subpages, setSubpages] = useState(true);
-  const [files, setFiles] = useState(true);
+  const [withFiles, setFiles] = useState(true);
   const [more, setMore] = useState(false);
   const [rowContent, setRowContent] = useState(true);
+  const [comments, setComments] = useState(() => notionComments.wanted);
   const [check, setCheck] = useState<{ k: "idle" } | { k: "busy" } | { k: "ok"; who: string } | { k: "bad"; message: string }>({ k: "idle" });
   const job = useRef<NotionImportJob | undefined>(undefined);
   /** Der eine laufende Versuch: er sperrt sofort, noch bevor die Verbindung steht, und lässt sich auch davor abbrechen. */
@@ -83,11 +89,19 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
   const zip = zips.length > 0;
   const zipInput = useRef<HTMLInputElement>(null);
   const hybridRunning = hybrid.k === "running" || hybrid.k === "stopping";
-  const busy = phase.k === "running" || phase.k === "writing";
+  const busy = phase.k === "running" || phase.k === "preview" || phase.k === "writing";
   // Solange nur die Struktur fehlt, bleibt der Dialog offen; danach läuft der Import ohne ihn weiter.
   useEffect(() => onBusy(busy || (hybridRunning && !hybrid.structureReady)), [busy, hybridRunning, hybrid.structureReady, onBusy]);
   useEffect(() => { if (hybrid.k === "idle") void hybridImport.restore(client); }, [client, hybrid.k]);
+  useEffect(() => () => hybridImport.seen(), []);
   const earlier = hybridImport.savedState();
+  const [needsFull, setNeedsFull] = useState(false);
+  useEffect(() => {
+    let current = true;
+    // Ohne Antwort fehlt nur der Hinweis.
+    if (hybrid.k === "idle") void hybridImport.needsFullImport(client).then((needs) => { if (current) setNeedsFull(needs); }, () => undefined);
+    return () => { current = false; };
+  }, [client, hybrid.k]);
 
   const base = notionBaseURL();
   const currentToken = async () => token.trim() || (saved ? (await notionToken.get()) ?? "" : "");
@@ -126,7 +140,9 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
       const transport = await notionTransport();
       if (run.stopped) return;
       setPhase({ k: "form" });
-      hybridImport.start({ client, token: t, mode, zips, zipName: zipsLabel(zips), transport, baseURL: base, downloadFiles: files });
+      notionComments.want(comments);
+      hybridImport.start({ client, token: t, mode, zips, zipName: zipsLabel(zips), transport, baseURL: base, downloadFiles: withFiles });
+      if (comments) notionComments.afterHybrid({ client, token: t, transport, baseURL: base, requestsPerSecond: notionTestRate(), begin: { scope: comments } });
     } catch (e) {
       if (alive.current && !run.stopped) setPhase({ k: "error", message: describeNotionError(e, { customBase: base !== undefined }) });
     } finally { if (attempt.current === run) attempt.current = undefined; }
@@ -137,7 +153,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
     if (wrongLinks) return;
     const run = begin();
     if (!run) return;
-    let report: string | undefined;
+    let report: string | undefined, stored: ImportRun | undefined;
     try {
       const t = await currentToken();
       if (run.stopped) return;
@@ -151,12 +167,13 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
       }
       const transport = await notionTransport();
       if (run.stopped) return;
-      const stored = client.importRun();
+      const files = (stored = client.importRun());
       const running = runNotionImport({
         token: t, targets, transport, baseURL: base, requestsPerSecond: notionTestRate(),
-        options: { subpages, downloadFiles: files, rowContent },
+        options: { subpages, downloadFiles: withFiles, rowContent },
+        onPreview: (preview) => alive.current && setPhase({ k: "preview", preview }),
         onProgress: (fraction, message) => alive.current && setPhase({ k: "running", fraction, message }),
-        onAsset: (a) => stored.asset(a),
+        onAsset: (a) => files.asset(a),
       });
       job.current = running;
       const done = await running.result;
@@ -164,18 +181,23 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
       report = done.report;
       if (!alive.current) return;
       setPhase({ k: "writing" });
-      const summary = await stored.commit(done.payload);
+      const summary = await files.commit(done.payload);
+      if (comments) void notionComments.start({ client, token: t, transport, baseURL: base, requestsPerSecond: notionTestRate(), begin: { scope: comments, pageIDs: done.pageIDs } });
       if (alive.current) onDone(summary, done.report);
     } catch (e) {
       job.current = undefined;
+      if (e instanceof ImportCancelledError) void stored?.discard().catch(() => undefined);
       if (!alive.current || run.stopped) return;
       if (e instanceof ImportCancelledError) setPhase({ k: "form" });
       else setPhase({ k: "error", message: describeNotionError(e, { customBase: base !== undefined }), report: e instanceof NotionImportError ? e.report : report });
     } finally { if (attempt.current === run) attempt.current = undefined; }
   };
 
+  if (hybrid.preview) return <NotionPreview preview={hybrid.preview} source={hybrid.zipName ?? "Notion export"} onAnswer={(ok) => hybridImport.confirm(ok)} />;
+  if (phase.k === "preview") return <NotionPreview preview={phase.preview} source={targets.length === 0 ? "Everything shared with the integration" : targets.length === 1 ? "1 Notion link" : `${targets.length} Notion links`}
+    onAnswer={(ok) => { if (!ok) return stop(); setPhase({ k: "running", fraction: 0, message: "Importing…" }); job.current?.confirm(); }} />;
   if (hybridRunning) return <HybridRunning status={hybrid} onClose={onClose} />;
-  if (hybrid.k === "done") return <HybridReport status={hybrid} onClose={onClose} deviationWarnings={hybridDeviationWarnings} copyReport={(report) => <CopyReport report={report} />} />;
+  if (hybrid.k === "done") return <HybridReport client={client} status={hybrid} onClose={onClose} onOpenPage={onOpenPage} comments={<CommentsStatusNote client={client} token={token} />} reportLines={hybridReportLines} copyReport={(report) => <CopyReport report={report} />} />;
 
   if (busy) {
     const fraction = phase.k === "running" ? phase.fraction : 1;
@@ -202,19 +224,23 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
           <p className="t-desc">
             <strong>An earlier import isn’t finished.</strong> {hybrid.remaining.toLocaleString("en-US")} {hybrid.remaining === 1 ? "page is" : "pages are"} still waiting for content.
             {hybrid.waitingForZip > 0 && !zip ? " Choose the same Notion export below to continue." : ""}
+            {hybrid.unsaved ? " There’s no room on this device to remember it, so continue before you close Based." : ""}
           </p>
           <button type="button" className="btn" disabled={(!token.trim() && !saved) || (hybrid.waitingForZip > 0 && !zip)} onClick={() => void startHybrid("resume")}>Continue</button>
         </div>
-      ) : earlier?.watermark !== undefined && earlier.phase === "done" ? (
+      ) : earlier?.watermark !== undefined && earlier.phase !== "content" ? (
         <div className="hybrid-note" data-testid="hybrid-update">
-          <p className="t-desc"><strong>Already imported.</strong> Fetch what changed in Notion since {shortDate(earlier.watermark)}. Pages you edited in Based stay as they are.</p>
+          <p className="t-desc">{hybrid.updateStopped ? <span role="status">Update stopped. Nothing was changed. </span> : null}<strong>Already imported.</strong> Fetch what changed in Notion since {shortDate(earlier.watermark)}. Pages you edited in Based stay as they are.</p>
           <button type="button" className="btn" disabled={!token.trim() && !saved} onClick={() => void startHybrid("delta")}>Update from Notion</button>
         </div>
+      ) : needsFull ? (
+        <div className="hybrid-note" data-testid="hybrid-again"><p className="t-desc"><strong>Already imported.</strong> Based no longer knows when this workspace was last updated. Do one full import with your Notion export to get “Update from Notion” back. Nothing is duplicated, and what you changed in Based stays.</p></div>
       ) : null}
+      <CommentsStatusNote client={client} token={token} />
       {hybrid.k === "error" ? (
         <div className="dialog-report" role="alert" data-testid="hybrid-error">
           <p className="dialog-error">Import stopped: {describeNotionError(new Error(hybrid.error ?? ""), { customBase: base !== undefined })}{hybrid.structureReady ? " Nothing is lost — continue when you’re ready." : ""}</p>
-          {hybrid.structureReady ? <BasedButton label="Continue" variant="secondary" onClick={() => hybridImport.dismiss()} /> : null}
+          {hybrid.structureReady ? <BasedButton label="Continue" variant="secondary" onClick={() => hybridImport.dismiss()} /> : <BasedButton label="Hide" variant="ghost" onClick={() => hybridImport.dismiss()} />}
           {hybrid.diagnostic ? <CopyReport report={hybrid.diagnostic} /> : null}
         </div>
       ) : null}
@@ -263,8 +289,9 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
       </label>}
       <div className="notion-options">
         {zip ? null : <CheckboxInput label="Include sub-pages" value={subpages} onChange={setSubpages} />}
-        <CheckboxInput label="Copy images and files" value={files} onChange={setFiles} />
+        <CheckboxInput label="Copy images and files" value={withFiles} onChange={setFiles} />
         {zip ? null : <CheckboxInput label="Content inside database rows" value={rowContent} onChange={setRowContent} />}
+        <CommentsOption scope={comments} onChange={setComments} />
       </div>
       </div>
       </Fold>
