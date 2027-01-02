@@ -30,6 +30,14 @@ const makePage = (page: Page, title: string) => page.evaluate(async (t) => {
   return client.command({ op: "createPage", title: t });
 }, title);
 const notice = (page: Page) => page.getByTestId("storage-alert");
+/** Kein Platz auf dem Gerät: Der Store bekommt keinen Ordner und arbeitet nur im Arbeitsspeicher. */
+async function noRoom(page: Page) {
+  await page.addInitScript(() => { (globalThis as { __basedStorageAlert?: boolean }).__basedStorageAlert = true; });
+  await page.route(/store\.worker[^/]*\.js/, async (route) => {
+    const r = await route.fetch();
+    await route.fulfill({ response: r, body: `StorageManager.prototype.getDirectory = () => Promise.reject(new DOMException("No space available for this operation"));\n${await r.text()}` });
+  });
+}
 
 test("Workspace weg beim Start: Based sagt es; erster Besuch und geleerter Workspace bleiben still", async ({ playwright, browserName, baseURL }) => {
   const page = await open(playwright as never, browserName, baseURL!);
@@ -75,11 +83,7 @@ test("Workspace weg beim Start: Based sagt es; erster Besuch und geleerter Works
 for (const [width, height] of [[1280, 820], [393, 852]] as const) {
   test(`Kein Platz beim ersten Besuch: der Hinweis steht, bis es wieder geht · ${width}`, async ({ playwright, browserName, baseURL }) => {
     const page = await open(playwright as never, browserName, baseURL!, { width, height }, "block"); // sonst holt mal der Service Worker den Store-Worker, an `route` vorbei
-    await page.addInitScript(() => { (globalThis as { __basedStorageAlert?: boolean }).__basedStorageAlert = true; });
-    await page.route(/store\.worker[^/]*\.js/, async (route) => {
-      const r = await route.fetch();
-      await route.fulfill({ response: r, body: `StorageManager.prototype.getDirectory = () => Promise.reject(new DOMException("No space available for this operation"));\n${await r.text()}` });
-    });
+    await noRoom(page);
     await ready(page, "/#home");
     await expect(notice(page)).toHaveAttribute("data-kind", "full");
     await expect(notice(page)).toContainText("nothing is saved");
@@ -92,6 +96,56 @@ for (const [width, height] of [[1280, 820], [393, 852]] as const) {
     expect(asked).toEqual(["beforeunload"]);
     // Auch nach dem Neuladen steht der Hinweis. Ohne dieses Warten endete der Test, während `route` den Worker noch holte.
     await expect(notice(page)).toHaveAttribute("data-kind", "full");
+  });
+}
+
+// #978: Der Knopf warf einen offenen Termin ohne Frage weg. In der Mac-App gibt es kein `beforeunload`, dort fragte niemand.
+for (const mac of [false, true]) {
+  test(`„Reload“ im Hinweis klärt erst, was offen ist${mac ? " · ohne beforeunload wie in der Mac-App" : ""}`, async ({ playwright, browserName, baseURL }) => {
+    const page = await open(playwright as never, browserName, baseURL!, undefined, "block");
+    await noRoom(page);
+    if (mac) await page.addInitScript(() => addEventListener("beforeunload", (e) => e.stopImmediatePropagation(), true));
+    const asked: string[] = [];
+    page.on("dialog", (d) => { asked.push(d.type()); void d.accept(); });
+    await ready(page, "/#calendar");
+    await expect(notice(page)).toHaveAttribute("data-kind", "full");
+    await page.evaluate(() => { (globalThis as { sameWindow?: boolean }).sameWindow = true; });
+    const same = () => page.evaluate(() => (globalThis as { sameWindow?: boolean }).sameWindow === true);
+    const reload = notice(page).getByRole("button", { name: "Reload" });
+
+    await page.getByTestId("area-topbar").getByRole("button", { name: "New event" }).click();
+    const title = page.getByTestId("event-dialog").getByRole("textbox", { name: "Title" });
+    await title.fill("Piano lesson");
+    await reload.click();
+    const draft = page.getByRole("dialog", { name: "Unsaved changes" });
+    await expect(draft).toContainText("“Piano lesson” has changes");
+    await draft.getByRole("button", { name: "Keep editing" }).click();
+    await expect(title).toHaveValue("Piano lesson");
+
+    // Gespeichert ist der Termin hier nur in diesem Fenster: Das sagt die zweite Frage, und der Export steht daneben.
+    await reload.click();
+    await draft.getByRole("button", { name: "Save" }).click();
+    const only = page.getByRole("dialog", { name: "Reload without saving?" });
+    await expect(only).toContainText("only in this window");
+    await only.getByRole("button", { name: "Export…" }).click();
+    const exporting = page.getByRole("dialog", { name: /^Export/ });
+    await expect(exporting).toBeVisible();
+    await exporting.getByRole("button", { name: "Cancel" }).click();
+    await reload.click();
+    await only.getByRole("button", { name: "Cancel" }).click();
+    await expect(only).toBeHidden();
+    expect(await same()).toBe(true);
+
+    await reload.click();
+    await only.getByRole("button", { name: "Reload anyway" }).click();
+    await expect.poll(() => same().catch(() => true)).toBe(false);
+    // Nichts mehr offen: keine Frage, auch nicht die des Browsers.
+    await expect(notice(page)).toHaveAttribute("data-kind", "full");
+    await page.evaluate(() => { (globalThis as { sameWindow?: boolean }).sameWindow = true; });
+    await reload.click();
+    await expect.poll(() => same().catch(() => true)).toBe(false);
+    await expect(notice(page)).toHaveAttribute("data-kind", "full");
+    expect(asked).toEqual([]);
   });
 }
 

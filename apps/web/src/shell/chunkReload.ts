@@ -4,6 +4,8 @@
 // Ein offenes Fenster überlebt ein App-Update: Fehlt danach ein nachzuladender Teil (sein Dateiname gehört zur alten
 // Fassung), hilft nur Neuladen. Das geschieht hier einmal von selbst, wenn der Server wirklich eine andere Fassung
 // ausliefert und nichts Ungespeichertes offen ist. Mit Service Worker liegen alle Teile im Cache; dann passiert das nie.
+import { safeReload } from "./safeReload.js";
+
 const KEY = "based.chunk-reload";
 /** So lange nach einem Neuladen kein zweites (sonst Schleife bei einem kaputten Server). */
 const PAUSE_MS = 60_000;
@@ -78,5 +80,5 @@ export function reloadWhenBack(unsaved: () => boolean, host: ChunkReloadHost = b
 
 /** „Try again“ auf der Fehlerseite. Ohne Verbindung (und ohne Service Worker) käme statt Based die Fehlerseite des Browsers. */
 export async function tryAgain(host: ChunkReloadHost = browserChunkHost()): Promise<void> {
-  if (!/^https?:$/.test(location.protocol) || navigator.serviceWorker?.controller || await host.fetchIndex().catch(() => undefined)) host.reload();
+  if (!/^https?:$/.test(location.protocol) || navigator.serviceWorker?.controller || await host.fetchIndex().catch(() => undefined)) await safeReload({ reload: host.reload });
 }

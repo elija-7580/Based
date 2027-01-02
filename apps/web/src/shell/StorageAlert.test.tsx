@@ -10,6 +10,7 @@ const who = vi.hoisted(() => ({ guest: false }));
 vi.mock("./guest.js", () => ({ isGuest: () => who.guest }));
 const { StorageAlert } = await import("./StorageAlert.js");
 const { workspaceMark } = await import("./storageLoss.js");
+const { installSafeReload } = await import("./safeReload.js");
 
 const local: StatusInfo = { state: "local", persistent: true, canUndo: false, canRedo: false };
 const memory: StatusInfo = { ...local, state: "memory", persistent: false };
@@ -41,4 +42,19 @@ it("offers to export what was written, and to reload where room was missing", ()
   expect(labels(memory)).toEqual(["Export…"]);
   expect(labels({ ...memory, detail: "database or disk is full" })).toEqual(["Reload"]);
   expect(labels({ ...memory, detail: "database or disk is full", canUndo: true })).toEqual(["Export…", "Reload"]);
+});
+
+it("Reload settles what is open first, and reloads without asking when nothing is (#978)", async () => {
+  const reload = vi.fn();
+  vi.stubGlobal("location", { reload });
+  try {
+    let stay = true;
+    installSafeReload({ confirm: async () => !stay, flush: async () => undefined, onlyHere: () => false, unsaved: () => false, leave: () => undefined });
+    const button = [...shown({ ...memory, detail: "database or disk is full" })!.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Reload")!;
+    button.click();
+    await vi.waitFor(() => expect(button.getAttribute("aria-busy")).not.toBe("true"));
+    expect(reload).not.toHaveBeenCalled();
+    stay = false;
+    await vi.waitFor(() => { button.click(); expect(reload).toHaveBeenCalledOnce(); });
+  } finally { vi.unstubAllGlobals(); }
 });

@@ -81,6 +81,7 @@ import { armHangWatch, installHangMonitor, noteStoreBusy, noteStoreRequest } fro
 import { installUnloadGuard } from "./shell/unloadGuard.js";
 import { memoryAlertsAllowed, onlyInWindow, storageAlertKind, workspaceMark } from "./shell/storageLoss.js";
 import { installChunkReload, reloadWhenBack } from "./shell/chunkReload.js";
+import { installSafeReload } from "./shell/safeReload.js";
 import { watchKeyboardLayout } from "./shell/keyboardLayout.js";
 import { FormDrafts } from "@based/ui/astryx";
 import { returnWaiting } from "./chat/waitingDraft.js";
@@ -419,14 +420,19 @@ function start(guest: GuestBoot | undefined) {
   const unsaved = () => leaving || (guest && agreedToSignOut(guest.config.secret)) ? 0 : client.unsavedWrites + (client.getState().status.unsent ? 1 : 0) + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording || meetingHost()?.getState().unsaved?.length ? 1 : 0);
   // Speichert dieses Fenster gar nicht (kein Platz, Speicher vom Browser gelöscht), nähme jedes Neuladen alles mit.
   const onlyHere = () => {
-    if (guest || !memoryAlertsAllowed()) return false;
+    if (leaving || guest || !memoryAlertsAllowed()) return false;
     const { status } = client.getState();
     return onlyInWindow(storageAlertKind(status, workspaceMark.get(), !!syncConfig.get()?.url || syncConfig.unread()), status);
   };
+  // #978: Entwürfe in jeder Ansicht klären und schreiben, was noch unterwegs ist: vor dem Neuladen und dem Wechsel gleich.
+  const settling = {
+    confirm: () => confirmLeave(undefined, undefined, history.tabs.map(tab => tab.id)),
+    flush: () => Promise.all([client.settled(), draftsKept(), syncConfig.flush()]),
+  };
+  installSafeReload({ ...settling, onlyHere, unsaved: () => !!(unsaved() || noRoom.size), leave: () => { leaving = true; } });
   if (!guest && !isTauri() && !nativePort() && !appShellPort() && !isPageWindow() && navigator.locks) {
     installWorkspaceSwitch({
-      confirm: () => confirmLeave(undefined, undefined, history.tabs.map(tab => tab.id)),
-      flush: () => Promise.all([client.settled(), draftsKept(), syncConfig.flush()]),
+      ...settling,
       otherTabs: async () => !!(await navigator.locks.query()).pending?.some(lock => lock.name === channel),
       blocked: () => !!(unsaved() || noRoom.size || !client.getState().status.persistent || onlyHere()),
       notice: message => client.showNotice(message),

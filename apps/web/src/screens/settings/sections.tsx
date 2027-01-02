@@ -23,6 +23,7 @@ import { goneReview } from "../../shell/goneOnServer.js";
 import { connectSync } from "../../shell/serverChange.js";
 import { liveTextOn } from "../../worker/protocol.js";
 import { anyDirtyDraft } from "../../shell/draftGuard.js";
+import { safeReload } from "../../shell/safeReload.js";
 import { validateSyncForm } from "../../shell/settings.js";
 import { askableAddress, inspectWorkspace, joinTarget } from "../../shell/join.js";
 import { canPasteLink, PairingCode, ScanPairing, useInvitation, usePairing } from "../Pairing.js";
@@ -454,18 +455,19 @@ function SyncAdvancedSection({ client, state }: SettingsSectionProps) {
   const [fastStart, setFastStart] = useState(lazyStoreSetting.get());
   const [convert, setConvert] = useState(false);
   const [converting, setConverting] = useState(false);
-  const [unsaved, setUnsaved] = useState(false);
-  // Die Umstellung lädt neu. Erst wenn alles gespeichert ist, und nie, solange der Workspace nur im Speicher liegt.
+  // Die Umstellung lädt neu: erst offene Entwürfe klären und alles speichern (safeReload), und nie, solange der
+  // Workspace nur im Speicher liegt.
   const reloadConverted = async () => {
     if (converting || !client.getState().status.persistent) return;
     setConverting(true);
+    // Die Frage nach einem offenen Entwurf steht für sich, nicht über dieser.
+    if (anyDirtyDraft()) setConvert(false);
     try {
-      if (client.unsavedWrites) await client.settled();
-      if (!client.getState().status.persistent) return;
-      // Ein offener Entwurf (Datei, Termin, Kundin daneben) ginge mit dem Neuladen verloren: erst dort speichern oder verwerfen.
-      if (anyDirtyDraft()) { setUnsaved(true); setConvert(false); return; }
-      propertyRecordsSetting.set(true);
-      location.reload();
+      await safeReload({ ready: () => {
+        if (!client.getState().status.persistent) return false;
+        propertyRecordsSetting.set(true);
+        return true;
+      } });
     } finally { setConverting(false); }
   };
   // BSD-220: Echtzeit-Text. Gilt für Seiten, die danach geöffnet werden.
@@ -488,9 +490,8 @@ function SyncAdvancedSection({ client, state }: SettingsSectionProps) {
         : "Two devices editing one row at once can overwrite a change."}>
         {status.propertyRecords
           ? <Value testID="property-records-status">Synced one by one</Value>
-          : <BasedButton label="Convert…" disabled={!status.persistent} onClick={() => { setUnsaved(false); setConvert(true); }} />}
+          : <BasedButton label="Convert…" disabled={!status.persistent} onClick={() => setConvert(true)} />}
       </Row>
-      {unsaved ? <p role="alert" className="dialog-error">Something open in another view isn't saved yet. Save or discard it, then convert.</p> : null}
       {featureVisible("fastStart") && status.persistent ? <Switch label="Fast start (beta)" description="Applies after you restart Based."
         value={fastStart} onChange={(on: boolean) => { setFastStart(on); lazyStoreSetting.set(on); }} labelPosition="start" labelSpacing="spread" width="100%" data-testid="fast-start" /> : null}
       <BasedConfirm open={convert && status.persistent} busy={converting} onClose={() => setConvert(false)} title="Store each column on its own?"
