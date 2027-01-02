@@ -2848,10 +2848,19 @@ final class BasedUITests: XCTestCase {
         photo("124f-scan-inbox")
     }
 
+    /// The inbox opens with "For you". The way into the review stands only where nothing but decisions are listed.
+    private func needsYou(line: UInt = #line) {
+        tab("Inbox", line: line)
+        press(app.descendants(matching: .any)["inbox-view"].firstMatch, "the view", line: line)
+        // The entry carries how many wait ("Needs you 2").
+        press(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Needs you")).firstMatch, "Needs you", line: line)
+        XCTAssertTrue(app.buttons["Review one by one"].firstMatch.waitForExistence(timeout: 8), "No way into the review", line: line)
+    }
+
     /// Going through the requests one by one only moves on: nothing is allowed, denied or hidden by it.
     func testReviewDecisions() throws {
         try launch()
-        tab("Inbox")
+        needsYou()
         let requests = ["Send the issue to 240 readers", "Book the studio for 14 January"]
         for request in requests { XCTAssertTrue(find(request).exists, "Missing before: \(request)") }
         // Project, question and place are read out as one.
@@ -2879,9 +2888,8 @@ final class BasedUITests: XCTestCase {
     /// Back from the review the list stands where the finger left it, also after another device answered a question meanwhile.
     func testReviewReturns() throws {
         try launch(decisions: true)
-        tab("Inbox")
+        needsYou()
         let start = app.buttons["Review one by one"].firstMatch
-        XCTAssertTrue(start.waitForExistence(timeout: 8), "No way into the review")
         let top = question(4).frame.minY
         XCTAssertTrue(drag(spot(0.5, 0.7), to: spot(0.5, 0.64), "inbox", velocity: .slow) { self.pause(0.8); return self.question(4).frame.minY < top - 8 }, "The list does not scroll")
         let left = question(4).frame.minY
@@ -2905,7 +2913,7 @@ final class BasedUITests: XCTestCase {
     /// A finger rests on a button while the question above it changes: letting go decides nothing. On a question that stays it does.
     func testReviewHeldTouch() throws {
         try launch(decisions: true)
-        tab("Inbox")
+        needsYou()
         press(app.buttons["Review one by one"].firstMatch, "Review one by one")
         let details = app.buttons["Review details"].firstMatch
         press(app.buttons["Skip"].firstMatch, "Skip")
@@ -2928,7 +2936,7 @@ final class BasedUITests: XCTestCase {
     /// The filter goes away somewhere else while the review runs: these are other decisions, so the list comes back.
     func testReviewFilterGone() throws {
         try launch(decisions: true)
-        tab("Inbox")
+        needsYou()
         press(app.buttons["Filter"].firstMatch, "Filter")
         press(option("Atlas"), "Atlas")
         press(app.buttons["Review one by one"].firstMatch, "Review one by one")
