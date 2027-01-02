@@ -1,10 +1,10 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPaste]' started.
-Test Case '-[BasedUITests.BasedUITests testPaste]' passed (104.313 seconds).
+Test Case '-[BasedUITests.BasedUITests testPaste]' passed (111.270 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPasteInTitle]' started.
-Test Case '-[BasedUITests.BasedUITests testPasteInTitle]' passed (295.132 seconds).
+Test Case '-[BasedUITests.BasedUITests testPasteInTitle]' passed (438.013 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTable]' started.
-Test Case '-[BasedUITests.BasedUITests testTable]' passed (488.016 seconds).
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (457.783 seconds).
 ** TEST EXECUTE SUCCEEDED **
