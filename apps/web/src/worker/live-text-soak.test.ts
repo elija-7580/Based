@@ -90,6 +90,9 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
   // viele weitere Übertragungen später klar wird, dass das Zeichen am Ende wirklich doppelt bleibt.
   const firstDouble = new Map<string, string>();
   const seen = new Uint32Array(0x9f00 - 0x4e00);
+  // Je Zeichen, welcher Schreibschritt es wo entfernte. Fehlt es am Ende überall, steht hier jede Stelle, die es hatte;
+  // der letzte Eintrag nennt, wo es zuletzt stand.
+  const stood = new Map<string, string>(), gone = new Map<string, string[]>();
   let step = 0;
   const follow = (store: WorkspaceStore, replica: string) => {
     store.observe((change) => {
@@ -105,6 +108,13 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
           }
           seen[index] = step;
         }
+        const place = `${replica} ${key}`;
+        for (const c of stood.get(place) ?? "") {
+          const index = c.charCodeAt(0) - 0x4e00;
+          if (index < 0 || index >= seen.length || seen[index] === step) continue;
+          gone.set(c, [...(gone.get(c) ?? []), `${step} ${place} ${change.origin} ${change.name ?? ""}`]);
+        }
+        stood.set(place, text);
       }
     });
   };
@@ -272,11 +282,14 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
   const all = [...everywhere()[0]!.join("")];
   const count = new Map<string, number>();
   for (const c of all) count.set(c, (count.get(c) ?? 0) + 1);
-  const lost = [...typed].filter(([c]) => !removed.has(c) && !count.has(c)).map(([c, by]) => `${c} (${by})`);
+  const missing = [...typed].filter(([c]) => !removed.has(c) && !count.has(c)), lost = missing.map(([c, by]) => `${c} (${by})`);
   const twice = [...typed.keys()].filter((c) => (count.get(c) ?? 0) > 1);
   // Ein anderswo gelöschtes Wort, das zwei Geräte gerade ändern, holen beide zurück (wie im Modelltest)
   const doubled = twice.filter((c) => !removed.has(c));
   if (doubled.length) process.stderr.write(`live-text-soak: seed ${SEED}, guests ${guests}, windows ${two ? 2 : 1}, first duplicates ${JSON.stringify(doubled.slice(0, 10).map((c) => ({ c, typed: typed.get(c), first: firstDouble.get(c) })))}\n`);
+  // Lehnte der Worker eine Eingabe ab, weil ein anderes Fenster dieselbe Stelle geändert hatte, liegt sie auf einer eigenen Seite.
+  const asideOf = (c: string) => [...app.sync.store.blocks.values()].some((b) => !LINES.includes(b.id) && b.id !== page && plainText(b.text).includes(c));
+  if (missing.length) process.stderr.write(`live-text-soak: seed ${SEED}, guests ${guests}, windows ${two ? 2 : 1}, lost, ${missing.filter(([c]) => asideOf(c)).length} of ${missing.length} set aside on a page, removed by ${JSON.stringify(missing.slice(0, 10).map(([c, by]) => ({ c, typed: by, aside: asideOf(c), steps: gone.get(c)?.slice(-12) ?? [] })))}\n`);
   process.stderr.write(process.env.BASED_SOAK_SECONDS ? `live-text-soak: seed ${SEED}${guests ? " with guests" : ""}${two ? " with a second window" : ""}, ${typed.size} typed, ${removed.size} removed, ${cuts} cuts, ${fulls} full disks, ${ownFulls} on devices, ${kills} restarts on one, ${opened} live opens, ${ahead} pages ahead, ${lost.length} lost, ${doubled.length} doubled, ${twice.length - doubled.length} deleted and back twice\n` : "");
   if (FIRST) expect(ahead).toBeGreaterThan(0);
   expect({ lost, doubled }).toEqual({ lost: [], doubled: [] });
