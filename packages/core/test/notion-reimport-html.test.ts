@@ -213,13 +213,13 @@ describe("HTML: eine Tabelle, die früher als Kopie gelesen wurde und die Zeilen
   const text = (v: string) => ({ text: { _0: v } }) as unknown as PropertyValue;
   /** Plants steht schon richtig da, die Tabelle auf „Overview“ noch als eigene Datenbank mit zwei Zeilen. */
   const withCopy = () => addTable(load(tree).s, ["Fern", "Gone"].map((title, i) => ({ id: derivedID(COPY, "row", String(i)), title })));
-  function addTable(s: WorkspaceStore, rows: { id: string; title: string }[]): WorkspaceStore {
+  function addTable(s: WorkspaceStore, rows: { id: string; title: string }[], values: Record<string, PropertyValue> = { [BED]: text("North"), [NOTE]: text("Old") }): WorkspaceStore {
     const b = new ImportBuilder({ now: () => 1000 });
     b.add(makeBlock({ id: HOME, type: "page", parent: "w", text: "Overview" }, 1000), true);
     b.add(makeBlock({ id: BLOCK, type: "databaseInline", parent: "b:" + HOME, props: { databaseID: COPY, viewIDs: [derivedID(BLOCK, "view")] } }, 1000));
     b.addDatabase({ id: COPY, blockID: BLOCK, title: "Plants", createdAt: 1000, updatedAt: 1000, stamp: STAMP, properties: [{ id: "title", name: "Name", type: "title" }, { id: BED, name: "Bed", type: "text" }, { id: NOTE, name: "Note", type: "text" }] } as unknown as Database);
     b.addView({ id: derivedID(BLOCK, "view"), databaseID: COPY, blockID: BLOCK, name: "Table", type: "table", sortKey: "a0", createdAt: 1000, updatedAt: 1000, stamp: STAMP } as unknown as DatabaseView);
-    for (const { id, title } of rows) b.append("page", "d:" + COPY, { id, text: title, values: { [BED]: text("North"), [NOTE]: text("Old") } });
+    for (const { id, title } of rows) b.append("page", "d:" + COPY, { id, text: title, values });
     b.markComplete("d:" + COPY);
     commitImport(s, b);
     return s;
@@ -256,20 +256,31 @@ describe("HTML: eine Tabelle, die früher als Kopie gelesen wurde und die Zeilen
 
   it("unverändert: die Zeilen der Kopie gehen in den Papierkorb, keine steht doppelt da", () => {
     const s = withCopy(), plants = s.blocks.get(PAGE)!.props!.databaseID!;
-    load(withOverview, s);
+    const { r } = load(withOverview, s);
+    expect(r.warnings.filter((w) => w.startsWith("Moved"))).toEqual(["Moved 2 unchanged rows to the Trash because the complete list of their database no longer has them: “Fern”, “Gone”."]);
     expect(s.databases.size).toBe(1);
     expect(titles(s, "d:" + plants).sort()).toEqual(["Fern", "Ivy", "Moss"]);
     expect(s.blocks.get(derivedID(COPY, "row", "0"))!.trashedAt).toBeDefined();
   });
 
-  it("stand die Datenbank selbst in dieser Tabelle, behält sie ihre Kennung und bekommt ihren Platz; die Tabelle zeigt sie weiter", () => {
+  it("dieselbe Zeile mit denselben Werten steht im Original: der Bericht nennt sie und den Grund", () => {
+    const { s } = load(tree), fern = row(s, s.blocks.get(PAGE)!.props!.databaseID!, "Fern");
+    addTable(s, [{ id: derivedID(COPY, "row", "0"), title: "Fern" }], { [BED]: text("North") });
+    const { r } = load(withOverview, s);
+    expect(r.warnings.filter((w) => w.startsWith("Moved"))).toEqual(["Moved 1 unchanged row of these copies to the Trash because the original has the same row with the same values: “Fern”."]);
+    expect(s.blocks.get(derivedID(COPY, "row", "0"))!.trashedAt).toBeDefined();
+    expect(s.blocks.get(fern.id)!.trashedAt).toBeUndefined();
+  });
+
+  it("stand die Datenbank selbst in dieser Tabelle, zieht ihr Inhalt in die mit der Notion-ID der Seite; die Tabelle zeigt sie weiter", () => {
     const s = addTable(new WorkspaceStore({ persistence: new MemoryPersistence(), node: "t" }), [{ id: uuid(3), title: "Fern" }, { id: uuid(4), title: "Moss" }]);
     edit(s, uuid(3));
     for (let n = 0; n < 3; n++) {
       load(withOverview, s);
-      expect([...s.databases.keys()]).toEqual([COPY]);
-      expect([s.databases.get(COPY)!.blockID, s.blocks.get(PAGE)!.props?.databaseID, s.blocks.get(BLOCK)!.props?.databaseID]).toEqual([PAGE, COPY, COPY]);
-      expect(titles(s, "d:" + COPY).sort()).toEqual(["Fern", "Ivy", "Moss", "Own"]);
+      const plants = derivedID(PAGE, "database");
+      expect([...s.databases.keys()]).toEqual([plants]);
+      expect([s.databases.get(plants)!.blockID, s.blocks.get(PAGE)!.props?.databaseID, s.blocks.get(BLOCK)!.props?.databaseID]).toEqual([PAGE, plants, plants]);
+      expect(titles(s, "d:" + plants).sort()).toEqual(["Fern", "Ivy", "Moss", "Own"]);
       expect(s.blocks.get(uuid(3))!.values!["own-column"]).toEqual(text("Mine"));
       expect([...s.views.values()].map((v) => v.blockID).sort()).toEqual([PAGE, BLOCK, BLOCK].sort());
       expect([...s.views.values()].every((v) => s.blocks.get(v.blockID)!.props!.viewIDs!.includes(v.id))).toBe(true);

@@ -9,10 +9,12 @@ import { canonicalEqual, canonicalStringify } from "../json.js";
 import type { Block, Database, DatabaseView, PropertySchema, PropertyValue } from "../model/records.js";
 import { plainText } from "../richtext.js";
 import { keyBetween } from "../sortkeys.js";
-import { convertValue } from "../store/conversion.js";
+import { convertValue, plainString } from "../store/conversion.js";
 import { forgetProperty, uniquePropertyName } from "../store/database-ops.js";
 import { keyOf, type Tx, type WorkspaceStore } from "../store/store.js";
 import type { ImportBuilder } from "./builder.js";
+import { comparable } from "./identity.js";
+import { exactTitle, groupBy } from "./row-titles.js";
 import { notionPropertyID } from "./notion-api/mapper.js";
 import { columnFromName } from "./notion-offline/description.js";
 import { IMPORT_TEMPLATES_KEY, type ImportedTemplates } from "./import-origin.js";
@@ -406,6 +408,14 @@ function withOwnColumns(target: Database, copy: Database, was: PropertySchema[] 
   return [...target.properties.map((p) => (clean(p.id) ? own.find((x) => x.id === p.id) ?? p : p)), ...own.filter((p) => !has(p.id))];
 }
 
+/** Werte einer Zeile als Text, je Spaltenname; Beziehungen mit den Titeln ihrer Ziele. Leere fehlen. */
+function rowTexts(d: Database, row: Block, title: (id: string) => string): Map<string, string> {
+  return new Map(d.properties.flatMap((p) => {
+    const v = row.values?.[p.id], rel = payload(v), text = v === undefined ? "" : comparable(rel?.[0] === "relation" ? (rel[1] as string[]).map(title).join(",") : plainString(v, p));
+    return text === "" ? [] : [[p.name, text] as const];
+  }));
+}
+
 function adopt(store: WorkspaceStore, tx: Tx, builder: ImportBuilder, stays: (b: Block) => boolean, old: Database, next: Database,
   match: (p: PropertySchema, was: PropertySchema, x: PropertySchema) => boolean) {
   const from = old.id, base = importedSchema(old), ids = new Map<string, string>();
@@ -464,11 +474,13 @@ function adopt(store: WorkspaceStore, tx: Tx, builder: ImportBuilder, stays: (b:
     if (from !== next.id && store.blocks.get(v.blockID)?.props?.databaseID === from) rewriteBlock(v.blockID, (x) => { x.props = { ...x.props, databaseID: next.id }; });
   }
   // Die Tabelle war eine Kopie einer anderen Datenbank und zeigt jetzt diese selbst: unveränderte Zeilen stehen dort schon.
-  const originals = new Set(from === next.id || next.blockID === old.blockID ? [] : builder.blocks.filter((b) => b.parent === "d:" + next.id).map((b) => plainText(b.text)));
+  const originals = groupBy(from === next.id || next.blockID === old.blockID ? [] : builder.blocks.filter((b) => b.parent === "d:" + next.id), (b) => exactTitle(plainText(b.text)));
+  const name = (id: string) => plainText(builder.block(id)?.text ?? store.blocks.get(id)?.text);
+  const isCopy = (row: Block) => { const mine = rowTexts(old, row, name); return originals.get(exactTitle(plainText(row.text)))?.some((b) => { const its = rowTexts(next, b, name); return [...mine].every(([k, v]) => its.get(k) === v); }) === true; };
   for (const id of [...store.children("d:" + from)]) {
     const row = store.blocks.get(id);
     if (!row || (builder.contains(id) && !stays(row))) continue; // schreibt der Import gleich neu
-    const copied = !stays(row) && row.props?.isTemplate !== true && originals.has(plainText(row.text)) && unchangedInside(store, id);
+    const copied = !stays(row) && row.props?.isTemplate !== true && unchangedInside(store, id) && isCopy(row);
     rewriteBlock(id, (x) => {
       x.parent = "d:" + next.id;
       if (copied) x.trashedAt ??= store.now();

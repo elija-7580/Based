@@ -12,21 +12,27 @@ export function exactTitle(title: string): string {
 
 /** Notion kürzt den Titel auf der Seite auf 1000 Zeichen; ohne Leerzeichen und Zusätze sind es weniger. */
 const COMPARED_LENGTH = 700;
+/** Mehr wird von einem Titel nicht gelesen. */
+const READ_LENGTH = 5000;
 
 /**
  * Titel ohne das, was Notion nachweislich nur in einer der beiden Dateien schreibt: Zeilenumbrüche fehlen auf der Seite,
  * Links und Erwähnungen stehen in der CSV mit ihrem Ziel, auf der Seite die Erwähnung mit „@“, und vor Adressen ergänzt die
- * CSV „http://“ oder „mailto:“. Nur als zweite Wahl, siehe `uniquePairs`.
+ * CSV „http://“ oder „mailto:“. Nur als zweite Wahl, siehe `identity.ts`.
  */
-export function plainTitle(title: string): string {
-  return exactTitle(title
-    .replace(/\[([^\]]*)\]\((?:[^\s()]|\([^\s()]*\))*\)/g, "$1")
-    .replace(/ ?\((?:[^\s()]|\([^\s()]*\))*%20[0-9a-f]{32}\.(?:md|html)\)/gi, "")
-    .replace(/ ?\(https:\/\/(?:www|app)\.notion\.(?:so|com)\/[^\s()]*\)/gi, "")
-    .replace(/https?:\/\/|mailto:/gi, "")
-    .replace(/(^|[^\p{L}\p{N}])@(?=\S)/gu, "$1"))
-    .replace(/\s+/gu, "").slice(0, COMPARED_LENGTH);
-}
+export const plainTitle = (title: string): string => plainWriting(title.slice(0, READ_LENGTH)).slice(0, COMPARED_LENGTH);
+
+/** Dasselbe für einen beliebigen Wert, ungekürzt. */
+export const plainWriting = (text: string): string => exactTitle(plainLinks(text)
+  .replace(/https?:\/\/|mailto:/gi, "")
+  .replace(/(^|[^\p{L}\p{N}])@(?=\S)/gu, "$1"))
+  .replace(/\s+/gu, "");
+
+/** Nur der Name eines Links, einer Erwähnung oder Beziehung, ohne ihr Ziel im Export oder in Notion. */
+export const plainLinks = (text: string): string => text
+  .replace(/\[([^[\]]*)\]\((?:[^\s()]|\([^\s()]*\))*\)/g, "$1")
+  .replace(/(^|\s)\(\S*?%20[0-9a-f]{32}\.(?:md|html)\)/gi, "")
+  .replace(/ ?\(https:\/\/(?:www|app)\.notion\.(?:so|com)\/[^\s()]*\)/gi, "");
 
 /** So viele Zeilen gleichen Titels werden höchstens mit einer Zeilenseite verglichen. */
 export const MAX_NAMESAKES = 200;
@@ -35,17 +41,4 @@ export function groupBy<T>(list: Iterable<T>, key: (x: T) => string): Map<string
   const out = new Map<string, T[]>();
   for (const x of list) { const k = key(x), had = out.get(k); if (had) had.push(x); else out.set(k, [x]); }
   return out;
-}
-
-/**
- * Paare über `plainTitle`: nur aus dem, was über den genauen Titel offen blieb (`openA`, `openB`), und nur, wenn der
- * Schlüssel auf beiden Seiten insgesamt einmal vorkommt.
- */
-export function uniquePairs<A, B>(a: readonly A[], b: readonly B[], openA: ReadonlySet<A>, openB: ReadonlySet<B>, titleA: (x: A) => string, titleB: (x: B) => string): [A, B][] {
-  if (openA.size === 0 || openB.size === 0) return [];
-  const inA = groupBy(a, (x) => plainTitle(titleA(x))), inB = groupBy(b, (x) => plainTitle(titleB(x)));
-  return [...inA].flatMap(([key, [x, moreA]]): [A, B][] => {
-    const [y, moreB] = inB.get(key) ?? [];
-    return key !== "" && x !== undefined && y !== undefined && moreA === undefined && moreB === undefined && openA.has(x) && openB.has(y) ? [[x, y]] : [];
-  });
 }

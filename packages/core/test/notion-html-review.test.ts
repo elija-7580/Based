@@ -149,9 +149,10 @@ describe("Zeilen, die die exportierte Ansicht nicht zeigt", () => {
     expect([value(s, d, R1, "Note"), value(s, d, R2, "Note")]).toEqual(["n1", "n2"]);
   });
 
-  it("fehlen Zeilen und Datenbank, nennt der Bericht, was nur in der CSV steht", () => {
-    const { r } = load({ [`Home ${HOME}.html`]: page(HOME, "Home", "<p>x</p>" + box(VIEW, "Open", table(COLS, []))), [`Home ${HOME}/Open ${VIEW}_all.csv`]: "Name,Cost\nOne,1\nTwo,2\n" });
-    expect(r.warnings.join("\n")).toMatch(/“Open” shows no rows.*2 rows listed in its CSV file are missing/);
+  it("fehlen Zeilen und Datenbank, entsteht sie aus der CSV, und der Bericht sagt es", () => {
+    const { s, r } = load({ [`Home ${HOME}.html`]: page(HOME, "Home", "<p>x</p>" + box(VIEW, "Open", table(COLS, []))), [`Home ${HOME}/Open ${VIEW}_all.csv`]: "Name,Cost\nOne,1\nTwo,2\n" });
+    expect(r.warnings.join("\n")).toMatch(/“Open” shows no rows.*added as its own database with 2 rows from that file/);
+    expect(rowsOf(s, dbNamed(s, "Open"))).toEqual(["One", "Two"]);
   });
 
   it("fehlt beim zweiten Import die Datei einer Zeile, bleibt ihr Inhalt stehen", () => {

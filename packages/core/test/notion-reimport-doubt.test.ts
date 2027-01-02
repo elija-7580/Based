@@ -71,7 +71,7 @@ describe("Gleiche Titel", () => {
     const { r } = load(csv("Ivy,East\nIvy,West\n"), s);
     expect(beds(s, db, bed)).toEqual(["Ivy=East", "Ivy=Mine", "Ivy=West"]);
     expect(s.blocks.get(mine)!.trashedAt).toBeUndefined();
-    expect(r.warnings.filter((w) => w.includes("can’t be told apart"))).toEqual([expect.stringMatching(/^1 row in Based/)]);
+    expect(r.warnings.filter((w) => w.includes("nothing proves it is the same one: nothing was merged"))).toEqual([expect.stringMatching(/^1 row in Based/)]);
   });
 
   it("3000 gleiche Titel: der zweite Import rechnet nicht jede Zeile gegen jede", () => {
@@ -88,7 +88,7 @@ describe("Gleiche Titel", () => {
       const { r } = load({ ...csv("Reed,West\nIvy,North\n"), [`Plants/Ivy ${hex(6)}.md`]: "# Ivy\n\nBed: North\n\nNew text\n" }, s);
       expect(beds(s, db, bed)).toEqual(["Ivy=Mine", "Ivy=North", "Reed=West"]);
       expect(titles(s, "b:" + uuid(6))).toEqual(["New text"]);
-      expect(r.warnings.filter((w) => w.startsWith("1 row in Based can’t be told apart"))).toHaveLength(n === 0 ? 1 : 0);
+      expect(r.warnings.filter((w) => w.startsWith("1 row in Based has the same title"))).toHaveLength(1);
     }
   });
 
@@ -134,7 +134,7 @@ describe("Notion schreibt den Titel in Seite und CSV verschieden", () => {
     const { r } = load({ ...csv("Ivypot,South\nReed,West\n"), ...page }, s);
     expect(kids(s, "d:" + db).map((b) => b.id)).toContain(old);
     expect(kids(s, "d:" + db)).toHaveLength(2);
-    expect(r.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/\(1 of them written differently/)]));
+    expect(r.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/1 by a title that the page and the CSV file write differently/)]));
   });
 
   it("zwei kommen in Frage: keine bekommt die Seite, alle stehen da", () => {
@@ -174,34 +174,30 @@ const A: Spec = { page: 2, rows: ["Milch", "Brot"] }, B: Spec = { page: 3, rows:
 const contents = (s: WorkspaceStore) => [...s.databases.values()].map((d) => titles(s, "d:" + d.id).sort().join("+")).sort();
 const trashed = (s: WorkspaceStore) => [...s.blocks.values()].filter((b) => b.trashedAt !== undefined).length;
 
-describe("Gleichnamige Datenbanken: der Inhalt entscheidet", () => {
+describe("Gleichnamige Datenbanken ohne bekannte Notion-ID", () => {
   const both = (s: WorkspaceStore) => { expect(contents(s)).toEqual(["Brot+Milch", "Miete+Steuer"]); expect(trashed(s)).toBe(0); };
+  const C: Spec = { ...B, title: "Ideen" };
 
-  it("unverändert: jede behält ihre Kennung und ihre Zeilen", () => {
+  it("jeder Name einmal: jede behält ihre Kennung, ihre Zeilen und ihren Platz", () => {
+    const { s, db, block } = earlier([A, C]);
+    s.transact("t", (tx) => { tx.put({ kind: "block", data: makeBlock({ id: "own-page", type: "page", parent: "w", sk: "zz", text: "Own" }, 5000) }); tx.update(block(2), (b) => { b.parent = "b:own-page"; }); tx.update(block(3), (b) => { b.sk = "Zz"; }); });
+    for (let n = 0; n < 2; n++) {
+      load(exported([A, C]), s);
+      both(s);
+      expect([...s.databases.keys()].sort()).toEqual([db(2), db(3)].sort());
+      expect(titles(s, "d:" + db(3)).sort()).toEqual(["Miete", "Steuer"]);
+      expect(s.blocks.get(block(2))!.parent).toBe("b:own-page");
+    }
+  });
+
+  it("zwei gleichen Namens: nichts wird geraten, die bisherigen bleiben, die der Quelle kommen dazu, und der Bericht sagt es", () => {
     const { s, db } = earlier([A, B]);
-    for (let n = 0; n < 2; n++) { load(exported([A, B]), s); both(s); expect([...s.databases.keys()].sort()).toEqual([db(2), db(3)].sort()); }
-  });
-
-  it("eine steht in der Seitenleiste vor der anderen: nichts wird vertauscht", () => {
-    const { s, db, block } = earlier([A, B]);
-    s.transact("t", (tx) => tx.update(block(3), (b) => { b.sk = "Zz"; }));
-    for (let n = 0; n < 2; n++) { load(exported([A, B]), s); both(s); expect(titles(s, "d:" + db(3)).sort()).toEqual(["Miete", "Steuer"]); }
-  });
-
-  it("eine auf eine andere Seite verschoben: sie bleibt dort dieselbe", () => {
-    const { s, db, block } = earlier([A, B]);
-    s.transact("t", (tx) => { tx.put({ kind: "block", data: makeBlock({ id: "own-page", type: "page", parent: "w", sk: "zz", text: "Own" }, 5000) }); tx.update(block(2), (b) => { b.parent = "b:own-page"; }); });
-    for (let n = 0; n < 2; n++) { load(exported([A, B]), s); both(s); expect(titles(s, "d:" + db(2)).sort()).toEqual(["Brot", "Milch"]); expect(s.blocks.get(block(2))!.parent).toBe("b:own-page"); }
-  });
-
-  it("eine endgültig gelöscht: ihre Zeilen kommen nicht in die andere, der Bericht nennt die neue", () => {
-    const { s, db, block } = earlier([A, B]);
-    s.transact("t", (tx) => { for (const r of s.children("d:" + db(2))) tx.remove(`block:${r}` as never); tx.remove(`database:${db(2)}` as never); tx.remove(`block:${block(2)}` as never); });
-    const { r } = load(exported([A, B]), s);
-    both(s);
-    expect(r.warnings.filter((w) => w.startsWith("1 database was added as new"))).toHaveLength(1);
-    load(exported([A, B]), s);
-    both(s);
+    for (let n = 0; n < 2; n++) {
+      const { r } = load(exported([A, B]), s);
+      expect(contents(s)).toEqual(["Brot+Milch", "Brot+Milch", "Miete+Steuer", "Miete+Steuer"]);
+      expect([titles(s, "d:" + db(2)).sort(), titles(s, "d:" + db(3)).sort(), trashed(s)]).toEqual([["Brot", "Milch"], ["Miete", "Steuer"], 0]);
+      expect(r.warnings.filter((w) => w.startsWith("2 databases were added as new"))).toHaveLength(n === 0 ? 1 : 0);
+    }
   });
 
   it("kein gemeinsamer Inhalt oder Gleichstand: neu anlegen und nennen, nichts kommt in den Papierkorb", () => {
@@ -233,7 +229,8 @@ describe("Gleichnamige Datenbanken: der Inhalt entscheidet", () => {
       const { s, db } = inPage(["Milch", "Brot"]);
       for (let n = 0; n < 2; n++) {
         const { r } = load(table(["Auto", "Haus"]), s);
-        expect(r.warnings.some((w) => w.startsWith(n === 0 ? "1 database was added as new" : "Kept 1 page or database that an earlier import"))).toBe(true);
+        expect(r.warnings.some((w) => w.startsWith("1 database was added as new"))).toBe(n === 0);
+        expect(r.warnings).toContain("Not in this export, kept: 1 page, row or database: “Aufgaben”.");
         expect([contents(s), trashed(s), orphans(s)]).toEqual([["Auto+Haus", "Brot+Milch"], 0, 0]);
         expect(reachable(s).databases).toContain(db(2));
       }
@@ -261,30 +258,31 @@ describe("Gleichnamige Datenbanken: der Inhalt entscheidet", () => {
         const { r } = load(moved, s);
         expect([contents(s), trashed(s), orphans(s)]).toEqual([["Brot+Eier+Milch", "Brot+Käse+Milch"], 0, 0]);
         expect(reachable(s).databases).toContain(db(2));
-        if (n === 0) expect(r.warnings.some((w) => w.startsWith("1 database was added as new"))).toBe(true);
+        expect(r.warnings).toContain("Not in this export, kept: 1 page, row or database: “Aufgaben”.");
       }
     });
 
-    it("in Notion entfernt: sie kommt mit ihren Zeilen in den Papierkorb und bleibt wiederherstellbar", () => {
+    it("fehlt im Export: sie bleibt mit ihren Zeilen, und der Bericht nennt sie", () => {
       const { s, db, block } = inPage(["Milch", "Brot"]);
-      load(page("Nur Text"), s);
-      expect(orphans(s)).toBe(0);
-      expect(s.blocks.get(block(2))?.trashedAt).toBeDefined();
+      const { r } = load(page("Nur Text"), s);
+      expect([trashed(s), orphans(s)]).toEqual([0, 0]);
+      expect(s.blocks.get(block(2))?.trashedAt).toBeUndefined();
+      expect(r.warnings).toContain("Not in this export, kept: 1 page, row or database: “Aufgaben”.");
       expect(titles(s, "d:" + db(2)).sort()).toEqual(["Brot", "Milch"]);
-      expect(reachable(s).texts).toEqual(["Werk", "Nur Text"]);
+      expect(reachable(s).databases).toEqual([db(2)]);
     });
   });
 
   it("einmal erkannt, bleibt es dieselbe Datenbank, auch wenn sich danach alle Zeilen ändern", () => {
-    const { s, db } = earlier([A, B]);
-    load(exported([A, B]), s);
-    load(exported([{ ...A, rows: ["Käse"] }, { ...B, rows: ["Strom"] }]), s);
+    const { s, db } = earlier([A, C]);
+    load(exported([A, C]), s);
+    load(exported([{ ...A, rows: ["Käse"] }, { ...C, rows: ["Strom"] }]), s);
     expect([titles(s, "d:" + db(2)), titles(s, "d:" + db(3))]).toEqual([["Käse"], ["Strom"]]);
   });
 
   it("der Bericht zählt erkannte Datenbanken und Zeilen", () => {
-    const { s } = earlier([A, B]), { r } = load(exported([A, B]), s);
-    expect(r.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/^Recognized 2 databases by their rows/), expect.stringMatching(/^Recognized 4 rows without a Notion ID by title/)]));
+    const { s } = earlier([A, C]), { r } = load(exported([A, C]), s);
+    expect(r.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/^Recognized 2 databases without a Notion ID by their columns and rows/), expect.stringMatching(/^Recognized 4 rows without a Notion ID: 4 by title and values/)]));
   });
 });
 

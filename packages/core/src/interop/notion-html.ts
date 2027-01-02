@@ -20,9 +20,9 @@ import { collapse, decodeEntities, HTMLNode, parseHTML, trimSpaces, trimWS, urlS
 import { derivedID, notionIDInFileName, notionIDInName, notionUUID, removingPercentEncoding } from "./importids.js";
 import { decodeCSV } from "./markdown.js";
 import { csvCell, rowsOnlyInCSV } from "./csv-rows.js";
+import { comparable } from "./identity.js";
 import { inferCSVType } from "./notion-import.js";
 import { plainMentions } from "./notion-markdown-layout.js";
-import { plainText } from "../richtext.js";
 import { notionPageLink } from "./notion-api/client.js";
 import { normalize, PLAIN, plain, slice, toRichText, isAtomic, type Marks, type Run } from "./runs.js";
 import { exactTitle, groupBy, MAX_NAMESAKES, plainTitle } from "./row-titles.js";
@@ -298,6 +298,8 @@ export class NotionHTMLImporter {
    * die Datenbank-ID und erschienen sonst als „deleted“.
    */
   private readonly dbAliases = new Map<string, string>();
+  /** CSV-Datei neben einer Datenbank dieses Imports. */
+  private readonly csvByDatabase = new Map<string, CSVTwin>();
   private readonly databaseByBlock = new Map<string, string>();
   /** Relationsspalten der Datenbanken dieses Imports, und je Zeile und Spalte, was in der Zelle steht. */
   private readonly relations = new Map<string, Set<string>>();
@@ -1325,16 +1327,16 @@ export class NotionHTMLImporter {
       }
       // Ohne Namen in Notion: der Name der Ansicht aus der CSV daneben („Untitled <id>_Lab Journal.csv“), wie der Markdown-Weg.
       if (isEmptyRuns(title) && csv?.view !== undefined) title = textRuns(csv.view);
-      folder ??= this.onlyRowFolder(own, table, ctx);
+      folder ??= this.onlyRowFolder(own, blockID, table, ctx);
     }
     this.importDatabase(table, title, undefined, blockID, parent, true, ctx, {}, folder);
     return blockID;
   }
 
-  /** Ordner im Ordner der Seite, der zu einer Datenbank ohne sichtbare Zeilen gehört: nach der ID, sonst nach dem Namen. */
+  /** Ordner im Ordner der Seite, der zu einer Datenbank ohne sichtbare Zeilen gehört: nach der ID, ohne eine im Namen nach diesem. */
   private ownRowFolder(own: string, blockID: string, title: string, ctx: Ctx): string | undefined {
     const shown = new Set(ctx.body?.all((n) => n.tag === "table" && n.has("collection-content")).map((t) => this.rowFolder(t, ctx)));
-    const free = this.files.list(own).filter((f) => this.files.isDirectory(f) && !this.files.isFile(f) && !shown.has(f) && !this.folderOwner.has(f) && !this.dbBlockByFolder.has(f));
+    const free = this.files.list(own).filter((f) => this.files.isDirectory(f) && !this.files.isFile(f) && !shown.has(f) && !this.folderOwner.has(f) && !this.dbBlockByFolder.has(f) && (this.idInName(basename(f)) ?? blockID) === blockID);
     const named = free.filter((f) => title !== "" && cleanTitle(basename(f)) === title);
     return free.find((f) => this.idInName(basename(f)) === blockID) ?? (named.length === 1 ? named[0] : undefined);
   }
@@ -1343,12 +1345,13 @@ export class NotionHTMLImporter {
    * Die Ansicht heißt anders als ihre Datenbank (und ihr Ordner) und zeigt keine Zeile: hat die Seite nur diese eine leere
    * Tabelle und nur einen übrigen Ordner, dessen Seiten ihre Spalten tragen, sind es ihre Zeilen.
    */
-  private onlyRowFolder(own: string, table: HTMLNode, ctx: Ctx): string | undefined {
+  private onlyRowFolder(own: string, blockID: string, table: HTMLNode, ctx: Ctx): string | undefined {
     const tables = ctx.body?.all((n) => n.tag === "table" && n.has("collection-content")) ?? [];
     if (tables.filter((t) => this.rowFolder(t, ctx) === undefined).length !== 1) return undefined;
     const shown = new Set(tables.map((t) => this.rowFolder(t, ctx)));
     const free = this.files.list(own).filter((f) => this.files.isDirectory(f) && !this.files.isFile(f) && !shown.has(f) && !this.folderOwner.has(f) && !this.dbBlockByFolder.has(f));
-    if (free.length !== 1) return undefined;
+    // Trägt der Ordner die Notion-ID einer anderen Datenbank, sind es deren Zeilen.
+    if (free.length !== 1 || (this.idInName(basename(free[0]!)) ?? blockID) !== blockID) return undefined;
     const names = new Set(headerNames(table));
     const pages = this.files.list(free[0]!).filter((f) => this.files.isFile(f) && isHTMLFile(f) && this.idInName(basename(f)) !== undefined);
     const fits = (f: string) => this.load(f)?.first((n) => n.tag === "table" && n.has("properties"))?.all((n) => n.tag === "th").some((th) => names.has(th.textContent)) === true;
@@ -1473,7 +1476,7 @@ export class NotionHTMLImporter {
       if (!doc) continue;
       const title = doc.first((n) => n.has("page-title"))?.textContent ?? "";
       const values = (doc.first((n) => n.tag === "table" && n.has("properties"))?.all((n) => n.tag === "tr") ?? [])
-        .map((tr) => [tr.first((n) => n.tag === "th")?.textContent ?? "", plainTitle(tr.first((n) => n.tag === "td")?.textContent ?? "")] as const);
+        .map((tr) => [tr.first((n) => n.tag === "th")?.textContent ?? "", plainTitle(csvText(tr.first((n) => n.tag === "td")))] as const);
       const scores = sources.map((x, i) => {
         const foreign = values.filter(([name]) => !x.header.includes(name)).length;
         const exact = byTitle[i]!.exact.get(exactTitle(title)), rows = exact ?? byTitle[i]!.plain.get(plainTitle(title)) ?? [];
@@ -1494,8 +1497,7 @@ export class NotionHTMLImporter {
    */
   private csvOnlyRows(csv: CSVTwin, dbID: string, title: Run[], rows: RowSource[]): { header: string[]; dir: string; rows: { row: RowSource; raw: string[] }[] } | undefined {
     const titleOf = (raw: string) => plainMentions(raw, (path) => this.titles.get(this.idInName(basename(removingPercentEncoding(path) ?? path)) ?? ""));
-    const checked = (n: HTMLNode) => n.first((x) => x.has("checkbox"));
-    const had = rows.map((r) => ({ title: plain(r.title), text: (h: string) => { const c = r.cells.get(h); const box = c && checked(c); return box ? (box.has("checkbox-on") ? "Yes" : "No") : c?.textContent ?? ""; } }));
+    const had = rows.map((r) => ({ title: plain(r.title), text: (h: string) => csvText(r.cells.get(h)) }));
     const { only, unsure, unlisted } = rowsOnlyInCSV(csv.rows, csv.header, had, titleOf);
     // Passen CSV und Tabelle nicht zusammen, heißt eine fehlende Zeile nicht, dass es sie in Notion nicht mehr gibt.
     if (unlisted > 0 || unsure.size > 0) this.builder.partialRows.set(dbID, "csv");
@@ -1550,20 +1552,19 @@ export class NotionHTMLImporter {
     return out;
   }
 
-  /** Datenbank des Exports mit denselben Zeilentiteln und (mindestens) den Spalten der CSV: die Quelle der verknüpften Ansicht. */
+  /** Datenbank des Exports, deren CSV dieselben Zeilen mit denselben Werten nennt: die Quelle der verknüpften Ansicht. */
   private sourceByCSV(csv: CSVTwin): string | undefined {
-    const want = [...csv.titles].sort().join("\u001f");
-    const hits: string[] = [];
-    const rows = new Map<string, string[]>();
-    for (const b of this.builder.blocks) if (b.parent.startsWith("d:")) { const k = b.parent.slice(2); rows.set(k, [...(rows.get(k) ?? []), plainText(b.text)]); }
-    for (const db of this.builder.databases) {
-      const titles = (rows.get(db.id) ?? []).map((t) => (t === "Untitled" ? "" : trimSpaces(t))).sort().join("\u001f");
-      const wantTitles = csv.titles.map((t) => (t === "Untitled" ? "" : t)).sort().join("\u001f");
-      if (titles !== wantTitles && titles !== want) continue;
-      if (!csv.header.slice(1).every((h) => h === "" || propertyNamed(db, h) !== undefined)) continue;
-      hits.push(db.blockID);
-    }
-    return hits.length === 1 ? hits[0] : undefined;
+    const wanted = csv.header.map((h, i) => [h, i] as const).filter(([h, i]) => i === 0 || h !== "");
+    const hits = this.builder.databases.filter((db) => {
+      const own = this.csvByDatabase.get(db.id);
+      if (!own || own.rows.length !== csv.rows.length) return false;
+      const at = wanted.map(([h, i]) => (i === 0 ? 0 : own.header.indexOf(h)));
+      if (at.includes(-1)) return false;
+      const key = (row: readonly string[], columns: readonly number[]) => columns.map((i) => comparable(row[i] ?? "")).join("\u001f");
+      const open = groupBy(own.rows, (row) => key(row, at));
+      return csv.rows.every((row) => open.get(key(row, wanted.map(([, i]) => i)))?.pop() !== undefined);
+    });
+    return hits.length === 1 ? hits[0]!.blockID : undefined;
   }
 
   private linkedView(blockID: string, srcBlock: string | undefined, table: HTMLNode, parent: string, existing: boolean): string | undefined {
@@ -1597,7 +1598,7 @@ export class NotionHTMLImporter {
   }
 
   private importDatabase(table: HTMLNode, title: Run[], summary: Run[] | undefined, blockID: string, parent: string | undefined,
-                         inline: boolean, ctx: Ctx, extra: BlockProps, rowsIn?: string): string {
+                         inline: boolean, ctx: Ctx, extra: BlockProps, rowsIn?: string, csvIn?: CSVTwin): string {
     const dbID = derivedID(blockID, "database");
     this.databaseByBlock.set(blockID, dbID);
     const folder = this.rowFolder(table, ctx) ?? rowsIn;
@@ -1630,7 +1631,8 @@ export class NotionHTMLImporter {
     const extraTypes = new Map<string, Map<string, number>>();
     const vote = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
     const listed = new Set(trs.flatMap((tr) => { const cells = tr.elements.filter((e) => e.tag === "td"), f = this.rowFile(cells[ti] ?? cells[0], ctx.dir); return f !== undefined ? [f] : []; }));
-    const csv = this.csvTwin(blockID, this.ownFolder(ctx.file), ctx.dir);
+    const csv = csvIn ?? this.csvTwin(blockID, this.ownFolder(ctx.file), ctx.dir);
+    if (csv) this.csvByDatabase.set(dbID, csv);
     const unlisted = folder === undefined ? [] : this.unlistedRows(blockID, folder, listed, columns.flatMap((c, i) => (i === ti ? [] : [c.name])), ctx, csv, folder === rowsIn && this.ownsFolderAlone(folder, ctx));
     const addRow = (tr: HTMLNode, ri: number, page?: { file: string; doc: HTMLNode }) => {
       const tds = tr.elements.filter((e) => e.tag === "td");
@@ -1975,10 +1977,10 @@ export class NotionHTMLImporter {
       if (!c) return;
       list.splice(list.indexOf(c), 1);
       const src = c.csv ? this.sourceByCSV(c.csv) : source(c);
-      if (this.linkedView(c.blockID, src, c.table, c.parent, true) !== undefined) continue;
-      if (c.csv) this.builder.warnings.push(`“${plain(c.title) || c.csv.view || "Untitled"}” shows no rows in the export, and its database couldn't be found: ${c.csv.titles.length} row${c.csv.titles.length === 1 ? "" : "s"} listed in its CSV file ${c.csv.titles.length === 1 ? "is" : "are"} missing`);
+      if (this.linkedView(c.blockID, src, c.table, c.parent, true) !== undefined) { if (c.csv) this.builder.guessedViews.add(c.blockID); continue; }
+      if (c.csv) this.builder.warnings.push(`“${plain(c.title) || c.csv.view || "Untitled"}” shows no rows in the export, and no database there has exactly the rows of its CSV file: it was added as its own database with ${c.csv.rows.length} row${c.csv.rows.length === 1 ? "" : "s"} from that file`);
       const ctx = newCtx(c.dir, joinPath(c.dir, "linked.html"), c.blockID);
-      this.importDatabase(c.table, c.title, undefined, c.blockID, c.parent, c.inline, ctx, {});
+      this.importDatabase(c.table, c.title, undefined, c.blockID, c.parent, c.inline, ctx, {}, undefined, c.csv);
     }
   }
 
@@ -2152,6 +2154,16 @@ export function people(node: HTMLNode): string[] {
   if (users.length > 0) return users;
   const t = node.textContent;
   return t === "" ? [] : t.split(",").filter((s) => s.length > 0).map((s) => stripAt(trimSpaces(s)));
+}
+
+/** Eine Zelle so, wie die CSV-Datei denselben Wert nennt: Personen ohne Bildchen, mehrere Werte mit Komma, Kästchen als Yes/No. */
+function csvText(cell: HTMLNode | undefined): string {
+  if (!cell) return "";
+  const box = cell.first((n) => n.has("checkbox"));
+  if (box) return box.has("checkbox-on") ? "Yes" : "No";
+  if (cell.first((n) => n.has("user"))) return people(cell).join(", ");
+  const chips = cell.all((n) => n.has("selected-value"));
+  return chips.length > 1 ? chips.map((n) => n.textContent).join(", ") : cell.textContent;
 }
 
 /** (Name, Farbe) der Auswahl-Chips einer Zelle. */

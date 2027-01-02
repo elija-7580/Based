@@ -23,7 +23,8 @@ const optionOf = (s: WorkspaceStore, db: string, column: string, title: string) 
   return s.databases.get(db)!.properties.find((p) => p.id === column)!.options?.find((o) => o.id === v.select?._0)?.name;
 };
 
-const fern = { [`Plants/Fern ${hex(3)}.md`]: "# Fern\n\nBed: North\n\nShade\n" };
+const fernWith = (bed: string) => ({ [`Plants/Fern ${hex(3)}.md`]: `# Fern\n\nBed: ${bed}\n\nShade\n` });
+const fern = fernWith("North");
 const described = (csv: string) => ({ [`Plants ${hex(2)}.md`]: `# Plants\n\n[Plants](Plants%20${hex(2)}_all.csv)\n\nsort: \nBed: descending`, [`Plants ${hex(2)}_all.csv`]: csv });
 const tree = { ...described("Name,Bed\nFern,North\nIvy,South\nReed,South\n"), ...fern };
 const ROWS = [{ id: uuid(3), title: "Fern", bed: "North", body: "Shade" }, { title: "Ivy", bed: "South" }, { title: "Reed", bed: "South" }];
@@ -50,12 +51,24 @@ describe("Markdown: ganzseitige Datenbank, die schon in Based steht", () => {
     }
   });
 
-  it("keine Zeile hat eine Seite: Name, Spalten und Platz genügen", () => {
+  it("keine Zeile hat eine Seite, und eine gemeinsame hat einen anderen Wert: beide Datenbanken stehen da, und der Bericht sagt es", () => {
+    const e = earlierImport("markdown", ROWS.slice(1));
+    setValue(e.store, row(e.store, e.db, "Ivy").id, e.bed, "Mine");
+    for (let n = 0; n < 2; n++) {
+      const { r } = load(described("Name,Bed\nIvy,South\nReed,West\n"), e.store);
+      expect(e.store.databases.size).toBe(2);
+      expect(titles(e.store, "d:" + e.db)).toEqual(["Ivy", "Reed"]);
+      expect(row(e.store, e.db, "Ivy").values![e.bed]).toEqual(text("Mine"));
+      if (n === 0) expect(r.warnings).toContainEqual(expect.stringMatching(/^1 database was added as new/));
+    }
+  });
+
+  it("keine Zeile hat eine Seite: gleicher Name, gleiche Spalten und kein Widerspruch genügen", () => {
     const e = earlierImport("markdown", ROWS.slice(1));
     setValue(e.store, row(e.store, e.db, "Ivy").id, e.bed, "Mine");
     const before = counts(e.store);
-    load(described("Name,Bed\nIvy,South\nReed,West\n"), e.store);
-    expect(counts(e.store)).toEqual(before);
+    load(described("Name,Bed\nIvy,South\nReed,South\nMoss,West\n"), e.store);
+    expect(counts(e.store)).toEqual({ ...before, blocks: before.blocks + 1 });
     expect(row(e.store, e.db, "Ivy").values![e.bed]).toEqual(text("Mine"));
   });
 
@@ -74,7 +87,7 @@ describe("Markdown: die Spalte wird beim neuen Lesen eine Auswahl", () => {
     const e = earlierImport("markdown", ROWS);
     setValue(e.store, row(e.store, e.db, "Fern").id, e.bed, "Mine");
     for (let n = 0; n < 2; n++) {
-      load({ ...described("Name,Bed\nFern,West\nIvy,South\nReed,South\nMoss,West\n"), ...fern }, e.store);
+      load({ ...described("Name,Bed\nFern,West\nIvy,South\nReed,South\nMoss,West\n"), ...fernWith("West") }, e.store);
       expect(e.store.databases.get(e.db)!.properties[1]!.type).toBe("select");
       expect(optionOf(e.store, e.db, e.bed, "Fern")).toBe("Mine");
       expect(optionOf(e.store, e.db, e.bed, "Ivy")).toBe("South");
@@ -84,7 +97,7 @@ describe("Markdown: die Spalte wird beim neuen Lesen eine Auswahl", () => {
   it("passt ein eigener Wert nicht in den neuen Typ, behält die Spalte ihren", () => {
     const e = earlierImport("markdown", ROWS);
     setValue(e.store, row(e.store, e.db, "Fern").id, e.bed, "Mine");
-    load({ ...described("Name,Bed\nFern,1\nIvy,2\nReed,3\n"), ...fern }, e.store);
+    load({ ...described("Name,Bed\nFern,1\nIvy,2\nReed,3\n"), ...fernWith("1") }, e.store);
     expect(e.store.databases.get(e.db)!.properties[1]!.type).toBe("text");
     expect(row(e.store, e.db, "Fern").values![e.bed]).toEqual(text("Mine"));
   });
@@ -142,11 +155,18 @@ describe("Markdown: Zeilen ohne eigene Seite", () => {
     const { s, db, bed } = start("Name,Bed\nFern,North\nReed,South\n", fern);
     const before = counts(s);
     for (const more of [{}, fern, {}]) {
-      load(simple("Name,Bed\nFern,West\nReed,South\n", more), s);
+      load(simple("Name,Bed\nFern,North\nReed,South\n", more), s);
       expect(counts(s)).toEqual(before);
       expect(row(s, db, "Fern").id).toBe(uuid(3));
       expect(titles(s, "b:" + uuid(3))).toEqual(["Shade"]);
-      expect(bedOf(s, db, bed)).toEqual([["Fern", "West"], ["Reed", "South"]]);
+      expect(bedOf(s, db, bed)).toEqual([["Fern", "North"], ["Reed", "South"]]);
+    }
+    // Ohne Seite und mit anderem Wert beweist nichts, dass es dieselbe ist: beide stehen da.
+    for (let n = 0; n < 2; n++) {
+      const { r } = load(simple("Name,Bed\nFern,West\nReed,South\n"), s);
+      expect(bedOf(s, db, bed).sort()).toEqual([["Fern", "North"], ["Fern", "West"], ["Reed", "South"]]);
+      expect(titles(s, "b:" + uuid(3))).toEqual(["Shade"]);
+      expect(r.warnings).toContainEqual(expect.stringMatching(/^1 row in Based has the same title/));
     }
   });
 
@@ -174,14 +194,15 @@ describe("Markdown: mehrere Quellen, vorher als Zeilen ohne Seite gelesen", () =
     return { s, db: d.id, bed: d.properties[1]!.id, old: row(s, d.id, "One").id };
   }
 
-  it("geänderte Zeile: eine Zeile mit eigenem Wert und dem Inhalt der Seite", () => {
+  it("geänderte Zeile, und ihre Seite steht schon unter ihrer Notion-ID in Based: beide bleiben, und der Bericht sagt es", () => {
     const { s, db, bed, old } = start();
     setValue(s, old, bed, "Mine");
     for (let n = 0; n < 2; n++) {
-      load(lab, s);
-      expect(titles(s, "d:" + db)).toEqual(["One", "Two"]);
-      expect(row(s, db, "One").values![bed]).toEqual(text("Mine"));
-      expect(titles(s, "b:" + row(s, db, "One").id)).toContain("Batch text");
+      const { r } = load(lab, s);
+      expect(titles(s, "d:" + db).sort()).toEqual(["One", "One", "Two"]);
+      expect(s.blocks.get(old)!.values![bed]).toEqual(text("Mine"));
+      expect([titles(s, "b:" + old), titles(s, "b:" + uuid(5))]).toEqual([[], ["Batch text"]]);
+      expect(r.warnings).toContainEqual(expect.stringMatching(/^1 row in Based has the same title/));
     }
   });
 
