@@ -32,3 +32,15 @@ it("meldet, dass es persönliche Verbindungen weglassen kann, und erfährt, wann
   expect(bodies[0]).toEqual({ run: "r", attempt: "0.0", owner: "a", limits: true });
   expect(limits).toEqual([["r", true], ["r", false]]);
 });
+
+it("fragt nach, solange der Server den neuen Lauf noch nicht kennt, und beginnt ihn nie ohne Auskunft", async () => {
+  const limits: unknown[] = [], waits: number[] = [];
+  const wait = async (ms: number) => { waits.push(ms); };
+  const answering = (answers: unknown[]) => (async () => new Response(JSON.stringify(answers.length > 1 ? answers.shift() : answers[0]))) as unknown as typeof fetch;
+  const claim = (answers: unknown[]) => claimOnServer(server, answering(answers), (run, limited) => { limits.push([run, limited]); }, wait)("r", "0.0", "a");
+  expect(await claim([{ granted: false, unknown: true }, { granted: false, unknown: true }, { granted: true, personal: false }])).toBe(true);
+  expect(limits).toEqual([["r", true]]);
+  expect(waits).toHaveLength(2);
+  expect(await claim([{ granted: false, unknown: true }])).toBe(false);
+  expect(waits).toHaveLength(6);
+});
