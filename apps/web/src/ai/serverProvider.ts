@@ -3,6 +3,8 @@
 import { waitForServer, type AIProvider, type AIResponse, type ProviderEvent } from "@based/brain";
 
 const gone = (message: string) => Object.assign(new Error(message), { status: 503 });
+/** Antwort des Anbieters mit Status. Nicht als `status`: daran erkennt `waitForServer` einen Based-Server, der neu startet. */
+const refused = (message: string, httpStatus: number) => Object.assign(new Error(message), httpStatus ? { httpStatus } : {});
 
 /** Der Serverschlüssel bleibt am Server. Werkzeugentscheidungen trifft weiter die lokale Engine. */
 export function serverProvider(server: { url: string; token: string }, ref: string, request = fetch, onReconnect?: (waiting: boolean) => void): AIProvider {
@@ -33,7 +35,7 @@ export function serverProvider(server: { url: string; token: string }, ref: stri
         });
         if (response.status === 409) throw new Error("Model changed. Refresh the connection and retry.");
         if (response.status >= 502 && response.status <= 504) throw gone("Model request failed (HTTP " + response.status + ").");
-        if (!response.ok || !response.body) throw new Error("Model request failed (HTTP " + response.status + ").");
+        if (!response.ok || !response.body) throw refused("Model request failed (HTTP " + response.status + ").", response.status);
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         const interrupted = () => {
@@ -62,7 +64,7 @@ export function serverProvider(server: { url: string; token: string }, ref: stri
               if (!frame || typeof frame !== "object" || Array.isArray(frame)) throw invalid();
               if (frame.error !== undefined) {
                 if (typeof frame.error !== "string" || !frame.error) throw invalid();
-                throw new Error(frame.error);
+                throw refused(frame.error, Number(/\(HTTP (\d{3})\)/.exec(frame.error)?.[1] ?? 0));
               }
               if (frame.event !== undefined) {
                 if (typeof frame.event?.type !== "string") throw invalid();

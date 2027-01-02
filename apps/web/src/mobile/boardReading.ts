@@ -4,6 +4,7 @@
 // BSD-268: „Read handwriting“ in den Apps. Dieselben Schritte wie am Board im Web (ReadingPanel), als Dialoge: erst wer
 // das Bild bekommt, dann der gelesene Text, dann erst der Tausch.
 import { InkReading, type HandwritingReader, type InkPicture } from "@based/editor";
+import { copyWithNote } from "../components/CopyNote.js";
 import { askUser, prompts, showMessage } from "../shell/prompts.js";
 
 const TITLE = "Read handwriting";
@@ -22,7 +23,9 @@ export async function readOnBoard(reader: HandwritingReader, picture: () => InkP
     if (read.step === "done") {
       const note = read.unclear ? `\n\n[?] marks what ${read.model} could not read.` : "";
       if (!(await askUser(read.text + note, { title: "Reads as", okLabel: "Convert to text", cancelLabel: "Keep drawing" }))) return;
-      if (!convert(read.text)) await showMessage("The drawing has changed. Read it again.", { title: TITLE });
+      if (convert(read.text)) return;
+      // Der gelesene Text geht nicht verloren, nur getauscht wird nichts.
+      if (await askUser(`The drawing has changed since it was read, so the text cannot replace it.\n\n${read.text}`, { title: TITLE, okLabel: "Copy text", cancelLabel: "Close" })) await copyWithNote(read.text, "Text copied.");
     } else if (read.step === "empty") await showMessage(`${read.model} found no handwriting in this selection.`, { title: TITLE });
     else if (read.step === "failed") await showMessage(read.message, { title: TITLE });
   } finally {

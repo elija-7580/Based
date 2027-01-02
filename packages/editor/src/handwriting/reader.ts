@@ -36,11 +36,16 @@ Answer with the transcript between <transcript> and </transcript> and nothing el
 
 export const HANDWRITING_PROMPT = "Transcribe the handwriting in this picture.";
 
+/** Die Antwort endet mittendrin. */
+export class CutOffReading extends Error {
+  constructor() { super("The model stopped in the middle. Select less handwriting and try again."); }
+}
+
 /** Antwort des Modells → Text. Ohne beide Marken ist sie unvollständig oder etwas anderes: dann lieber keiner. */
 export function parseReading(answer: string): string {
   const open = answer.indexOf("<transcript>"), close = answer.lastIndexOf("</transcript>");
   if (open < 0) throw new Error("The model did not return a transcript. Try again.");
-  if (close < open) throw new Error("The model stopped in the middle. Select less handwriting and try again.");
+  if (close < open) throw new CutOffReading();
   const text = answer.slice(open + "<transcript>".length, close).replace(/\r\n?/g, "\n");
   const fenced = /^\s*```[a-z]*\n([\s\S]*?)\n?```\s*$/i.exec(text);
   return (fenced ? fenced[1]! : text).replace(/[^\S\n]+$/gm, "").replace(/^\n+|\s+$/g, "");

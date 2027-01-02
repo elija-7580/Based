@@ -43,11 +43,11 @@ export function turnOutcome(events: readonly StoredChatEvent[]): { status: "done
   return end.isError ? { status: "failed", reason: end.text || "The answer failed." } : { status: "done" };
 }
 
-/** BSD-160 / ADR 0007: jeder Chat-Turn ist ein Run (Verbrauch in €, Modell, Chat) – fürs Budget und die Übersicht. */
-export async function recordChatRun(client: Pick<StoreClient, "agents">, t: { chatID?: string; prompt: string; events: readonly StoredChatEvent[] }, waits: readonly number[] = [2000, 15_000, 60_000]) {
+/** Verbrauch und Modell eines Turns. */
+function usageOf(events: readonly StoredChatEvent[]) {
   const usage = { inputTokens: 0, outputTokens: 0, costUSD: 0 };
-  let model: string | undefined, result = "";
-  for (const e of t.events) {
+  let model: string | undefined;
+  for (const e of events) {
     if (e.type === "usage") {
       const u = e as Extract<ChatEvent, { type: "usage" }>;
       usage.inputTokens += u.inputTokens;
@@ -55,25 +55,46 @@ export async function recordChatRun(client: Pick<StoreClient, "agents">, t: { ch
       usage.costUSD += u.costUSD ?? 0;
       model ??= u.model;
     } else if (e.type === "started") model ??= (e as Extract<ChatEvent, { type: "started" }>).model;
-    else if (e.type === "text") result = (e as Extract<ChatEvent, { type: "text" }>).text;
   }
+  return { usage, model };
+}
+/** BSD-160 / ADR 0007: jeder Chat-Turn ist ein Run (Verbrauch in €, Modell, Chat) – fürs Budget und die Übersicht. */
+export async function recordChatRun(client: Pick<StoreClient, "agents">, t: { chatID?: string; prompt: string; events: readonly StoredChatEvent[] }, waits: readonly number[] = [2000, 15_000, 60_000]) {
+  const { usage, model } = usageOf(t.events);
+  let result = (t.events.findLast((e) => e.type === "text") as Extract<ChatEvent, { type: "text" }> | undefined)?.text ?? "";
   const { status, reason } = turnOutcome(t.events);
   // Manche Anbieter nennen das Ergebnis erst am Ende. Enthält es den letzten Text (dann ist es der ganze Verlauf), genügt der (Astra, E4-025).
   const end = t.events.findLast((e) => e.type === "result") as Extract<ChatEvent, { type: "result" }> | undefined;
   if (end?.text.trim() && (!result.trim() || !end.text.includes(result.trim()))) result = end.text;
-  const run = { op: "createRun" as const, id: makeRecordID(), data: {
+  const id = makeRecordID(), run = { op: "createRun" as const, id, data: {
     kind: "chat" as const, status, agentID: MAIN_AGENT_ID, title: chatTitleFrom(t.prompt) || "Chat", ...(t.chatID ? { chatID: t.chatID } : {}), usage,
     ...(model ? { model } : {}), result: (reason ?? result).slice(0, 280),
   } };
   // Sonst fehlten Verbrauch und Kosten im Budget. Dieselbe Kennung: Ein Versuch, der doch ankam, zählt nicht doppelt (Astra, E4-024).
   for (let n = 0; ; n++) {
-    try { await client.agents(run); return; }
+    try { await client.agents(run); return { id, model }; }
     catch (e) {
       if (waits[n] === undefined) throw e;
       await new Promise((r) => setTimeout(r, waits[n]));
     }
   }
 }
+/** Ein Eintrag je Sitzung, Tag und Modell: Beim Schreiben mit dem Stift wird nach jeder Pause gelesen. */
+export function pictureRuns(client: Pick<StoreClient, "agents">, now: () => Date = () => new Date()): (events: readonly StoredChatEvent[]) => void {
+  let current: { id: string; model: string | undefined; day: string } | undefined, last: Promise<unknown> = Promise.resolve();
+  const record = async (events: readonly StoredChatEvent[], day: string) => {
+    const { usage, model } = usageOf(events);
+    if (current && current.day === day && current.model === model) {
+      // Gelöscht oder nicht mehr zu ändern: dann ein neuer Eintrag, sonst fehlte der Verbrauch im Budget.
+      const added = await client.agents({ op: "updateRun", id: current.id, patch: { addUsage: usage } }).catch(() => undefined);
+      if (added) return;
+    }
+    current = undefined;
+    current = { ...(await recordChatRun(client, { prompt: "Read handwriting", events: [...events, { type: "result", text: "", isError: false }] })), day };
+  };
+  return (events) => { const day = now().toDateString(); last = last.then(() => record(events, day)).catch(() => undefined); };
+}
+
 const LAST_KEY = workspaceKey("based.chat");
 
 function remember(id: string | undefined) {
@@ -121,7 +142,7 @@ export function chatController(client: StoreClient): ChatController {
       webRefusal, keepWaiting,
       paths: async (ids) => (await Promise.all(ids.map((id) => client.chatPagePaths(id)))).flat(),
       onTurnEnd: (t) => void recordChatRun(client, t).catch(() => undefined),
-      onPictureTurn: (events) => void recordChatRun(client, { prompt: "Read handwriting", events }).catch(() => undefined),
+      onPictureTurn: pictureRuns(client),
       // BSD-245: die globalen Regeln (Einstellungen → Main agent) gelten auch im Chat, mit Pfad-Regeln.
       rules: async () => {
         const [main] = await Promise.all([client.agents<AgentData>({ op: "main" }), loadCompanyRules(client)]);

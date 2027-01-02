@@ -164,7 +164,9 @@ describe("Tinte wird Text", () => {
     pick(ctl, [a, b]);
     const ink = ctl.handwriting;
     expect(ctl.convertToText(ink, "  \n")).toBe(false);
+    expect(ctl.inkStands(ink)).toBe(true);
     session.remove([b]);
+    expect(ctl.inkStands(ink)).toBe(false);
     expect(ctl.convertToText(ink, "Hallo")).toBe(false);
     expect(session.get(a)).toBeDefined();
     expect(ctl.announcement).toBe("The drawing has changed. Read it again.");

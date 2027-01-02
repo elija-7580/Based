@@ -693,6 +693,38 @@ test("Lasso: Menü räumt Formen auf, macht aus Zetteln eine Seite und verknüpf
   await expect(board).toHaveAttribute("data-objects", "2");
 });
 
+// BSD-268: Ändert jemand die Zeichnung, bevor der Text sie ersetzt, geht das Gelesene nicht verloren.
+test("Handschrift: Ist die Zeichnung inzwischen anders, bleibt das Fenster mit dem Text stehen", async ({ page, browserName }) => {
+  await fresh(page);
+  const board = await newBoard(page);
+  const c = await center(page);
+  await board.focus();
+  await page.keyboard.press("p");
+  await stroke(page, curve(c.x - 260, c.y - 60, 8));
+  await expect(board).toHaveAttribute("data-objects", "1");
+  await page.waitForFunction(() => "__basedChat" in globalThis);
+  await page.evaluate(() => (globalThis as unknown as { __basedChat: { useScript(s: unknown, d: number, images: boolean): void } }).__basedChat.useScript([{ text: "<transcript>Raum buchen</transcript>" }], 0, true));
+  await page.keyboard.press("l");
+  await stroke(page, [[c.x - 300, c.y - 110], [c.x - 110, c.y - 110], [c.x - 110, c.y - 10], [c.x - 300, c.y - 10], [c.x - 300, c.y - 110]]);
+  await page.getByTestId("board-lasso-menu").getByRole("button", { name: "Read handwriting" }).click();
+  const panel = page.getByTestId("board-reading");
+  await panel.getByRole("button", { name: "Read", exact: true }).click();
+  await expect(panel.getByRole("document")).toHaveText("Raum buchen");
+
+  // Jemand anderes nimmt den Strich weg.
+  await board.focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(board).toHaveAttribute("data-objects", "0");
+  await expect(panel.getByRole("document")).toHaveText("Raum buchen");
+  await expect(panel.locator(".based-selection-note")).toContainText("The drawing has changed");
+  await expect(panel.getByRole("button")).toHaveText(["Copy text", "Close"]);
+  if (PHOTOS && browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-reading-changed-light.png` });
+  await panel.getByRole("button", { name: "Copy text" }).click();
+  await expect(page.getByTestId("copy-toast")).toBeVisible();
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(panel).toHaveCount(0);
+});
+
 // BSD-268: Handschrift lesen, mit nachgestellter Antwort. Gesendet wird erst nach „Read“, und nur die gewählten Striche.
 test("Handschrift: Modell steht da, „Read“ schickt ein Bild der Auswahl, „Convert to text“ tauscht, ⌘Z holt die Tinte zurück", async ({ page, browserName }) => {
   await fresh(page);

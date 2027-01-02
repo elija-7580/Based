@@ -2,13 +2,15 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // BSD-268: „Read handwriting“. Erst steht da, welches Modell das Bild bekäme; gesendet wird mit „Read“. Danach zeigt
-// „Reads as“ den Text, und erst „Convert to text“ tauscht die Tinte dagegen. Steht an der Stelle des Lasso-Menüs.
+// „Reads as“ den Text, und erst „Convert to text“ tauscht die Tinte dagegen. Steht an der Stelle des Lasso-Menüs. Hat sich
+// die Zeichnung inzwischen geändert, wird nichts getauscht, aber der Text bleibt da und lässt sich kopieren.
 import { BasedButton, BasedSelectionPanel, type BasedSelectionPanelProps } from "@based/ui/astryx";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { UNREADABLE } from "../handwriting/reader.js";
 import type { InkReading, ReadingState } from "../handwriting/reading.js";
 
-function said(s: ReadingState): string {
+function said(s: ReadingState, changed: boolean): string {
+  if (changed && s.step === "done") return "The drawing has changed since it was read, so the text cannot replace it. You can copy the text.";
   switch (s.step) {
     case "checking": return "Checking which model can read this…";
     case "blocked": return s.reason;
@@ -20,19 +22,33 @@ function said(s: ReadingState): string {
   }
 }
 
-export function ReadingPanel({ reading, at, onConvert, onClose }: { reading: InkReading; at: BasedSelectionPanelProps["at"]; onConvert: (text: string) => void; onClose: () => void }) {
+export interface ReadingPanelProps {
+  reading: InkReading;
+  at: BasedSelectionPanelProps["at"];
+  /** Die gelesenen Striche liegen nicht mehr so da. */
+  changed: boolean;
+  onConvert: (text: string) => void;
+  onCopy: (text: string) => void;
+  /** Die Auswahl, wie sie jetzt ist, von vorn lesen; ohne Striche nicht. */
+  onReadAgain?: (() => void) | undefined;
+  onClose: () => void;
+}
+
+export function ReadingPanel({ reading, at, changed, onConvert, onCopy, onReadAgain, onClose }: ReadingPanelProps) {
   const s = useSyncExternalStore(reading.subscribe, reading.snapshot);
-  const again = <BasedButton label="Try again" variant="ghost" onClick={() => void reading.start()} />;
+  const fresh = onReadAgain && <BasedButton label="Read again" variant="ghost" onClick={onReadAgain} />;
+  const again = changed ? fresh : <BasedButton label="Try again" variant="ghost" onClick={() => void reading.start()} />;
+  const text = s.step === "done" ? s.text : "";
   const actions: Record<ReadingState["step"], ReactNode> = {
     checking: null, blocked: null,
     ready: <BasedButton label="Read" variant="secondary" onClick={() => void reading.start()} />,
     reading: <BasedButton label="Stop" variant="ghost" onClick={() => void reading.cancel()} />,
-    done: <><BasedButton label="Convert to text" variant="secondary" onClick={() => { if (s.step === "done") onConvert(s.text); }} />{again}</>,
+    done: <>{changed ? <BasedButton label="Copy text" variant="secondary" onClick={() => onCopy(text)} /> : <BasedButton label="Convert to text" variant="secondary" onClick={() => onConvert(text)} />}{again}</>,
     empty: again, failed: again,
   };
   return (
-    <BasedSelectionPanel label="Read handwriting" note={said(s)} step={s.step} at={at} onClose={onClose} testID="board-reading"
-      text={s.step === "done" ? { label: "Recognized text", value: s.text } : undefined}
-      actions={<>{actions[s.step]}<BasedButton label={s.step === "done" ? "Keep drawing" : "Close"} variant="ghost" onClick={onClose} /></>} />
+    <BasedSelectionPanel label="Read handwriting" note={said(s, changed)} step={changed && s.step === "done" ? "changed" : s.step} at={at} onClose={onClose} testID="board-reading"
+      text={s.step === "done" ? { label: "Recognized text", value: text } : undefined}
+      actions={<>{actions[s.step]}<BasedButton label={s.step === "done" && !changed ? "Keep drawing" : "Close"} variant="ghost" onClick={onClose} /></>} />
   );
 }

@@ -34,7 +34,7 @@ export { BasedMediaPlayer, formatMediaTime, mediaKeyAction, MEDIA_SEEK_STEP, typ
 export { BasedButton, type BasedButtonProps } from "./button.js";
 export { ASK_SETTLE_MS, BasedAsk, useAskGuard, type BasedAskProps } from "./ask.js";
 export { BasedMenuOption, BasedDetailOverlay, BasedDetailPanel, BasedDialogFooter, BasedPageHeader, BasedRestingTool, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar } from "./work.js";
-export { BasedSelectionPanel, type BasedSelectionPanelProps } from "./selectionPanel.js";
+export { BasedSelectionPanel, useFocusBack, type BasedSelectionPanelProps } from "./selectionPanel.js";
 import { ariaKeys, BasedKeys, ButtonKeys } from "./keys.js";
 export { ariaKeys, BasedKeys, kbdKeys, visibleKeys } from "./keys.js";
 export { BasedTabs, type BasedTab, type BasedTabsProps } from "./tabs.js";

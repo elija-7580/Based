@@ -19,7 +19,8 @@ const HIDING = "Based hides private details from models, but it cannot hide them
 
 /** Abos und Agentenprogramme laufen als Sitzung mit eigenen Werkzeugen. Die Erkennung bekommt keine. */
 const isSession = (m: ModelChoice) => providerInfo(m.kind).viaServer === true;
-const idOf = (m: ModelChoice) => JSON.stringify([m.ref, m.source ?? "", m.account ?? ""]);
+/** Wofür eine Zustimmung gilt: Modell und Ziel. Zeigt die Adresse später auf einen anderen Rechner, fragt Based neu. */
+const idOf = (config: AiConfig, m: ModelChoice) => JSON.stringify([m.ref, m.source ?? "", m.account ?? "", config.addressOf(m), config.isLocal(m) ? "local" : "remote"]);
 
 /**
  * Das gewählte Modell, wenn es Bilder lesen kann. Sonst ein verbundenes, das es nachweislich kann; von einem Modell auf
@@ -36,7 +37,7 @@ export function pictureModel(config: AiConfig): PictureModel {
   const others = config.models().filter((m) => m.usable && m.ref !== active.ref && images(m) === true && (!config.isLocal(active) || config.isLocal(m)));
   const able = [...(images(active) === false ? [] : [active]), ...others].filter((m) => !isSession(m));
   const choice = able.find((m) => !maskingOn() || config.isLocal(m));
-  if (choice) return { ready: true, id: idOf(choice), model: modelText(config, choice).title, local: config.isLocal(choice), choice };
+  if (choice) return { ready: true, id: idOf(config, choice), model: modelText(config, choice).title, local: config.isLocal(choice), choice };
   return { ready: false, reason: able.length ? HIDING : isSession(active) ? NO_TOOLS : NO_PICTURES };
 }
 

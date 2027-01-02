@@ -3,6 +3,8 @@
 import type { HandwritingReader } from "@based/editor";
 import { expect, it, vi } from "vitest";
 import { prompts } from "../shell/prompts.js";
+const copied = vi.hoisted(() => vi.fn(async () => true));
+vi.mock("../components/CopyNote.js", () => ({ copyWithNote: copied }));
 import { readOnBoard } from "./boardReading.js";
 
 const picture = () => ({ mimeType: "image/png" as const, data: "x" });
@@ -39,4 +41,13 @@ it("ohne passendes Modell kommt der Grund", async () => {
   const done = readOnBoard({ readiness: async () => ({ ready: false, reason: "Add a model." }), read: async () => "" }, picture, () => true);
   prompts.settle(await shown("Read handwriting", /Add a model/), true);
   await done;
+});
+
+it("hat sich die Zeichnung geändert, bleibt der gelesene Text sichtbar und lässt sich kopieren", async () => {
+  const done = readOnBoard(reader(async () => "Raum buchen"), picture, () => false);
+  prompts.settle(await shown("Read handwriting", /sends a picture/), true);
+  prompts.settle(await shown("Reads as", /Raum buchen/), true);
+  prompts.settle(await shown("Read handwriting", /has changed[^]*Raum buchen/), true);
+  await done;
+  expect(copied).toHaveBeenCalledExactlyOnceWith("Raum buchen", "Text copied.");
 });

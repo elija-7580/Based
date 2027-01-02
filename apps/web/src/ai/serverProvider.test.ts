@@ -45,6 +45,8 @@ describe("Modell über den Server, der neu startet", () => {
   it("ein Fehler des Modells ist kein Aussetzer", async () => {
     expect(await run([() => lines({ error: "No credit" })])).toMatchObject({ calls: 1, error: expect.objectContaining({ message: "No credit" }) });
     expect((await run([() => new Response("", { status: 401 })])).calls).toBe(1);
+    expect(await run([() => new Response("", { status: 429 })])).toMatchObject({ calls: 1, error: { httpStatus: 429 } });
+    expect(await run([() => lines({ error: "Busy (HTTP 529)" })])).toMatchObject({ calls: 1, error: { httpStatus: 529 } });
   });
 });
 

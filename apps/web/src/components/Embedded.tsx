@@ -12,6 +12,7 @@ import { pickPage } from "../shell/pagePick.js";
 import { aiSetting } from "../shell/ai.js";
 import { useAskChat } from "../chat/askMarked.js";
 import { useHandwriting } from "../chat/handwriting.js";
+import { copyWithNote } from "./CopyNote.js";
 import type { PageReplica, StoreClient } from "../worker/client.js";
 
 const Depth = createContext(0);
@@ -60,7 +61,7 @@ export function EmbeddedBoard({ client, pageID, onOpenPage, embed }: { client: S
   const files = assets();
   return (
     <Depth.Provider value={depth + 1}>
-      <BoardView store={store} pageID={pageID} readOnly={store.isReadOnly} onOpenPage={onOpenPage} pageTitles={titles} pickPage={pickPage} keepOpen={() => client.holdPage(pageID)} notify={(text) => void showMessage(text, { title: "Board" })} onAsk={marked?.onAskBoard} stepPage={(id, step) => client.command({ op: "boardPage", id, step })} handwriting={handwriting} embed={embed}
+      <BoardView store={store} pageID={pageID} readOnly={store.isReadOnly} onOpenPage={onOpenPage} pageTitles={titles} pickPage={pickPage} keepOpen={() => client.holdPage(pageID)} notify={(text) => void showMessage(text, { title: "Board" })} onAsk={marked?.onAskBoard} stepPage={(id, step) => client.command({ op: "boardPage", id, step })} handwriting={handwriting} onCopy={(text) => void copyWithNote(text, "Text copied.")} embed={embed}
         renderPage={(id, editable) => <EmbeddedPage client={client} pageID={id} editable={editable} onOpenPage={onOpenPage} />}
         {...(files ? { uploadFile: (f: File) => files.uploadFile(f), resolveFileUrl: (u: string, wanted?: () => boolean) => files.resolveFileUrl(u, wanted) } : {})} />
     </Depth.Provider>

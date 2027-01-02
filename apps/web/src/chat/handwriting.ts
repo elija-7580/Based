@@ -18,14 +18,14 @@ export function handwritingReader(client: StoreClient): HandwritingReader {
     async readiness() {
       const model = (await chat()).pictureModel();
       if (!model.ready) return model;
-      if (!model.local && offline()) return { ready: false, reason: "You’re offline. Your drawing stays as it is. Try again when you’re connected." };
+      if (!model.local && offline()) return { ready: false, reason: "You’re offline. Your handwriting stays as it is. Try again when you’re connected." };
       return { ready: true, id: model.id, model: model.model, local: model.local };
     },
     async read(picture, id, signal) {
       try {
         return parseReading(await (await chat()).readPicture(id, { system: HANDWRITING_SYSTEM, prompt: HANDWRITING_PROMPT, images: [picture] }, signal));
       } catch (e) {
-        if (!signal.aborted && offline()) throw new Error("The connection was lost. Your drawing stays as it is.");
+        if (!signal.aborted && offline()) throw new Error("The connection was lost. Your handwriting stays as it is.");
         throw e;
       }
     },

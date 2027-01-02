@@ -24,6 +24,8 @@ import { embedSource } from "./embedSource.js";
 import { linkPreviewFetcher } from "./linkPreview.js";
 import { slots, type PageEditorProps } from "./slots.js";
 import { useHandwriting } from "./chat/handwriting.js";
+import { offerUndo } from "./shell/pageUndo.js";
+import { penInk } from "./shell/penInk.js";
 import { penWriting } from "./shell/penWriting.js";
 import type { StoreClient } from "./worker/client.js";
 import { LIVE_TEXT_WAIT_MS, liveTextOn } from "./worker/protocol.js";
@@ -130,7 +132,8 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
   const marked = useAskChat(pageID, client, aiOn);
   const reader = useHandwriting(client);
   const penOn = useSyncExternalStore(penWriting.subscribe, penWriting.get);
-  const pen = useMemo(() => (reader && penOn ? { reader, approved: penWriting.approved, approve: penWriting.approve } : undefined), [reader, penOn]);
+  const pen = useMemo(() => (reader && penOn ? { reader, approved: penWriting.approved, approve: penWriting.approve, ink: penInk(pageID),
+    discarded: (undo: () => void, valid: () => boolean) => void offerUndo("Handwriting discarded", async () => undo(), { valid }) } : undefined), [reader, penOn, pageID]);
   const copyPages = useMemo(() => (client ? (ids: string[]) => client.command({ op: "duplicate", ids }) : undefined), [client]);
   const hideBacklinks = store.blocks.get(pageID)?.props?.format?.hideBacklinks === true;
   const fetchLinkPreview = useMemo(() => linkPreviewFetcher(), []);

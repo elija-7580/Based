@@ -910,14 +910,17 @@ export class BoardController {
   strokesOf(ink: readonly WBShape[]): PictureStroke[] {
     return ink.map((o) => ({ points: worldInk(o), width: Number(o.style?.width) || PEN_WIDTHS[1]!, sim: o.style?.sim === true }));
   }
+  /** Liegt alles noch so da, wie es gelesen wurde? */
+  inkStands(ink: readonly WBShape[]): boolean {
+    return ink.every((was) => { const o = this.session.get(was.id); return o !== undefined && isShape(o) && o.style?.pin !== true && sameBytes(o.ink, was.ink); });
+  }
   /**
    * „Convert to text“: der gelesene Text an die Stelle der Striche, ein Undo-Schritt. `ink` sind die Striche, die gelesen
    * wurden; ist inzwischen einer weg oder ein anderer, passiert nichts und die Tinte bleibt.
    */
   convertToText(ink: readonly WBShape[], text: string): boolean {
     const value = text.replace(/\r\n?/g, "\n").replace(/\s+$/, "");
-    const now = ink.map((o) => this.session.get(o.id));
-    const same = now.every((o, i) => o !== undefined && isShape(o) && o.style?.pin !== true && sameBytes(o.ink, ink[i]!.ink));
+    const same = this.inkStands(ink);
     const ids = new Set(ink.map((o) => o.id)), box = selectionBounds(this.session.objects, ids);
     if (this.readOnly || value === "" || !box || !same) {
       if (!this.readOnly && value !== "") { this.announcement = "The drawing has changed. Read it again."; this.changed(); }

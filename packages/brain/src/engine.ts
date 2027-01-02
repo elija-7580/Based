@@ -630,6 +630,18 @@ export class ScriptedEngine implements ChatEngine {
 
 // MARK: Ein Turn mit genau einem Ende
 
+/** Was beim Senden eines Bilds schiefging, ohne den Wortlaut des Anbieters: Der kann die Anfrage wiederholen. */
+function imageFailure(e: unknown): string {
+  const { kind, status, httpStatus } = (e ?? {}) as { kind?: unknown; status?: unknown; httpStatus?: unknown }, code = Number(httpStatus ?? status);
+  if (kind === "missingKey" || code === 401 || code === 403) return "The provider did not accept the key for this model. Check it in Settings → Models.";
+  if (code === 402 || code === 429) return "The provider’s limit for this model is reached. Try again later or choose another model.";
+  if (code === 413) return "The picture is too large for this model.";
+  if (code === 400 || code === 404 || code === 415 || code === 422) return "This model did not accept the picture. Choose one that can read pictures in Settings → Models.";
+  if (code >= 500) return "The provider is busy or unavailable. Try again in a moment.";
+  if (kind === "network") return "The model could not be reached. Check your connection and try again.";
+  return "Image request failed. Check image support and the conversation before retrying.";
+}
+
 /**
  * Lässt `engine` einen Turn laufen und garantiert das Ende: `result`, wenn die Engine selbst keins schickt; bei
  * Abbruch `failed` („Stopped.“, `stopped`), bei einem Fehler `failed` mit der Meldung. Nach dem Ende kommt nichts mehr.
@@ -657,7 +669,7 @@ export async function* runTurn(engine: ChatEngine, request: ChatRequest, signal:
     if (!signal.aborted && !isAbort(e)) {
       // Provider errors can echo arbitrary request data.
       yield { type: "failed", message: request.images?.length
-        ? "Image request failed. Check image support and the conversation before retrying."
+        ? imageFailure(e)
         : e instanceof Error ? e.message : String(e) };
       return;
     }

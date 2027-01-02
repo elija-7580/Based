@@ -33,6 +33,10 @@ async function notes(page: Page, pen: boolean) {
     await toggle.click();
     await expect(toggle).toBeChecked();
   }
+  return sheet(page);
+}
+/** Neue Seite mit einer Zeile, die Schreibmarke steht darin. */
+async function sheet(page: Page) {
   const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "createPage", title: "Shopping" }));
   await page.goto(`/#page-${id}`);
   await page.getByTestId("block-editor-tail").click();
@@ -40,7 +44,7 @@ async function notes(page: Page, pen: boolean) {
   const line = page.locator("[data-editable-id]", { hasText: "Today" });
   await expect(line).toBeVisible();
   const box = (await line.boundingBox())!;
-  return { line, x: box.x + 90, y: box.y + 4 };
+  return { line, id, x: box.x + 90, y: box.y + 4 };
 }
 const answer = async (page: Page, script: unknown) => {
   await page.waitForFunction(() => "__basedChat" in globalThis);
@@ -112,4 +116,123 @@ test("Ein Tipp mit dem Stift setzt die Schreibmarke, Knöpfe bleiben bedienbar",
   await page.keyboard.type("X");
   await expect(line).toHaveText("XToday");
   await expect(page.getByTestId("pen-ink")).toHaveAttribute("data-strokes", "0");
+});
+
+test("Weitertippen erlaubt nichts: Das Fenster nimmt keinen Fokus, F6 führt hinein, Esc zurück", async ({ page }) => {
+  const { line, x, y } = await notes(page, true);
+  await answer(page, [[{ text: "<transcript>call [?]</transcript>" }], [{ fail: "HTTP 529" }]]);
+  const panel = page.getByTestId("pen-panel"), ink = page.getByTestId("pen-ink");
+  await write(page, x, y);
+  // Länger als die Pause tippen, mit Leertasten und Enter-losem Ende: Das Fenster geht dabei auf.
+  await page.keyboard.type(" and then some more words", { delay: 110 });
+  await expect(panel.getByRole("button", { name: "Allow" })).toBeVisible();
+  await page.keyboard.type(" go on");
+  await expect(line).toHaveText("Today and then some more words go on");
+  await expect(line).toBeFocused();
+  expect(await pictures(page)).toBe(0);
+  await page.waitForTimeout(300);
+  await expect(panel).toHaveAttribute("data-step", "ask");
+
+  await page.keyboard.press("F6");
+  await expect(panel.getByRole("button", { name: "Allow" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(line).toBeFocused();
+  await expect(panel).toBeVisible();
+
+  // Auch „Use text“ und „Try again“ holen sich nichts.
+  await panel.getByRole("button", { name: "Allow" }).click();
+  await expect(panel).toHaveAttribute("data-step", "unclear");
+  await line.click();
+  await page.keyboard.type("  ");
+  await expect(panel).toHaveAttribute("data-step", "unclear");
+  await panel.getByRole("button", { name: "Try again" }).click();
+  await expect(panel).toHaveAttribute("data-step", "stuck");
+  await line.click();
+  await page.keyboard.type("  ");
+  await expect(panel).toHaveAttribute("data-step", "stuck");
+  await expect(ink).toHaveAttribute("data-strokes", "3");
+});
+
+test("Seite verlassen und zurück: Was noch kein Text ist, steht wieder da; „Discard“ lässt sich zurücknehmen", async ({ page, browserName }) => {
+  const { line, id, x, y } = await notes(page, true);
+  await answer(page, [[{ fail: "HTTP 529" }], [{ text: "<transcript>buy tea</transcript>" }]]);
+  const panel = page.getByTestId("pen-panel"), ink = page.getByTestId("pen-ink");
+  await write(page, x, y);
+  await panel.getByRole("button", { name: "Allow" }).click();
+  await expect(panel).toHaveAttribute("data-step", "stuck");
+  await page.evaluate(() => { location.hash = "#home"; });
+  await expect(ink).toHaveCount(0);
+  await page.evaluate((to) => { location.hash = `#page-${to}`; }, id);
+  await expect(ink).toHaveAttribute("data-strokes", "3");
+  await expect(panel).toContainText("This handwriting is not text yet.");
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  await shot(page, "pen-kept-light");
+
+  await panel.getByRole("button", { name: "Discard" }).click();
+  await expect(ink).toHaveAttribute("data-strokes", "0");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(ink).toHaveAttribute("data-strokes", "3");
+
+  // Playwrights WebKit hebt den Workspace beim Neuladen nicht auf.
+  if (browserName === "chromium") {
+    await page.reload();
+    await expect(ink).toHaveAttribute("data-strokes", "3");
+    await answer(page, [[{ text: "<transcript>buy tea</transcript>" }]]);
+  }
+  await panel.getByRole("button", { name: "Try again" }).click();
+  await expect(line).toHaveText("Today buy tea");
+  await expect(ink).toHaveAttribute("data-strokes", "0");
+});
+
+test("Hängt der Anbieter, halten „Stop“ und Esc an, und die Tinte bleibt", async ({ page }) => {
+  const { line, x, y } = await notes(page, true);
+  await answer(page, [[{ hold: true }], [{ hold: true }], [{ text: "<transcript>buy tea</transcript>" }]]);
+  const panel = page.getByTestId("pen-panel"), ink = page.getByTestId("pen-ink"), note = page.getByTestId("pen-note");
+  await write(page, x, y);
+  await panel.getByRole("button", { name: "Allow" }).click();
+  await expect(note).toContainText("is reading…");
+  await shot(page, "pen-reading-light");
+  await note.getByRole("button", { name: "Stop" }).click();
+  await expect(panel).toContainText("Stopped. This handwriting is not text yet.");
+  await expect(ink).toHaveAttribute("data-strokes", "3");
+  await panel.getByRole("button", { name: "Try again" }).click();
+  await expect(note).toBeVisible();
+  await line.click();
+  await page.keyboard.press("Escape");
+  await expect(panel).toContainText("Stopped.");
+  await panel.getByRole("button", { name: "Try again" }).click();
+  await expect(line).toHaveText("Today buy tea");
+});
+
+test("Zeigt die Adresse eines erlaubten lokalen Modells auf einen anderen Rechner, fragt Based neu und sendet nichts", async ({ page }) => {
+  const sent: string[] = [];
+  const reply = [{ choices: [{ index: 0, delta: { role: "assistant", content: "<transcript>buy tea</transcript>" } }] }, { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }].map((c) => `data: ${JSON.stringify(c)}\n\n`).join("") + "data: [DONE]\n\n";
+  await page.context().route(/^https?:\/\/(localhost:11434|models\.example)\//, (route) => {
+    const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" };
+    if (route.request().method() !== "POST") return route.fulfill({ json: { data: [{ id: "eyes" }] }, headers });
+    sent.push(new URL(route.request().url()).host);
+    return route.fulfill({ body: reply, contentType: "text/event-stream", headers });
+  });
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("based.ai")) localStorage.setItem("based.ai", JSON.stringify({ model: "ollama/eyes", providers: { ollama: { baseURL: "http://localhost:11434/v1", models: ["eyes"] } } }));
+  });
+  const first = await notes(page, true), panel = page.getByTestId("pen-panel");
+  await write(page, first.x, first.y);
+  await expect(panel).toContainText("reads what you write with the pen on this device");
+  await panel.getByRole("button", { name: "Allow" }).click();
+  await expect(first.line).toHaveText("Today buy tea");
+  expect(sent).toEqual(["localhost:11434"]);
+
+  await page.evaluate(() => {
+    for (const key of ["based.ai", "based.ai.models"]) {
+      const raw = localStorage.getItem(key);
+      if (raw) localStorage.setItem(key, raw.replaceAll("http://localhost:11434", "https://models.example"));
+    }
+  });
+  await page.reload();
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const next = await sheet(page);
+  await write(page, next.x, next.y);
+  await expect(panel).toContainText("Based sends a picture of what you wrote with the pen to");
+  expect(sent).toEqual(["localhost:11434"]);
 });

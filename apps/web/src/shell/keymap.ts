@@ -80,7 +80,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "home", label: "Home", keys: "Mod+Shift+H", scope: "global", group: NAV, menu: "Go", menuSeparator: true },
   { id: "toggleSidebar", label: "Show or hide the sidebar", keys: "Mod+\\", scope: "global", group: NAV, menu: "View", menuLabel: "Show / Hide Sidebar" },
   { id: "focusSidebar", label: "Jump to the sidebar and back", keys: "Mod+Shift+E", scope: "global", group: NAV, menu: "View", menuLabel: "Focus Sidebar", hud: true },
-  { id: "region", label: "Next area: sidebar, header, page", keys: "F6 / Shift+F6", scope: "global", group: NAV },
+  { id: "region", label: "Next area: sidebar, header, page, note beside the text", keys: "F6 / Shift+F6", scope: "global", group: NAV },
   { id: "arrows", label: "Move between buttons and lists", keys: "Arrows", scope: "global", group: NAV, hud: true },
   { id: "activate", label: "Press the focused button", keys: "Enter / Space", scope: "global", group: NAV },
   { id: "tabStop", label: "Next or previous field", keys: "Tab / Shift+Tab", scope: "global", group: NAV },

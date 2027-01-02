@@ -445,7 +445,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     // BSD-264: Board-Seite – die Fläche füllt das Panel (kein Seitenkopf; umbenennen über die Seitenleiste).
     // BSD-266: Dateien auf dem Board liegen im selben Dateispeicher wie Bilder im Editor (nur die Adresse im Record).
     const files = assets();
-    body = <BoardView store={store} bindFind={setBoardFind} pageID={pageID} readOnly={readOnly} onOpenPage={(id) => onOpenPage(id)} pageTitles={state.titles} pickPage={pickPage} keepOpen={() => client.holdPage(pageID)} notify={(text) => void showMessage(text, { title: "Board" })} onAsk={marked?.onAskBoard} stepPage={(id, step) => client.command({ op: "boardPage", id, step })} handwriting={handwriting}
+    body = <BoardView store={store} bindFind={setBoardFind} pageID={pageID} readOnly={readOnly} onOpenPage={(id) => onOpenPage(id)} pageTitles={state.titles} pickPage={pickPage} keepOpen={() => client.holdPage(pageID)} notify={(text) => void showMessage(text, { title: "Board" })} onAsk={marked?.onAskBoard} stepPage={(id, step) => client.command({ op: "boardPage", id, step })} handwriting={handwriting} onCopy={(text) => void copyWithNote(text, "Text copied.")}
       renderPage={(id, editable) => <EmbeddedPage client={client} pageID={id} editable={editable} onOpenPage={onOpenPage} />}
       {...(files ? { uploadFile: (f: File) => files.uploadFile(f), resolveFileUrl: (u: string, wanted?: () => boolean) => files.resolveFileUrl(u, wanted) } : {})} />;
   } else if (dbID) {

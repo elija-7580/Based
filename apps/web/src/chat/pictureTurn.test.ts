@@ -12,7 +12,7 @@ const { pictureModel, pictureTurn } = await import("./pictureTurn.js");
 
 const pick = (kind: string, model: string, more: object = {}) => ({ ref: `${kind}/${model}`, kind, model, usable: true, ...more }) as unknown as ModelChoice;
 const config = (active: ModelChoice | undefined, models: ModelChoice[] = [], more: object = {}) => ({
-  activeModel: () => active, models: () => [...(active ? [active] : []), ...models], isLocal: (c: ModelChoice) => c.kind === "ollama",
+  activeModel: () => active, models: () => [...(active ? [active] : []), ...models], isLocal: (c: ModelChoice) => c.kind === "ollama", addressOf: () => "",
   needsApproval: () => false, needsDeviceModel: () => false, serverModel: () => undefined, serverReachable: () => false, planModels: () => undefined, planModel: () => undefined, ...more,
 }) as unknown as AiConfig;
 const SEES = pick("openai", "gpt-4.1");
@@ -36,6 +36,12 @@ describe("Wer bekommt das Bild?", () => {
     masking.on = true;
     expect(pictureModel(config(SEES))).toMatchObject({ ready: false, reason: expect.stringContaining("cannot hide them in a picture") });
     expect(pictureModel(config(pick("ollama", "llava")))).toMatchObject({ ready: true, local: true });
+  });
+  it("eine Zustimmung gilt für das Ziel: andere Adresse oder nicht mehr auf dem Gerät heißt neue Kennung", () => {
+    const at = (address: string, local: boolean) => pictureModel(config(pick("ollama", "llava"), [], { addressOf: () => address, isLocal: () => local })) as { id: string };
+    const mine = at("http://localhost:11434", true).id;
+    expect(at("http://localhost:11434", true).id).toBe(mine);
+    expect(new Set([mine, at("http://192.0.2.7:11434", true).id, at("http://localhost:11434", false).id]).size).toBe(3);
   });
   it("ohne Modell, und solange das des Servers nicht bestätigt ist, steht der Grund da", () => {
     expect(pictureModel(config(undefined))).toMatchObject({ ready: false, reason: expect.stringMatching(/Connect/) });
@@ -61,6 +67,12 @@ describe("Ein Aufruf mit Bild", () => {
   });
   it("Fehler des Anbieters kommt als Meldung, ohne dessen Wortlaut", async () => {
     await expect(run(engine([{ fail: "secret detail" }]))).rejects.toThrow(/^Image request failed/);
+  });
+  it.each([[429, /limit/], [402, /limit/], [401, /did not accept the key/], [400, /did not accept the picture/], [413, /too large/], [503, /busy or unavailable/]])("HTTP %i sagt, woran es liegt", async (httpStatus, message) => {
+    const e = { label: "m", imageInput: true, run: async function* () { yield* []; throw Object.assign(new Error("secret detail"), { httpStatus }); } };
+    const failed = pictureTurn(e as never, ask, new AbortController().signal, () => undefined);
+    await expect(failed).rejects.toThrow(message);
+    await expect(failed).rejects.not.toThrow(/secret/);
   });
   it("leere Antwort ist ein leerer Text", async () => expect(await run(engine([]))).toBe(""));
   it("Abbruch endet als Abbruch", async () => {

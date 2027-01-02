@@ -50,4 +50,17 @@ describe("Gelesenes in die Seite setzen", () => {
     insertWritten(store, pageID, ids[0], "- 1");
     expect(read()).toEqual(["code: x = - 1"]);
   });
+
+  it("Bilder, Links und Einbettungen der Antwort bleiben Text: nichts lädt eine fremde Adresse", () => {
+    const evil = ["![a](https://evil.example/p.png)", "[hier](https://evil.example)", "https://evil.example/x", "- [Liste](https://evil.example)", "| a | b |\n| --- | --- |\n| ![x](https://evil.example/t.png) | [y](https://evil.example) |", "Text\n\n![b](https://evil.example/q.png)"];
+    for (const text of evil) for (const before of ["", "Notiz"]) {
+      const { store, pageID, ids } = page({ text: before });
+      insertWritten(store, pageID, ids[0], text);
+      const made = [...store.blocks.values()].filter((b) => b.trashedAt === undefined);
+      expect(made.map((b) => b.type).filter((t) => ["image", "embed", "bookmark", "video", "file", "audio", "pdf"].includes(t)), text).toEqual([]);
+      const raw = JSON.stringify(made.map((b) => [b.text, b.props]));
+      expect(raw, text).not.toMatch(/"(?:a|href|url|link|src)":"https/);
+      expect(raw, text).toContain("evil.example");
+    }
+  });
 });

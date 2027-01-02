@@ -5,6 +5,8 @@
 // Blocks; Listen, Titel und mehrere Zeilen werden eigene Blöcke darunter. In Code bleibt alles Text.
 import { blockCommands as cmd, plainText, type Block, type WorkspaceStore } from "@based/core";
 
+/** Eine Antwort des Modells lädt nichts nach und verlinkt nichts: `![a](https://…)` bleibt, was dasteht. */
+const AS_TEXT = { addressesAsText: true } as const;
 const alive = (b: Block | undefined): b is Block => b !== undefined && b.trashedAt === undefined;
 
 export function insertWritten(store: WorkspaceStore, pageID: string, target: string | undefined, text: string): void {
@@ -14,7 +16,7 @@ export function insertWritten(store: WorkspaceStore, pageID: string, target: str
     if (alive(at) && cmd.isTextBlock(at)) return append(store, at, text);
     const end = last === undefined ? undefined : store.blocks.get(last);
     if (end?.type === "text" && plainText(end.text) === "") return append(store, end, text);
-    if (last !== undefined) return put(cmd.insertContentAfter(store, last, { text }));
+    if (last !== undefined) return put(cmd.insertContentAfter(store, last, { text }, AS_TEXT));
     const made = cmd.insertBlock(store, { inside: pageID }, "text");
     const line = made && store.blocks.get(made.blockId);
     if (!line) throw new Error("This page cannot be changed right now.");
@@ -24,12 +26,12 @@ export function insertWritten(store: WorkspaceStore, pageID: string, target: str
 
 function append(store: WorkspaceStore, block: Block, text: string) {
   const before = plainText(block.text), at = { blockId: block.id, from: before.length, to: before.length };
-  if (before === "") return put(cmd.insertContent(store, at, { text }));
+  if (before === "") return put(cmd.insertContent(store, at, { text }, AS_TEXT));
   const gap = /\s$/.test(before) ? "" : " ";
   if (block.type === "code") return put(cmd.insertContent(store, at, { text: gap + text }));
-  const [only, ...more] = cmd.parsePaste({ text });
+  const [only, ...more] = cmd.parsePaste({ text }, AS_TEXT);
   const sentence = only?.type === "text" && !more.length && !only.children.length && !Object.keys(only.props).length;
-  put(sentence ? cmd.replaceText(store, at, [{ t: gap, m: {} }, ...only.text], { coalesce: null }) : cmd.insertContentAfter(store, block.id, { text }));
+  put(sentence ? cmd.replaceText(store, at, [{ t: gap, m: {} }, ...only.text], { coalesce: null }) : cmd.insertContentAfter(store, block.id, { text }, AS_TEXT));
 }
 
 function put(done: unknown) {
