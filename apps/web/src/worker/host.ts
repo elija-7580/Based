@@ -2066,7 +2066,8 @@ export class StoreHost {
 
   /**
    * Ein Fenster hat Änderungen aus diesem Worker in seinen Text übernommen (apart.ts). Stehen sie hier noch, gehören sie
-   * zum gemeinsamen Ausgangsstand, sonst zählten sie beim Zusammenführen doppelt.
+   * zum gemeinsamen Ausgangsstand, sonst zählten sie beim Zusammenführen doppelt. `sent`: Auch wenn hier inzwischen jemand
+   * direkt daneben weitergeschrieben hat (#781).
    */
   private takenOver(msg: Extract<RequestMessage, { type: "applyLocal" }>): Extract<RequestMessage, { type: "applyLocal" }> {
     const edits = msg.apart ? this.apart?.get(msg.apart) ?? [] : [];
@@ -2075,7 +2076,7 @@ export class StoreHost {
       if (r.kind !== "block") return r;
       let text = r.data.text;
       const now = this.store.blocks.get(r.data.id)?.text;
-      for (const e of edits) if (e.id === r.data.id && sameText(withEdit(e, now), now)) text = withEdit(e, text);
+      for (const e of edits) if (e.id === r.data.id && sameText(withEdit({ ...e, sent: true }, now), now)) text = withEdit({ ...e, sent: true }, text);
       const { text: _, ...rest } = r.data;
       return { kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord;
     }) };

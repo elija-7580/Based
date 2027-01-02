@@ -1,9 +1,11 @@
 // BSD-153: Nachrichten-Schnittstelle zwischen UI und Store-Worker – Host und Client über einen Testkanal
 // (strukturiert geklont und asynchron wie bei postMessage), Speicher über node:sqlite statt OPFS.
 import { buildOutline, createPage, sectionKey, type WireRecord, type WorkspaceStore } from "@based/core";
+import { TEXTS, TextSession } from "@based/editor";
 import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as Y from "yjs";
 import { StoreClient } from "./client.js";
 import { StoreHost } from "./host.js";
 import "./features.js"; // schon übersetzt, bevor die Uhr eines Tests läuft (der Host lädt ihn sonst erst im Test)
@@ -112,6 +114,43 @@ describe("Store-Worker-Schnittstelle", () => {
     });
     expect(stored.blocks.get(first)).toMatchObject({ checked: true, text: "vom Handy" });
     expect(stored.blocks.has(second)).toBe(false);
+  });
+
+  it("ein Fenster übernimmt eine Änderung des Workers, und daneben wird weitergeschrieben: nichts steht doppelt (#781)", async () => {
+    const { client, host } = setup();
+    const { homePageID } = await client.init({});
+    const page = await client.openPage(homePageID!);
+    const id = page.store.children("b:" + homePageID!)[0]!;
+    const inner = host as unknown as { store: WorkspaceStore; liveTextUsed: boolean }, stored = inner.store;
+    page.store.setText(id, "eins");
+    await vi.waitFor(() => expect(stored.blocks.get(id)?.text).toBe("eins"));
+    await settle();
+    inner.liveTextUsed = true;
+    // Jeder gespeicherte Stand zählt: Reißt die Verbindung gerade dann ab, geht er so als Record hinaus
+    const saved: string[] = [];
+    stored.observe(() => saved.push(String(stored.blocks.get(id)?.text)));
+    const agent = (text: string) => stored.transact("Agent", (tx) => tx.update(id, (b) => { b.text = text; }));
+    // Zwischen Abholen und Zurückschreiben kommt im Worker direkt neben der Änderung noch ein Zeichen dazu
+    const request = client.request.bind(client);
+    let between = 0;
+    client.request = (async (m: Parameters<typeof request>[0]) => {
+      const answer = await request(m);
+      if (m.type === "apartTake" && between++ === 0) agent(String(stored.blocks.get(id)!.text).replace("X", "WX"));
+      return answer;
+    }) as typeof client.request;
+    agent("einsX");
+    // Das Fenster kennt sie noch nicht: Sein Echtzeit-Text kommt eben an, und vorn hat jemand anders geschrieben
+    const doc = new Y.Doc();
+    doc.getMap<Y.Text>(TEXTS).set(id, new Y.Text("Yeins"));
+    const session = new TextSession(page.store, homePageID!, { doc, role: "device" });
+    await vi.waitFor(() => {
+      expect(between).toBeGreaterThan(0);
+      expect(page.store.blocks.get(id)?.text).toBe(stored.blocks.get(id)?.text);
+      expect([...String(stored.blocks.get(id)?.text)].sort().join("")).toBe([..."YeinsWX"].sort().join(""));
+      expect(doc.getMap<Y.Text>(TEXTS).get(id)?.toString()).toBe(stored.blocks.get(id)?.text);
+    });
+    session.close();
+    expect(saved.filter((text) => new Set(text).size < text.length)).toEqual([]);
   });
 
   it("Text aus dem Y.Doc trifft einen Block, der eben auf eine andere Seite kam: Dort bleibt, was geschrieben wurde", async () => {
