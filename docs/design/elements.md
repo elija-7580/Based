@@ -700,6 +700,7 @@ Compose. Aufbau, Maße, Farben, Zeichen und Figuren sind die der iPhone-App. Abw
 - Seitlich wischen wechselt auf dem ersten Schirm eines Tabs zum Tab daneben, der Schirm folgt dem Finger (Elija, 28. 12. 2026). Das gilt auch auf den Zeilen, ihre Aktionen stehen dort im Menü beim Halten; überall sonst wischen die Zeilen wie bisher. Was selbst quer rollt, geht vor. Am ersten und letzten Tab geschieht nichts, „Gestures“ aus schaltet es ab.
 - Menüs, Blätter und Rückfragen sind die von Material 3 in den Farben von Based, ohne deren Schatten und Tönungen.
 - Schrift ist die des Systems und folgt der eingestellten Schriftgröße.
+- Datenbank umbenennen: Tipp auf den Titel oder „Rename…“ im Menü der Seite, beides öffnet das halbe Blatt „Rename database“. Ohne Namen steht „Untitled“ nur als Platzhalter im Feld. Hat inzwischen jemand anders umbenannt, gilt dieser Name: Das Blatt bleibt mit dem Getippten offen und sagt es. „/table“ legt am Telefon eine Datenbank an, die als Tabelle steht; sonst stehen Tabellen dort als Liste.
 - Vibration nutzt die vordefinierten Muster des Geräts, mit denselben Bedeutungen (`Haptics.kt`).
 - Zeilen und Karten verschiebt das Menü der Zeile.
 - Seiten mit Text sind ein einziges Textfeld von Android (`PageField.kt`). Regeln und Befehle bleiben im Web, das Feld meldet nur, was sich geändert hat. Die Leiste steht über der Tastatur, „Turn into“ und „Color“ an ihrer Stelle.

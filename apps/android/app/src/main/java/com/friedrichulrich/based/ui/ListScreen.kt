@@ -143,7 +143,7 @@ fun ListScreen(shell: Shell, page: String) {
     val field = @Composable { create: ListModel.Create, group: String, modifier: Modifier -> EntryField(store, entry, create.label, group, modifier) }
     val top = @Composable { now: ListModel ->
         Column {
-            if (!root) ScreenTitle(now.title, now.detail, now.icon)
+            if (!root) ScreenTitle(now.title, now.detail, now.icon, if (now.renames == true) ({ store.haptics.play(Haptics.Kind.Soft); store.act(Part.list, "rename", seat = now.seat) }) else null)
             val nameless = now.views.isEmpty() && (now.tabs?.size ?: 0) < 2
             if (root || !nameless || !now.scopes.isNullOrEmpty()) ScreenControls(shell, Part.list, now.views, now.tools, note = if (nameless) now.detail?.takeIf { root } ?: "" else null, tabs = now.tabs.orEmpty(), tab = now.tab,
                 find = if (findable) "Search this list" else null, searches = searches, search = { if (searches) { close(); store.act(Part.list, "search", "", seat = now.seat) } else searches = true }, seat = now.seat) { Scope(shell, now) }

@@ -9,6 +9,7 @@
 // ein anderes Gerät schreibt. Deshalb steht hier auch, was das Feld gerade zeigt (`shadow`, pageShadow.ts): Jede Stelle wird
 // von dort über ihren Block in die Seite übersetzt. Das Feld übernimmt einen Stand erst, wenn er alles enthält, was es selbst geschickt hat (`ack`).
 import { blockCommands as cmd, importedCalloutIcon, plainText, type Block, type EditorFocus, type RichText, type WorkspaceStore } from "@based/core";
+import { phoneTable } from "@based/database-ui/phone-table";
 import { ASSET_URL_PREFIX, filterSlash, isEmojiIcon, placeMention, type MentionItem, type SlashItem } from "@based/editor";
 import type { NativeLead } from "./nativeScreens.js";
 import { follow, livePage, PageShadow, type LivePage, type LiveSpan } from "./pageShadow.js";
@@ -521,7 +522,10 @@ export class PageText {
     if (item.columns) return cmd.insertColumns(store, now.id, item.columns, empty);
     if (item.create) {
       const made = item.create(store, now.id, empty);
-      if (made && store.blocks.get(made)?.type === "table") this.cell = { id: made, row: 0, col: 0 };
+      const block = made ? store.blocks.get(made) : undefined;
+      // Wer hier „/table“ tippt, will Spalten sehen: Auf diesem Gerät steht die neue Datenbank nicht als Liste (#682).
+      if (block?.type === "databaseInline") for (const view of block.props?.viewIDs ?? []) phoneTable.set(view, true);
+      if (made && block?.type === "table") this.cell = { id: made, row: 0, col: 0 };
       // Eine Besprechung beginnt in ihrer ersten Notiz.
       return made && item.caret && cmd.isTextBlock(store.blocks.get(made)) ? { blockId: made, offset: 0 } : undefined;
     }
