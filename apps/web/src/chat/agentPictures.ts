@@ -8,6 +8,7 @@ import { PictureDraft } from "../components/PictureDraft.js";
 import { isGuest } from "../shell/guest.js";
 import { syncConfig } from "../shell/storage.js";
 import { attachmentLogin } from "./attachmentTarget.js";
+import { ARRIVED_ELSEWHERE, nextDeliveryID, reportEnded } from "./knownDelivery.js";
 import { serverRuntime } from "./serverRuntime.js";
 
 const byWorkspace = new WeakMap<object, Map<string, PictureDraft>>();
@@ -30,8 +31,6 @@ export function pictureTarget(snap: AgentSnapshot | undefined, projectID: string
 }
 
 const attempts = new WeakMap<readonly ChatImage[], { key: string; text: string; context: string | undefined; id: string; accepted?: boolean }>();
-/** Known IDs whose run has failed or was canceled. The next explicit send needs a new one. */
-const spent = new Set<string>();
 interface PictureDelivery {
   /** An ID the caller can derive again. After a restart the server finds the same message instead of running it twice. */
   id: string;
@@ -68,6 +67,7 @@ async function pictureProblem(reply: Response, upload: boolean): Promise<string>
   if (upload && reply.status === 409) {
     const body = await reply.json().catch(() => undefined) as { error?: string } | undefined;
     if (body?.error === "A server that runs this queue is required.") return prefix + "This server cannot run picture messages right now.";
+    if (body?.error === "This picture message already arrived with another model or account.") return ARRIVED_ELSEWHERE;
     return prefix + "Sync first, then check the recipient, account and model.";
   }
   if (upload && reply.status === 400) return prefix + "Check the selected model and use PNG or JPEG pictures.";
@@ -90,7 +90,7 @@ export async function sendAgentPictures(draft: PictureDraft, caption: string, de
   const retry = !!attempt;
   if (attempt && (attempt.key !== key || attempt.text !== text)) throw new Error(uncertain);
   if (!attempt) {
-    attempt = { key, text, context, id: delivery && !spent.has(delivery.id) ? delivery.id : crypto.randomUUID() };
+    attempt = { key, text, context, id: delivery ? nextDeliveryID(delivery.id) : crypto.randomUUID() };
     attempts.set(images, attempt);
   }
   const { id } = attempt;
@@ -125,7 +125,7 @@ export async function sendAgentPictures(draft: PictureDraft, caption: string, de
       if (state.status === "done" || state.status === "needsYou") { attempts.delete(images); return; }
       if (state.status === "failed" || state.status === "cancelled") {
         attempts.delete(images);
-        spent.add(id);
+        if (delivery) reportEnded(id);
         problem = state.status === "cancelled" ? "Picture message canceled." : "Picture message failed. Check the run in the conversation.";
         break;
       }

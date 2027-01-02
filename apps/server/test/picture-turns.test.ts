@@ -48,6 +48,36 @@ it("delivers one picture turn to the main conversation, even after an acknowledg
   for (const image of images) expect(JSON.stringify([log, agents.snapshot(), [...app.sync.store.blocks.values()]])).not.toContain(image.data);
 });
 
+it("tells a message that arrived under an earlier model or account apart from other conflicts, without a second run", async () => {
+  const { agents, endpoint } = await setup();
+  const turn = message();
+  expect((await post(endpoint, turn)).status).toBe(202);
+  agents.saveMain(d => { d.model = "openai/other"; d.account = "Work"; });
+  const moved = { ...turn, model: "openai/other", account: "Work" };
+  const arrived = { status: 409, body: { error: "This picture message already arrived with another model or account." } };
+  expect(await post(endpoint, moved)).toEqual(arrived);
+  expect(await post(endpoint, { ...turn, account: "Work" })).toEqual(arrived);
+  expect((await post(endpoint, turn)).status, "the first destination still finds its message").toBe(200);
+  for (const other of [{ ...moved, text: "Another question" }, { ...moved, squadID: "team" }, { ...moved, id: agents.say("Without pictures").id }]) {
+    const { status, body } = await post(endpoint, other);
+    expect(status).toBe(409);
+    expect(body).not.toEqual(arrived.body);
+  }
+  expect(agents.runs().filter(r => r.data.pictureCount).map(r => [r.id, r.data.model])).toEqual([[turn.id, model]]);
+});
+
+it.each(["failed", "cancelled"] as const)("reports a %s run to a later destination, so the sender can decide to send again", async status => {
+  const { agents, endpoint } = await setup();
+  const turn = message();
+  expect((await post(endpoint, turn)).status).toBe(202);
+  agents.updateRun(turn.id, { status });
+  agents.saveMain(d => { d.model = "openai/other"; });
+  const moved = { ...turn, model: "openai/other" };
+  expect(await post(endpoint, moved)).toEqual({ status: 200, body: { id: turn.id, status } });
+  expect((await post(endpoint, { ...moved, text: "Another question" })).status).toBe(409);
+  expect(agents.runs().map(r => [r.id, r.data.status])).toEqual([[turn.id, status]]);
+});
+
 it("pins project messages to their lead and rejects a changed recipient during queueing", async () => {
   const { agents, engine, endpoint, finish } = await setup();
   const east = agents.createProject("Atlas", { createLead: true });

@@ -8,9 +8,19 @@ import { error, json, type Router } from "./router.js";
 
 type Target = { agentID: string; projectID: string; squadID?: string; model: string; account?: string };
 type PictureTurn = Target & { id: string; images: ChatImage[]; text: string; context?: string; keepDecisions?: boolean };
-const sameTarget = (d: RunData, t: Target) => d.agentID === t.agentID && (d.projectID ?? "") === t.projectID
-  && d.squadID === t.squadID && (d.modelRef ?? d.model) === t.model && d.account === t.account;
+const sameRecipient = (d: RunData, t: Target) => d.agentID === t.agentID && (d.projectID ?? "") === t.projectID && d.squadID === t.squadID;
+const sameTarget = (d: RunData, t: Target) => sameRecipient(d, t) && (d.modelRef ?? d.model) === t.model && d.account === t.account;
 const changed = () => error("Check the project, recipient and model before sending pictures.", 409);
+/** The app knows these words (apps/web/src/chat/agentPictures.ts) and says that the message is already there. */
+const arrivedElsewhere = () => error("This picture message already arrived with another model or account.", 409);
+
+/** What a repeated ID gets to hear. It never starts a second run. */
+function repeated({ id, data }: Rec<RunData>, t: PictureTurn) {
+  if (!data.pictureCount || !sameRecipient(data, t) || data.instructions !== t.text.trim()) return changed();
+  // Without an answer the model no longer matters: the sender needs to hear that this one is over.
+  const ended = data.status === "failed" || data.status === "cancelled";
+  return ended || sameTarget(data, t) ? json({ id, status: data.status }) : arrivedElsewhere();
+}
 
 /** The server that accepts the request also owns its queue. No image files or replay records. */
 export class PictureTurns {
@@ -56,8 +66,7 @@ export class PictureTurns {
       const fallback = await defaultModel();
       if (!ready() || signal.aborted) return changed();
       const existing = this.agents.run(t.id);
-      if (existing) return existing.data.pictureCount && sameTarget(existing.data, t) && existing.data.instructions === t.text.trim()
-        ? json({ id: t.id, status: existing.data.status }) : changed();
+      if (existing) return repeated(existing, t);
       if (this.store.blocks.has(t.id) || this.pending.has(t.id)) return changed();
       if (this.pending.size >= 4) return error("Wait for an earlier picture message to start.", 429);
 

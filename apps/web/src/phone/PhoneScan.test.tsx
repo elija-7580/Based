@@ -10,8 +10,11 @@ import { derivedID } from "@based/core";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { attachmentLogin } from "../chat/attachmentTarget.js";
+import { serverRuntime } from "../chat/serverRuntime.js";
 import type { NativeForm } from "../mobile/nativeForm.js";
 import { PictureDraft, picturesFor } from "../components/PictureDraft.js";
+import { syncConfig } from "../shell/storage.js";
 import { QUICK_NOTE } from "./phoneEvents.js";
 
 const disk = vi.hoisted(() => ({ slot: undefined as { file: File; mark: string | undefined } | undefined }));
@@ -56,7 +59,10 @@ const SEND = { label: "Send" }, WAITS = { label: "Send", disabled: true };
 const sendable = () => vi.waitFor(() => expect(sent?.save).toEqual(SEND));
 const settle = () => new Promise((done) => setTimeout(done, 0));
 const saved = (call: number) => saveCapture.mock.calls[call]![1] as { id: string; text: string; file: File };
-const said = () => agents.mock.calls.map((c) => c[0] as { op: string; id: string; text: string; foreign?: boolean; selection?: ConfirmedSelection }).filter((c) => c.op === "say");
+interface Ask { op: string; id: string; text: string; foreign?: boolean; selection?: ConfirmedSelection }
+const said = () => agents.mock.calls.map((c) => c[0] as Ask).filter((c) => c.op === "say");
+/** Der Lauf, den der Main Agent zu einer Nachricht anlegt. */
+const turn = (ask: Ask, status = "queued") => ({ id: ask.id, data: { kind: "chat", conversation: MAIN_CONVERSATION, agentID: MAIN_AGENT_ID, foreign: ask.foreign, instructions: ask.text.trim(), status, model: ask.selection?.model, account: ask.selection?.account } });
 
 const draw = (writable = true) => flushSync(() => root!.render(<PhoneCapture inbox={false} openRecording={false} writable={writable} notifications={[]} openPage={() => {}} openInbox={() => {}} />));
 async function open() {
@@ -120,8 +126,7 @@ beforeEach(() => {
   Object.defineProperty(Blob.prototype, "arrayBuffer", { configurable: true, value: async () => new ArrayBuffer(4) });
   pdf.read.mockReset().mockResolvedValue({ pages: PAGES, pageCount: 2 });
   saveCapture.mockReset().mockImplementation(async (_: unknown, note: { source: string; id: string }) => derivedID("capture-page-v1", note.source, note.id));
-  agents.mockReset().mockImplementation(async (ask: { op: string; id: string; text: string; foreign?: boolean; selection?: ConfirmedSelection }) => (ask.op !== "say" ? undefined
-    : { id: ask.id, data: { kind: "chat", conversation: MAIN_CONVERSATION, agentID: MAIN_AGENT_ID, foreign: ask.foreign, instructions: ask.text.trim(), model: ask.selection?.model, account: ask.selection?.account } }));
+  agents.mockReset().mockImplementation(async (ask: Ask) => (ask.op === "say" ? turn(ask) : undefined));
   shell.basedShell = { screens: true };
   shell.webkit = { messageHandlers: { basedBars: { postMessage: (m: { part?: string; model?: NativeForm | null }) => { if (m.part === "form") sent = m.model ?? undefined; return Promise.resolve(); } } } };
 });
@@ -284,12 +289,36 @@ it("meldet einen Auftrag, der schon mit einem früheren Modell angekommen ist, s
   await start();
   await scan();
   await give();
-  agents.mockImplementationOnce(async (ask: { id: string; text: string; foreign?: boolean }) =>
-    ({ id: ask.id, data: { kind: "chat", conversation: MAIN_CONVERSATION, agentID: MAIN_AGENT_ID, foreign: ask.foreign, instructions: ask.text.trim(), model: "anthropic/old" } }));
+  agents.mockImplementationOnce(async (ask: Ask) => turn({ ...ask, selection: { model: "anthropic/old", main: {} } }));
   await say("save");
   await vi.waitFor(() => expect(sent?.error).toContain("already reached the main agent with an earlier model or account"));
+  expect(sent?.error, "und wie es doch noch einmal geht").toContain("change its text");
   expect(said()).toHaveLength(1);
   expect(saveCapture).not.toHaveBeenCalled();
+});
+
+it.each([["failed", "its run failed"], ["cancelled", "its run was canceled"]])("zeigt einen Scan nicht als gesendet, wenn sein Lauf schon zu Ende ist (%s), und sendet erst mit dem nächsten Tipp neu", async (status, reason) => {
+  const runs = new Map<string, ReturnType<typeof turn>>();
+  agents.mockImplementation(async (ask: Ask) => {
+    if (ask.op === "say" && !runs.has(ask.id)) runs.set(ask.id, turn(ask, runs.size ? "queued" : status));
+    return runs.get(ask.id);
+  });
+  await start();
+  await scan();
+  await give();
+  await say("save");
+  await vi.waitFor(() => expect(sent?.error).toContain(reason));
+  await settle();
+  expect(sent!.id).toMatch(/^quick-note-handover/);
+  expect(said(), "von selbst geht nichts hinaus").toHaveLength(1);
+  expect(saveCapture).not.toHaveBeenCalled();
+  await sendable();
+  await say("save");
+  await shows("quick-note-saved");
+  expect(item("given")?.label).toBe("Sent to the main agent");
+  const first = said()[0]!.id;
+  expect([...runs.keys()]).toEqual([first, derivedID("message-retry-v1", first)]);
+  expect(saveCapture).toHaveBeenCalledTimes(1);
 });
 
 it("wechselt das Ziel zwischen Anzeige und Zusage noch einmal, gilt die Zusage nicht", async () => {
@@ -330,6 +359,58 @@ it("nach einem Fehler und einem Wechsel geht der alte Anhang nicht still an das 
   await shows("quick-note-saved");
   expect(posted(1)[0]).not.toBe(posted(0)[0]);
   expect(posted(1)[4].id, "dieselbe Nachricht: Der Server erkennt sie wieder").toBe(posted(0)[4].id);
+});
+
+/** Der echte Bildweg vor einem Ersatz für den Server. Der kennt wie picture-turns.ts jede Nachricht an ihrer Kennung. */
+async function pictureServer() {
+  const { sendAgentPictures } = await vi.importActual<typeof import("../chat/agentPictures.js")>("../chat/agentPictures.js");
+  const login = { url: "https://workspace.example", token: "test" }, line = { cut: false };
+  const arrived = new Map<string, { model: string; text: string }>();
+  vi.spyOn(syncConfig, "get").mockReturnValue(login);
+  vi.spyOn(serverRuntime(), "owns").mockReturnValue(true);
+  pictures.mockImplementation(async (draft: PictureDraft, text: string, target: Parameters<typeof sendAgentPictures>[2], context: undefined, delivery: { id: string; handOff?: true }) =>
+    sendAgentPictures(draft, text, target && { ...target, login: attachmentLogin(login) }, context, delivery));
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const { id, model, text } = JSON.parse(String(init.body)) as { id: string; model: string; text: string }, earlier = arrived.get(id);
+    if (!earlier) arrived.set(id, { model, text });
+    if (line.cut) throw new Error("lost receipt");
+    return earlier && earlier.model !== model
+      ? Response.json({ error: "This picture message already arrived with another model or account." }, { status: 409 }) : Response.json({ id, status: "queued" });
+  }));
+  return { line, arrived: () => [...arrived.values()] };
+}
+
+it("meldet ein Foto, das vor dem Wechsel des Ziels schon ankam, statt es zu wiederholen, und sendet erst geänderten Text neu", async () => {
+  const { line, arrived } = await pictureServer(), first = { model: "anthropic/one", text: "Tafel aus Atlas" };
+  await start();
+  await say("set", "text", first.text);
+  await photo();
+  await give();
+  line.cut = true;
+  await say("save");
+  await vi.waitFor(() => expect(sent?.error).toContain("Check the conversation before retrying."));
+  expect(arrived(), "angekommen ist es, nur die Antwort fehlt").toEqual([first]);
+  line.cut = false;
+  Object.assign(to, { key: "two", model: "openai/two" });
+  await say("save");
+  await vi.waitFor(() => expect(item("confirm:stamp-two")).toBeDefined());
+  await say("press", "confirm:stamp-two");
+  // Auch der zweite Tipp mit denselben Worten bleibt bei dieser einen Nachricht.
+  for (const attempts of [2, 3]) {
+    await sendable();
+    await say("save");
+    await vi.waitFor(() => expect(pictures.mock.settledResults.map((r) => r.type)).toEqual(Array(attempts).fill("rejected")));
+    await vi.waitFor(() => expect(sent?.error).toContain("already reached the main agent with an earlier model or account"));
+  }
+  expect(sent?.error).toContain("change its text");
+  expect(arrived(), "keine zweite Nachricht").toEqual([first]);
+  expect(saveCapture).not.toHaveBeenCalled();
+  await say("set", "message", "Tafel aus Atlas, bitte ordnen");
+  await sendable();
+  await say("save");
+  await shows("quick-note-saved");
+  expect(arrived()).toEqual([first, { model: "openai/two", text: "Tafel aus Atlas, bitte ordnen" }]);
+  expect(saveCapture).toHaveBeenCalledTimes(1);
 });
 
 it("in einem anderen Workspace wird nichts gesendet, auch nicht mit Zusage", async () => {

@@ -2840,6 +2840,30 @@ final class BasedUITests: XCTestCase {
         type()
         holds(name, "2026-12-15 Papierwerk Rechnung 7319", 15)
         holds(note, "check this for the Atlas project", 5)
+
+        // File and words together are one draft for the main agent. Opening it sends nothing, and leaving it loses nothing.
+        let handover = app.navigationBars["Give to main agent"].firstMatch
+        let give = app.buttons["Give to main agent…"].firstMatch
+        let reads = { (words: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", words, words)).firstMatch }
+        if !give.waitForExistence(timeout: 5) { app.swipeUp(velocity: .slow) }
+        press(give, "Give to main agent")
+        XCTAssertTrue(handover.waitForExistence(timeout: 8), "No draft for the main agent")
+        holds(any("form-message"), "check this for the Atlas project", 8)
+        // The examples have no model. Without one nobody can say where the text would go, so it can't be sent, and the sheet says why.
+        XCTAssertTrue(reads("Choose a model for the main agent first").waitForExistence(timeout: 15), "Nothing says why it can't be sent")
+        XCTAssertFalse(any("form-save").isEnabled, "It could be sent without a known model")
+        photo("124g-scan-handover")
+        // A list only holds the rows near the screen.
+        for words in ["Lieferung 4817", "Main agent", "Agent default"] {
+            for _ in 0..<3 where !reads(words).waitForExistence(timeout: 2) { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(reads(words).exists, "Not shown before sending: \(words)")
+        }
+        photo("124h-scan-handover-target")
+        press(app.navigationBars.buttons["Cancel"].firstMatch, "Cancel")
+        XCTAssertTrue(handover.waitForNonExistence(timeout: 8), "The draft stays open")
+        holds(name, "2026-12-15 Papierwerk Rechnung 7319", 8)
+        holds(note, "check this for the Atlas project", 5)
+        XCTAssertFalse(app.staticTexts["Sent to the main agent"].exists, "Cancel sent the draft")
         press(any("form-save"), "Save")
         XCTAssertTrue(app.staticTexts["Saved on this device"].waitForExistence(timeout: 20), "The scan was not saved")
         photo("124e-scan-saved")

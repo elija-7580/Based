@@ -600,10 +600,11 @@ Swift. `nativeMirror.ts` liest, was Based gezeichnet hat (Überschrift, Zeile, F
   Tippen, Senden, ein anderer Chat und der Hintergrund beenden es, was dasteht, bleibt. Gesendet wird nie von selbst. Fehler stehen als
   eine Zeile in `danger` über dem Feld, fehlt die Erlaubnis, mit dem Weg in die Einstellungen. Das Mikrofon unten neben „Ask Based…“
   bleibt die Sprachnotiz.
-  An einem Feld in einem Blatt (`dictate` in `nativeForm.ts`, `FormDictation.swift`, bisher nur iPhone: schnelle Notiz und Nachricht an den
-  Main Agent) steht das Mikrofon rechts unter dem Feld, damit ein Tipp darauf keine Tastatur holt. „Save“, „Send“ und jeder Knopf mit
-  `waits` (etwa „Give to main agent…“) sind grau, solange aufgenommen oder umgeschrieben wird, auf dem Gerät wie auf dem Server. Worte,
-  die nach dem Schließen ankommen, verfallen. Ein Blatt, das es mehrmals geben kann, trägt dafür je Öffnung eine eigene Kennung.
+  An einem Feld in einem Blatt (`dictate` in `nativeForm.ts`, `FormDictation.swift`; am iPhone schnelle Notiz und Nachricht an den Main
+  Agent, die Fassung für Android entsteht in [#1074](https://github.com/elija-7580/Based/pull/1074)) steht das Mikrofon rechts unter dem
+  Feld, damit ein Tipp darauf keine Tastatur holt. „Save“, „Send“ und jeder Knopf mit `waits` (etwa „Give to main agent…“) sind grau,
+  solange aufgenommen oder umgeschrieben wird, auf dem Gerät wie auf dem Server. Worte, die nach dem Schließen ankommen, verfallen. Ein
+  Blatt, das es mehrmals geben kann, trägt dafür je Öffnung eine eigene Kennung.
 
 #### In SwiftUI (seit 25. 12. 2026)
 

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { MemoryPersistence, WorkspaceStore } from "@based/core";
+import { derivedID, MemoryPersistence, WorkspaceStore } from "@based/core";
 import type { AgentSnapshot } from "@based/brain";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { AgentHost, type AgentAction } from "../worker/agents.js";
 import { projectFollowUp, projectThread } from "./projectThread.js";
 import { sendMainTurn, sendProjectTurn } from "./sendMainTurn.js";
@@ -312,5 +312,68 @@ it("sends nothing once the main agent has another model than at the time of the 
     expect(await runs()).toHaveLength(0);
     expect((await send({ model: "anthropic/two" })).data.model).toBe("anthropic/one");
     expect(await runs()).toHaveLength(1);
+  } finally { host.dispose(); }
+});
+
+const ENDED = [["failed", "its run failed"], ["cancelled", "its run was canceled"]] as const;
+/** The same function in a newly started app, which remembers no earlier attempt. */
+async function restarted(): Promise<typeof sendMainTurn> {
+  vi.resetModules();
+  return (await import("./sendMainTurn.js")).sendMainTurn;
+}
+
+it.each(ENDED)("reports a known message as %s and finds its one follow-up again after a lost receipt and a restart", async (status, reason) => {
+  const { host, line, client, runs } = phone(), known = crypto.randomUUID(), next = derivedID("message-retry-v1", known);
+  const ids = async () => (await runs()).map(r => r.id).sort();
+  // The line drops while the message goes out: it is written, but neither the receipt nor a lookup comes back.
+  const dropping = { agents: async <T>(a: AgentAction) => {
+    if (a.op === "say") line.cut = "after";
+    return await client.agents<T>(a);
+  } };
+  try {
+    await sendMainTurn(client, RECEIPT, undefined, known);
+    await client.agents({ op: "updateRun", id: known, patch: { status } });
+    await expect(sendMainTurn(client, RECEIPT, undefined, known)).rejects.toThrow(reason);
+    expect(await ids(), "nothing goes out again by itself").toEqual([known]);
+    await expect(sendMainTurn(dropping, RECEIPT, undefined, known)).rejects.toThrow("offline");
+    line.cut = undefined;
+    expect(await ids()).toEqual([known, next].sort());
+
+    const again = await restarted();
+    await expect(again(client, RECEIPT, undefined, known)).rejects.toThrow(reason);
+    expect((await again(client, RECEIPT, undefined, known)).id).toBe(next);
+    expect(await ids(), "found again, not sent again").toEqual([known, next].sort());
+  } finally { host.dispose(); }
+});
+
+it("lets a failed message go out again with another model, and reports the failure first", async () => {
+  const { host, client, runs } = phone(), known = crypto.randomUUID();
+  const send = (model: string) => sendMainTurn(client, RECEIPT, undefined, known, { model, main: {} });
+  try {
+    await send("anthropic/one");
+    await client.agents({ op: "updateRun", id: known, patch: { status: "failed" } });
+    await expect(send("anthropic/two")).rejects.toThrow("its run failed");
+    expect(await runs()).toHaveLength(1);
+    const sent = await send("anthropic/two");
+    expect([sent.id, sent.data.model]).toEqual([derivedID("message-retry-v1", known), "anthropic/two"]);
+    expect(await runs()).toHaveLength(2);
+  } finally { host.dispose(); }
+});
+
+it("adds no second message once somebody restarted the failed run in the conversation", async () => {
+  const { host, line, client, runs } = phone(), known = crypto.randomUUID();
+  const send = () => sendMainTurn(client, RECEIPT, undefined, known);
+  try {
+    await send();
+    await client.agents({ op: "updateRun", id: known, patch: { status: "failed" } });
+    await expect(send()).rejects.toThrow("its run failed");
+    await client.agents({ op: "retryRun", id: known });
+    const says = line.says;
+    line.cut = "after";
+    await expect(send(), "without an answer about the first one nothing goes out").rejects.toThrow("offline");
+    expect(line.says).toBe(says);
+    line.cut = undefined;
+    expect((await send()).id).toBe(known);
+    expect((await runs()).map(r => [r.id, r.data.status])).toEqual([[known, "queued"]]);
   } finally { host.dispose(); }
 });

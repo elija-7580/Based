@@ -5,6 +5,7 @@ import { pastedSecret } from "@based/brain/secrets";
 import { derivedID } from "@based/core";
 import { brainSettings } from "../brain/settings.js";
 import type { StoreClient } from "../worker/client.js";
+import { ARRIVED_ELSEWHERE, endedWithoutAnswer, followUpID, reportEnded, wasReported } from "./knownDelivery.js";
 
 type Client = Pick<StoreClient, "agents">;
 type Run = Rec<RunData>;
@@ -50,19 +51,35 @@ export { DOCUMENT_MARK } from "@based/brain";
 
 const sameSelection = (data: RunData, { model, account }: ConfirmedSelection) => (data.modelRef ?? data.model) === model && data.account === account;
 
+/** The ID for the next explicit send. A failed run keeps its ID when somebody restarts it in the conversation: then it is this message again. */
+async function nextTurnID(client: Client, known: string): Promise<string> {
+  let id = known;
+  while (wasReported(id)) {
+    const run = await client.agents<Run | undefined>({ op: "run", id });
+    if (run && !endedWithoutAnswer(run.data.status)) return id;
+    id = followUpID(id);
+  }
+  return id;
+}
+
 /** One persistent conversation across Home, the panel and full chat. Call after checking pasted credentials.
  * `known`: an ID the caller can derive again, so a retry after a restart finds the message instead of sending it twice.
+ * If its run has failed, that is an error, and only the next call sends the message again.
  * `selection`: the model and account somebody agreed to. The message runs with exactly these or is not accepted. */
 export async function sendMainTurn(client: Client, text: string, context?: string, known?: string, selection?: ConfirmedSelection): Promise<Run> {
   const foreign = hasAttachedDocument(text);
   const keep = !foreign && brainSettings().getState().memories.decide !== false;
   const system = context?.trim().slice(0, 4000) || undefined;
+  const turnID = known && await nextTurnID(client, known);
   const run = await deliver(client, ["main", context, keep, text.trim()],
     id => client.agents<Run>({ op: "say", text, id, ...(foreign ? { foreign: true } : {}), ...(context ? { context } : {}), ...(keep ? { keepDecisions: true } : {}), ...(selection ? { selection } : {}) }),
     data => data.kind === "chat" && data.conversation === MAIN_CONVERSATION && data.agentID === MAIN_AGENT_ID
-      && (!foreign || data.foreign === true) && !data.pictureCount && data.instructions === text.trim() && data.system === system && !!data.keepDecisions === keep, known);
+      && (!foreign || data.foreign === true) && !data.pictureCount && data.instructions === text.trim() && data.system === system && !!data.keepDecisions === keep, turnID);
+  if (turnID && endedWithoutAnswer(run.data.status)) {
+    reportEnded(run.id);
+    throw new Error(`This message reached the main agent, but its run ${run.data.status === "failed" ? "failed" : "was canceled"}. Check the conversation before you send it again.`);
+  }
   // An earlier attempt may have arrived before the choice changed. Never send a second copy, and never pretend it went to the new one.
-  if (selection && !sameSelection(run.data, selection))
-    throw new Error("This message already reached the main agent with an earlier model or account. Check the conversation before sending it again.");
+  if (selection && !sameSelection(run.data, selection)) throw new Error(ARRIVED_ELSEWHERE);
   return run;
 }
