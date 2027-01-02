@@ -46,16 +46,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           COMMIT: ${{ github.event.workflow_run.head_sha || inputs.commit || github.sha }}
         run: |
-          LAST=""
-          if gh release download server-latest --pattern server-update.json --dir "$RUNNER_TEMP"; then
-            LAST="$(node ci/server-package.mjs commit "$RUNNER_TEMP/server-update.json")"
-          fi
+          # Bricht ab, wenn der veröffentlichte Stand nicht lesbar ist.
+          LAST="$(node ci/server-package.mjs last)"
+          case "$LAST" in none|empty) LAST="" ;; esac
           MANUAL=(); [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || MANUAL=(--manual)
           node ci/next-check.mjs --commit "$COMMIT" "${MANUAL[@]}" --line server --last "$LAST"
 
   # Führt Code des Repos und seiner Pakete aus, deshalb ohne Schreibrecht und ohne Schlüssel.
   build:
-    name: Quelle und Web-App packen
+    name: Web-App packen
     needs: check
     if: needs.check.outputs.build == 'true'
     runs-on: ubuntu-latest
@@ -66,7 +65,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.check.outputs.commit }}
-          fetch-depth: 0 # alle Vorfahren stehen in der Beschreibung
           filter: blob:none
           sparse-checkout: |
             /*
@@ -82,7 +80,7 @@ jobs:
         run: |
           # apps/web/vite.config.ts schreibt diesen Commit in die App.
           GITHUB_SHA="$COMMIT" pnpm --filter @based/web build
-          node ci/server-package.mjs build --commit "$COMMIT" --web apps/web/dist --out "$RUNNER_TEMP/package"
+          node ci/server-package.mjs web --commit "$COMMIT" --web apps/web/dist --out "$RUNNER_TEMP/package"
       - uses: actions/upload-artifact@v4
         with:
           name: server-package
@@ -90,6 +88,8 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
+  # Die Quelle läuft auf dem Server als root. Sie entsteht hier neu aus dem Commit; aus build kommt nur die Web-App. Kein
+  # Paket wird installiert oder ausgeführt, nur Node und git.
   publish:
     name: Signieren und veröffentlichen
     needs: [check, build]
@@ -108,49 +108,39 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.check.outputs.commit }}
-          fetch-depth: 0
+          fetch-depth: 0 # alle Vorfahren stehen in der Beschreibung
           filter: blob:none
           sparse-checkout: |
             /*
             !/docs/design/screens/
           sparse-checkout-cone-mode: false
-      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
-      # Nur das Signierwerkzeug, ohne Installationsskripte.
-      - run: pnpm install --frozen-lockfile --ignore-scripts --filter @based/desktop
       - uses: actions/download-artifact@v4
         with:
           name: server-package
-          path: package
-      - name: Signieren
+          path: built
+      - name: Quelle und Beschreibung aus dem Commit
+        run: node ci/server-package.mjs describe --commit "$COMMIT" --in built --out package
+      - name: Signieren und prüfen
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-        run: pnpm --filter @based/desktop exec tauri signer sign "$GITHUB_WORKSPACE/package/manifest.json" > /dev/null
-      - name: Prüfen und veröffentlichen
+        run: node ci/server-package.mjs sign --out package
+      - name: Veröffentlichen
         run: |
-          # Prüft die Signatur mit dem öffentlichen Schlüssel der App, bevor etwas hinausgeht.
-          node ci/server-package.mjs seal --out package
-          (cd package && node -e '
-            const m = JSON.parse(require("fs").readFileSync("manifest.json", "utf8"));
-            for (const p of [m.source, m.web]) console.log(`${p.sha256}  ${p.name}`);
-          ' | sha256sum -c -)
-          if gh release view server-latest > /dev/null 2>&1; then
-            mkdir last
-            if gh release download server-latest --pattern server-update.json --dir last; then
-              LAST="$(node ci/server-package.mjs commit last/server-update.json)"
+          LAST="$(node ci/server-package.mjs last)"
+          case "$LAST" in
+            none)
+              gh release create server-latest --prerelease --latest=false --target "$COMMIT" --title "Server updates" \
+                --notes "Signed packages for updating your own Based server from the Mac app. See docs/server-update.md." ;;
+            empty) ;;
+            *)
               if ! git merge-base --is-ancestor "$LAST" "$COMMIT"; then
                 echo "::notice::$LAST ist neuer als dieser Stand, nichts veröffentlicht."
                 exit 0
-              fi
-            fi
-          else
-            gh release create server-latest --prerelease --latest=false --target "$COMMIT" --title "Server updates" \
-              --notes "Signed packages for updating your own Based server from the Mac app. See docs/server-update.md."
-          fi
+              fi ;;
+          esac
           # Erst die Archive, dann die Beschreibung: Sie nennt nie etwas, das noch fehlt.
           gh release upload server-latest --clobber "package/source-$COMMIT.tar.gz" "package/web-$COMMIT.tar.gz"
           gh release upload server-latest --clobber package/server-update.json

@@ -48,13 +48,15 @@ export async function checkForUpdates(opts: { interactive: boolean }) {
   if (checking) return;
   checking = true;
   let accepted = false;
-  // Danach der eigene Server; `true`, wenn er etwas zu sagen hatte.
-  const server = () => import("./serverUpdate.js").then((m) => m.offerServerUpdate(opts.interactive)).catch(() => false);
+  // Danach der eigene Server; `true`: er hat sich gemeldet, ein Satz: gehört mit in die Antwort.
+  const server = () => import("./serverUpdate.js").then((m) => m.offerServerUpdate(opts.interactive)).catch((): boolean | string => false);
+  const withNote = (text: string, note: boolean | string) => (typeof note === "string" ? `${text}\n\n${note}` : text);
   try {
     const { check } = await import("@tauri-apps/plugin-updater");
     const update = await check();
     if (!update) {
-      if (!(await server()) && opts.interactive) await showMessage(upToDateText(await appIdentity()), { title: "No update available" });
+      const note = await server();
+      if (note !== true && opts.interactive) await showMessage(withNote(upToDateText(await appIdentity()), note), { title: "No update available" });
       return;
     }
     if (!shouldOfferUpdate(update.version, declinedUpdates, opts.interactive)) { await server(); return; }
@@ -98,7 +100,9 @@ export async function checkForUpdates(opts: { interactive: boolean }) {
   } catch (e) {
     // Ohne Netz oder ohne signiertes Release still bleiben; nur auf ausdrückliche Nachfrage melden.
     // Wer „Install and Restart“ gedrückt hat, erfährt es auch bei der stillen Suche.
-    if (!accepted && (await server() || !opts.interactive)) return;
+    // Bei der Suche von Hand steht beides da: was mit dem Server ist und warum die App-Suche scheiterte.
+    const note = accepted ? false : await server();
+    if (!accepted && !opts.interactive) return;
     const message = e instanceof Error ? e.message : String(e);
     if (accepted) {
       await showMessage(`The update could not be installed: ${message}`, { title: "Update failed" });
@@ -112,11 +116,11 @@ export async function checkForUpdates(opts: { interactive: boolean }) {
         ? { kind: "unknown" } as const
         : await checkReleasesFallback(app.version, fetch, line.tagPrefix);
       const text = found.kind === "current" ? upToDateText(app) : fallbackText(app, found, line);
-      await showMessage(text, { title: found.kind === "newer" ? "Update available" : "Updates" });
+      await showMessage(withNote(text, note), { title: found.kind === "newer" ? "Update available" : "Updates" });
       return;
     }
     const app = await appIdentity().catch(() => undefined);
-    await showMessage(`Could not check for updates${app ? ` (you have ${app.name} ${app.version})` : ""}: ${message}`, { title: "Update failed" });
+    await showMessage(withNote(`Could not check for updates${app ? ` (you have ${app.name} ${app.version})` : ""}: ${message}`, note), { title: "Update failed" });
   } finally {
     checking = false;
   }

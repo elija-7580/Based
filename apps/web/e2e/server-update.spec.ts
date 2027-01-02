@@ -47,14 +47,19 @@ test.afterAll(async () => { await stopServer(); rmSync(dataDir, { recursive: tru
 class Remote {
   commit = OLD; active = false; step = ""; boots: string[] = [];
   last: object | undefined; problem: string | undefined; relation = "older"; configured = true;
+  app = "same"; interrupted = false; sending = false; protocol = 3;
+  /** Hält Antworten zurück, bis der Test sie freigibt. */
+  hold: Partial<Record<string, Promise<unknown>>> = {};
   readonly started: Record<string, string>[] = [];
-  answer = (env: Record<string, string>): object => {
+  answer = async (env: Record<string, string>): Promise<object> => {
+    const action = env.BASED_ACTION ?? "", wait = this.hold[action];
+    if (wait) { this.sending = action === "server-update-start"; await wait; this.sending = false; }
     if (env.BASED_ACTION === "server-update-start") { this.started.push(env); this.active = true; this.step = "backup"; return { ok: true, started: true }; }
     if (!this.configured) return { ok: true, configured: false };
     if (this.problem) return { ok: true, configured: true, target: "t", problem: this.problem };
-    const state = { layout: "source", commit: this.commit, date: this.commit === OLD ? 1798113600 : 1798880400, active: this.active, interrupted: false, step: this.step, boots: this.boots, ...(this.last ? { last: this.last } : {}) };
-    if (env.BASED_ACTION === "server-update-status") return { ok: true, configured: true, target: "t", server: state };
-    return { ok: true, configured: true, target: "t", packages: "ok", relation: this.relation, app: "same", offer: { commit: NEW, date: 1798880400, protocol: 3 }, server: state };
+    const state = { layout: "source", commit: this.commit, date: this.commit === OLD ? 1798113600 : 1798880400, active: this.active, interrupted: this.interrupted, step: this.step, boots: this.boots, ...(this.last ? { last: this.last } : {}) };
+    if (env.BASED_ACTION === "server-update-status") return { ok: true, configured: true, target: "t", server: state, ...(this.sending ? { sending: true } : {}) };
+    return { ok: true, configured: true, target: "t", packages: "ok", relation: this.relation, app: this.app, offer: { commit: NEW, date: 1798880400, protocol: this.protocol }, server: state };
   };
 }
 
@@ -94,6 +99,13 @@ async function open(page: Page, remote: Remote | undefined, theme: "light" | "da
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 30_000 });
 }
 
+const gate = () => { let go!: () => void; const wait = new Promise<void>((r) => { go = r; }); return { wait, go }; };
+/** Der Fokus ist in der Zeile geblieben, nicht auf der Seite verloren. */
+const focusInRow = (page: Page) => expect.poll(() => page.evaluate(() => {
+  const at = document.activeElement;
+  return at?.closest('[data-testid="server-update"]') ? "row" : at?.outerHTML.slice(0, 200);
+})).toBe("row");
+
 /** Nichts ragt über den Rand, in allen drei Größen. */
 async function shot(page: Page, name: string, theme: string) {
   for (const [width, height] of [[900, 600], [1728, 1000], [1280, 820]] as const) {
@@ -125,6 +137,7 @@ for (const theme of ["light", "dark"] as const) {
     await row.getByRole("button", { name: "Update server…" }).click();
     await page.getByRole("button", { name: "Update Server", exact: true }).click();
     await expect(page.getByTestId("server-update-step")).toHaveText("Saving your data");
+    await focusInRow(page);
     expect(remote.started.map((e) => [e.BASED_UPDATE_FROM, e.BASED_UPDATE_COMMIT])).toEqual([[OLD, NEW]]);
 
     // Der Server ist weg: kein Fehler, sondern das Update.
@@ -141,11 +154,18 @@ for (const theme of ["light", "dark"] as const) {
     // App zu und wieder auf: derselbe Stand, ohne neue Bestätigung.
     await page.reload();
     await expect(page.getByTestId("server-update-step")).toHaveText("Restarting and checking", { timeout: 30_000 });
+    let devicesLoaded = 0;
+    page.on("response", (r) => { if (r.ok() && new URL(r.url()).pathname.endsWith("/devices")) devicesLoaded++; });
     await startServer();
     Object.assign(remote, { commit: NEW, active: false, relation: "current", step: "clean", boots: [(await info()).boot], last: { state: "done", outcome: "updated", from: OLD, to: NEW, at: 1, reason: "-" } });
-    await expect(ask).toContainText("Your server now runs the version from Jan 2, 2027 (a41be07).", { timeout: 15_000 });
+    await expect(ask).toContainText("Your server now runs the version from Jan 2, 2027 (a41be07).", { timeout: 40_000 });
+    // Das Ergebnis kommt erst, wenn der Abgleich wieder steht, und alles, was den Server nicht erreicht hatte, ist neu geladen.
+    await expect(sync).toHaveAttribute("data-sync", "synced", { timeout: 1000 });
+    await expect.poll(() => devicesLoaded).toBeGreaterThan(0);
+    await expect(page.getByText("Could not load devices.")).toHaveCount(0);
     await shot(page, "done", theme);
     await page.getByRole("button", { name: "OK" }).click();
+    await focusInRow(page);
     await expect(row).toContainText("Jan 2, 2027 (a41be07). Up to date.");
     await expect(row.getByRole("button", { name: "Update server…" })).toHaveCount(0);
     await expect(sync).toHaveAttribute("data-sync", "synced", { timeout: 30_000 });
@@ -199,6 +219,74 @@ test("Server update: no button without access, for another server or without a s
   remote.configured = false;
   await row.getByRole("button", { name: "Check again" }).click();
   await expect(row).toHaveCount(0);
+});
+
+test("Server update: reopened while sending, the app keeps it and says when nothing arrived", async ({ page }) => {
+  const remote = new Remote(), sent = gate();
+  await open(page, remote);
+  remote.hold["server-update-start"] = sent.wait;
+  await page.getByRole("button", { name: "Update server…" }).click();
+  await expect(page.getByTestId("prompt-text")).toContainText("Keep Based open until the new version is sent.");
+  await page.getByRole("button", { name: "Update Server", exact: true }).click();
+  const step = page.getByTestId("server-update-step"), row = page.getByTestId("server-update");
+  await expect(step).toHaveText("Sending the new version");
+  await expect(row).toContainText("Keep Based open until the new version is sent.");
+  await shot(page, "sending", "light");
+  await page.reload();
+  await expect(step).toHaveText("Sending the new version", { timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Update server…" })).toHaveCount(0);
+  remote.sending = false; // abgebrochen: am Server kam nichts an
+  await expect(page.getByTestId("prompt-text")).toContainText("wasn’t sent completely, so nothing changed", { timeout: 15_000 });
+  await page.getByRole("button", { name: "OK" }).click();
+  await expect(page.getByRole("button", { name: "Update server…" })).toBeVisible();
+  sent.go();
+});
+
+test("Server update: one question only, whatever else asks or ends meanwhile", async ({ page }) => {
+  const remote = new Remote(), search = gate();
+  await open(page, remote, "light", true); // stille Suche 5 s nach dem Start
+  const ask = page.getByTestId("prompt-text"), button = page.getByRole("button", { name: "Update server…" });
+  await expect(button).toBeVisible();
+  await button.dblclick();
+  await expect(ask).toBeVisible();
+  remote.hold["server-update-check"] = search.wait;
+  await page.waitForTimeout(6000);
+  await page.getByRole("button", { name: "Update Server", exact: true }).click();
+  await expect(page.getByTestId("server-update-step")).toHaveText("Saving your data");
+  search.go();
+  await page.waitForTimeout(1000);
+  await expect(ask).toHaveCount(0);
+  await expect(page.getByTestId("server-update-step")).toHaveText("Saving your data");
+  expect(remote.started).toHaveLength(1);
+});
+
+test("Server update: the row keeps its place while checking, and an interrupted update says what comes first", async ({ page }) => {
+  const remote = new Remote(), search = gate();
+  remote.interrupted = true;
+  await open(page, remote);
+  const row = page.getByTestId("server-update");
+  await expect(row).toContainText("first puts back the version from Dec 24, 2026 (3f9c2d1)");
+  await shot(page, "interrupted", "light");
+  remote.interrupted = false;
+  remote.hold["server-update-check"] = search.wait;
+  await page.reload();
+  await expect(row).toContainText("Checking…", { timeout: 30_000 });
+  await shot(page, "checking", "light");
+  const before = (await row.boundingBox())!.height;
+  search.go();
+  await expect(row).toContainText("is available");
+  expect(Math.abs((await row.boundingBox())!.height - before)).toBeLessThan(24);
+});
+
+test("Server update: when only a newer app helps, the row leads to the app update", async ({ page }) => {
+  const remote = new Remote();
+  remote.protocol = 99;
+  await open(page, remote);
+  const row = page.getByTestId("server-update");
+  await expect(row).toContainText("Update Based first.");
+  await shot(page, "app-first", "light");
+  await row.getByRole("button", { name: "Update Based…" }).click();
+  await expect(page.getByTestId("prompt-text")).toContainText("Could not check for updates", { timeout: 15_000 });
 });
 
 test("Server update is not offered in the browser", async ({ page }) => {

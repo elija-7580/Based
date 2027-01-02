@@ -2,40 +2,49 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Den eigenen Server aus der Mac-App aktualisieren (docs/server-update.md). Prüfen, Übertragen und Starten macht
-// apps/desktop/sidecar/server-update über ssh; hier stehen Angebot, Rückfrage, Fortschritt und Ergebnis.
-// Angeboten wird nur, wenn der Server hinter ssh nachweislich der verbundene ist (Kennung seines Starts).
+// apps/desktop/sidecar/server-update über ssh; hier stehen Angebot, Rückfrage, Fortschritt und Ergebnis (Texte in
+// serverUpdateText.ts). Angeboten wird nur, wenn der Server hinter ssh nachweislich der verbundene ist (Kennung seines
+// Starts).
 import { MAX_SYNC_PROTOCOL } from "@based/sync";
 import { DESKTOP_PREVIEW, isPageWindow, isTauri } from "../desktop.js";
 import { askUser, showMessage } from "../shell/prompts.js";
 import { syncConfig } from "../shell/storage.js";
-import { SERVER_UPDATE_KEY, SERVER_UPDATE_MAX_MS } from "../shell/syncText.js";
+import { SERVER_UPDATE_KEY, SERVER_UPDATE_MAX_MS, SERVER_UPDATE_SENDING } from "../shell/syncText.js";
 import { localServer } from "./localServer.js";
 import { syncAgain } from "./preUpdate.js";
+import { askText, type Check, NO_RESULT, NOT_SENT, problemText, resultText, type ServerState } from "./serverUpdateText.js";
 
 const KNOWN_KEY = "based.serverUpdateKnown";
+/** Adresse des Servers, für den dieser Mac ein Update-Ziel kennt: Dann hält die Zeile ihren Platz, bis die Antwort da ist. */
+const SET_UP_KEY = "based.serverUpdateSetUp";
 const POLL_MS = 6000;
 /** Nach „Later“ fragt die stille Suche so lange nicht wieder; main bekommt oft mehrere Stände am Tag. */
 const ASK_AGAIN_MS = 24 * 3_600_000;
 const INFO_MS = 10_000;
+/** Nach dem Neustart höchstens so lange auf den Abgleich warten, je Versuch und mit dieser Pause dazwischen. */
+const SYNC_LIMIT_MS = 30_000;
+const SYNC_MS = 9000;
+const SYNC_AGAIN_MS = 1000;
 
-interface Last { state: "running" | "done" | "failed"; outcome: string; from: string; to: string; at: number; reason: string }
-export interface ServerState { layout: "source" | "package" | "missing"; commit: string; date?: number; active: boolean; interrupted: boolean; step: string; boots: string[]; last?: Last }
-interface Offer { commit: string; date: number; protocol: number }
-export interface Check {
-  ok: boolean; configured?: boolean; target?: string; problem?: string; unchanged?: boolean; packages?: "ok" | "none" | "invalid" | "unreachable";
-  relation?: "older" | "current" | "unknown"; app?: "same" | "newer" | "older" | "unknown"; offer?: Offer; server?: ServerState;
+export interface ServerUpdateView {
+  phase: "idle" | "checking" | "starting" | "running"; check?: Check; /** Ist der Server hinter ssh der verbundene? */ same?: boolean; step?: string;
+  /** Zählt zu Ende gegangene Updates: Was den Server schon gefragt hatte, lädt danach neu. */ finished: number;
+  /** Zählt Stellen, an denen der Knopf unter dem Fokus verschwindet: Die Zeile nimmt ihn dann. */ moved: number;
 }
-export interface ServerUpdateView { phase: "idle" | "checking" | "starting" | "running"; check?: Check; /** Ist der Server hinter ssh der verbundene? */ same?: boolean; step?: string }
 interface Known { url: string; target: string; commit: string; laterAt?: number }
 
-let view: ServerUpdateView = { phase: "idle" };
+let view: ServerUpdateView = { phase: "idle", finished: 0, moved: 0 };
 const listeners = new Set<() => void>();
-const set = (next: ServerUpdateView) => { view = next; listeners.forEach((f) => f()); };
+const set = (change: Partial<ServerUpdateView>) => { view = { ...view, ...change }; listeners.forEach((f) => f()); };
+/** Nach einem `await` neu gelesen: inzwischen kann sich die Phase geändert haben. */
+const phase = (): ServerUpdateView["phase"] => view.phase;
 
 const known = (): Known | undefined => {
   try { return JSON.parse(localStorage.getItem(KNOWN_KEY) ?? "") as Known; } catch { return undefined; }
 };
 const remember = (value: Known) => localStorage.setItem(KNOWN_KEY, JSON.stringify(value));
+/** Hat dieser Mac für den verbundenen Server ein Update-Ziel (nach der letzten Antwort)? */
+export const setUp = (): boolean => { const url = syncConfig.get()?.url; return !!url && localStorage.getItem(SET_UP_KEY) === url; };
 
 export const supported = () => isTauri() && !isPageWindow() && !DESKTOP_PREVIEW;
 const run = (action: Parameters<ReturnType<typeof localServer>["serverUpdate"]>[0], env?: Record<string, string>) =>
@@ -58,64 +67,48 @@ export function canUpdate({ check, same }: ServerUpdateView): boolean {
   return !!same && check?.relation === "older" && check.server?.layout === "source" && !check.server.active && (check.offer?.protocol ?? Infinity) <= MAX_SYNC_PROTOCOL;
 }
 
-const DATE = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" });
-export const versionText = (commit: string, date?: number): string => (date ? `${DATE.format(date * 1000)} (${commit.slice(0, 7)})` : commit.slice(0, 7) || "unknown version");
-
-const named = (commit: string, date?: number): string => (date ? `the version from ${versionText(commit, date)}` : `version ${versionText(commit)}`);
-
-const PROBLEMS: Record<string, string> = {
-  unreachable: "This Mac couldn’t reach the server over SSH. Check your network and that the server is on.",
-  "host-key": "This Mac doesn’t recognize the server’s SSH key. Connect once with ssh in Terminal and check the key.",
-  denied: "The server refused this Mac’s SSH key. Check that ssh works in Terminal without a password.",
-  "needs-root": "The SSH user on the server needs to be root or use sudo without a password.",
-  "config-invalid": "The server update settings on this Mac aren’t valid. Check ~/.config/based/update.env.",
-  "package-invalid": "The update couldn’t be verified, so Based didn’t use it.",
-  "package-unreachable": "The update couldn’t be downloaded. Check your internet connection.",
-  busy: "Another update or restore is already running on the server.",
-  changed: "The server or the available update changed in the meantime. Check again.",
-  layout: "This server can’t be updated from here.",
-  space: "There isn’t enough free space on the server.",
+interface Marker { at: number; from: string; to: string; date?: number; /** zuletzt gesehener Schritt */ step: string; /** Zeit des Ergebnisses, das vorher auf dem Server lag */ before: number }
+const clear = () => localStorage.removeItem(SERVER_UPDATE_KEY);
+const mark = (m: Marker) => localStorage.setItem(SERVER_UPDATE_KEY, [m.at, m.from, m.to, m.date ?? 0, m.step, m.before].join("|"));
+const marker = (): Marker => {
+  const [at, from = "", to = "", date, step = "", before] = (localStorage.getItem(SERVER_UPDATE_KEY) ?? "").split("|");
+  return { at: Number(at), from, to, date: Number(date) || undefined, step, before: Number(before) || 0 };
 };
-export const problemText = (code: string | undefined): string => PROBLEMS[code ?? ""] ?? "The server couldn’t be checked. Try again later.";
-
-export const STEPS: Record<string, string> = {
-  start: "Getting ready", backup: "Saving your data", prepare: "Preparing the new version", build: "Building the new version", restart: "Restarting and checking", clean: "Finishing up",
-};
-
-/** Der Stand in einem Satz für die Zeile in den Einstellungen; `undefined`: nichts zeigen. */
-export function checkText({ check, same }: ServerUpdateView): { text: string; problem?: string } | undefined {
-  if (!check?.configured) return undefined;
-  if (check.problem || !check.server) return { text: problemText(check.problem), problem: "Can’t check" };
-  const { server, offer } = check, now = versionText(server.commit, server.date);
-  if (!same) return { text: "The server in this Mac’s update settings isn’t confirmed to be the one Based is connected to, so there is no update here." };
-  if (server.layout === "package") return { text: "This server was installed from the release package. Update it on the server with ./upgrade.sh." };
-  if (server.layout === "missing") return { text: "There is no Based server in the folder from this Mac’s update settings." };
-  const broken = server.interrupted ? { problem: "Interrupted" } : server.last?.outcome === "down" ? { problem: "Needs attention" } : {};
-  const older = check.app === "older" ? " Your server is newer than this app. Update Based too." : "";
-  if (!offer) return { text: `${now}. ${check.packages === "invalid" ? "The available update couldn’t be verified, so Based won’t use it." : check.packages === "none" ? "There are no server updates to download yet." : "Couldn’t look for updates. Check your internet connection."}`, ...broken };
-  if (check.relation === "current") return { text: `${now}. Up to date.${older}`, ...broken };
-  if (check.relation !== "older") return { text: `${now}. This version isn’t in the list of published versions. It may be newer or your own build, so Based offers no update.`, ...broken };
-  if (offer.protocol > MAX_SYNC_PROTOCOL) return { text: `${now}. The new server version needs a newer Based app. Update Based first.`, ...broken };
-  return { text: `${now}. The version from ${versionText(offer.commit, offer.date)} is available.${older}`, ...broken };
+/** Ein Schritt, den der Server gemeldet hat. Die Frist beginnt neu, sobald die Übertragung vorbei ist. */
+function reached(step: string): void {
+  const m = marker();
+  if (m.to && m.step !== step) mark({ ...m, step, at: m.step === SERVER_UPDATE_SENDING ? Date.now() : m.at });
+  set({ phase: "running", step });
 }
 
-const clear = () => localStorage.removeItem(SERVER_UPDATE_KEY);
-const mark = (from: string, to: string, date?: number) => localStorage.setItem(SERVER_UPDATE_KEY, [Date.now(), from, to, date ?? 0].join("|"));
-const marker = () => {
-  const [at, , to = "", date] = (localStorage.getItem(SERVER_UPDATE_KEY) ?? "").split("|");
-  return { at: Number(at), to, date: Number(date) || undefined };
-};
+/** Erst wenn der Abgleich wieder steht, ist das Update für die App vorbei: sonst stünde kurz „Offline“ da. */
+async function connectedAgain(): Promise<void> {
+  const pause = (ms: number) => new Promise<false>((r) => setTimeout(() => r(false), ms));
+  const until = Date.now() + SYNC_LIMIT_MS;
+  while (Date.now() < until) {
+    if (await Promise.race([syncAgain().catch(() => false), pause(SYNC_MS)])) return;
+    await pause(SYNC_AGAIN_MS);
+  }
+}
 
-/** Was aus dem Update wurde; gefragt wird nur, wenn auf dem Server keines mehr läuft. */
-function resultText(server: ServerState, to: string, date?: number): { title: string; text: string } {
-  const last = server.last?.to === to ? server.last : undefined;
-  if (server.interrupted) return { title: "Server update interrupted", text: "The update was interrupted. Start it again in Settings, Sync & server: Based first puts the old version back and then updates." };
-  if (server.commit === to) return { title: "Server updated", text: `Your server now runs ${named(to, date)}.` };
-  if (last?.outcome === "down") return { title: "Server update failed", text: "Your server needs attention. Neither the new nor the old version started. Your data was saved on the server before the update; update.log in the server folder has the details." };
-  if (last?.outcome === "returned") return { title: "Server not updated", text: "The new version didn’t start correctly, so your server went back to the version from before. Your data is unchanged." };
-  if (last?.state !== "failed") return { title: "Server not updated", text: "The update didn’t start. Your server runs the version from before." };
-  const why = last.reason === "space" ? `${PROBLEMS.space} ` : last.reason === "settings" ? "The new version needs a setting that is missing in the server’s .env file. update.log in the server folder names it. " : "";
-  return { title: "Server not updated", text: `The update didn’t finish. ${why}Your server kept running the old version.` };
+async function finish(server: ServerState): Promise<void> {
+  const { to, date, step, before } = marker();
+  const arrived = server.commit === to || (server.last?.to === to && server.last.at !== before);
+  const result = step === SERVER_UPDATE_SENDING && !arrived ? NOT_SENT : resultText(server, to, date, before);
+  const runs = server.commit === to || (!server.interrupted && server.last?.outcome !== "down");
+  if (result !== NOT_SENT && runs) {
+    set({ phase: "running", step: "clean" });
+    await connectedAgain();
+  }
+  clear();
+  set({ phase: "idle", finished: view.finished + 1 });
+  void serverUpdates.refresh();
+  await tell(result);
+}
+/** Ergebnis zeigen; danach gehört der Fokus der Zeile, der Knopf von vorher ist weg. */
+async function tell({ title, text }: { title: string; text: string }): Promise<void> {
+  await showMessage(text, { title });
+  set({ moved: view.moved + 1 });
 }
 
 let watching = false;
@@ -123,25 +116,17 @@ let watching = false;
 async function watch(): Promise<void> {
   if (watching) return;
   watching = true;
-  const { at, to, date } = marker();
   try {
     for (;;) {
       const now = await run("server-update-status");
-      if (now?.server && !now.server.active) {
-        clear();
-        syncAgain();
-        set({ phase: "idle" });
-        const { title, text } = resultText(now.server, to, date);
-        void serverUpdates.refresh();
-        await showMessage(text, { title });
-        return;
-      }
-      if (now?.server) set({ ...view, phase: "running", step: now.server.step });
-      if (!(Date.now() - at < SERVER_UPDATE_MAX_MS)) {
+      if (now?.server?.active) reached(now.server.step);
+      else if (now?.sending) set({ phase: "starting" });
+      else if (now?.server) return await finish(now.server);
+      else set({ phase: "running", step: "wait" });
+      if (!(Date.now() - marker().at < SERVER_UPDATE_MAX_MS)) {
         clear();
         set({ phase: "idle" });
-        await showMessage("Based couldn’t find out how the update ended. Open Settings, Sync & server to check the server again.", { title: "Server update" });
-        return;
+        return await tell(NO_RESULT);
       }
       await new Promise((r) => setTimeout(r, POLL_MS));
     }
@@ -152,51 +137,69 @@ async function watch(): Promise<void> {
 
 /** Nach dem Öffnen der App: ein begonnenes Update weiter verfolgen. */
 export function resumeServerUpdate(): void {
-  if (!supported() || !marker().to) return;
-  set({ phase: "running" });
+  const { to, step } = marker();
+  if (!supported() || !to) return;
+  set(step === SERVER_UPDATE_SENDING ? { phase: "starting" } : { phase: "running", step: step || "wait" });
   void watch();
 }
 
 async function start(check: Check): Promise<void> {
   const offer = check.offer!, server = check.server!;
-  set({ ...view, phase: "starting" });
+  // Schon vor der Übertragung merken: Wird die App jetzt neu geladen oder beendet, weiß sie danach davon.
+  mark({ at: Date.now(), from: server.commit, to: offer.commit, date: offer.date, step: SERVER_UPDATE_SENDING, before: server.last?.at ?? 0 });
+  set({ phase: "starting", check });
   const r = await run("server-update-start", { BASED_UPDATE_COMMIT: offer.commit, BASED_UPDATE_FROM: server.commit });
-  // Riss die Verbindung nach der Übergabe ab, weiß nur der Server, ob es läuft.
-  if (!r?.ok && r?.problem !== "unreachable") {
-    set({ ...view, phase: "idle" });
-    await showMessage(problemText(r?.problem), { title: "Server not updated" });
-    return;
+  // Riss die Verbindung ab, weiß nur der Server, ob es läuft.
+  if (r?.ok) reached("start");
+  if (r?.ok || r?.problem === "unreachable") return void watch();
+  clear();
+  set({ phase: "idle" });
+  if (r?.problem === "busy") {
+    // Läuft dort schon ein Update, zeigt die Zeile dessen Fortschritt; gescheitert ist dann nichts.
+    await refreshing;
+    await serverUpdates.refresh();
+    if (phase() === "running") return;
   }
-  mark(server.commit, offer.commit, offer.date);
-  set({ ...view, phase: "running", step: "start" });
-  void watch();
+  await tell({ title: "Server not updated", text: problemText(r?.problem) });
 }
 
-/** Der einzige Weg zum Start: Rückfrage mit alter und neuer Version, dann genau dieser Wechsel. */
+let asking = false;
+/** Der einzige Weg zum Start: höchstens eine Rückfrage mit alter und neuer Version, dann genau dieser Wechsel. */
 export async function askAndUpdate(): Promise<void> {
   const { check } = view;
-  if (view.phase !== "idle" || !canUpdate(view) || !check?.offer || !check.server) return;
-  const yes = await askUser([
-    `Your server runs ${named(check.server.commit, check.server.date)}. Based updates it to ${named(check.offer.commit, check.offer.date)}.`,
-    "Your data is saved on the server first. This takes a few minutes, and the server is briefly away while it restarts. If the new version doesn’t start, the old one comes back.",
-    "You can keep working or close Based meanwhile.",
-  ].join("\n\n"), { title: "Update your server?", okLabel: "Update Server", cancelLabel: "Later" });
-  if (yes) return start(check);
-  const before = known();
-  if (before) remember({ ...before, laterAt: Date.now() });
+  if (asking || view.phase !== "idle" || !canUpdate(view) || !check?.offer || !check.server) return;
+  asking = true;
+  const yes = await askUser(askText(check.server, check.offer), { title: "Update your server?", okLabel: "Update Server", cancelLabel: "Later" })
+    .finally(() => { asking = false; });
+  if (!yes) {
+    const before = known();
+    if (before) remember({ ...before, laterAt: Date.now() });
+    return;
+  }
+  set({ moved: view.moved + 1 });
+  // Bei offener Rückfrage kann anderswo ein Update begonnen haben oder eine Suche zu Ende gegangen sein.
+  if (phase() === "starting" || phase() === "running") return;
+  const same = view.check?.offer?.commit === check.offer.commit && view.check.server?.commit === check.server.commit;
+  if (phase() === "idle" && !(canUpdate(view) && same)) return tell({ title: "Server not updated", text: problemText("changed") });
+  void start(check);
 }
 
 let refreshing: Promise<void> | undefined;
 async function load(env: Record<string, string>): Promise<void> {
-  const before = view;
-  set({ ...view, phase: "checking" });
+  const url = syncConfig.get()?.url ?? "";
+  set({ phase: "checking" });
   const check = await run("server-update-check", { BASED_UPDATE_APP: __BASED_COMMIT__, ...env });
-  if (!check || check.unchanged) return set({ ...before, phase: "idle" });
-  const same = await sameServer(check);
+  if (check?.configured) localStorage.setItem(SET_UP_KEY, url);
+  else if (check?.configured === false) localStorage.removeItem(SET_UP_KEY);
+  const same = check && !check.unchanged ? await sameServer(check) : false;
+  // Wurde inzwischen ein Update bestätigt, gehört die Anzeige ihm.
+  if (phase() !== "checking") return;
+  if (!check) return set({ phase: "idle", ...(!view.check && setUp() ? { check: { ok: false, configured: true } } : {}) });
+  if (check.unchanged) return set({ phase: "idle" });
   const last = check.server?.last;
   if (!same || !check.server?.active || !last) return set({ phase: "idle", check, same });
   // Von einem anderen Mac oder aus dem Terminal gestartet: hier genauso verfolgen.
-  mark(last.from, last.to, check.offer?.commit === last.to ? check.offer.date : undefined);
+  mark({ at: Date.now(), from: last.from, to: last.to, date: check.offer?.commit === last.to ? check.offer.date : undefined, step: check.server.step, before: 0 });
   set({ phase: "running", check, same, step: check.server.step });
   void watch();
 }
@@ -205,19 +208,33 @@ export const serverUpdates = {
   subscribe(f: () => void): () => void { listeners.add(f); return () => { listeners.delete(f); }; },
   get: (): ServerUpdateView => view,
   /** Nachsehen, was läuft und was es gibt; ein laufendes Update stört das nicht. */
-  refresh(env: Record<string, string> = {}): Promise<void> {
-    if (!supported() || !syncConfig.get() || (view.phase !== "idle" && !refreshing)) return Promise.resolve();
-    return (refreshing ??= load(env).finally(() => { refreshing = undefined; }));
+  async refresh(env: Record<string, string> = {}): Promise<void> {
+    if (refreshing) {
+      await refreshing;
+      // Die stille Suche bringt ohne Neues keinen Stand mit; die Einstellungen brauchen einen.
+      if (view.check || env.BASED_UPDATE_KNOWN !== undefined) return;
+    }
+    if (!supported() || !syncConfig.get() || view.phase !== "idle") return;
+    refreshing = load(env).finally(() => { refreshing = undefined; });
+    return refreshing;
   },
 };
 
-/** Nach der Suche nach einem App-Update. `true`: Der Server hatte etwas zu melden, mehr Meldungen braucht es nicht. */
-export async function offerServerUpdate(interactive: boolean): Promise<boolean> {
-  if (!supported() || view.phase !== "idle") return false;
+/**
+ * Nach der Suche nach einem App-Update. `true`: Der Server hat sich selbst gemeldet, mehr braucht es nicht. Ein Satz:
+ * was bei der Suche von Hand zum Server dazugehört.
+ */
+export async function offerServerUpdate(interactive: boolean): Promise<boolean | string> {
+  if (!supported()) return false;
+  if (asking) return true;
+  if (view.phase === "starting" || view.phase === "running") return interactive ? "Your server is being updated right now." : false;
   const before = known();
   if (!interactive && Date.now() - (before?.laterAt ?? 0) < ASK_AGAIN_MS) return false;
   await serverUpdates.refresh(interactive ? {} : { BASED_UPDATE_KNOWN: before && before.url === syncConfig.get()?.url ? before.commit : "" });
-  if (!canUpdate(view)) return false;
-  await askAndUpdate();
-  return true;
+  if (asking) return true;
+  if (canUpdate(view)) {
+    await askAndUpdate();
+    return true;
+  }
+  return interactive && view.check?.configured && (view.check.problem || !view.check.server) ? `Your server couldn’t be checked. ${problemText(view.check.problem)}` : false;
 }

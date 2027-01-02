@@ -7,8 +7,13 @@ import { test } from "node:test";
 import { parseUpdateEnv, readTarget } from "../sidecar/server-update/config.mjs";
 import { verifyMinisign } from "../sidecar/server-update/minisign.mjs";
 import { fetchManifest, openManifest, PUBLIC_KEY, relation } from "../sidecar/server-update/package.mjs";
-import { SSH_OPTIONS } from "../sidecar/server-update/remote.mjs";
+import { reason, SSH_OPTIONS } from "../sidecar/server-update/remote.mjs";
 import { confirmed, envelope, folder, manifest, NEW, OLD, OLDEST, OTHER, part, rig, sha, signer, SOURCE, WEB } from "./server-update-rig.mjs";
+
+async function appears(file) {
+  for (let i = 0; i < 500 && !existsSync(file); i++) await new Promise((f) => setTimeout(f, 20));
+  assert.ok(existsSync(file), file);
+}
 
 test("Einstellungen: dieselbe Datei wie scripts/update.sh, ohne sie auszuführen", () => {
   assert.deepEqual(parseUpdateEnv("# Server\nexport BASED_UPDATE_HOST=root@my-server   # ssh\nBASED_UPDATE_DIR='/srv/based'\nBASED_UPDATE_WEB_URL=https://x\n"), { host: "root@my-server", dir: "/srv/based" });
@@ -234,6 +239,92 @@ test("Wiederaufnahme: ein abgebrochenes Update ist als solches zu sehen und läs
   writeFileSync(join(r.server, ".update-progress"), `running build - ${OLD} ${NEW} 1798880000 -\n`);
   const c = await r.run("server-update-check");
   assert.deepEqual([c.server.commit, c.server.active, c.server.interrupted, c.relation], [OLD, false, true, "older"]);
+  assert.equal((await r.run("server-update-start", confirmed)).started, true);
+});
+
+test("Zustand: bricht das Skript erst nach dem geprüften Start ab, gilt das Update als fertig", async (t) => {
+  const r = await rig(t);
+  writeFileSync(join(r.server, "src/.deployed-commit"), NEW);
+  writeFileSync(join(r.server, ".update-progress"), `running clean - ${OLD} ${NEW} 1798880000 -\n`);
+  const after = (await r.run("server-update-status")).server;
+  assert.deepEqual([after.interrupted, after.active, after.commit, after.last.state, after.last.outcome], [false, false, NEW, "done", "updated"]);
+  // Mit .update-running war der neue Stand noch nicht geprüft.
+  writeFileSync(join(r.server, ".update-running"), `${OLD} based\n`);
+  assert.equal((await r.run("server-update-status")).server.interrupted, true);
+});
+
+test("Aktualisieren: ein nicht beschreibbarer Ordner ist kein abgelehnter Zugang", { skip: process.getuid?.() === 0 }, async (t) => {
+  const r = await rig(t);
+  chmodSync(r.server, 0o555);
+  const answer = await r.run("server-update-start", confirmed);
+  chmodSync(r.server, 0o755);
+  assert.deepEqual(answer, { ok: false, problem: "not-writable" });
+});
+
+test("Aktualisieren: ein voller Datenträger heißt so, egal an welcher Stelle, und der alte Stand der Anzeige bleibt", async (t) => {
+  const r = await rig(t);
+  const before = `done clean updated ${OLDEST} ${OLD} 1798700000 -\n`;
+  writeFileSync(join(r.server, ".update-progress"), before);
+  for (const tool of ["cp", "mktemp"]) {
+    // Nur im Ordner des Servers: Der Befehl davor braucht mktemp für seinen eigenen Ordner.
+    r.script(tool, `case "$*" in *.app-update.*) echo "${tool}: No space left on device" >&2; exit 1 ;; esac\nexec /usr/bin/env PATH=/usr/bin:/bin ${tool} "$@"`);
+    assert.deepEqual(await r.run("server-update-start", confirmed), { ok: false, problem: "space" }, tool);
+    rmSync(join(r.bin, tool));
+  }
+  assert.equal(readFileSync(join(r.server, ".update-progress"), "utf8"), before);
+  assert.deepEqual(readdirSync(r.server).filter((f) => f.startsWith(".app-update")), []);
+});
+
+test("Aktualisieren: startet der Auftrag im Hintergrund nicht, steht das sofort da und ein neuer Versuch geht", async (t) => {
+  const r = await rig(t);
+  for (const name of ["systemd-run", "setsid"]) r.script(name, "exit 1");
+  assert.deepEqual(await r.run("server-update-start", confirmed), { ok: false, problem: "not-started" });
+  const now = (await r.run("server-update-status")).server;
+  assert.deepEqual([now.active, now.interrupted, now.last, now.commit], [false, false, undefined, OLD]);
+  assert.deepEqual(readdirSync(r.server).filter((f) => f.startsWith(".app-update")), []);
+  r.script("systemd-run", `while [ "\${1#-}" != "$1" ]; do shift; done\n"$@" </dev/null >/dev/null 2>&1 &`);
+  r.script("setsid", 'exec "$@"');
+  assert.equal((await r.run("server-update-start", confirmed)).started, true);
+});
+
+test("Gründe: nur eine Absage von ssh selbst heißt abgelehnt", () => {
+  assert.equal(reason(255, "me@box: Permission denied (publickey)."), "denied");
+  assert.equal(reason(1, "mktemp: failed to create directory: Permission denied"), "failed");
+  assert.equal(reason(1, "tar: job.sh: Cannot write: No space left on device"), "space");
+  assert.equal(reason(255, "Connection closed"), "unreachable");
+});
+
+test("Übertragung: solange sie läuft, steht das da, und eine zweite beginnt nicht", async (t) => {
+  const r = await rig(t);
+  writeFileSync(join(r.dir, "slow"), "");
+  const first = r.run("server-update-start", confirmed);
+  await appears(join(r.dir, "sending"));
+  assert.equal((await r.run("server-update-status")).sending, true);
+  assert.equal((await r.run("server-update-check")).sending, true);
+  assert.deepEqual(await r.run("server-update-start", confirmed), { ok: false, problem: "busy" });
+  rmSync(join(r.dir, "slow"));
+  assert.deepEqual(await first, { ok: true, started: true });
+  assert.equal((await r.run("server-update-status")).sending, undefined);
+});
+
+test("Übertragung: endet die App, endet auch sie; auf dem Server ist nichts geändert und ein neuer Versuch geht", async (t) => {
+  const r = await rig(t);
+  let parent = 100;
+  writeFileSync(join(r.dir, "slow"), "");
+  const first = r.run("server-update-start", confirmed, {}, { parent: () => parent, parentMs: 20 });
+  await appears(join(r.dir, "sending"));
+  parent = 1;
+  assert.equal((await first).ok, false);
+  const now = await r.run("server-update-status");
+  assert.deepEqual([now.sending, now.server.active, now.server.commit, now.server.last], [undefined, false, OLD, undefined]);
+  rmSync(join(r.dir, "slow"));
+  assert.equal((await r.run("server-update-start", confirmed)).started, true);
+});
+
+test("Übertragung: ein Vermerk von einem Prozess, den es nicht mehr gibt, sperrt nichts", async (t) => {
+  const r = await rig(t);
+  writeFileSync(join(r.home, ".config/based/.server-update-sending"), "999999999 1798880000000\n");
+  assert.equal((await r.run("server-update-status")).sending, undefined);
   assert.equal((await r.run("server-update-start", confirmed)).started, true);
 });
 

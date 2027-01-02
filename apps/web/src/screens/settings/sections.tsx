@@ -28,6 +28,7 @@ import { askableAddress, inspectWorkspace, joinTarget } from "../../shell/join.j
 import { canPasteLink, PairingCode, ScanPairing, useInvitation, usePairing } from "../Pairing.js";
 import { LocalSyncAction, SyncAgentActions } from "../../desktop/SyncActions.js";
 import { localServer } from "../../desktop/localServer.js";
+import { serverUpdates } from "../../desktop/serverUpdate.js";
 import { WebDevices } from "../../desktop/TailnetGroup.js";
 import { isInvitation, linkLike, parsePairingLink, typingLink } from "../../shell/pairing.js";
 import { deviceDenied } from "../../shell/syncProblem.js";
@@ -140,6 +141,8 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   // Der eigene lokale Server der Mac-App: Kopplung und Geräte stehen dort unter „This computer“, nicht zweimal.
   const own = useSyncExternalStore(localServer().subscribe, localServer().getState);
   const ownLocal = own.status === "running" && !!saved && own.url === saved.url;
+  // Nach einem Server-Update fragt alles hier neu, was den Server währenddessen nicht erreicht hat.
+  const updates = useSyncExternalStore(serverUpdates.subscribe, () => serverUpdates.get().finished);
   const [url, setURL] = useState(saved?.url ?? "");
   const [token, setToken] = useState("");
   // Von Hand ins Token-Feld geschrieben: das Feld bleibt dann stehen, auch wenn es ein Kopplungs-Ticket („bdp_…“) ist.
@@ -415,9 +418,9 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       {setup.dialogs}
       {/* Stand der Sicherungen (26.12.2026): gleich unter der Verbindung, damit ein Fehlschlag auffällt. Der eigene lokale
           Server zeigt seine Sicherungen unter „This computer“. */}
-      {saved && !denied && !ownLocal && (!/^bd[omulr]_/.test(saved.token) || (account?.session && account.manage)) ? <BackupStatusRow key={"backups" + saved.url + saved.token} server={saved} /> : null}
+      {saved && !denied && !ownLocal && (!/^bd[omulr]_/.test(saved.token) || (account?.session && account.manage)) ? <BackupStatusRow key={"backups" + updates + saved.url + saved.token} server={saved} /> : null}
       {saved && !ownLocal && !isMemberSession(saved) && isTauri() ? <ServerUpdateRow /> : null}
-      {saved && !/^bd[mulr]_/.test(saved.token) ? <AccountGroup key={saved.url} server={saved} companyRevision={companyRevision} onInfo={(info, from) => { setKnown({ session: sessionKey(from), info }); setAccountRevision((n) => n + 1); }} denied={denied}
+      {saved && !/^bd[mulr]_/.test(saved.token) ? <AccountGroup key={updates + saved.url} server={saved} companyRevision={companyRevision} onInfo={(info, from) => { setKnown({ session: sessionKey(from), info }); setAccountRevision((n) => n + 1); }} denied={denied}
         onSession={async (token) => {
           // Die Antwort gilt der Anmeldung, aus der heraus gefragt wurde: nicht zu einem getrennten Server zurückkehren und
           // keine neuere Anmeldung am selben ersetzen.
@@ -428,12 +431,12 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       {saved && !denied && (!/^bd[omulr]_/.test(saved.token) || (account?.session && account.manage)) ? <>
         {/* Geräte koppeln (QR-Code) und Geräteliste: bei jedem Server, den dieses Gerät verwalten darf. Vorher nur bei
             https-Adressen; ein Server im Tailnet (http://100.x…) hatte dann weder QR-Code noch „Revoke“. */}
-        {ownLocal ? null : <WebDevices key={saved.url + saved.token} server={saved} />}
-        <SyncAgentActions server={saved} onModels={() => navigate({ name: "settings", page: "agents" })} />
+        {ownLocal ? null : <WebDevices key={updates + saved.url + saved.token} server={saved} />}
+        <SyncAgentActions key={"agents" + updates} server={saved} onModels={() => navigate({ name: "settings", page: "agents" })} />
         {/* Mitglieder (24.12.2026): weitere Konten am Server; zeigt nichts, wenn der Server sie nicht kennt. */}
-        {account?.members ? <MembersGroup key={"members" + saved.url + saved.token} server={saved} self={account.admin ? account.login : undefined} accountRevision={accountRevision} onRulesChanged={() => setCompanyRevision((n) => n + 1)} /> : null}
+        {account?.members ? <MembersGroup key={"members" + updates + saved.url + saved.token} server={saved} self={account.admin ? account.login : undefined} accountRevision={accountRevision} onRulesChanged={() => setCompanyRevision((n) => n + 1)} /> : null}
         {/* Firmen-Login (24.12.2026): richtet nur der Besitzer mit seinem Konto ein. */}
-        {account?.session && !account.admin ? <CompanyLoginGroup key={"company" + saved.url + saved.token} server={saved} onChanged={() => setCompanyRevision((n) => n + 1)} /> : null}
+        {account?.session && !account.admin ? <CompanyLoginGroup key={"company" + updates + saved.url + saved.token} server={saved} onChanged={() => setCompanyRevision((n) => n + 1)} /> : null}
       </> : null}
       {saved && !denied && /^bdo_/.test(saved.token) && account && !account.manage ? <Row label="Add a device"
         hint={account.configured ? "Sign in on this device first." : "Use the device you set up first."} /> : null}

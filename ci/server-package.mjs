@@ -2,19 +2,25 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Server-Paket für das Update aus der Mac-App (docs/server-update.md), gebaut in .github/workflows/server-package.yml:
-//   node ci/server-package.mjs build --commit <sha> --web apps/web/dist --out <ordner>   Archive und manifest.json
-//   node ci/server-package.mjs seal  --out <ordner>                                       manifest.json + .sig → server-update.json
-//   node ci/server-package.mjs commit <server-update.json>                                Commit eines fertigen Pakets
+//   web      --commit <sha> --web apps/web/dist --out <ordner>   Web-App packen (Job build, führt Paketcode aus)
+//   describe --commit <sha> --in <ordner> --out <ordner>         Quelle und Beschreibung aus dem Commit, dazu das Web-Archiv
+//   sign     --out <ordner>                                      manifest.json signieren und prüfen → server-update.json
+//   last                                                         veröffentlichter Stand: Commit, „empty“ oder „none“
+// Die Quelle läuft auf dem Server als root. Sie kommt deshalb nur aus git, nie aus dem Job, der Paketcode ausführt.
 // Die Gegenseite, die alles prüft: apps/desktop/sidecar/server-update/package.mjs.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openManifest } from "../apps/desktop/sidecar/server-update/package.mjs";
+import { signMinisign } from "./minisign-sign.mjs";
 
 /** Was deploy/Dockerfile braucht, dazu deploy/ mit dem Update-Skript. Der Rest des Repos (Bilder der Doku) bleibt weg. */
 export const SOURCE = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.base.json", "LICENSE", "packages", "apps/server", "deploy"];
 const HISTORY_LIMIT = 50_000;
+const RELEASE = "server-latest", DESCRIPTION = "server-update.json";
+const BIG = { maxBuffer: 1 << 28 };
 
 export function manifestOf({ commit, protocol, history, files }) {
   const part = (kind) => {
@@ -38,26 +44,78 @@ export function seal(manifest, signature, key) {
   return text;
 }
 
-function build(commit, web, out) {
+const checked = (commit) => {
   if (!/^[a-f0-9]{40}$/.test(commit)) throw new Error("--commit needs a full commit ID");
-  const big = { maxBuffer: 1 << 28 };
+  return commit;
+};
+
+function packWeb(commit, web, out) {
   mkdirSync(out, { recursive: true });
-  const files = {
-    source: execFileSync("git", ["archive", "--format=tar.gz", commit, "--", ...SOURCE], big),
-    web: execFileSync("tar", ["-czf", "-", "-C", web, "."], big),
-  };
-  const protocol = protocolOf(execFileSync("git", ["show", `${commit}:packages/sync/src/client.ts`], { ...big, encoding: "utf8" }));
+  execFileSync("tar", ["-czf", join(out, `web-${checked(commit)}.tar.gz`), "-C", web, "."], { ...BIG, env: { ...process.env, COPYFILE_DISABLE: "1" } });
+}
+
+/** Der Server entpackt die Web-App als root: nur Dateien und Ordner, und nichts, was woandershin zeigt. */
+export function checkWeb(file) {
+  const list = (flags) => execFileSync("tar", [flags, file], { ...BIG, encoding: "utf8" }).trimEnd().split("\n");
+  if (list("-tvzf").some((line) => !/^[-d]/.test(line))) throw new Error("web archive contains something other than files and folders");
+  const names = list("-tzf");
+  if (names.some((name) => name.startsWith("/") || name.split("/").includes(".."))) throw new Error("web archive points outside its folder");
+  if (!names.includes("./index.html")) throw new Error("web archive has no index.html");
+}
+
+/** Alles außer der Web-App direkt aus git; von `from` wird nur das eine Archiv gelesen. */
+export function describe(commit, from, out, cwd = process.cwd()) {
+  const git = { ...BIG, cwd };
+  const names = { source: `source-${checked(commit)}.tar.gz`, web: `web-${commit}.tar.gz` };
+  checkWeb(join(from, names.web));
+  mkdirSync(out, { recursive: true });
+  const source = execFileSync("git", ["archive", "--format=tar.gz", commit, "--", ...SOURCE], git);
+  const web = readFileSync(join(from, names.web));
+  const protocol = protocolOf(execFileSync("git", ["show", `${commit}:packages/sync/src/client.ts`], { ...git, encoding: "utf8" }));
   // Kinder vor Eltern: Die App liest daran ab, welcher von zwei Ständen neuer ist.
-  const history = execFileSync("git", ["log", "--date-order", `--max-count=${HISTORY_LIMIT}`, "--format=%H %ct", commit], { ...big, encoding: "utf8" }).trim().split("\n");
-  for (const [kind, data] of Object.entries(files)) writeFileSync(join(out, `${kind}-${commit}.tar.gz`), data);
-  writeFileSync(join(out, "manifest.json"), JSON.stringify(manifestOf({ commit, protocol, history, files })));
+  const history = execFileSync("git", ["log", "--date-order", `--max-count=${HISTORY_LIMIT}`, "--format=%H %ct", commit], { ...git, encoding: "utf8" }).trim().split("\n");
+  writeFileSync(join(out, names.source), source);
+  copyFileSync(join(from, names.web), join(out, names.web));
+  writeFileSync(join(out, "manifest.json"), JSON.stringify(manifestOf({ commit, protocol, history, files: { source, web } })));
+}
+
+function gh(args) {
+  const r = spawnSync("gh", args, { ...BIG, encoding: "utf8" });
+  if (r.error) throw r.error;
+  return r;
+}
+
+/** Nur ein eindeutiges „gibt es nicht“ heißt „none“. Jeder andere Fehler bricht ab, sonst fiele „nicht älter“ weg. */
+export function lastPublished(repository, { run = gh, key } = {}) {
+  const view = run(["api", `repos/${repository}/releases/tags/${RELEASE}`]);
+  if (view.status !== 0) {
+    if (/\(HTTP 404\)/.test(view.stderr)) return "none";
+    throw new Error(`release ${RELEASE} could not be read: ${view.stderr.trim()}`);
+  }
+  if (!JSON.parse(view.stdout).assets.some((a) => a.name === DESCRIPTION)) return "empty";
+  const dir = mkdtempSync(join(tmpdir(), "server-package-"));
+  try {
+    const load = run(["release", "download", RELEASE, "--repo", repository, "--pattern", DESCRIPTION, "--dir", dir]);
+    if (load.status !== 0) throw new Error(`${DESCRIPTION} could not be downloaded: ${load.stderr.trim()}`);
+    return openManifest(readFileSync(join(dir, DESCRIPTION), "utf8"), key).commit;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function signPackage(out, secretKey = "") {
+  const text = readFileSync(join(out, "manifest.json"), "utf8");
+  const signature = signMinisign(Buffer.from(text), secretKey, { comment: `timestamp:${Math.floor(Date.now() / 1000)}\tfile:manifest.json` });
+  // Prüft mit dem öffentlichen Schlüssel der App, bevor etwas hinausgeht.
+  writeFileSync(join(out, DESCRIPTION), seal(text, signature));
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? "" : process.argv[i + 1]; };
-  const command = process.argv[2], out = arg("out");
-  if (command === "build") build(arg("commit"), arg("web"), out);
-  else if (command === "seal") writeFileSync(join(out, "server-update.json"), seal(readFileSync(join(out, "manifest.json"), "utf8"), readFileSync(join(out, "manifest.json.sig"), "utf8")));
-  else if (command === "commit") process.stdout.write(`${openManifest(readFileSync(process.argv[3], "utf8")).commit}\n`);
-  else throw new Error("usage: server-package.mjs build | seal | commit");
+  const command = process.argv[2];
+  if (command === "web") packWeb(arg("commit"), arg("web"), arg("out"));
+  else if (command === "describe") describe(arg("commit"), arg("in"), arg("out"));
+  else if (command === "sign") signPackage(arg("out"), process.env.TAURI_SIGNING_PRIVATE_KEY);
+  else if (command === "last") process.stdout.write(`${lastPublished(process.env.GITHUB_REPOSITORY)}\n`);
+  else throw new Error("usage: server-package.mjs web | describe | sign | last");
 }

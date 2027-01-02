@@ -71,8 +71,9 @@ export async function rig(t, { files = [["deploy/update-server.sh", Buffer.from(
   writeFileSync(join(server, ".env"), "BASED_TOKEN=secret\n");
   writeFileSync(join(server, "src/.deployed-commit"), OLD + "\n");
   const script = (name, text) => writeFileSync(join(bin, name), `#!/bin/bash\n${text}\n`, { mode: 0o755 });
+  // „slow“ hält eine Übertragung fest, bis die Datei weg ist; „sending“ zeigt, dass sie begonnen hat.
   // Alles vor dem Ziel sind Optionen, danach kommt genau ein Argument: der feste Befehl.
-  script("ssh", `printf '%s\\n' "$@" > "${dir}/ssh.args"\n[ ! -e "${dir}/offline" ] || { echo "ssh: connect to host box port 22: timed out" >&2; exit 255; }\n[ ! -e "${dir}/unknown-key" ] || { echo "Host key verification failed." >&2; exit 255; }\n[ ! -e "${dir}/cut" ] || { head -c 900 | sh -c "\${!#}"; exit 255; }\nexec sh -c "\${!#}"`);
+  script("ssh", `printf '%s\\n' "$@" > "${dir}/ssh.args"\n[ ! -e "${dir}/offline" ] || { echo "ssh: connect to host box port 22: timed out" >&2; exit 255; }\n[ ! -e "${dir}/unknown-key" ] || { echo "Host key verification failed." >&2; exit 255; }\n[ ! -e "${dir}/cut" ] || { head -c 900 | sh -c "\${!#}"; exit 255; }\nif [ -e "${dir}/slow" ]; then\n  cat > "${dir}/sent.$$"\n  if tar -tf "${dir}/sent.$$" | grep -q web.tar.gz; then : > "${dir}/sending"; while [ -e "${dir}/slow" ]; do sleep 0.05; done; fi\n  exec sh -c "\${!#}" < "${dir}/sent.$$"\nfi\nexec sh -c "\${!#}"`);
   script("id", "echo 0");
   script("docker", `case "$*" in *"ps -aq"*) echo cid ;; inspect*) echo "${server}/data" ;; esac`);
   script("sqlite3", "echo 11111111-2222-4333-8444-555555555555");
@@ -90,7 +91,7 @@ export async function rig(t, { files = [["deploy/update-server.sh", Buffer.from(
     const body = served[String(url).split("/").at(-1)];
     return body ? new Response(body) : new Response("Not Found", { status: 404 });
   };
-  const run = (action, values = {}, more = {}) => serverUpdate(action, values, { home, key: s.key, fetch: fetcher, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...env, ...more } });
+  const run = (action, values = {}, more = {}, io = {}) => serverUpdate(action, values, { ...io, home, key: s.key, fetch: fetcher, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...env, ...more } });
   const until = async (ok) => { for (let i = 0; i < 100; i++) { const r = await run("server-update-status"); if (ok(r)) return r; await new Promise((f) => setTimeout(f, 100)); } assert.fail("nicht fertig geworden"); };
   return { dir, server, bin, s, served, loaded, run, until, script, home };
 }

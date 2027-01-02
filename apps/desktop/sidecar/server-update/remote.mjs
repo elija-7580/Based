@@ -44,24 +44,26 @@ export function tarOf(files) {
   return Buffer.concat([...out, Buffer.alloc(2 * BLOCK)]);
 }
 
-function reason(code, stderr) {
+export function reason(code, stderr) {
   if (/Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED|No .* host key is known/i.test(stderr)) return "host-key";
-  if (/Permission denied|Too many authentication failures/i.test(stderr)) return "denied";
-  if (code === 255) return "unreachable";
+  // 255 meldet ssh selbst; alles andere kommt schon vom Server.
+  if (code === 255) return /Permission denied \(|Too many authentication failures/i.test(stderr) ? "denied" : "unreachable";
+  if (/No space left on device/i.test(stderr)) return "space";
   if (/^sudo:/m.test(stderr)) return "needs-root";
   return "failed";
 }
 
-/** @returns {Promise<{ state?: object, started?: true }>} */
-export function runJob(target, lines, files = [], env = process.env) {
+/** `signal` beendet ssh: Dann fehlt dem Archiv auf dem Server das Ende, und dort beginnt nichts.
+ * @returns {Promise<{ state?: object, started?: true }>} */
+export function runJob(target, lines, files = [], env = process.env, signal = undefined) {
   const body = tarOf([["params", Buffer.from([...lines, ""].join("\n"))], ["job.sh", Buffer.from(job())], ...files]);
   return new Promise((resolve, reject) => {
-    const child = spawn("ssh", [...SSH_OPTIONS, "--", target.host, REMOTE], { env, stdio: ["pipe", "pipe", "pipe"], timeout: files.length ? UPLOAD_MS : QUICK_MS });
+    const child = spawn("ssh", [...SSH_OPTIONS, "--", target.host, REMOTE], { env, stdio: ["pipe", "pipe", "pipe"], timeout: files.length ? UPLOAD_MS : QUICK_MS, signal });
     let out = "", err = "";
     child.stdout.on("data", (d) => { out = (out + d).slice(-OUTPUT_LIMIT); });
     child.stderr.on("data", (d) => { err = (err + d).slice(-OUTPUT_LIMIT); });
     child.stdin.on("error", () => undefined); // Verbindung weg: der Ausgang von ssh sagt, warum
-    child.on("error", () => reject(new UpdateProblem("failed")));
+    child.on("error", () => reject(new UpdateProblem(signal?.aborted ? "unreachable" : "failed")));
     child.on("close", (code, signal) => {
       const answer = /^BASED_(STATE|REFUSED|STARTED) ?(.*)$/m.exec(out);
       if (answer?.[1] === "REFUSED") return reject(new UpdateProblem(/^[a-z-]{1,40}$/.test(answer[2]) ? answer[2] : "failed"));
