@@ -18,14 +18,31 @@ export function shellFiles(files: string[]) {
     || /^assets\/sqlite3-[a-zA-Z0-9_-]{8}\.wasm$/.test(file)).sort()];
 }
 
+/** These scripts and everything they import statically, directly or through others. */
+function withImports(scripts: readonly string[], read: (path: string) => string): ReadonlySet<string> {
+  const reached = new Set(scripts);
+  // A Set visits entries added while it is being walked.
+  for (const path of reached) {
+    for (const [, file] of read(path).matchAll(/(?:\bimport|\bfrom)\s*"\.\/([^"]+\.m?js)"/g)) reached.add("assets/" + file);
+  }
+  return reached;
+}
+
 // Beta keeps AI off, including in the store worker. Fetching all dynamic chunks on install would
 // undo this split. Worker chunks are emitted as assets by Vite, so use their stable entry names too.
-export function shellManifest(files: string[], channel: string | undefined, hash: (path: string) => string) {
-  const deferred = /^assets\/(?:tools|aiConfig|connection|land|cloudTools|mcp|Agent[A-Z]\w*|Chat[A-Z]\w*)-[a-zA-Z0-9_-]{8}\.m?js$/;
+// The name only proposes: the build merges small parts, and visible views import some of these. Whatever a stored file
+// imports statically is stored too, or that view would not open offline after the first visit. The exception is the AI
+// code itself (models, tools): beta never fetches it unasked (BSD-595, e2e/beta-build.spec.ts). Settings imports it, so on
+// beta they open offline only after they were opened online once.
+export function shellManifest(files: string[], channel: string | undefined, hash: (path: string) => string, read: (path: string) => string = () => "") {
+  const ai = /^assets\/(?:tools|aiConfig|cloudTools|mcp)-/;
+  const named = /^assets\/(?:tools|aiConfig|connection|land|cloudTools|mcp|Agent[A-Z]\w*|Chat[A-Z]\w*|CliChats|CodingScreen|PhoneAsk|ProjectChat|TaskSession)-[a-zA-Z0-9_-]{8}\.m?js$/;
+  const scripts = channel === "beta" ? files.filter((path) => /^assets\/[^/]+\.m?js$/.test(path)) : [];
+  const needed = withImports(scripts.filter((path) => !named.test(path)), read);
   return shellFiles(files).map((path) => {
     const entry = [path, hash(path)];
     const boldFont = /^assets\/(?:schibsted|literata)[^/]*\.woff2$/i.test(path);
-    if (boldFont || (channel === "beta" && deferred.test(path))) entry.push("lazy");
+    if (boldFont || (channel === "beta" && named.test(path) && (ai.test(path) || !needed.has(path)))) entry.push("lazy");
     return entry;
   });
 }
@@ -54,7 +71,7 @@ export function webAppShell(): Plugin {
     enforce: "post",
     writeBundle({ dir }, bundle) {
       if (!dir || !bundle["index.html"]) return;
-      const hashes = shellManifest(Object.keys(bundle), process.env.BASED_CHANNEL, (path) => digest(readFileSync(join(dir, path))));
+      const hashes = shellManifest(Object.keys(bundle), process.env.BASED_CHANNEL, (path) => digest(readFileSync(join(dir, path))), (path) => readFileSync(join(dir, path), "utf8"));
       writeFileSync(join(dir, "based-sw.js"), renderWorker(hashes));
       if (process.env.BASED_LAZY_SHELL === "on") writeFileSync(join(dir, LAZY_WORKER), renderWorker(lazyManifest(hashes)));
     },

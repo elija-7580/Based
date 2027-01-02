@@ -66,6 +66,18 @@ describe("Based web app", () => {
       expect(manifest).toContainEqual(channel === "beta" ? [agent, hash, "lazy"] : [agent, hash]);
     }
   });
+  it("stores a deferred part on beta as soon as a stored part imports it, whatever chunk it was merged into", () => {
+    const [home, agent, chat, shared, land, ai] = ["Home", "AgentText", "ChatView", "connection", "land", "mcp"].map((name) => `assets/${name}-abcdefgh.js`) as [string, string, string, string, string, string];
+    // Home imports a part the build merged into AgentText, and that one needs connection. ChatView is only loaded on demand, AI code never unasked.
+    const code: Record<string, string> = {
+      [home]: 'import{a}from"./AgentText-abcdefgh.js";const c=()=>import("./ChatView-abcdefgh.js");',
+      [agent]: 'import"./connection-abcdefgh.js";import"./mcp-abcdefgh.js";export const a=1;',
+      [chat]: 'import{m}from"./connection-abcdefgh.js";',
+    };
+    const manifest = shellManifest([home, agent, chat, shared, land, ai], "beta", () => hash, (path) => code[path] ?? "");
+    for (const needed of [home, agent, shared]) expect(manifest).toContainEqual([needed, hash]);
+    for (const later of [chat, land, ai]) expect(manifest).toContainEqual([later, hash, "lazy"]);
+  });
   it("downloads a deferred view only on first use, with integrity and offline reuse", async () => {
     const map = "assets/land-abcdefgh.js";
     const { event, load, caches, put, fetch } = setup(shellManifest([map], "beta", () => hash));
