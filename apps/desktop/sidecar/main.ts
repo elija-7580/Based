@@ -4,7 +4,8 @@
 //   based-server.cjs cli …        die Kommandozeile `based` (der installierte Starter ruft das auf)
 //   based-server.cjs desktop      Aufruf aus der App über das Shell-Plugin; was zu tun ist, steht in BASED_ACTION
 //                                 (local | install-cli | uninstall-cli | cli-status), Werte in BASED_* – so bleibt der
-//                                 erlaubte Befehl in der Capability fest (keine freien Argumente)
+//                                 erlaubte Befehl in der Capability fest (keine freien Argumente);
+//                                 server-update-check | -start | -status: eigenen Server aktualisieren (server-update/)
 //   based-server.cjs …            based-server wie gewohnt (z. B. --local)
 // Dynamische Importe: die CLI lädt den Server nicht mit.
 // BSD-455: BASED_CHANNEL=beta (Based Beta) – eigener Port, eigene Discovery-Datei, eigener Befehl `based-beta`.
@@ -61,6 +62,11 @@ async function desktop(): Promise<void> {
     const loginPath = loginShellPath(env.SHELL);
     const { main } = await import("../../server/src/main.js");
     await main(["--local", "--port", env.BASED_PORT ?? String(desktopPlaces(channel).port), "--db", env.BASED_DB ?? "local-server.sqlite", ...desktopCodingArgs(homedir(), env)], loginPath);
+    return;
+  }
+  if (action === "server-update-check" || action === "server-update-start" || action === "server-update-status") {
+    const { serverUpdate } = await import("./server-update/index.mjs");
+    process.stdout.write(`BASED_RESULT ${JSON.stringify(await serverUpdate(action))}\n`);
     return;
   }
   const { defaultTarget, installStarter, starterStatus, uninstallStarter } = await import("../../cli/src/install.js");
