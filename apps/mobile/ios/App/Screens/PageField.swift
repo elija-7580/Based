@@ -357,10 +357,17 @@ final class PageHeader: UIView, UITextViewDelegate {
             resized?()
             left?(rest)
         } else {
-            // Pasted lines become one title.
-            view.text = whole.replacingCharacters(in: range, with: text.split(whereSeparator: \.isNewline).joined(separator: " "))
-            wrote(view.text)
-            resized?()
+            // Pasted lines become one title. Through the field, not past it: the cursor stands behind them, and undo takes back
+            // exactly them. Only after this question: inside it iOS remembers a wrong place for undo, and that ends the app (#681).
+            let line = text.split(whereSeparator: \.isNewline).joined(separator: " "), before = view.text
+            DispatchQueue.main.async { [weak self, weak view] in
+                guard let self, let view else { return }
+                let place = view.text == before ? range : view.selectedRange
+                guard let from = view.position(from: view.beginningOfDocument, offset: place.location),
+                      let to = view.position(from: from, offset: place.length), let span = view.textRange(from: from, to: to) else { return }
+                view.replace(span, withText: line)
+                if self.said != view.text { self.textViewDidChange(view) }
+            }
         }
         return false
     }

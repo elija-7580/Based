@@ -576,7 +576,7 @@ Die Testzahlen je Eintrag beziehen sich auf die verlinkte Datei oder die ausdrü
 
 **Praxisnachweis offen** · testFieldsLargest bestand auf dem simulierten iPhone SE der dritten Generation. Bei größter Schrift lagen die Eingaben für Ask und Chat im sichtbaren Bereich. Monatsname, untere Leiste, Stiftmenü und Ersteinrichtung sind damit noch nicht vollständig geprüft.
 
-Nachtrag 02.01.2027: Monatsname, untere Knöpfe, Stiftmenü und erster Start sind behoben und mit testLargest, testAFirstStartLargest und testCalendarLongMonth am simulierten iPhone SE geprüft. Einfügen in Titel und Text prüft testPaste am iPhone. Offen: echtes Gerät und VoiceOver.
+Nachtrag 02.01.2027: Monatsname, untere Knöpfe, Stiftmenü und erster Start sind behoben und mit testLargest, testAFirstStartLargest und testCalendarLongMonth am simulierten iPhone SE geprüft. Einfügen in Titel und Text prüft testPaste am iPhone. Offen: echtes Gerät, VoiceOver und die Tippflächen von Zurück und More: iOS meldet dort 36 × 36 pt, am Rand angetippt wurden sie nicht.
 
 [BasedUITests.swift](https://github.com/elija-7580/Based/blob/adbe7224c992ecf35f92559a6cbdd26966da8921/apps/mobile/ios/UITests/BasedUITests.swift) · [iOS-Bedientests](https://github.com/elija-7580/Based/blob/adbe7224c992ecf35f92559a6cbdd26966da8921/apps/mobile/ios/UITests/BasedUITests.swift) im Simulator.
 

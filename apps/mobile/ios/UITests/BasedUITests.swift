@@ -243,6 +243,17 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(begin.waitForExistence(timeout: 90), "The first question did not come")
         pause(1.5)
         photo("00-largest-start")
+        // Wherever the words stand, they have almost faded out 20 pt above the button. Cut off, they would be as dark there as above.
+        let edge = begin.frame.minY
+        var words: CGFloat = 0
+        for turn in 0..<5 {
+            words = max(words, contrast(app, in: CGRect(x: 24, y: edge - 110, width: app.frame.width - 60, height: 60)))
+            XCTAssertLessThan(contrast(app, in: CGRect(x: 24, y: edge - 22, width: app.frame.width - 60, height: 5)), 0.2, "The words end at the button (\(turn))")
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -27)), withVelocity: .slow, thenHoldForDuration: 0.2)
+            pause(0.8)
+        }
+        XCTAssertGreaterThan(words, 0.3, "There were no words to fade out")
         app.swipeUp(velocity: .slow)
         pause(0.8)
         photo("00-largest-start-below")
@@ -265,6 +276,17 @@ final class BasedUITests: XCTestCase {
         try XCTSkipIf(XCUIScreen.main.screenshot().image.size.height > 700, "Only on an iPhone SE: a taller screen shows more of the menu")
         try launch(arguments: Self.largest)
         photo("120-largest-home")
+        // What rolls behind the buttons does not show through them. The strips lie beside their signs and words.
+        let ask = app.buttons["native-ask"].firstMatch.frame, find = app.buttons["native-search"].firstMatch.frame
+        for turn in 0..<5 {
+            for (name, part) in [("ask", CGRect(x: ask.minX + 24, y: ask.minY + 3, width: ask.width - 40, height: 4)), ("search", CGRect(x: find.minX + 5, y: find.midY - 9, width: 5, height: 18))] {
+                XCTAssertLessThan(contrast(app, in: part), 0.05, "What lies behind \(name) shows through (\(turn))")
+            }
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -37)), withVelocity: .slow, thenHoldForDuration: 0.2)
+            pause(0.8)
+        }
+        photo("120-largest-home-rolled")
         press(app.buttons["native-create"].firstMatch, "the button for something new")
         pause(1)
         photo("121-largest-new")
@@ -364,6 +386,31 @@ final class BasedUITests: XCTestCase {
         photo("123-pasted")
         let value = text.value as? String ?? ""
         XCTAssertTrue(value.contains("Pack the tent") && value.contains("Book the ferry"), "The text did not arrive: \(value)")
+    }
+
+    /// Lines pasted into the middle of a title: the cursor stands behind them, and undo takes back them and nothing else (#681).
+    func testPasteInTitle() throws {
+        try launch()
+        press(app.buttons["native-create"].firstMatch, "the button for something new")
+        press(app.buttons["New page"].firstMatch, "New page")
+        let title = app.textViews["page-title"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 15), "The page is not drawn by iOS")
+        if app.buttons["Continue"].firstMatch.waitForExistence(timeout: 2) { app.buttons["Continue"].firstMatch.tap(); pause(1) }
+        title.tap()
+        title.typeText("Trip home")
+        for _ in 0..<4 { title.typeKey(.leftArrow, modifierFlags: []) }
+        UIPasteboard.general.string = "to\r\nthe sea and "
+        title.typeKey("v", modifierFlags: .command)
+        pause(1)
+        XCTAssertEqual(title.value as? String, "Trip to the sea and home")
+        title.typeKey("z", modifierFlags: .command)
+        pause(1)
+        XCTAssertEqual(title.value as? String, "Trip home", "Undo took back something else")
+        title.typeKey("v", modifierFlags: .command)
+        pause(1)
+        title.typeText("then ")
+        XCTAssertEqual(title.value as? String, "Trip to the sea and then home", "The cursor is not behind what was pasted")
+        photo("123-pasted-title")
     }
 
     /// The same on a wide iPad, where the workspace draws the page.

@@ -43,6 +43,7 @@ pnpm --filter @based/mobile ios:archive
 eigenen Simulator an, füllt ihn mit Beispielen (`UITests/seed.js`), tippt sich hell und dunkel durch die App und legt von
 jedem Schritt ein Bild ab (`$BASED_PHOTOS`). Ein offener Simulator bleibt unberührt. Ohne Mac: Workflow `mobile` mit
 `simulator: true` starten; Bilder und Protokoll liegen danach auf dem Branch `ci-logs` unter `branch-<name>/simulator-light-1` bis `-light-3` und `simulator-dark-1` bis `-dark-3` (nur einzelne Tests: `tests: "testChat testMail"`).
+Auf dem iPhone SE laufen mit `small: true` die Tests für die größte Schrift (`test…Largest`); im iPhone-Lauf werden sie zum Teil übersprungen.
 Welche Elemente von iOS kommen, steht in `docs/design/elements.md`, „In der iPhone-App: Elemente von iOS“.
 
 ## Signatur und interne Verteilung
