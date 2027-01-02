@@ -8,6 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addProperty, createDatabase, MemoryPersistence, plainText, pv, setGroupBy, setSwimlanes, setValue, valueCase, WorkspaceStore } from "@based/core";
+import { BasedApproval, resetApprovalKeys } from "@based/ui/astryx";
 import { DatabaseView } from "./DatabaseView.js";
 
 let host: HTMLElement, root: Root;
@@ -135,5 +136,22 @@ describe("Untergruppen in der Tabelle", () => {
       expect(document.querySelector("[aria-label='Sub-group by']") === null).toBe(system);
       act(() => root.render(null));
     }
+  });
+
+  it.each([false, true])("Y und D in einer Tabelle nur mit Untergruppen beantworten keine sichtbare Freigabe, außerhalb schon (Tippen öffnet die Zelle: %s)", (typeToEdit) => {
+    resetApprovalKeys();
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 40));
+    const m = grouped(), answers: string[] = [];
+    const press = (el: Element, key: string) => act(() => { el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+    act(() => root.render(<><BasedApproval text="Send the report?" onAnswer={(c) => { answers.push(c); }} /><DatabaseView store={m.store} databaseID={m.databaseID} viewID={m.viewID} typeToEdit={typeToEdit} /></>));
+    expect(grid().getAttribute("role")).toBe("treegrid");
+    act(() => grid().focus());
+    press(grid(), "ArrowDown");
+    for (const key of ["y", "d"]) { press(grid(), key); press(grid(), "Escape"); }
+    press(grid(), "ArrowRight");
+    for (const key of ["y", "d"]) press(grid(), key);
+    expect(answers).toEqual([]);
+    press(document.body, "d");
+    expect(answers).toEqual(["deny"]);
   });
 });
