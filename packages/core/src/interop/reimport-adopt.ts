@@ -120,7 +120,18 @@ function sharedContent(store: WorkspaceStore, next: Content, oldID: string, old:
   return n > 0 && n * 2 >= most ? n / most : 0;
 }
 
-interface Matches { old: Map<string, Database>; /** nur am Inhalt erkannt */ byContent: number; /** gleichnamige da, aber keine eindeutig */ unsure: string[] }
+/** Ein Block und alles, worin er steht: ginge eines davon in den Papierkorb, ginge er mit. */
+function withParents(store: WorkspaceStore, id: string): string[] {
+  const out = new Set<string>();
+  for (let b = store.blocks.get(id); b && !out.has(b.id);) {
+    out.add(b.id);
+    const parent = b.parent;
+    b = store.blocks.get(parent.startsWith("d:") ? (store.databases.get(parent.slice(2))?.blockID ?? "") : parent.slice(2));
+  }
+  return [...out];
+}
+
+interface Matches { old: Map<string, Database>; /** nur am Inhalt erkannt */ byContent: number; /** gleichnamige da, aber keine eindeutig */ unsure: string[]; /** Blöcke, die deshalb stehen bleiben */ kept: string[] }
 
 /**
  * Datenbank des Imports → die, als die sie schon in Based steht. Name, Spalten und Reihenfolge allein genügen nie: ohne
@@ -128,7 +139,7 @@ interface Matches { old: Map<string, Database>; /** nur am Inhalt erkannt */ byC
  */
 function matchDatabases(store: WorkspaceStore, w: ImportBuilderWire): Matches {
   const rows = rowsByDatabase(w), mine = new Set(w.databases.map((d) => d.id));
-  const out: Matches = { old: new Map(), byContent: 0, unsure: [] }, taken = new Set<string>();
+  const out: Matches = { old: new Map(), byContent: 0, unsure: [], kept: [] }, taken = new Set<string>();
   const stored = [...store.databases.values()].filter((d) => !mine.has(d.id) && importedDatabase(store, d.id) !== undefined);
   const bySource = new Map(stored.flatMap((d) => { const s = sourceOf(d); return s === undefined ? [] : [[s, d] as const]; }));
   const open: Database[] = [];
@@ -140,6 +151,7 @@ function matchDatabases(store: WorkspaceStore, w: ImportBuilderWire): Matches {
   if (open.length === 0) return out;
   const free = stored.filter((d) => !taken.has(d.id)), content = new Map(free.map((d) => [d.id, contentOf(importedRows(store, d.id))]));
   const byTitle = groupBy(free, importedTitle);
+  const candidates = new Map<string, ReadonlySet<Database>>();
   const scores: { next: Database; old: Database; n: number }[] = [];
   for (const next of open) {
     const own = contentOf(rows.get(next.id) ?? []), homes = homesOfRows(store, rows.get(next.id) ?? []);
@@ -149,7 +161,7 @@ function matchDatabases(store: WorkspaceStore, w: ImportBuilderWire): Matches {
       const n = sharedColumns(next, old) === undefined ? 0 : sharedContent(store, own, old.id, content.get(old.id)!);
       if (n > 0) scores.push({ next, old, n });
     }
-    if (near.size > 0) out.unsure.push(next.id);
+    if (near.size > 0) candidates.set(next.id, near);
   }
   const best = (list: typeof scores) => { const top = Math.max(...list.map((x) => x.n)), first = list.filter((x) => x.n === top); return first.length === 1 ? first[0] : undefined; };
   const forNext = new Map([...groupBy(scores, (x) => x.next.id)].map(([id, l]) => [id, best(l)])), forOld = new Map([...groupBy(scores, (x) => x.old.id)].map(([id, l]) => [id, best(l)]));
@@ -158,7 +170,10 @@ function matchDatabases(store: WorkspaceStore, w: ImportBuilderWire): Matches {
     out.old.set(id, hit.old);
     out.byContent += 1;
   }
-  out.unsure = out.unsure.filter((id) => !out.old.has(id));
+  const found = new Set([...out.old.values()].map((d) => d.id));
+  const unsure = [...candidates].filter(([id]) => !out.old.has(id));
+  out.unsure = unsure.map(([id]) => id);
+  out.kept = [...new Set(unsure.flatMap(([, near]) => [...near]).filter((d) => !found.has(d.id)).flatMap((d) => withParents(store, d.blockID)))];
   return out;
 }
 
@@ -211,7 +226,7 @@ function adoptDatabases(store: WorkspaceStore, w: ImportBuilderWire): ImportBuil
   const move: Move = { ids: new Map(), blocks: new Map() };
   const inPage = new Map<string, { table: string; title: Database["title"] | undefined }>();
   const byID = new Map(w.blocks.map((b) => [b.id, b])), nextDB = new Map(w.databases.map((d) => [d.id, d]));
-  const present: string[] = [];
+  const present: string[] = [], undecided = matches.kept;
   for (const next of w.databases) {
     const old = matches.old.get(next.id), container = byID.get(next.blockID);
     if (!container) continue;
@@ -227,7 +242,7 @@ function adoptDatabases(store: WorkspaceStore, w: ImportBuilderWire): ImportBuil
     } else if (isPage) inPage.set(container.id, { table: home?.id ?? blockBesidePage(container.id), title: old && (importedSchema(old)?.title as Database["title"] | undefined ?? old.title) });
   }
   const warnings = [...w.warnings, ...matchLines(matches)];
-  if (move.ids.size === 0 && move.blocks.size === 0 && inPage.size === 0) return { ...w, warnings };
+  if (move.ids.size === 0 && move.blocks.size === 0 && inPage.size === 0) return { ...w, warnings, undecided };
 
   // Ansichten stehen an ihrem Block: mit ihm bekommen sie die Kennung, die der Import dort schon vergeben hat.
   const tableOf = (block: string) => move.blocks.get(block) ?? inPage.get(block)?.table ?? block;
@@ -249,7 +264,7 @@ function adoptDatabases(store: WorkspaceStore, w: ImportBuilderWire): ImportBuil
   const renamed = renameImport({ ...w, blocks, databases, views }, new Map([...move.ids, ...move.blocks]));
   // Der nächste Import erkennt die Datenbank an dieser Kennung, auch wenn ihr Inhalt dann ein anderer ist.
   const known = renamed.databases.map((d) => (sources.has(d.id) ? { ...d, [IMPORT_SOURCE_KEY]: sources.get(d.id) } : d));
-  return { ...renamed, warnings, databases: known, present: [...(renamed.present ?? []), ...present] };
+  return { ...renamed, warnings, databases: known, present: [...(renamed.present ?? []), ...present], undecided };
 }
 
 /**
