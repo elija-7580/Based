@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { said } from "@based/brain";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,7 +48,7 @@ it.each([false, true])("recovers both project queues after a second restart befo
       const project = projects[n % 2]!;
       const lead = project.data.lead!;
       const task = "Brief " + n;
-      const { id } = s.agents.messageProject(project.id, task, lead);
+      const { id } = s.agents.messageProject(project.id, said(task), lead);
       return { id, projectID: project.id, result: [lead.agentID, project.data.goal, task].join("/") };
     };
     const jobs = Array.from({ length: 10 }, (_, n) => submit(n));

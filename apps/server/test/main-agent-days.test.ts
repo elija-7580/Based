@@ -6,6 +6,7 @@ import {
   addTaskComment, AgentRunner, AgentStore, bindBriefingReaders, ChatStore, CHECK_IN_ID, combineToolHosts,
   commitmentStates, domain, fromMs, isCheckIn, MAIN_AGENT_ID, putRecord, ScriptedEngine, WorkspaceTools,
   type ChatRequest, type ScriptStep,
+  briefText,
 } from "@based/brain";
 import { mailBriefingSources, mailSourceID, mailToolHost } from "@based/brain/mail";
 import { expect, it } from "vitest";
@@ -158,8 +159,8 @@ it("keeps a silent read available once on request and rechecks permissions after
   agents.pollBriefing = () => true;
   const check = agents.fireDueSchedule(CHECK_IN_ID)!.id;
   const first = await read(check);
-  expect(first.text).toContain("Quiet update");
-  expect(first.text).toContain("Connected calendar availability unknown");
+  expect(briefText(first.text)).toContain("Quiet update");
+  expect(briefText(first.text)).toContain("Connected calendar availability unknown");
   agents.updateRun(check, { status: "done", quiet: true, briefing: first.silent, lease: null });
   now += hour;
   const second = agents.fireDueSchedule(CHECK_IN_ID)!.id;
@@ -172,7 +173,7 @@ it("keeps a silent read available once on request and rechecks permissions after
     const run = agents.say("Was hat sich seit gestern geändert?");
     const result = await read(run.id);
     agents.updateRun(run.id, { status: "done", result: "Checked.", briefing: result.receipt, lease: null });
-    return result.text;
+    return briefText(result.text);
   };
   expect(await manual()).toContain("Quiet update");
   expect(await manual()).not.toContain("Quiet update");

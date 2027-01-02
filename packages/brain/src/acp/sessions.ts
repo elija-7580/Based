@@ -13,7 +13,7 @@ import { Permissions, parseMode } from "../agents/permissions.js";
 import type { PermissionMode } from "../engine.js";
 import { pathWithin, normalizePath, type AcpMcpServer, type AgentDefinition } from "./agents.js";
 import type { AcpClient, AcpCommand } from "./client.js";
-import { askingModes, cliRefusal, companyAgent, companySessionMeta } from "./company.js";
+import { adapterRefusal, askingModes, cliRefusal, companyAgent, companySessionMeta, CONTAINED_RULES, containedRefusal, containedPrompt, containedSessionMeta, impersonalSessionMeta, modelRefusal, modelsListed, sessionModelRef } from "./company.js";
 import { AcpEngine } from "./engine.js";
 import { withCodexEffort } from "./chatgpt.js";
 import type { ComputeLevel } from "../routing.js";
@@ -27,6 +27,13 @@ export type CodingSessionState = "starting" | "idle" | "running" | "failed" | "c
 /** Verbindungen einer Chat-Sitzung: „chat“ = der Mensch selbst, sonst das, was der Lauf dieses Agenten darf. */
 export type ChatConnections = "chat" | { run: string };
 
+/**
+ * Der Lauf, für den eine App diese Sitzung öffnet. `personal: false`: ohne persönliche Verbindungen, `computes: false`:
+ * auch ohne Dateien und Befehle, beides auch wenn dieser Server nichts davon weiß. `elsewhere`: Der Lauf gehört einem
+ * anderen Server, und der hat der App diese Rechte genannt.
+ */
+export interface SessionRun { id: string; personal: boolean; computes?: boolean; elsewhere?: true }
+
 export interface PlanLimit { message:string; reset?:number }
 export function planLimit(message:string):PlanLimit|undefined {
   if(!/(?:usage|rate|plan|weekly|daily|session)[ _-]*limit|quota (?:exceeded|exhausted)|out of credits/i.test(message))return;
@@ -38,6 +45,10 @@ export function planLimit(message:string):PlanLimit|undefined {
 export interface CodingSessionView {
   limit?: PlanLimit | undefined;
   id: string;
+  /** Lauf, an den die Sitzung gebunden ist: dieser Server bestimmt ihre Werkzeuge. */
+  run?: string;
+  /** Ohne Dateien, Befehle und eigene Verbindungen der CLI. Ältere Server kennen das nicht und nennen es nicht. */
+  contained?: true;
   agentId: string;
   account?: string;
   agentName: string;
@@ -156,8 +167,12 @@ class Session {
   /** Verlauf früherer Agenten (Agentenwechsel), geht beim ersten Prompt als Transkript mit. */
   limit: PlanLimit | undefined;
   chat = false;
+  /** Anbieter und Modell, mit denen die Sitzung begann; jeder Turn prüft sie gegen die Regeln für alle. */
+  modelRef = "";
   work: CodingWork | undefined;
   tools = false;
+  run: SessionRun | undefined;
+  contained = false;
   constructor(
     readonly id: string,
     readonly agent: AgentDefinition,
@@ -228,7 +243,7 @@ export class CodingSessions {
   }
 
   /** Sitzung anlegen und Agenten starten. `handoffFrom`: Verlauf dieser Sitzung geht an den neuen Agenten. */
-  async create(input: { carryTranscript?: boolean; recovery?: StoredChatEvent[]; account?: string | undefined; agentId: string; cwd: string; mode?: string | undefined; resume?: string | undefined; handoffFrom?: string | undefined; effort?: ComputeLevel | undefined; model?: string | undefined; thinking?: string | undefined; purpose?: "chat" | "coding" | undefined; connections?: ChatConnections | undefined; work?: CodingWork | undefined }): Promise<CodingSessionView> {
+  async create(input: { carryTranscript?: boolean; recovery?: StoredChatEvent[]; account?: string | undefined; agentId: string; cwd: string; mode?: string | undefined; resume?: string | undefined; handoffFrom?: string | undefined; effort?: ComputeLevel | undefined; model?: string | undefined; thinking?: string | undefined; purpose?: "chat" | "coding" | undefined; connections?: ChatConnections | undefined; work?: CodingWork | undefined; run?: SessionRun | undefined; contained?: boolean | undefined }): Promise<CodingSessionView> {
     const found = this.agents().find((a) => a.id === input.agentId);
     // BSD-257: Denkstufe (Low/Auto/High) als Codex-Konfig-Override; andere Agenten bleiben gleich.
     // Eine ausdrückliche Wahl (Modell oder Stufe) setzt die Sitzung selbst; der Override gilt nur für die alte Form.
@@ -236,7 +251,8 @@ export class CodingSessions {
     if (!base) throw new CodingError(`unknown or disabled agent: ${input.agentId}`, 400);
     if (input.account && !this.profile) throw new CodingError("Account selection is unavailable.", 409);
     const agent = companyAgent(this.profile?.(base, input.account) ?? base);
-    const refused = cliRefusal(agent);
+    const modelRef = sessionModelRef(agent.id, input);
+    const refused = cliRefusal(agent) ?? modelRefusal(modelRef) ?? (input.contained ? containedRefusal(agent) : undefined);
     if (refused) throw new CodingError(refused, 403);
     if (!input.cwd.startsWith("/")) throw new CodingError("cwd must be an absolute path", 400);
     const cwd = normalizePath(input.cwd);
@@ -250,21 +266,24 @@ export class CodingSessions {
     // explicit transfer or new settings can keep an idle native subscription.
     if (input.carryTranscript === undefined && from?.state === "idle" && from.agent.id === input.agentId &&
         (input.agentId === "codex" || input.agentId === "claude") && !from.account && !input.account &&
-        !input.mode && !input.model && !input.thinking && !input.effort && !from.limit) return this.view(from);
+        !input.mode && !input.model && !input.thinking && !input.effort && !from.limit && (!input.contained || from.contained)) return this.view(from);
     const mode = (input.mode !== undefined ? parseMode(input.mode) : undefined) ?? from?.mode ?? "askEdits";
     const s = new Session(`cs-${this.boot}-${++this.counter}`, agent, cwd, mode, (this.o.now ?? Date.now)(), from?.id, input.account, () => { for (const fn of this.onChanged) fn(s.id); });
     // Nach einem Agentenwechsel arbeitet die neue Sitzung an der Aufgabe weiter, die alte nicht mehr.
     s.work = input.work ?? from?.work;
     s.tools = !!s.work && this.workspace?.hasTask(s.work.rowID) === true && !!this.o.chatMcpServers;
+    s.run = input.run;
+    s.contained = input.contained === true;
     this.release();
     this.sessions.set(s.id, s);
-    const permissions = () => this.permissionsFor(s);
+    const permissions = () => input.contained ? this.permissionsFor(s).layered(CONTAINED_RULES) : this.permissionsFor(s);
     // Ändern sich die Regeln oder wird die Sitzung beendet, während der Agent startet, liefe er mit alten Vorgaben an.
     const rules = companyPolicyKey();
     const stillValid = () => {
       if (s.state === "closed") throw new Error("The session was closed while it was starting.");
       if (companyPolicyKey() !== rules) throw new Error("The rules for all agents changed while this session was starting. Start it again.");
     };
+    s.modelRef = modelRef;
     s.chat=input.purpose==="chat";
     if (from && input.carryTranscript === false) {
       s.inherited = [...from.inherited, ...from.events];
@@ -276,19 +295,22 @@ export class CodingSessions {
       const proc = await this.takeSpare(agent, cwd, permissions) ?? await this.o.connect(agent, cwd, [cwd], permissions);
       s.agentProcess = proc;
       stillValid();
+      const unfit = input.contained ? adapterRefusal(agent.name, proc.client.agentInfo) : undefined;
+      if (unfit) throw new Error(unfit);
       // BSD-313: Befehle und Modus kommen auch außerhalb eines Turns; wartende Geräte (Long-Poll) erfahren davon.
       proc.client.onStateChange = () => {
         s.wake();
         // Wechselt die CLI von selbst in einen Modus, der nicht fragt: zurück, sonst endet die Sitzung.
         if (s.state !== "starting") void this.requireAsking(s, proc.client).catch(() => { if (s.state !== "closed") this.close(s.id); });
       };
+      const impersonal = input.run?.personal === false;
       s.engine = new AcpEngine({
         agent,
         connect: async () => proc.client,
         cwd,
-        mcpServers: [...(this.o.mcpServers?.() ?? []), ...(input.purpose === "chat" || s.tools ? this.o.chatMcpServers?.(input.connections, s.id) ?? [] : [])],
+        mcpServers: [...(impersonal || input.contained ? [] : this.o.mcpServers?.() ?? []), ...(input.purpose === "chat" || s.tools ? this.o.chatMcpServers?.(input.connections, s.id) ?? [] : [])],
         resumeSessionId: input.resume,
-        sessionMeta: companySessionMeta(agent.id),
+        sessionMeta: input.contained ? containedSessionMeta(agent.id) : impersonal ? impersonalSessionMeta(agent.id) : companySessionMeta(agent.id),
         inbox: this.inbox,
         permissions,
         handoffFrom: from?.agent.name,
@@ -387,6 +409,7 @@ export class CodingSessions {
     const note = (text: string) => { s.events.push({ type: "notice", text }); };
     const set = async (category: string, value: string, what: string) => {
       const ok = await client.setConfigOption(category, value).catch(() => false);
+      if (!ok && modelsListed()) throw new Error(`${s.agent.name} does not offer the ${what} “${value}” with this sign-in, and the workspace rules don't allow its default.`);
       if (!ok) note(`${s.agent.name} does not offer the ${what} “${value}” with this sign-in. Using its default.`);
       return ok;
     };
@@ -498,6 +521,8 @@ export class CodingSessions {
     const links = this.fileLinks(s.cwd, files);
     if (s.state === "running") throw new CodingError("a turn is already running", 409);
     if (s.state !== "idle" || !s.engine) throw new CodingError(`session is ${s.state}`, 409);
+    const refused = modelRefusal(s.modelRef);
+    if (refused) throw new CodingError(refused, 403);
     const engine = s.engine;
     if (images && (!engine.imageInput || !validChatImages(images))) throw new CodingError("This session cannot accept these pictures.", 400);
     const history = historyFromEvents(s.inherited.length ? [...s.inherited, ...s.events] : s.events);
@@ -514,7 +539,7 @@ export class CodingSessions {
     push({ type: "userMessage", text: links.length > 0 ? `${text}\n\n${links.map((l) => "@" + l.name).join(" ")}` : text, at: (this.o.now ?? Date.now)() });
     void (async () => {
       try {
-        for await (const e of runTurn(engine, { prompt: text, history, ...(images ? { images } : {}), ...(links.length > 0 ? { files: links } : {}) }, ctl.signal)) push(e as ChatEvent);
+        for await (const e of runTurn(engine, { prompt: s.contained ? containedPrompt(text) : text, history, ...(images ? { images } : {}), ...(links.length > 0 ? { files: links } : {}) }, ctl.signal)) push(e as ChatEvent);
       } finally {
         s.turn = undefined;
         if (s.state === "running") s.state = s.agentProcess && !s.agentProcess.client.peer.closed ? "idle" : "failed";
@@ -528,6 +553,11 @@ export class CodingSessions {
   /** Platzhalter, die diese Sitzung statt echter Angaben kennt; leer ohne Schwärzen. */
   placeholders(id: string): ReadonlySet<string> {
     return this.sessions.get(id)?.placeholders ?? new Set();
+  }
+
+  /** Der Lauf einer App, an den diese Sitzung gebunden ist. */
+  runOf(id: string): SessionRun | undefined {
+    return this.sessions.get(id)?.run;
   }
 
   cancel(id: string): void {
@@ -611,6 +641,8 @@ export class CodingSessions {
       id: s.id,
       agentId: s.agent.id,
       ...(s.account && { account: s.account }),
+      ...(s.run && { run: s.run.id }),
+      ...(s.contained && { contained: true as const }),
       ...(s.limit && {limit:s.limit}),
       agentName: s.agent.name,
       cwd: s.cwd,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { briefText } from "../src/index.js";
 import { derivedID, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { expect, it } from "vitest";
 import { AgentStore, answerOnly, changePageComment, commentOwner, pageDiscussion, postPageComment } from "../src/index.js";
@@ -27,7 +28,7 @@ it("keeps a reviewed comment scoped, deduplicates sends and rechecks the discuss
   expect(s.runs()).toHaveLength(2);
   expect(answerOnly(first.data)).toBe(true);
   expect(first.data.foreign).toBe(true);
-  expect(s.contextPack(first.id)).toBe("");
+  expect(briefText(s.contextPack(first.id))).toBe("");
   expect(s.claimRun(first.id, "test")).toBe(true);
   const before = store.revision;
   s.projectUpdate(p.id, "Private answer", first.id);

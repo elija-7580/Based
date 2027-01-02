@@ -5,6 +5,7 @@
 // `assign_task` gibt einem Agenten oder Squad eine Aufgabe (wie „Assign task“ im Bereich Team); `delegate_task` ist
 // dasselbe für die Leitung eines Squads während ihres Laufs – die Weitergabe hängt mit `parent_run` an ihrem Lauf.
 // Jede Aufgabe wird ein wartender Lauf; ausgeführt wird er von Based (App oder Server mit Modellzugang).
+import { said } from "../agents/brief.js";
 import { findAgent, squadMembers } from "../agents/squads.js";
 import { AgentStore } from "../agents/store.js";
 import { inConversation, isSquadPartOf, START_BACKGROUND_TASK } from "../agents/conversation.js";
@@ -46,7 +47,7 @@ export function startBackgroundTask(store: WorkspaceStore, turnID: string, a: Re
     const team = squad ?? (auto && "squadID" in auto ? auto.squadID : undefined);
     const q = team === undefined ? undefined : squadByRef(s, team);
     const who = q ? undefined : agentByRef(s, agent ?? (auto && "agentID" in auto ? auto.agentID : "main"));
-    const run = s.startBackground(turnID, q ? { squadID: q.id } : { agentID: who!.id }, needStr(a, "task"), optStr(a, "title"), projectID);
+    const run = s.startBackground(turnID, q ? { squadID: q.id } : { agentID: who!.id }, said(needStr(a, "task")), optStr(a, "title"), projectID);
     return `Started “${run.data.title}” in the background with ${q ? `the squad ${q.name}` : who!.name} (run id: ${run.id}). Its result appears in this conversation when it is done.`;
   });
 }
@@ -94,8 +95,8 @@ export function teamTools(ctx: ToolCtx): ToolDef[] {
         const deviceID = a.device_id === undefined ? undefined : needStr(a, "device_id");
         if (issueID && projectID && s.task(issueID).data.projectID !== projectID) throw new ToolError("This issue belongs to a different project.");
         const assign = (to: Parameters<AgentStore["assign"]>[0]) => issueID
-          ? s.assignIssue(issueID, to, needStr(a, "task"), deviceID)
-          : { run: s.assign(to, needStr(a, "task"), { ...(projectID ? { projectID } : {}), ...(deviceID !== undefined ? { deviceID } : {}) }), duplicate: false };
+          ? s.assignIssue(issueID, to, said(needStr(a, "task")), deviceID)
+          : { run: s.assign(to, said(needStr(a, "task")), { ...(projectID ? { projectID } : {}), ...(deviceID !== undefined ? { deviceID } : {}) }), duplicate: false };
         if (agent !== undefined) {
           const who = agentByRef(s, agent);
           const { run, duplicate } = assign({ agentID: who.id });
@@ -172,7 +173,7 @@ export function teamTools(ctx: ToolCtx): ToolDef[] {
             return `Handed to ${who.name} (run id: ${prior.id}).`;
           }
         } else who = agentByRef(s, ref);
-        const run = s.assign({ agentID: who.id }, task, {
+        const run = s.assign({ agentID: who.id }, said(task), {
           dependsOn,
           ...(parent ? { parentID: parent.id } : {}),
           ...(parent?.data.projectID ? { projectID: parent.data.projectID } : {}),

@@ -10,6 +10,7 @@ import { scopedSecretTools } from "./secrets.js";
 import type { WorkspaceStore } from "@based/core";
 import { serverPrivateTools } from "./private-actions.js";
 import type { AgentBrowser } from "./agent-browser/index.js";
+import type { RunRights } from "./run-access.js";
 import { serverStationTools } from "./stations/transport.js";
 import { backgroundFolderTools, runAllows } from "./cloud-agent-tools.js";
 import type { CloudSource } from "./cloud-folders.js";
@@ -146,6 +147,8 @@ export interface ServerAgentConfig {
   connections?: SharedConnectionTools | undefined;
   /** Persönliche Angaben schwärzen, bevor sie an ein Modell außer Haus gehen. */
   redaction?: RunRedaction | undefined;
+  /** Whose run it is: personal connections stay with the account that set them up (run-access.ts). */
+  access?: RunRights | undefined;
   /** GitHub (github.ts): Issue lesen; kommentieren, Labels setzen und schließen brauchen eine Freigabe. */
   github?: ToolHost | undefined;
 }
@@ -334,7 +337,7 @@ export class ServerAgents {
       const plan = this.plan;
       // Einmal je Lauf: dieselbe Angabe bekommt darin überall denselben Platzhalter.
       const mask = isLocalModel(choice.kind) ? undefined : this.c.redaction?.redactor();
-      const backendOf = (p: NonNullable<typeof plan>) => { const b = localPlanBackend(p.coding, p.host, this.store, req, talk?.projectID); return mask ? this.c.redaction!.backend(b, mask) : b; };
+      const backendOf = (p: NonNullable<typeof plan>) => { const b = localPlanBackend(p.coding, p.host, this.store, req, talk?.projectID, this.c.access); return mask ? this.c.redaction!.backend(b, mask) : b; };
       const masked = (engine: ChatEngine): ChatEngine => (mask ? new RedactingEngine(engine, mask) : engine);
       // Nur ein Lauf mit Kennung bekommt Verbindungen. Sortieren von Mails und Ähnliches arbeitet auf fremdem Text
       // und läuft ohne sie.
@@ -366,19 +369,24 @@ export class ServerAgents {
       const agents = new AgentStore(this.store);
       const name = id === MAIN_AGENT_ID ? "Main agent" : (agents.agents().find((a) => a.id === id)?.name ?? "Agent");
       const { runID, agentID } = req;
-      const permitted = (id: string) => !!runID && !!agentID && runAllows(this.store, runID, agentID, id, req.project);
-      const folders = this.c.cloudRoots && runID && agentID ? await backgroundFolderTools(this.c.cloudRoots, agentID, permitted) : undefined;
-      const stations = runID && agentID ? await serverStationTools(this.c.env.BASED_STATIONS_FILE, agentID, permitted) : undefined;
-      const actions = runID && agentID ? await serverPrivateTools(this.c.env.BASED_PRIVATE_ACTIONS_FILE, agentID, action => permitted("private:" + action), runID) : undefined;
-      const linked = runID ? await this.c.connections?.host(() => runScope(this.store, runID)) : undefined;
+      // Folders, devices, sign-ins and services of the owner. Mail and calendar are filtered by `access.limit` below.
+      const personal = !runID || this.c.access?.personal(runID) !== false;
+      const permitted = (id: string) => (!runID || this.c.access?.personal(runID) !== false) && !!runID && !!agentID && runAllows(this.store, runID, agentID, id, req.project);
+      const folders = personal && this.c.cloudRoots && runID && agentID ? await backgroundFolderTools(this.c.cloudRoots, agentID, permitted) : undefined;
+      const stations = personal && runID && agentID ? await serverStationTools(this.c.env.BASED_STATIONS_FILE, agentID, permitted) : undefined;
+      const actions = personal && runID && agentID ? await serverPrivateTools(this.c.env.BASED_PRIVATE_ACTIONS_FILE, agentID, action => permitted("private:" + action), runID) : undefined;
+      const linked = personal && runID ? await this.c.connections?.host(() => runScope(this.store, runID)) : undefined;
       const { shared } = this.c;
-      const drive = shared && runID ? kDriveTools(shared, kDrivePermits(shared, () => runScope(this.store, runID))) : undefined;
-      const browser = runID ? this.c.browser?.tools(id) : undefined;
-      const secrets = shared && runID ? scopedSecretTools(shared.secrets, () => runScope(this.store, runID)) : undefined;
+      const drive = personal && shared && runID ? kDriveTools(shared, kDrivePermits(shared, () => runScope(this.store, runID))) : undefined;
+      const browser = personal && runID ? this.c.browser?.tools(id) : undefined;
+      const secrets = personal && shared && runID ? scopedSecretTools(shared.secrets, () => runScope(this.store, runID)) : undefined;
       const tools = combineToolHosts(workspace, ...(drive ? [drive] : []), ...(secrets ? [secrets] : []), ...(actions ? [actions] : []), ...(stations ? [stations] : []), ...(this.c.mail ? [mailToolHost(this.c.mail, { pdf: pdfTextNode })] : []),
         ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []), ...(browser ? [browser] : []), ...(this.c.github ? [this.c.github] : []), ...(folders ? [folders] : []), ...(linked ? [linked] : []));
-      const local = this.localTools.forRun(agents, req, this.c.env);
-      const host = local.length ? combineToolHosts(tools, ...local) : tools;
+      // Files and commands in the project stay with a run that lost its connections. An app on the screen can be a mail app.
+      const computes = !runID || this.c.access?.computes(runID) !== false;
+      const local = computes ? this.localTools.forRun(agents, req, personal ? this.c.env : { ...this.c.env, BASED_DESKTOP_APPS: undefined }) : [];
+      const open = local.length ? combineToolHosts(tools, ...local) : tools;
+      const host = runID && this.c.access ? this.c.access.limit(runID, open) : open;
       const own = attributeMemories(host, { id, name, runID: req.runID });
       return guardedModel(this.store, new ModelEngine({ provider, model, tools: hiding ? hiding.guard(own) : own, policy: req.policy }), req.runID);
     };
