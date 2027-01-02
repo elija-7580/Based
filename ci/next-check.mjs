@@ -3,6 +3,8 @@
 //
 // Darf dieser Stand als „Based Next“ hinausgehen? Erster Schritt von .github/workflows/desktop.yml:
 //   node ci/next-check.mjs --commit <sha> [--manual]
+// und des Server-Pakets (.github/workflows/server-package.yml), dort mit dem zuletzt veröffentlichten Commit:
+//   node ci/next-check.mjs --commit <sha> [--manual] --line server [--last <sha>]
 // Installierte Kopien bieten jedes neue Release von selbst an. Deshalb nur Stände von main, deren voller Testlauf grün
 // ist, und nie ein älterer als der zuletzt veröffentlichte (der bekäme sonst trotzdem die höhere Nummer).
 // Schreibt build=true|false nach GITHUB_OUTPUT. Von Hand ist ein unpassender Stand ein Fehler, sonst nur ein Hinweis.
@@ -15,6 +17,10 @@ export const FULL_RUN = "Status (ts/status.txt)";
 /** Was in der Mac-App steckt. Ändert sich davon nichts, braucht es keinen neuen Bau. */
 const APP = [/^apps\/(web|desktop)\//, /^apps\/server\/(src\/|package\.json$)/, /^packages\//, /^pnpm-lock\.yaml$/, /^\.github\/workflows\/desktop\.yml$/];
 export const inApp = (files) => files.some((f) => APP.some((p) => p.test(f)));
+
+/** Was im Server-Paket steckt (ci/server-package.mjs): Quelle des Images und die Web-App. */
+const SERVER = [/^apps\/web\//, /^apps\/server\/(src\/|scripts\/|package\.json$)/, /^packages\//, /^deploy\/[^/]+$/, /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig\.base\.json)$/];
+export const inServer = (files) => files.some((f) => SERVER.some((p) => p.test(f)));
 
 /** Neuestes Release-Tag `next-<x.y.z>`, ohne `next-latest`. */
 export function newestTag(tags) {
@@ -57,13 +63,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   // Gleich nach dem Ende eines Laufs kennt die Liste von GitHub das Ergebnis manchmal noch nicht.
   let full = result();
   for (let i = 0; i < 3 && !full && !manual; i++) { await new Promise((r) => setTimeout(r, 20_000)); full = result(); }
-  const last = newestTag(git("tag", "--list", "next-*").split("\n"));
+  const server = arg("line") === "server";
+  const last = server ? arg("last") || undefined : newestTag(git("tag", "--list", "next-*").split("\n"));
   const relation = last && !contains(last, sha) ? "older" : "newer";
-  const changed = !last || (relation === "newer" && inApp(git("diff", "--name-only", last, sha).split("\n")));
+  const changed = !last || (relation === "newer" && (server ? inServer : inApp)(git("diff", "--name-only", last, sha).split("\n")));
   const found = problems({ onMain: contains(sha, "origin/main"), full, last, relation, changed, manual });
 
   for (const p of found) console.log(`::${manual ? "error" : "notice"}::${p}`);
-  if (!found.length) console.log(`Based Next from ${sha}: ready to build`);
+  if (!found.length) console.log(`${server ? "Server package" : "Based Next"} from ${sha}: ready to build`);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `build=${!found.length}\ncommit=${sha}\n`);
   if (found.length && manual) process.exit(1);
 }

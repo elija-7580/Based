@@ -16,7 +16,7 @@ import { aiSetting } from "../../shell/ai.js";
 import { settingsPageVisible } from "../../shell/beta.js";
 import { isGuest } from "../../shell/guest.js";
 import { syncConfig } from "../../shell/storage.js";
-import { SYNC_LABEL, syncText } from "../../shell/syncText.js";
+import { serverRestarting, syncLabel, syncText } from "../../shell/syncText.js";
 import type { PermissionMode } from "@based/brain";
 import { Group, Groups, LinkRows, Row, SYNC_PROBLEM, type SettingsLink } from "./parts.js";
 import type { SettingsSectionProps } from "./registry.js";
@@ -43,7 +43,7 @@ export function OverviewPage({ client, state, appearance, setAppearance, navigat
   const status = state.status;
   const broken = connections?.filter((c) => c.state === "reconnect") ?? [];
   const needs: SettingsLink[] = [
-    ...(SYNC_PROBLEM.has(status.state) && !isGuest() ? [{ id: "needs-sync", icon: "sync" as const, label: SYNC_LABEL[status.state], hint: syncText(status), onOpen: open("sync") }] : []),
+    ...(SYNC_PROBLEM.has(status.state) && !serverRestarting(status) && !isGuest() ? [{ id: "needs-sync", icon: "sync" as const, label: syncLabel(status), hint: syncText(status), onOpen: open("sync") }] : []),
     ...(ai && models.loaded && !usable ? [{ id: "needs-model", icon: "model" as const, label: "Choose a model", onOpen: open("agents") }] : []),
     ...(broken.length ? [{ id: "needs-connections", icon: "link" as const, label: broken.length === 1 ? `Reconnect ${broken[0]!.name}` : `Reconnect ${broken.length} connections`,
       hint: broken.length === 1 ? broken[0]!.stateText : broken.map((c) => c.name).join(", "), onOpen: open("connections") }] : []),
