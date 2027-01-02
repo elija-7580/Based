@@ -1,0 +1,140 @@
+Failed to tap "table-next" Button: No matches found for first query match sequence: `Descendants matching type Button` -> `Elements matching predicate '"table-next" IN identifiers'`, given input App element pid: 97567
+Attributes: Application, 0x113a4af80, pid: 97567, label: 'Based'
+Element subtree:
+ →Application, 0x113a4af80, pid: 97567, label: 'Based'
+    Window (Main), 0x113a4b0c0, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x113a4b200, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x113a4b340, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x113a4b480, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x113a4b5c0, {{0.0, 0.0}, {402.0, 874.0}}
+              NavigationBar, 0x113a4b700, {{0.0, 62.0}, {402.0, 54.0}}, identifier: 'Based.BarsPage'
+                Button, 0x113a4b840, {{20.0, 66.0}, {36.0, 36.0}}, identifier: 'native-back', label: 'Back'
+                StaticText, 0x113a4b980, {{172.7, 73.7}, {56.3, 20.7}}
+                Button, 0x113a4bac0, {{290.0, 66.0}, {38.0, 36.0}}, identifier: 'native-Page comments', label: 'Page comments'
+                Button, 0x113a4bc00, {{344.0, 66.0}, {38.0, 36.0}}, identifier: 'native-Page menu', label: 'Page menu'
+              Other, 0x113a4bd40, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x113a4be80, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x113a6c000, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x113a6c140, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x113a6c280, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x113a6c3c0, {{0.0, 0.0}, {402.0, 116.0}}
+                        TextView, 0x113a6c500, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'page-text', value: What goes where on...
+                          TextView, 0x113a6c640, {{20.0, 124.0}, {362.0, 39.0}}, identifier: 'page-title', label: 'Title', value: Room plan
+                            Other, 0x113a6c780, {{349.0, 143.5}, {30.0, 19.5}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                              Other, 0x113a6c8c0, {{376.0, 124.0}, {3.0, 36.0}}
+                            Other, 0x113a6ca00, {{20.0, 140.5}, {362.0, 19.5}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                              Other, 0x113a6cb40, {{23.0, 157.0}, {356.0, 3.0}}
+                          StaticText, 0x113a6cc80, {{20.0, 167.0}, {362.0, 18.0}}, label: 'Created 2 Jan 2027'
+                          Other, 0x113a6cdc0, {{20.0, 371.3}, {87.0, 44.0}}, identifier: 'table-cell-0-0', label: 'Row 1, column 1', value: Room
+                          Other, 0x113a6cf00, {{108.0, 371.3}, {132.0, 44.0}}, identifier: 'table-cell-0-1', label: 'Row 1, column 2', value: What
+                          Other, 0x113a6d040, {{241.0, 371.3}, {87.0, 44.0}}, identifier: 'table-cell-0-2', label: 'Row 1, column 3', value: Who
+                          Other, 0x113a6d180, {{329.0, 371.3}, {102.0, 44.0}}, identifier: 'table-cell-0-3', label: 'Row 1, column 4', value: Until
+                          Other, 0x113a6d2c0, {{432.0, 371.3}, {191.0, 44.0}}, identifier: 'table-cell-0-4', label: 'Row 1, column 5', value: Notes
+                          StaticText, 0x113a6d400, {{20.0, 416.3}, {87.0, 44.0}}, identifier: 'table-cell-1-0', label: 'Row 2, column 1, Room', value: Office
+                          StaticText, 0x113a6d540, {{108.0, 416.3}, {132.0, 44.0}}, identifier: 'table-cell-1-1', label: 'Row 2, column 2, What', value: Desk and lamp
+                          StaticText, 0x113a6d680, {{241.0, 416.3}, {87.0, 44.0}}, identifier: 'table-cell-1-2', label: 'Row 2, column 3, Who', value: Empty
+                          StaticText, 0x113a6d7c0, {{329.0, 416.3}, {102.0, 44.0}}, identifier: 'table-cell-1-3', label: 'Row 2, column 4, Until', value: 30 January
+                          StaticText, 0x113a6d900, {{432.0, 416.3}, {191.0, 44.0}}, identifier: 'table-cell-1-4', label: 'Row 2, column 5, Notes', value: The big one goes i...
+                          StaticText, 0x113a6da40, {{20.0, 461.3}, {87.0, 44.0}}, identifier: 'table-cell-2-0', label: 'Row 3, column 1, Room', value: Kitchen
+                          StaticText, 0x113a6db80, {{108.0, 461.3}, {132.0, 44.0}}, identifier: 'table-cell-2-1', label: 'Row 3, column 2, What', value: Kettle and cups
+                          StaticText, 0x113a6dcc0, {{241.0, 461.3}, {87.0, 44.0}}, identifier: 'table-cell-2-2', label: 'Row 3, column 3, Who', value: Paul
+                          StaticText, 0x113a6de00, {{329.0, 461.3}, {102.0, 44.0}}, identifier: 'table-cell-2-3', label: 'Row 3, column 4, Until', value: 31 January
+                          StaticText, 0x113a6df40, {{432.0, 461.3}, {191.0, 44.0}}, identifier: 'table-cell-2-4', label: 'Row 3, column 5, Notes', value: Empty
+                          StaticText, 0x113a6e080, {{20.0, 506.3}, {87.0, 44.0}}, identifier: 'table-cell-3-0', label: 'Row 4, column 1, Room', value: Store
+                          StaticText, 0x113a6e1c0, {{108.0, 506.3}, {132.0, 44.0}}, identifier: 'table-cell-3-1', label: 'Row 4, column 2, What', value: Paper
+                          StaticText, 0x113a6e300, {{241.0, 506.3}, {87.0, 44.0}}, identifier: 'table-cell-3-2', label: 'Row 4, column 3, Who', value: Mia
+                          StaticText, 0x113a6e440, {{329.0, 506.3}, {102.0, 44.0}}, identifier: 'table-cell-3-3', label: 'Row 4, column 4, Until', value: 2 February
+                          StaticText, 0x113a6e580, {{432.0, 506.3}, {191.0, 44.0}}, identifier: 'table-cell-3-4', label: 'Row 4, column 5, Notes', value: late
+                          ScrollView, 0x113a6e6c0, {{0.0, 371.3}, {402.0, 180.0}}, identifier: 'page-table'
+                            Other, 0x113a6e800, {{20.0, 371.3}, {604.0, 180.0}}
+                              Other, 0x113a6e940, {{20.0, 371.3}, {87.0, 44.0}}, identifier: 'table-cell-0-0', label: 'Row 1, column 1', value: Room
+                              Other, 0x113a6ea80, {{108.0, 371.3}, {132.0, 44.0}}, identifier: 'table-cell-0-1', label: 'Row 1, column 2', value: What
+                              Other, 0x113a6ebc0, {{241.0, 371.3}, {87.0, 44.0}}, identifier: 'table-cell-0-2', label: 'Row 1, column 3', value: Who
+                              Other, 0x113a6ed00, {{329.0, 371.3}, {102.0, 44.0}}, identifier: 'table-cell-0-3', label: 'Row 1, column 4', value: Until
+                              Other, 0x113a6ee40, {{432.0, 371.3}, {191.0, 44.0}}, identifier: 'table-cell-0-4', label: 'Row 1, column 5', value: Notes
+                              StaticText, 0x113a6ef80, {{20.0, 416.3}, {87.0, 44.0}}, identifier: 'table-cell-1-0', label: 'Row 2, column 1, Room', value: Office
+                              StaticText, 0x113a6f0c0, {{108.0, 416.3}, {132.0, 44.0}}, identifier: 'table-cell-1-1', label: 'Row 2, column 2, What', value: Desk and lamp
+                              StaticText, 0x113a6f200, {{241.0, 416.3}, {87.0, 44.0}}, identifier: 'table-cell-1-2', label: 'Row 2, column 3, Who', value: Empty
+                              StaticText, 0x113a6f340, {{329.0, 416.3}, {102.0, 44.0}}, identifier: 'table-cell-1-3', label: 'Row 2, column 4, Until', value: 30 January
+                              StaticText, 0x113a6f480, {{432.0, 416.3}, {191.0, 44.0}}, identifier: 'table-cell-1-4', label: 'Row 2, column 5, Notes', value: The big one goes i...
+                              StaticText, 0x113a6f5c0, {{20.0, 461.3}, {87.0, 44.0}}, identifier: 'table-cell-2-0', label: 'Row 3, column 1, Room', value: Kitchen
+                              StaticText, 0x113a6f700, {{108.0, 461.3}, {132.0, 44.0}}, identifier: 'table-cell-2-1', label: 'Row 3, column 2, What', value: Kettle and cups
+                              StaticText, 0x113a6f840, {{241.0, 461.3}, {87.0, 44.0}}, identifier: 'table-cell-2-2', label: 'Row 3, column 3, Who', value: Paul
+                              StaticText, 0x113a6f980, {{329.0, 461.3}, {102.0, 44.0}}, identifier: 'table-cell-2-3', label: 'Row 3, column 4, Until', value: 31 January
+                              StaticText, 0x113a6fac0, {{432.0, 461.3}, {191.0, 44.0}}, identifier: 'table-cell-2-4', label: 'Row 3, column 5, Notes', value: Empty
+                              StaticText, 0x113a6fc00, {{20.0, 506.3}, {87.0, 44.0}}, identifier: 'table-cell-3-0', label: 'Row 4, column 1, Room', value: Store
+                              StaticText, 0x113a6fd40, {{108.0, 506.3}, {132.0, 44.0}}, identifier: 'table-cell-3-1', label: 'Row 4, column 2, What', value: Paper
+                              StaticText, 0x113a6fe80, {{241.0, 506.3}, {87.0, 44.0}}, identifier: 'table-cell-3-2', label: 'Row 4, column 3, Who', value: Mia
+                              StaticText, 0x113a70000, {{329.0, 506.3}, {102.0, 44.0}}, identifier: 'table-cell-3-3', label: 'Row 4, column 4, Until', value: 2 February
+                              StaticText, 0x113a70140, {{432.0, 506.3}, {191.0, 44.0}}, identifier: 'table-cell-3-4', label: 'Row 4, column 5, Notes', value: late
+                            Other, 0x113a70280, {{0.0, 518.3}, {402.0, 30.0}}, label: 'Horizontal scroll bar, 2 pages', value: 0%
+                              Other, 0x113a703c0, {{3.0, 545.3}, {247.3, 3.0}}
+                            Other, 0x113a70500, {{0.0, 518.3}, {402.0, 30.0}}, label: 'Horizontal scroll bar, 2 pages', value: 0%
+                              Other, 0x113a70640, {{3.0, 545.3}, {247.3, 3.0}}
+                          Other, 0x113a70780, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                            Other, 0x113a708c0, {{396.0, 255.0}, {3.0, 532.0}}
+                          Other, 0x113a70a00, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                            Other, 0x113a70b40, {{65.0, 784.0}, {272.0, 3.0}}
+                    WebView, 0x113a70c80, {{0.0, 0.0}, {402.0, 874.0}}
+                      WebView, 0x113a70dc0, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x113a70f00, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x113a71040, {{0.0, 0.0}, {402.0, 116.0}}
+                        WebView, 0x113a71180, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x113a712c0, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x113a71400, {{0.0, 0.0}, {402.0, 874.0}}
+                              Other, 0x113a71540, {{0.0, 0.0}, {402.0, 874.0}}
+                                Other, 0x113a71680, {{0.0, 0.0}, {402.0, 874.0}}, label: 'Based', Focused
+                                  Other, 0x113a717c0, {{0.0, 0.0}, {402.0, 874.0}}, Focused
+                                    Other, 0x113a71900, {{0.0, 0.0}, {402.0, 874.0}}, label: 'main', Focused
+                                      Other, 0x113a71a40, {{0.0, 0.0}, {402.0, 10.0}}, Focused
+                                    Other, 0x113a71b80, {{0.0, 0.0}, {402.0, 10.0}}, label: 'application status', Focused
+                                    Other, 0x113a71cc0, {{0.0, 0.0}, {402.0, 10.0}}, label: 'content information', Focused
+                                      Other, 0x113a71e00, {{0.0, 0.0}, {402.0, 10.0}}, Focused
+                                  Image, 0x113a71f40, {{0.0, 437.0}, {1.0, 1.0}}, label: 'Examples ready', Focused
+                        Other, 0x113a72080, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x113a721c0, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                          Other, 0x113a72300, {{396.0, 119.0}, {3.0, 668.0}}
+                        Other, 0x113a72440, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                          Other, 0x113a72580, {{65.0, 784.0}, {272.0, 3.0}}
+                        Other, 0x113a726c0, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                          Other, 0x113a72800, {{396.0, 119.0}, {3.0, 668.0}}
+                        Other, 0x113a72940, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                          Other, 0x113a72a80, {{65.0, 784.0}, {272.0, 3.0}}
+              ScrollView, 0x113a72bc0, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x113a72d00, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x113a72e40, {{0.0, 0.0}, {402.0, 116.0}}
+                Other, 0x113a72f80, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x113a730c0, {{0.0, 0.0}, {402.0, 116.0}}
+                    Other, 0x113a73200, {{0.0, 0.0}, {402.0, 106.0}}
+                    Other, 0x113a73340, {{0.0, 0.0}, {402.0, 116.0}}
+                      Other, 0x113a73480, {{0.0, 0.0}, {402.0, 116.0}}
+                Other, 0x113a735c0, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                  Other, 0x113a73700, {{336.0, 868.0}, {7.0, 3.0}}
+                Other, 0x113a73840, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                  Other, 0x113a73980, {{336.0, 868.0}, {7.0, 3.0}}
+              Other, 0x113a73ac0, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x113a73c00, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x113a73d40, {{16.0, 798.0}, {370.0, 52.0}}
+                Other, 0x113a73e80, {{16.0, 798.0}, {52.0, 52.0}}
+                  Other, 0x113a8c000, {{16.0, 798.0}, {52.0, 52.0}}
+                    Button, 0x113a8c140, {{16.0, 798.0}, {52.0, 52.0}}, identifier: 'native-search', label: 'Search'
+                Other, 0x113a8c280, {{78.0, 798.0}, {246.0, 52.0}}
+                  Other, 0x113a8c3c0, {{78.0, 798.0}, {246.0, 52.0}}
+                    Other, 0x113a8c500, {{78.0, 798.0}, {246.0, 52.0}}
+                      Other, 0x113a8c640, {{78.0, 798.0}, {246.0, 52.0}}
+                        Button, 0x113a8c780, {{78.0, 798.0}, {190.0, 52.0}}, identifier: 'native-ask', label: 'No model yet'
+                          StaticText, 0x113a8c8c0, {{96.0, 813.7}, {101.3, 20.3}}, label: 'No model yet'
+                        Button, 0x113a8ca00, {{268.0, 798.0}, {56.0, 52.0}}, identifier: 'native-speak', label: 'Record an idea'
+                Other, 0x113a8cb40, {{334.0, 798.0}, {52.0, 52.0}}
+                  Other, 0x113a8cc80, {{334.0, 798.0}, {52.0, 52.0}}
+                    Button, 0x113a8cdc0, {{334.0, 798.0}, {52.0, 52.0}}, identifier: 'native-create', label: 'New'
+    Window, 0x113a8cf00, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x113a8d040, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x113a8d180, {{0.0, 0.0}, {402.0, 874.0}}
+Path to element:
+ →Application, 0x113a4af80, pid: 97567, label: 'Based'
+Query chain:
+ →Find: Target Application 'com.friedrich-ulrich.based.next'
+  Output: {
+    Application, 0x113a8d2c0, pid: 97567, label: 'Based'
+  }
