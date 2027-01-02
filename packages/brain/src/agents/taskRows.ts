@@ -165,7 +165,13 @@ export class TaskRowAgents {
     server?: boolean;
     wake?: () => void;
     onError?: (e: unknown) => void;
+    /** Was wegen eines Laufs in die Aufgabe geschrieben wird, geschieht im Auftrag dessen, der ihn wollte (nur Server). */
+    onBehalf?: <T>(runID: string, work: () => T) => T;
   } = {}) {}
+
+  private for<T>(runID: string, work: () => T): T {
+    return this.opts.onBehalf ? this.opts.onBehalf(runID, work) : work();
+  }
 
   private waitFor(key: string, row: string) {
     if (!this.opts.server) return;
@@ -326,7 +332,7 @@ export class TaskRowAgents {
     }
     out.push(...flow);
     // Die Aufgabe (nicht der Befehl) wechselt auf „In progress“, sobald eine neue Ausführung über das Feld entstand.
-    if (out.length > flow.length) startTaskRow(store, row, db, this.agents.agentName(out[0]!.data.agentID));
+    if (out.length > flow.length) this.for(out[0]!.id, () => startTaskRow(store, row, db, this.agents.agentName(out[0]!.data.agentID)));
     return out;
   }
 
@@ -379,10 +385,10 @@ export class TaskRowAgents {
     if (!grant || (run.data.fromPersonField && !rowAgents(row, db).includes(run.data.assignee!))) return false;
     const who = runActorName(run.data, (id) => this.agents.agentName(id));
     const model = run.data.modelRef ?? run.data.model;
-    return store.withActor({ kind: "agent", name: who, ...(model ? { model } : {}) }, () => {
+    return this.for(runID, () => store.withActor({ kind: "agent", name: who, ...(model ? { model } : {}) }, () => {
       if (run.data.assignee?.startsWith(COMMENT_ASSIGNEE)) return replyFromRun(this.agents, run);
       return store.atomic("Task result", () => this.deliver(run, row, db, first, who, grant.resultPropertyID));
-    });
+    }));
   }
 
   private deliver(run: Rec<RunData>, row: Block, db: Database, first: string, who: string, resultPropertyID?: string) {

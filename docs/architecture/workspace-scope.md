@@ -38,12 +38,16 @@ Der Server hält lokal zwei Dinge auseinander. Nichts davon steht im Workspace, 
 - **Auslöser** (`server_run_access`): Konten außer dem Besitzer, die den Lauf angelegt, wiederholt, ihm zugestimmt oder
   seinen Auftrag oder seine Routine geändert haben. Verschieben des nächsten Termins, Pausieren und Rang zählen nicht.
   Ein Lauf beginnt nur, solange jeder Auslöser Admin ist. Beginnt der Server selbst mit einer Aufgabe oder einem Auftrag,
-  gilt das Konto als Auslöser, das die Arbeit zuletzt angestoßen hat (`server_work_trigger`).
+  gilt das Konto, dessen Änderung diese Arbeit angestoßen hat: Zuweisung, Statuswechsel oder Antwort
+  (`server_work_trigger`). Eine andere Änderung an der Aufgabe zählt nicht. Schreibt der Server wegen eines Laufs weiter,
+  etwa für den nächsten Schritt eines Workflows, bleibt es beim Auslöser dieses Laufs.
 - **Herkunft** (`server_run_source`): Konten, deren Text in der Aufgabe, im Auftrag oder im Plan steht, auch wenn der
-  Besitzer den Lauf auslöst. Sie hält keinen Lauf auf, nimmt ihm aber die persönlichen Verbindungen.
+  Besitzer den Lauf auslöst. Sie hält keinen Lauf auf, nimmt ihm aber die persönlichen Verbindungen. Dazu gehören
+  Namen und Anweisungen des Trackers, soweit der Lauf sie liest. Die Auswahl vorhandener Optionen, Haken, Zahlen und
+  Daten zählt nicht: Darin steht kein eigener Text.
 
-Was ein Lauf selbst anlegt, erbt beides. Die Herkunft eines Textes endet, wenn der Besitzer ihn ganz ersetzt hat. Nach
-einer Teiländerung bleibt sie. Dafür speichert der Server Prüfsummen kurzer Wortfolgen, keinen Text
+Was ein Lauf selbst anlegt, erbt beides, ebenso die nächste Aufgabe einer Wiederholung. Die Herkunft eines Textes endet, wenn der Besitzer ihn ganz ersetzt hat. Nach
+einer Teiländerung bleibt sie. Dafür speichert der Server Prüfsummen von Wörtern und kurzen Wortfolgen, keinen Text
 (`server_work_source`). Gleiche Wortfolgen im neuen Text zählen vorsichtshalber weiter als fremd.
 
 Ein wartender Lauf, den niemand mit dem nötigen Recht ausgelöst hat, endet als „Cancelled“ mit dem Grund im Ergebnis.
@@ -55,9 +59,12 @@ Agenten steuern jeden seiner Läufe mit. Dafür gelten die Regeln und Rückfrage
 
 Das gilt für API-Schlüssel und Abo gleich, und der Server prüft es vor jedem Werkzeugaufruf neu. Nur der Besitzer kann
 eine Aktion mit diesen Verbindungen erlauben. Seine App führt Läufe anderer Auslöser nicht aus. Läufe mit fremder
-Herkunft führt sie ohne persönliche Verbindungen aus; eine ältere App, die das nicht kann, bekommt sie nicht. Websuche,
+Herkunft führt sie ohne persönliche Verbindungen aus; eine ältere App, die das nicht kann, bekommt sie nicht. Kennt der
+Server einen Lauf noch nicht, fragt die App nach dem Abgleich erneut, sobald weitere Konten mitgewirkt haben. Websuche,
 GitHub und Based Calendar gehören dem Workspace und bleiben. Ohne weitere Konten, Gäste und Links ändert sich nichts.
-[Verbindungen](../../apps/server/test/run-connections.test.ts) · [Auslöser und Herkunft](../../apps/server/test/run-provenance.test.ts)
+[Verbindungen](../../apps/server/test/run-connections.test.ts) · [Auslöser](../../apps/server/test/run-trigger.test.ts) ·
+[Herkunft](../../apps/server/test/run-provenance.test.ts) · [Schutzstellen](../../apps/server/test/run-guards.test.ts) ·
+[alle Startwege](../../apps/server/test/run-matrix.test.ts)
 
 Arbeitet ein solcher Lauf über ein Abo, startet Claude Code ohne eigene Befehle, Dateiwerkzeuge, Verbindungen und
 Projektordner. Es bleiben die Werkzeuge von Based. Für Codex und andere Programme lässt sich das nicht sicher
@@ -65,7 +72,8 @@ einstellen, sie starten dafür nicht. Eine Meldung nennt das Claude-Abo oder ein
 Besitzers und der Solo-Betrieb bleiben unverändert. [Tests](../../packages/brain/test/company-policy.test.ts)
 
 Hat ein anderes Konto eine Routine des Besitzers geändert, behält sie diese Grenze. Für den vollen Zugriff legt der
-Besitzer sie neu an. Eine ausdrückliche Delegation einzelner Verbindungen gibt es noch nicht.
+Besitzer sie neu an. Ältere Versionen hielten nicht fest, was geändert wurde; solche Routinen nennt der Server nach dem
+Update einmal im Verlauf. Eine ausdrückliche Delegation einzelner Verbindungen gibt es noch nicht.
 
 ## Geprüfte Zugriffsmatrix
 
