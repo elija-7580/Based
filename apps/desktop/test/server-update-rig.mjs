@@ -16,8 +16,15 @@ export const sha = (b) => createHash("sha256").update(b).digest("hex");
 
 export function folder(t) {
   const dir = mkdtempSync(join(tmpdir(), "based-server-update-"));
-  // Ein Auftrag im Hintergrund legt vielleicht gerade noch etwas an: dann noch einmal.
-  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
+  // Ein Auftrag im Hintergrund legt vielleicht gerade noch etwas an: dann noch einmal. Die Wiederholung von rmSync reicht
+  // dafür nicht, sie liest den Ordner nicht neu.
+  t.after(async () => {
+    for (let left = 100; ; left--) {
+      try { return rmSync(dir, { recursive: true, force: true }); }
+      catch (e) { if (e.code !== "ENOTEMPTY" || left === 0) throw e; }
+      await new Promise((f) => setTimeout(f, 50));
+    }
+  });
   return dir;
 }
 
