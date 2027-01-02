@@ -132,6 +132,40 @@ describe("Rückgängig, während ein anderes Fenster denselben Block ändert", (
     expect(store.redo()).toMatchObject({ applied: 0, skipped: 1 });
     expect(store.descendants(page.slice(2))).toEqual(["col", "x"]);
   });
+
+  it.each(["undo", "redo"] as const)("%s bleibt beim eigenen Schritt stehen, wenn der seinen Rahmen nicht wegnehmen darf: kein anderer Schritt geht mit", (direction) => {
+    const { store, block } = setup();
+    const page = block()!.parent, at = store.now();
+    const put = (id: string, parent: string, undoable = true) => store.transact("Insert " + id, (tx) => tx.put({ kind: "block", data: { id, type: "toggle", parent, sk: "a" + id, createdAt: at, updatedAt: at } as Block }), { undoable });
+    const remove = (id: string) => store.transact("Delete " + id, (tx) => tx.remove(`block:${id}`));
+    store.clearUndoHistory();
+    if (direction === "redo") for (const id of ["old", "frame"]) put(id, page, false);
+    // Je Richtung nimmt der zuerst fällige Schritt den Rahmen weg, der danach „old“.
+    if (direction === "undo") { put("old", page); put("frame", page); }
+    else { remove("frame"); remove("old"); store.undo(); store.undo(); }
+    put("kid", "b:frame", false);
+    const name = (id: string) => `${direction === "undo" ? "Insert" : "Delete"} ${id}`;
+    expect(store[direction]()).toMatchObject({ name: name("frame"), applied: 0, skipped: 1, droppedSteps: 1 });
+    expect(["old", "frame", "kid"].filter((id) => store.blocks.has(id))).toEqual(["old", "frame", "kid"]);
+    expect(store[direction]()).toMatchObject({ name: name("old"), applied: 1 });
+    expect(["old", "frame", "kid"].filter((id) => store.blocks.has(id))).toEqual(["frame", "kid"]);
+  });
+
+  it("⌘Z bleibt beim eigenen Schritt stehen, wenn der einen Kreis ergäbe", () => {
+    const { store, set, block } = setup();
+    const page = block()!.parent, at = store.now();
+    store.transact("Toggle", (tx) => {
+      tx.put({ kind: "block", data: { id: "t", type: "toggle", parent: page, sk: "a1", createdAt: at, updatedAt: at } as Block });
+      tx.update("x", (b) => { b.parent = "b:t"; });
+    }, { undoable: false });
+    set("a", 2);
+    store.transact("Move", (tx) => tx.update("x", (b) => { b.parent = page; }));
+    store.transact("Elsewhere", (tx) => tx.update("t", (b) => { b.parent = "b:x"; }), { undoable: false });
+    expect(store.undo()).toMatchObject({ name: "Move", applied: 0, skipped: 1 });
+    expect(block()).toMatchObject({ parent: page, values: { a: num(2) } });
+    expect(store.undo()).toMatchObject({ name: "Edit property", applied: 1 });
+    expect(block()?.values).toEqual({ a: num(1), b: num(1) });
+  });
 });
 
 it("Verschieben, Löschen, ⌘Z und ⇧⌘Z: keine Kreise oder unerreichbaren Blöcke", () => {

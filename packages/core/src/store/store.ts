@@ -1503,8 +1503,9 @@ export class WorkspaceStore {
   }
 
   /**
-   * Einen Schritt anwenden; `false`: nichts mehr davon ist so, wie der Schritt es hinterlassen hat. `"unsaved"`: das
-   * Speichern ist gescheitert, nichts hat sich geändert – der Schritt gehört zurück auf seinen Stapel.
+   * Einen Schritt anwenden; `false`: nichts mehr davon ist so, wie der Schritt es hinterlassen hat. `true` mit `applied` 0:
+   * er bleibt stehen, weil sonst Blöcke unerreichbar wären. `"unsaved"`: das Speichern ist gescheitert, nichts hat sich
+   * geändert – der Schritt gehört zurück auf seinen Stapel.
    */
   private applyEntry(entry: UndoEntry, undo: boolean, outcome: UndoOutcome, keep = true): boolean | "unsaved" {
     {
@@ -1554,7 +1555,9 @@ export class WorkspaceStore {
       outcome.skipped += skipped;
       if (keys.length === 0) {
         outcome.droppedSteps += 1;
-        return false;
+        // Darf ein Schritt nur nicht zurück, weil sonst Blöcke unerreichbar wären, endet der Aufruf hier. Der nächstältere
+        // Schritt hätte damit nichts zu tun, und ihn nähme niemand bewusst zurück. Der nächste Aufruf kommt weiter.
+        return unsafe.size > 0;
       }
       const tx = new Tx(this);
       tx.batch = true;
