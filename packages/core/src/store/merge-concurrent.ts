@@ -277,6 +277,46 @@ export function mergeConcurrentText(base: RichText | undefined, ours: RichText |
   return toRichText(normalize(mergePieces(words(units(base)), words(units(ours)), words(units(theirs)), true)));
 }
 
+const sameUnit = (a: Run | undefined, b: Run | undefined) => a !== undefined && b !== undefined && sameText(a, b) && sameMarks(a.m, b.m);
+
+/**
+ * Eine Stelle, die beide geändert haben, allein nach der Lage: Beide Einfügungen bleiben, auch nebeneinander und wenn sie
+ * gleich lauten. `undefined`, wenn beide dieselben Zeichen verschieden geändert oder ersetzt haben.
+ */
+function joinSpot(b: readonly Run[], o: readonly Run[], t: readonly Run[]): readonly Run[] | undefined {
+  const splice = (next: readonly Run[]) => {
+    let from = 0, end = 0;
+    while (from < b.length && sameUnit(b[from], next[from])) from++;
+    while (end < b.length - from && end < next.length - from && sameUnit(b[b.length - 1 - end], next[next.length - 1 - end])) end++;
+    return { from, to: b.length - end, insert: next.slice(from, next.length - end) };
+  };
+  // Beide haben dasselbe gelöscht oder gleich formatiert
+  if (o.length === t.length && o.every((u, i) => sameUnit(u, t[i])) && (sameTexts(o, b) || splice(o).insert.length === 0)) return o;
+  const x = splice(o), y = splice(t), [p, q] = y.to <= x.from ? [y, x] : x.to <= y.from ? [x, y] : [];
+  return p && q && [...b.slice(0, p.from), ...p.insert, ...b.slice(p.to, q.from), ...q.insert, ...b.slice(q.to)];
+}
+
+/**
+ * Führt Änderungen an beliebig vielen Stellen zusammen, aber nur, wenn sie sich nirgends überschneiden; sonst `undefined`.
+ * Anders als `mergeConcurrentText` rät es nicht, ob ähnlicher Text derselbe ist: Kein Zeichen einer Seite fällt weg.
+ */
+export function mergeSeparateText(base: RichText | undefined, ours: RichText | undefined, theirs: RichText | undefined): RichText | undefined {
+  const b = words(units(base)), o = words(units(ours)), t = words(units(theirs));
+  const inOurs = held(b, align(b, o)), inTheirs = held(b, align(b, t)), out: Run[] = [];
+  let i = 0, j = 0, k = 0;
+  for (let n = 0; n <= b.length; n++) {
+    const last = n === b.length, oi = last ? o.length : inOurs[n]!, ti = last ? t.length : inTheirs[n]!;
+    if (oi < 0 || ti < 0) continue;
+    const before = joinSpot(b.slice(i, n).flat(), o.slice(j, oi).flat(), t.slice(k, ti).flat());
+    const word = last ? [] : joinSpot(b[n]!, o[oi]!, t[ti]!);
+    if (!before || !word) return undefined;
+    for (const u of before) out.push(u);
+    for (const u of word) out.push(u);
+    [i, j, k] = [n + 1, oi + 1, ti + 1];
+  }
+  return toRichText(normalize(out));
+}
+
 /** Bis zu so vielen Zeichen vergleicht `textDistance` genau, darüber wortweise. */
 const EXACT_DISTANCE = 600;
 

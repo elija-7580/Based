@@ -3,7 +3,7 @@
 
 // Seiten-Repliken des StoreClient (client.ts). Eigene Datei: sie bringt den WorkspaceStore samt Schema mit, den der
 // Start nicht braucht; der Client lädt sie mit der ersten Seite.
-import { compareStamps, discardedRow, recordKey, setRowContentsLoader, WorkspaceStore, ZERO_STAMP, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
+import { compareStamps, discardedRow, mergeBlockEdit, recordKey, setRowContentsLoader, singleRelations, WorkspaceStore, ZERO_STAMP, type ChangeOrigin, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
 import type { StoreClient } from "./client.js";
 import { APART_TAKE_MS, type ApartEdit, type PageRecords, type Request } from "./protocol.js";
 import { recentPages } from "../shell/storage.js";
@@ -45,6 +45,8 @@ export class PageReplica {
    * mehrere Records und allem, dessen Ergebnis noch nicht zurückkam. Bis er den Record schickt, wird nichts beiseitegelegt.
    */
   private unsure = new Set<RecordKeyString>();
+  /** Abgelehnt und nur noch hier zu sehen. `true`: schon ein zweites Mal geschickt, und der Hinweis steht da. */
+  private readonly kept = new Map<RecordKeyString, boolean>();
   private unobserve: () => void;
   /**
    * Der Text der Seite ist noch unterwegs. Der Worker sagt es mit der Nachricht, die die Seite bringt: Niemand muss auf
@@ -69,87 +71,95 @@ export class PageReplica {
     if (data.flat) setRowContentsLoader(this.store, (ids) => this.loadRows(ids));
     this.unobserve = this.store.observe((c) => {
       if (c.origin !== "local" && c.origin !== "undo" && c.origin !== "redo" && c.origin !== "derived") return;
-      const upserts: WireRecord[] = [];
-      const deletions: RecordKeyString[] = [];
       // BSD-30: nur was wirklich geschrieben wurde (nicht die bloß benachrichtigte Datenbank einer Property)
       const sent = c.notified?.length ? c.keys.filter((k) => !c.notified!.includes(k)) : c.keys;
-      const [only] = sent, plain = sent.length === 1 && c.origin === "local" && !this.applying && only!.startsWith("block:")
-        && this.store.record(only!) !== undefined && this.baseline.has(only!) && !this.inflight.has(only!) && !this.unsure.has(only!);
-      for (const key of sent) {
-        const r = this.store.record(key);
-        // BSD-604: ohne structuredClone – Records im Store werden nie an Ort und Stelle geändert, und postMessage
-        // kopiert ohnehin (bei 100 000 Zeilen kostete die doppelte Kopie ~150 ms am Stück)
-        if (r) upserts.push(r);
-        else deletions.push(key);
-        if (!this.inflight.has(key)) this.confirmed.set(key, this.baseline.get(key));
-        this.inflight.set(key, (this.inflight.get(key) ?? 0) + 1);
-      }
-      const done = () => {
-        for (const key of sent) {
-          const n = (this.inflight.get(key) ?? 1) - 1;
-          if (n <= 0) { this.inflight.delete(key); this.confirmed.delete(key); }
-          else this.inflight.set(key, n);
-        }
-      };
-      const expected = sent.flatMap(key => this.baseline.get(key) ?? []);
-      const restored = upserts.flatMap((r) => { const key = recordKey(r); return this.baseline.has(key) ? [] : this.removed.get(key) ?? []; });
-      for (const key of deletions) { const before = this.baseline.get(key); if (before) this.removed.set(key, before); }
-      for (const r of upserts) this.removed.delete(recordKey(r));
-      const mine = new Map(upserts.map((r) => [recordKey(r), r] as const));
-      for (const [key, r] of mine) this.baseline.set(key, r);
-      for (const key of deletions) this.baseline.delete(key);
-      const req: Request = { type: "applyLocal", pageID: this.pageID, upserts, deletions };
-      const discards = discardedRow(this.store);
-      if (discards) req.discards = discards;
-      if (this.applying) req.apart = this.applying;
-      if (expected.length && c.origin !== "derived") req.expected = expected;
-      if (restored.length && c.origin !== "derived") req.restored = restored;
-      if (c.origin === "derived") req.derived = true;
-      if (c.origin !== "derived" && this.store.liveText.size > 0) {
-        const texts = upserts.flatMap((r) => (r.kind === "block" ? [r.data.id] : [])), live = texts.filter((id) => this.isLive(id));
-        const soon = texts.filter((id) => !live.includes(id) && this.isLive(id, true));
-        if (live.length > 0) req.live = live;
-        if (soon.length > 0) {
-          Object.assign(req, { soon, window: this.window });
-          for (const id of soon) this.soon.add(id);
-        }
-      }
-      if (plain && !req.discards && !req.live && !req.soon) req.aside = this.window;
-      else for (const key of sent) this.unsure.add(key);
-      Object.assign(req, this.nowBound());
-      this.client.request(req).then(
-        () => {
-          this.lastError = undefined;
-          for (const key of sent) { this.confirmed.set(key, mine.get(key)); this.unsure.add(key); }
-          done();
-          // Keep storage off the typing path. Agent handoffs and derived repairs are not personal edits.
-          const now = Date.now();
-          if (sent.length && !req.derived && !req.apart && now - this.lastMarked >= 60_000) {
-            this.lastMarked = now;
-            recentPages.edited(this.pageID, now);
-          }
-        },
-        (e: Error) => {
-          this.lastError = e.message;
-          // Nicht angenommen: die nächste Änderung geht wieder vom letzten gemeinsamen Stand aus. Sonst beriefe sie sich
-          // auf eine Fassung, die es nur hier gibt, und bliebe für immer ungespeichert. Das gilt auch für neue Blöcke
-          // (für sie gibt es keinen gemeinsamen Stand) und für mehrere abgelehnte Änderungen hintereinander (C18-3).
-          for (const key of sent) {
-            if (this.baseline.get(key) !== mine.get(key)) continue;
-            const last = this.confirmed.get(key);
-            if (last) this.baseline.set(key, last);
-            else this.baseline.delete(key);
-          }
-          done();
-          if (e instanceof EditSetAside) this.giveUp(e.aside, upserts[0]!);
-        },
-      );
+      this.send(sent, c.origin);
     });
+  }
+
+  /** Schickt den Stand dieser Records an den Worker. `again`: ein abgelehnter Block noch einmal, allein und im Ganzen. */
+  private send(sent: readonly RecordKeyString[], origin: ChangeOrigin, again = false) {
+    const upserts: WireRecord[] = [];
+    const deletions: RecordKeyString[] = [];
+    const [only] = sent, plain = again || sent.length === 1 && origin === "local" && !this.applying && only!.startsWith("block:")
+      && this.store.record(only!) !== undefined && this.baseline.has(only!) && !this.inflight.has(only!) && !this.unsure.has(only!);
+    for (const key of sent) {
+      const r = this.store.record(key);
+      // BSD-604: ohne structuredClone – Records im Store werden nie an Ort und Stelle geändert, und postMessage
+      // kopiert ohnehin (bei 100 000 Zeilen kostete die doppelte Kopie ~150 ms am Stück)
+      if (r) upserts.push(r);
+      else deletions.push(key);
+      if (!this.inflight.has(key)) this.confirmed.set(key, this.baseline.get(key));
+      this.inflight.set(key, (this.inflight.get(key) ?? 0) + 1);
+    }
+    const done = () => {
+      for (const key of sent) {
+        const n = (this.inflight.get(key) ?? 1) - 1;
+        if (n <= 0) { this.inflight.delete(key); this.confirmed.delete(key); }
+        else this.inflight.set(key, n);
+      }
+    };
+    const expected = sent.flatMap(key => this.baseline.get(key) ?? []);
+    const restored = upserts.flatMap((r) => { const key = recordKey(r); return this.baseline.has(key) ? [] : this.removed.get(key) ?? []; });
+    for (const key of deletions) { const before = this.baseline.get(key); if (before) this.removed.set(key, before); }
+    for (const r of upserts) this.removed.delete(recordKey(r));
+    const mine = new Map(upserts.map((r) => [recordKey(r), r] as const));
+    for (const [key, r] of mine) this.baseline.set(key, r);
+    for (const key of deletions) this.baseline.delete(key);
+    const req: Request = { type: "applyLocal", pageID: this.pageID, upserts, deletions };
+    const discards = discardedRow(this.store);
+    if (discards) req.discards = discards;
+    if (this.applying) req.apart = this.applying;
+    if (expected.length && origin !== "derived") req.expected = expected;
+    if (restored.length && origin !== "derived") req.restored = restored;
+    if (origin === "derived") req.derived = true;
+    if (origin !== "derived" && this.store.liveText.size > 0) {
+      const texts = upserts.flatMap((r) => (r.kind === "block" ? [r.data.id] : [])), live = texts.filter((id) => this.isLive(id));
+      const soon = texts.filter((id) => !live.includes(id) && this.isLive(id, true));
+      if (live.length > 0) req.live = live;
+      if (soon.length > 0) {
+        Object.assign(req, { soon, window: this.window });
+        for (const id of soon) this.soon.add(id);
+      }
+    }
+    if (plain && !req.discards && !req.live && !req.soon) req.aside = this.window;
+    else for (const key of sent) this.unsure.add(key);
+    Object.assign(req, this.nowBound());
+    this.client.request(req).then(
+      () => {
+        this.lastError = undefined;
+        for (const key of sent) this.kept.delete(key);
+        for (const key of sent) { this.confirmed.set(key, mine.get(key)); this.unsure.add(key); }
+        done();
+        // Keep storage off the typing path. Agent handoffs and derived repairs are not personal edits.
+        const now = Date.now();
+        if (sent.length && !req.derived && !req.apart && now - this.lastMarked >= 60_000) {
+          this.lastMarked = now;
+          recentPages.edited(this.pageID, now);
+        }
+      },
+      (e: Error) => {
+        this.lastError = e.message;
+        // Nicht angenommen: die nächste Änderung geht wieder vom letzten gemeinsamen Stand aus. Sonst beriefe sie sich
+        // auf eine Fassung, die es nur hier gibt, und bliebe für immer ungespeichert. Das gilt auch für neue Blöcke
+        // (für sie gibt es keinen gemeinsamen Stand) und für mehrere abgelehnte Änderungen hintereinander (C18-3).
+        for (const key of sent) {
+          if (this.baseline.get(key) !== mine.get(key)) continue;
+          const last = this.confirmed.get(key);
+          if (last) this.baseline.set(key, last);
+          else this.baseline.delete(key);
+        }
+        for (const key of sent) if (key.startsWith("block:") && this.baseline.has(key) && this.store.record(key)) this.kept.set(key, again);
+        done();
+        if (e instanceof EditSetAside) this.giveUp(e.aside, upserts[0]!);
+      },
+    );
   }
 
   /** Der Worker hat `refused` beiseitegelegt. Steht hier noch genau das, zeigt das Fenster den gespeicherten Stand. Sonst bleibt alles. */
   private giveUp({ title, record }: Aside, refused: WireRecord) {
     const key = recordKey(record), same = !this.inflight.has(key) && WorkspaceStore.sameContent(this.store.record(key), refused);
+    if (same) this.kept.delete(key);
     if (same) this.receive([record], [], [key]);
     this.client.showNotice(same ? `Changed in another window. Your version is on the page “${title}”.` : REFUSED);
   }
@@ -201,6 +211,31 @@ export class PageReplica {
     if (this.store.revision === before) await this.client.request({ type: "apartDone", keys: still.map((e) => e.key) }).catch(() => undefined);
   }
 
+  /**
+   * Zu einem Block, dessen Eingabe abgelehnt wurde und nur noch hier steht, kommt ein neuer Stand. Ihn einfach zu
+   * übernehmen nähme die Eingabe still weg (#1033). Passt beides zusammen, wird es gespeichert; sonst bittet das Fenster
+   * einmal um eine eigene Seite und behält die Eingabe, bis sie dort steht. `true`: nicht übernehmen.
+   */
+  private keep(key: RecordKeyString, r: WireRecord): boolean {
+    const here = this.store.record(key), before = this.baseline.get(key);
+    if (!this.kept.has(key) || !here || !before || this.isLive(r.data.id) || WorkspaceStore.sameContent(here, r)) {
+      this.kept.delete(key);
+      return false;
+    }
+    // Ein verspätetes Echo von vor dem gemeinsamen Stand sagt nichts Neues.
+    if (compareStamps(stampOf(r) ?? ZERO_STAMP, stampOf(before) ?? ZERO_STAMP) < 0) return true;
+    const both = mergeBlockEdit(before, here, r, singleRelations(this.store, r.data.id));
+    if (both) {
+      this.kept.delete(key);
+      if (WorkspaceStore.sameContent(both, r)) return false;
+      this.baseline.set(key, r);
+      const stamp = stampOf(r);
+      if (stamp) this.store.clock.observe(stamp);
+      this.store.transact("Edit", (tx) => tx.put(both), { undoable: false });
+    } else if (!this.kept.get(key)) this.send([key], "local", true);
+    return true;
+  }
+
   /** Änderungen aus dem Worker übernehmen (Sync, Seitenleiste, Bestätigung eigener Änderungen). */
   receive(upserts: WireRecord[], deletions: RecordKeyString[], corrected?: readonly RecordKeyString[], waiting = this.waiting) {
     const was = this.waiting;
@@ -208,7 +243,7 @@ export class PageReplica {
     this.waiting = waiting && (was || !this.store.blocks.has(this.pageID));
     const take = upserts.filter((r) => {
       const key = recordKey(r);
-      if (!this.inflight.has(key)) return true;
+      if (!this.inflight.has(key)) return corrected?.includes(key) || !this.keep(key, r);
       // eigenes Echo: nur den Stempel übernehmen, wenn der Inhalt schon stimmt; sonst kommt unsere neuere Fassung noch
       return WorkspaceStore.sameContent(this.store.record(key), r);
     });

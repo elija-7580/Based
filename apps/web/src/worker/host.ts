@@ -107,7 +107,7 @@ import type { SearchIndexes } from "./searchIndexes.js";
 import { UnlinkedQueue } from "./unlinkedQueue.js";
 import { type ImportedAssets, BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, type MeetingListItem, type StoreInfo } from "./protocol.js";
 import { keepCopy, stillValid } from "./unsaved.js";
-import { EditSetAside, REFUSED, type UnsavedEdit } from "./unsavedEdits.js";
+import { EditSetAside, REFUSED, versionKey, type UnsavedEdit } from "./unsavedEdits.js";
 import { setAside } from "./aside.js";
 import { ApartText, type SavedEdit, sameText, withEdit } from "./apart.js";
 import { diskFull, plainError } from "./diskFull.js";
@@ -226,6 +226,8 @@ const comesEmpty = (row: Block | undefined) => row?.type === "page" && !row.prop
 
 /** So viele gelöschte Records merkt sich der Worker, falls ein Fenster sie zurückholt. */
 const DELETED_KEPT = 2000;
+/** So viele abgelehnte Fassungen merkt sich der Worker: Gebraucht werden sie nur für das, was schon unterwegs ist. */
+const REFUSED_KEPT = 500;
 
 export class StoreHost {
   ws: OpenedWorkspace | undefined;
@@ -2194,8 +2196,31 @@ export class StoreHost {
   /** Je Fenster und Record die Seite mit dem, was dort abgelehnt wurde (aside.ts). */
   private readonly asides = new Map<string, string>();
 
+  /** Abgelehnte Fassungen (`versionKey`) und der Stand, von dem sie ausgingen. */
+  private readonly refused = new Map<string, WireRecord>();
+
+  /**
+   * Was ein Fenster abschickt, bevor es von einer Ablehnung weiß, beruft sich auf die abgelehnte Fassung. Die gibt es hier
+   * nicht: Verglichen mit ihr sähe das Abgelehnte aus, als hätte es jemand gelöscht (#1033). Also gilt der Stand davor.
+   */
+  private sinceRefused(msg: Extract<RequestMessage, { type: "applyLocal" }>): Extract<RequestMessage, { type: "applyLocal" }> {
+    if (!msg.expected || this.refused.size === 0) return msg;
+    return { ...msg, expected: msg.expected.map((r) => this.refused.get(versionKey(r)) ?? r) };
+  }
+
+  private noteRefused(msg: Extract<RequestMessage, { type: "applyLocal" }>, aside: boolean): void {
+    for (const r of msg.upserts) {
+      const before = msg.expected?.find((e) => recordKey(e) === recordKey(r));
+      if (r.kind !== "block" || before?.kind !== "block") continue;
+      // Liegt es auf einer eigenen Seite, gilt der Rest der Zeile weiter: Die nächste Spalte wird gespeichert.
+      const { text: _, ...rest } = r.data, text = before.data.text;
+      this.refused.set(versionKey(r), aside ? { kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord : before);
+    }
+    for (const key of this.refused.keys()) { if (this.refused.size <= REFUSED_KEPT) break; this.refused.delete(key); }
+  }
+
   private writeNow(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
-    msg = this.takenOver(msg);
+    msg = this.takenOver(this.sinceRefused(msg));
     const back = new Set(msg.restored?.map(recordKey));
     if (msg.restored) msg = { ...msg, expected: [...(msg.expected ?? []), ...msg.restored.filter((r) => this.lastKnown(recordKey(r)))] };
     // Validate the entire edit before committing any of its records.
@@ -2213,6 +2238,7 @@ export class StoreHost {
       // Was ein Gast auf oberster Ebene anlegt, nimmt der Server nicht an: Für ihn gibt es keine eigene Seite.
       const safe = msg.aside !== undefined && this.ws?.persistent && !this.store.userID?.startsWith("g-");
       const aside = safe ? setAside(this.store, this.asides, msg.aside!, msg.expected?.[0], msg.upserts[0]) : undefined;
+      this.noteRefused(msg, aside !== undefined);
       if (aside) throw new EditSetAside(aside);
       this.opts.post({ type: "notice", message: REFUSED });
       throw new Error(REFUSED);

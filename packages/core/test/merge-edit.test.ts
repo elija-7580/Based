@@ -9,6 +9,22 @@ describe("Zwei Änderungen am selben Text", () => {
     expect(mergeText("mitte", "mitte hinten", "vorn mitte")).toBe("vorn mitte hinten");
     expect(mergeText("eins zwei drei", "eins drei", "eins zwei drei vier")).toBe("eins drei vier");
   });
+  it("mehrere Stellen hier, eine dazwischen dort: alle bleiben", () => {
+    expect(mergeText("one two three four five", "one two X three four five", "one A two three four B five")).toBe("one A two X three four B five");
+    expect(mergeText("one two three four five", "one A two three four B five", "one two X three four five")).toBe("one A two X three four B five");
+    expect(mergeText("one two three four five", "two three four", "one two X three four five")).toBe("two X three four");
+  });
+  it("mehrere Stellen, eine davon verschieden ersetzt: kein Ergebnis", () => {
+    expect(mergeText("one two three four five", "ONE two left four five", "one two right four FIVE")).toBeUndefined();
+    expect(mergeText("one two three four five", "A one five B", "one two X three four five")).toBeUndefined();
+  });
+  it("mehrere Stellen, an einer schreiben beide Ähnliches: beides bleibt", () => {
+    expect(mergeText("one two three four", "one a two three X four", "Y one and two three four")).toBe("Y one and a two three X four");
+  });
+  it("mehrere Stellen, eine davon verschieden formatiert: kein Ergebnis", () => {
+    const text = (color: string | undefined, end: string) => [{ t: "one " }, { t: "two", m: color ? { c: color } : {} }, { t: ` three${end}` }];
+    expect(mergeText("one two three", text("red", " A") as never, text("blue", "") as never)).toBeUndefined();
+  });
   it("an derselben Stelle eingefügt: nichts geht verloren", () => {
     expect(mergeText("a", "aX", "aY")).toBe("aYX");
     expect(mergeText(undefined, "X", "Y")).toBe("YX");

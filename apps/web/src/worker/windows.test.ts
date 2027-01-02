@@ -621,6 +621,60 @@ describe("Was nicht nachweislich ganz auf der Seite steht, bleibt im Fenster, un
   });
 });
 
+describe("Zwei Fenster schreiben im selben Text", () => {
+  const LINE = "one two three four five";
+  const typed = async (count = 2) => {
+    const t = await onPage(count);
+    t.stores[0]!.setText("TEXT", LINE);
+    await t.settle();
+    return t;
+  };
+  const texts = (t: { worker: WorkspaceStore; stores: WorkspaceStore[] }) => [t.worker, ...t.stores].map((s) => plainText(s.blocks.get("TEXT")?.text));
+
+  it.each([[1, "one A two X three four B five"], [2, "one A two X three four B five Y"]])("an mehreren Stellen hier, dazwischen dort, %i Eingaben hintereinander: alles bleibt", async (chain, both) => {
+    const t = await typed(), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore];
+    f0.setText("TEXT", "one A two three four five");
+    f0.setText("TEXT", "one A two three four B five");
+    f1.setText("TEXT", "one two X three four five");
+    if (chain === 2) f1.setText("TEXT", "one two X three four five Y");
+    await t.up(0);
+    await t.up(0);
+    await t.settle();
+    expect(texts(t)).toEqual([both, both, both]);
+    expect(t.notices).toEqual([]);
+  });
+
+  it("dieselbe Stelle ersetzt und gleich weitergeschrieben: Die zweite Eingabe nimmt die erste nicht mit weg", async () => {
+    const t = await typed(), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore];
+    f0.setText("TEXT", "one two left four five");
+    f1.setText("TEXT", "one two right four five");
+    f1.setText("TEXT", "one two right four five Y");
+    await t.up(0);
+    await t.settle();
+    expect(texts(t)[2]).toBe("one two right four five Y");
+    // Etwas Späteres von dort überschreibt es auch nicht still
+    f0.setText("TEXT", "one two left four five six");
+    await t.settle();
+    expect([...named(t), texts(t)[2]]).toContain("one two right four five Y");
+  });
+
+  it("abgelehnt ohne eigene Seite (Gast): Was danach ankommt, überschreibt es nicht, und passt es wieder, wird es gespeichert", async () => {
+    const t = await typed(), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore];
+    t.worker.userID = "g-1";
+    f0.setText("TEXT", "one two left four five");
+    f1.setText("TEXT", "one two right four five");
+    await t.up(0);
+    await t.settle();
+    expect(t.notices).toEqual([COPY_IT]);
+    f0.setText("TEXT", "zero one two left four five");
+    await t.settle();
+    expect(texts(t)[2]).toBe("one two right four five");
+    f0.setText("TEXT", "zero one two three four five");
+    await t.settle();
+    expect(texts(t)).toEqual(Array(3).fill("zero one two right four five"));
+  });
+});
+
 /** Immer dieselbe Folge zu einem Startwert (mulberry32). */
 const random = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;

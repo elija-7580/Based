@@ -6,6 +6,7 @@
 // kein Ergebnis – dann entscheidet ein Mensch. Werte einer Zeile gelten je Spalte, Relationen je Verweis. Rein, ohne Store.
 import { isAtomic, normalize, runsOf, sameMarks, toRichText, type Run } from "../interop/runs.js";
 import type { RichText, WireRecord } from "../model/records.js";
+import { mergeSeparateText } from "./merge-concurrent.js";
 
 const equal = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
@@ -34,7 +35,9 @@ export function mergeText(base: RichText | undefined, ours: RichText | undefined
   const b = units(base);
   const o = spliceOf(b, units(ours)), t = spliceOf(b, units(theirs));
   const [first, second] = t.to <= o.from ? [t, o] : o.to <= t.from ? [o, t] : [];
-  if (!first || !second) return undefined;
+  // Als ein Stück betrachtet überschneiden sie sich. Hat eine Seite an mehreren Stellen geschrieben, liegt die andere
+  // vielleicht dazwischen: dann Stelle für Stelle (#1033).
+  if (!first || !second) return mergeSeparateText(base, ours, theirs);
   return toRichText(normalize([...b.slice(0, first.from), ...first.insert, ...b.slice(first.to, second.from), ...second.insert, ...b.slice(second.to)]));
 }
 
