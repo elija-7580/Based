@@ -324,8 +324,8 @@ Tests: `packages/core/test/notion-reimport-markdown.test.ts` und `notion-reimpor
 - **Kopien gehen im Original auf.** Las eine frühere Fassung eine verknüpfte Ansicht als eigene Datenbank, zeigt die Tabelle danach das
   Original. Eigene Zeilen, Spalten, Werte, Vorlagen und Ansichten ziehen dorthin um; unveränderte doppelte Zeilen kommen in den
   Papierkorb. Der Bericht nennt die Anzahl und eigene Namen der Kopien, die dabei entfallen.
-- **Grenze, mehrere Quellen:** Frühere Fassungen legten die CSV-Dateien im HTML-Export als lose Datenbanken mit zufälliger Kennung an.
-  Sie bleiben stehen, die Quellen kommen daneben neu dazu. Wer dort nichts geändert hat, kann die alten löschen.
+- **Grenze, angehängte CSV-Dateien:** Frühere Fassungen lasen sie im HTML-Export zusätzlich als lose Datenbanken. Diese bleiben stehen,
+  die Datei kommt als Anhang dazu. Wer dort nichts geändert hat, kann die alten Datenbanken löschen.
 - **Grenze, Hybrid-Import:** Der alte Aufbau wird dort noch nicht erkannt (GitHub #988).
 - Nicht zu unterscheiden sind Zeilen mit gleichem Titel und gleichen Werten. Wird eine Zeile ohne Seite in Based umbenannt und in
   Notion geändert, steht sie danach zweimal da.
