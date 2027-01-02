@@ -33,7 +33,7 @@ export { QueryEngine, TITLE_PROPERTY_ID, filterOps, cellText, databaseOfRow, dur
 export type { QueryEngineOptions, QueryResult, RowGroup } from "./query/engine.js";
 export { conversionLoss, formatDateValue, plainString, propertyConversion } from "./store/conversion.js";
 export type { ConversionPlan } from "./store/conversion.js";
-export { EXTENDED_SCORES, SearchCorpus, SearchIndex, attachSearchIndex, blockExtraText, contentText, fold, nearWord, typoBudget, typoDistance, rowExtraText, handleSearchMessage, observeSearchDeltas, prepareSearchIndex, rowText, searchDeltaFrom, searchSnapshot, searchTitle, snippet, titleInitials } from "./search/search.js";
+export { APPROX_RECENCY, EXTENDED_SCORES, SearchCorpus, SearchIndex, attachSearchIndex, blockExtraText, contentText, fold, nearWord, typoBudget, typoDistance, rowExtraText, handleSearchMessage, observeSearchDeltas, prepareSearchIndex, rowText, searchDeltaFrom, searchSnapshot, searchTitle, snippet, titleInitials } from "./search/search.js";
 export type { SearchDelta, SearchFilters, SearchHit, SearchIndexPreparation, SearchOptions, SearchRequest, SearchResponse, SearchSort, SearchSource } from "./search/search.js";
 export { importedCalloutIcon, convertCalloutIcon } from "./interop/notion-callout.js";
 export { HTMLNode, decodeEntities, parseHTML, pageIDFromLink, sanitizeURL, urlScheme } from "./interop/html.js";
@@ -210,6 +210,9 @@ export { pageHoldsOnly } from "./store/meeting-title.js";
 export { NotionWorkspaceImport, NotionClient, NotionAPIError, fetchTransport, notionTarget, parseNotionTargets, NotionCrawler, mapNotionSnapshot,
   convertNotionFormula, readableNotionFormula, emptySnapshot, notionFileKey, defaultNotionImportOptions } from "./interop/notion-api/index.js";
 export type { NotionTransport, NotionResponse, NotionImportOptions as NotionAPIImportOptions, NotionSnapshot, NotionRoot, NotionAPIErrorKind } from "./interop/notion-api/index.js";
+export * from "./interop/notion-comments.js";
+export type { ConfirmNotionPreview, NotionPreview } from "./interop/notion-preview.js";
+export { resolveImportPlaces, type ImportPlace, type ImportPlaces, type ImportReportLine, type ResolvedPlace } from "./interop/import-places.js";
 // BSD-230: Datei-Verweise auf den synchronisierten Speicher umschreiben.
 export { ASSET_URL_SCHEME, assetIDsInStore, migrateAssetURLBlocks, remapAssetRefs, remapStoreAssets } from "./interop/asset-ids.js";
 export * from "./interop/notion-hybrid/index.js";
@@ -294,7 +297,7 @@ export type { DriveFile, DriveFileData, DriveFolder, DriveFolderData, DriveIndex
 // Plan „Based benutzbar machen“, Etappe 1 (12.12.2026): eine Adresse für jedes Ding.
 export { OBJECT_TYPES, objectLink, pageIDOfLink, parseObjectLink } from "./model/objectLink.js";
 export type { KnownObjectType, ObjectLinkRef } from "./model/objectLink.js";
-export { insertMention, mentionParts, mentionPlain, mentionRefs, mentionSource, mentionValue, readMentions, startsMention } from "./model/mentionText.js";
+export { editMentions, insertMention, mentionParts, mentionPlain, mentionRefs, mentionRuns, mentionSource, mentionValue, readMentions, runLink, startsMention } from "./model/mentionText.js";
 export type { MentionPart } from "./model/mentionText.js";
 // Notion-Import ohne Token: HTML-Export und eine Beschreibung der Datenbanken.
 export { OFFLINE_FINDING, notionExportDatabases, offlineNotionSource, type OfflineNotionSource, type OfflineStats } from "./interop/notion-offline/source.js";

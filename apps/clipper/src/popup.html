@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Save to Based</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <form id="connect" hidden>
+    <h1>Connect Based</h1>
+    <label>Server address<input id="server" autocomplete="off" spellcheck="false" placeholder="based.example.com"></label>
+    <label>Token<input id="token" type="password" autocomplete="off" placeholder="bdm_…"></label>
+    <div class="hint">
+      <p>Create the token in Based:</p>
+      <ol>
+        <li>Open Settings → Based MCP → Connect… → Server.</li>
+        <li>Choose “Edit access”, then “Clear all”, and allow only the commands below.</li>
+        <li>Copy the setup for Cursor and paste it into “Token”. The clipper takes the token from it.</li>
+      </ol>
+      <dl id="commands"></dl>
+      <p>Leave out a destination you don’t need. Never use a token that starts with bdo_, it has owner access.</p>
+    </div>
+    <div class="actions">
+      <button type="button" class="ghost" id="back" hidden>Back</button>
+      <button class="primary" id="connect-save">Connect</button>
+    </div>
+  </form>
+  <section id="unsent" aria-labelledby="unsent-title" hidden>
+    <h1 id="unsent-title">Not saved yet</h1>
+    <ul id="unsent-list"></ul>
+  </section>
+  <form id="clip" hidden>
+    <label>Title<input id="title"></label>
+    <label id="content-row" hidden>Content<select id="content"></select></label>
+    <p class="hint" id="notice" hidden></p>
+    <label>Save to<select id="kind"></select></label>
+    <label id="find-row" hidden>Find page<input id="find" type="search"></label>
+    <label id="target-row" hidden><span id="target-label"></span><select id="target"></select></label>
+    <div class="actions">
+      <button type="button" class="ghost" id="settings">Settings</button>
+      <button class="primary" id="save">Save</button>
+    </div>
+  </form>
+  <p id="status" role="status"></p>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

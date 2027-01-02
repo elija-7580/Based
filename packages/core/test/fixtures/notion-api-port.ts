@@ -42,7 +42,8 @@ function fakeTransport(api: Api): NotionTransport {
 const sink = () => new MemoryAssetSink((data, name) => derivedID("asset", name, b64(data)));
 
 async function run(api: Api, targets: string[], store: WorkspaceStore): Promise<unknown> {
-  const imp = new NotionWorkspaceImport("secret_x", fakeTransport(api), { client: { requestsPerSecond: 0 } });
+  // Die gemeinsame Aufzeichnung stammt aus der Zeit vor den Vorlagen und kennt ihren Endpunkt nicht.
+  const imp = new NotionWorkspaceImport("secret_x", fakeTransport(api), { client: { requestsPerSecond: 0 }, options: { templates: false } });
   try {
     return reportJSON(await imp.run(targets.flatMap((t) => { const id = notionTarget(t); return id ? [id] : []; }), store, sink()));
   } catch (e) {

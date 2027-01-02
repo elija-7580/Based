@@ -59,11 +59,15 @@ const plain = (t: EventTarget | null): HTMLSelectElement | undefined => {
   return s && !s.disabled && !s.multiple && s.size <= 1 ? s : undefined;
 };
 
+/** iOS öffnet für ein `<select>` immer seine eigene Liste: beim Fokus und noch einmal beim Klick, auch ohne Standardverhalten. */
+const opensItself = () => typeof CSS !== "undefined" && CSS.supports?.("-webkit-touch-callout", "none") === true;
+
 /** Fängt Maus und Tasten ab, die sonst die Systemliste öffnen würden. Liefert die Funktion zum Abbauen. */
 export function installSelects(target: Window = window): () => void {
   const onDown = (e: MouseEvent) => {
     const select = plain(e.target);
-    if (!select || e.button !== 0) return;
+    // Gab ihm Based hier auch noch den Fokus, standen zwei Listen übereinander (KI-Tester Jonas, 28.12.2026).
+    if (!select || e.button !== 0 || opensItself()) return;
     e.preventDefault();
     if (current?.select === select) { current.layer.close(); return; }
     select.focus({ preventScroll: true });

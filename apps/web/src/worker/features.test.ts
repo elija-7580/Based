@@ -43,6 +43,7 @@ function setup(fetch?: typeof globalThis.fetch, seeded = true) {
   return { host, events, send, replies, pageID, block };
 }
 
+const replyIDs = (events: Event[]) => events.flatMap((e) => (e.type === "reply" ? [e.id] : []));
 const tick = () => new Promise((r) => setTimeout(r, 20));
 
 // Die Tests laufen nacheinander: der erste hält features.ts zurück und gibt es am Ende frei.
@@ -90,5 +91,36 @@ describe("Store-Worker: nachgeladene Bereiche", () => {
     await send({ type: "command", command: { op: "trash", ids: [pageID] } });
     expect(answer(4)).toMatchObject({ ok: true });
     expect(host.ws!.store.blocks.get(pageID)?.trashedAt).toBeDefined();
+  });
+
+  it("lädt der Teil nicht: Eine Suche meldet den Fehler statt zu hängen, und die nächste findet auch Änderungen von vorher", async () => {
+    const { host, events, send, pageID, block } = setup();
+    const load = vi.spyOn(host, "loadFeatures").mockRejectedValue(new Error("offline"));
+    await send({ type: "init" });
+    await send({ type: "warmSearch" });
+    await send({ type: "search", query: "zeppelin" });
+    await send({ type: "findPages", query: "Home" });
+    const answer = (id: number) => events.find((e) => e.type === "reply" && e.id === id);
+    await vi.waitFor(() => expect(replyIDs(events)).toEqual(expect.arrayContaining([2, 3, 4])));
+    for (const id of [3, 4]) expect(answer(id)).toMatchObject({ ok: false, error: expect.stringContaining("couldn't load") });
+    await send({ type: "applyLocal", pageID, upserts: [block("B1", "zeppelin")], deletions: [] });
+    load.mockRestore();
+    await send({ type: "search", query: "zeppelin" });
+    await vi.waitFor(() => expect(answer(6)).toMatchObject({ ok: true, result: { hits: [{ pageID }] } }));
+  });
+
+  it("Quick Find vor dem Ende des Ladens: Öffnen antwortet weiter, die Antwort kommt mit dem Index", async () => {
+    const { host, events, send, pageID } = setup();
+    const load = host.loadFeatures.bind(host);
+    let open!: () => void;
+    const held = new Promise<void>((r) => (open = r));
+    vi.spyOn(host, "loadFeatures").mockImplementation(() => held.then(load));
+    await send({ type: "init" });
+    await send({ type: "warmSearch" });
+    await send({ type: "openPage", pageID });
+    await tick();
+    expect(replyIDs(events)).toEqual([1, 3]);
+    open();
+    await vi.waitFor(() => expect(replyIDs(events)).toEqual([1, 3, 2]));
   });
 });

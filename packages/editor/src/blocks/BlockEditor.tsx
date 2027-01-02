@@ -3723,6 +3723,8 @@ function BlockMenu({ id, x, y, view0, onClose, onMove, askChat }: { id: string; 
   type Action = { label: string; icon: ReactNode; hint?: string; run: () => void; sub?: true; danger?: true; on?: boolean; group: "table" | "turn" | "edit" | "copy" };
   const actions: Action[] = [];
   if (targets.length) actions.push({ group: "turn", label: "Turn into", icon: "turnInto", sub: true, run: () => setView("turn") });
+  // Issue 677: bleibt ausgewählt, damit ⌘Z gleich die Tabelle zurückholt.
+  if (editable && b?.type === "table" && ids.length === 1) actions.push({ group: "turn", label: "Turn into database", icon: <BlockIcon name="database" />, run: () => ctrl.apply(cmd.turnTableIntoDatabase(store, id)) });
   // Eine Datenbank hat keine Textfarbe: der Eintrag färbte nur die Fläche hinter Tabelle und Werkzeugen.
   if (editable && !ids.every((x) => store.blocks.get(x)?.type === "databaseInline")) actions.push({ group: "turn", label: "Color", icon: "palette", sub: true, run: () => setView("color") });
   if (b?.type === "databaseInline" && ids.length === 1 && props.onOpenPage) actions.push({ group: "edit", label: "Open as full page", icon: "expand", run: () => props.onOpenPage?.(id) });
