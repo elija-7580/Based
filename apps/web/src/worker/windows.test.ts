@@ -3,12 +3,12 @@
 //
 // Mehrere Fenster an einem Worker, jede Nachricht einzeln zugestellt: Was ein Fenster schreibt, steht am Ende im Worker
 // und in allen Fenstern, egal was sich unterwegs überholt.
-import { addRow, createTaskTracker, plainText, recordKey, setRelation, trashPages, type Block, type PropertyValue, type WireRecord, type WorkspaceStore } from "@based/core";
+import { addRow, blockCommands, createTaskTracker, plainText, recordKey, setRelation, trashPages, type Block, type PropertyValue, type WireRecord, type WorkspaceStore } from "@based/core";
 import { openWorkspace, SyncClient } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeServer } from "../../../../packages/sync/test/fake-server.js";
-import { StoreClient } from "./client.js";
+import { JOURNAL_PREFIX, StoreClient, type JournalStorage } from "./client.js";
 import "./features.js"; // schon übersetzt, bevor ein Test läuft
 import { StoreHost } from "./host.js";
 import type { PageReplica } from "./pageReplica.js";
@@ -36,6 +36,11 @@ function contents(blocks: Iterable<Block>): Map<string, string> {
 }
 /** So steht ein Inhalt aus `contents` auf einer Seite: Zahlen und Texte einer Spalte hinter deren Namen. */
 const shownOn = (lines: string[], value: string) => { const n = (/^\{"number":\{"_0":(.*)\}\}$/.exec(value) ?? [])[1]; return lines.some((l) => (n === undefined ? l === value : l.endsWith(`: ${n}`))); };
+
+const memory = (): JournalStorage => {
+  const saved = new Map<string, string>();
+  return { get length() { return saved.size; }, key: (i) => [...saved.keys()][i] ?? null, getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => void saved.set(k, v), removeItem: (k) => void saved.delete(k) };
+};
 
 async function setup(count: number) {
   const windows = Array.from({ length: count }, () => ({ up: [] as RequestMessage[], down: [] as Event[], hear: new Set<(e: { data: Event }) => void>() }));
@@ -82,7 +87,9 @@ async function setup(count: number) {
     await turn();
     if (!before || !aside) return;
     untold.delete((e as { id: number }).id + i * APART);
-    const now = contents(pages[i]!.store.blocks.values()), lines = linesOn(aside.title), gone = [...before].filter(([k, v]) => v !== "" && now.get(k) !== v && !safe(i, k, v) && !shownOn(lines, v));
+    const now = contents(pages[i]!.store.blocks.values()), lines = linesOn(aside.title), rest = new Set<string>(aside.rest?.gone.map((k) => k.slice("block:".length)));
+    // Ein abgetrennter Absatz verschwindet, sein Text steht auf der Seite.
+    const gone = [...before].filter(([k, v]) => v !== "" && !(v === "there" && rest.has(k)) && now.get(k) !== v && !safe(i, k, v) && !shownOn(lines, v));
     if (notices.length !== told + 1) broken.push(`Fenster ${i} sagt nichts`);
     for (const [k, v] of gone) broken.push(`Fenster ${i} verliert ${k}=${v}`);
     // Ein Versprechen ohne Verlust ist auch falsch, wenn auf der Seite fehlt, was das Fenster weiter zeigt.
@@ -96,7 +103,7 @@ async function setup(count: number) {
   const linesOn = (title: string) => { const w = (host as unknown as { store: WorkspaceStore }).store; return [...w.blocks.values()].filter((b) => plainText(b.text) === title).flatMap((b) => w.children("b:" + b.id).map((id) => plainText(w.blocks.get(id)?.text))); };
   const settle = async () => { while (windows.some((w) => w.up.length + w.down.length)) for (let i = 0; i < count; i++) { await up(i); while (windows[i]!.down.length) await down(i); } };
   const wait = async <T>(p: Promise<T>): Promise<T> => { let over = false; void p.finally(() => { over = true; }); while (!over) { await settle(); await turn(); } return p; };
-  const clients = windows.map((w, i) => new StoreClient({
+  const connect = (w: (typeof windows)[number], i: number) => new StoreClient({
     postMessage: (m) => {
       if (m.type === "applyLocal") {
         sent.set(m.id + i * APART, m.upserts.map(recordKey));
@@ -116,8 +123,9 @@ async function setup(count: number) {
     },
     addEventListener: (_t, f) => { w.hear.add(f); },
     removeEventListener: (_t, f) => { w.hear.delete(f); },
-  }));
-  for (const c of clients) { const show = c.showNotice.bind(c); c.showNotice = (message) => { notices.push(message); show(message); }; }
+  });
+  const told = (c: StoreClient) => { const show = c.showNotice.bind(c); c.showNotice = (message) => { notices.push(message); show(message); }; return c; };
+  const clients = windows.map((w, i) => told(connect(w, i)));
   const pages: PageReplica[] = [];
   await wait(clients[0]!.init({}));
   const worker = (host as unknown as { store: WorkspaceStore }).store;
@@ -130,7 +138,22 @@ async function setup(count: number) {
   for (const c of clients) pages.push(await wait(c.openPage(page)));
   const stores = pages.map((p) => p.store);
   await settle();
-  return { worker, persistence: workspace.persistence, stores, parents, tasks, databaseID, parent: properties.parent, refused, kept, broken, untold, gone, notices, db, clients, up, down, settle, wait, f1Saved: (id: string) => !(pages[1] as unknown as { inflight: Map<string, number> }).inflight.has(`block:${id}`), f1Refused: () => pages[1]!.lastError !== undefined, /** Das Fenster ist weg, was noch unterwegs war auch. */ drop: (i: number) => { windows[i]!.up = []; windows[i]!.down = []; windows[i]!.hear.clear(); } };
+  const drop = (i: number) => { windows[i]!.up = []; windows[i]!.down = []; windows[i]!.hear.clear(); };
+  /** Das Fenster lädt neu. Was noch unterwegs war, steht im Journal; `arrives`: und kommt außerdem noch an. `restart`: Der Worker beginnt auch neu und weiß nichts mehr davon. */
+  const reload = async (i: number, arrives = false, restart = false) => {
+    const storage = memory();
+    clients[i]!.journalUnsaved(storage, JOURNAL_PREFIX + "t");
+    if (arrives) while (windows[i]!.up.length) await up(i);
+    drop(i);
+    if (restart) (host as unknown as { taken?: { records: Map<string, unknown> } }).taken?.records.clear();
+    clients[i] = told(connect(windows[i]!, i));
+    await wait(clients[i]!.init({}));
+    await wait(clients[i]!.replayJournal(storage));
+    pages[i] = await wait(clients[i]!.openPage(page));
+    stores[i] = pages[i]!.store;
+    await settle();
+  };
+  return { reload, worker, persistence: workspace.persistence, stores, parents, tasks, databaseID, parent: properties.parent, refused, kept, broken, untold, gone, notices, db, clients, up, down, settle, wait, f1Saved: (id: string) => !(pages[1] as unknown as { inflight: Map<string, number> }).inflight.has(`block:${id}`), f1Refused: () => pages[1]!.lastError !== undefined, /** Das Fenster ist weg, was noch unterwegs war auch. */ drop };
 }
 
 const put = (s: WorkspaceStore, id: string, column: string, n: number) => s.transact("t", (tx) => { const b = s.blocks.get(id)!; tx.put({ kind: "block", data: { ...b, values: { ...b.values, [column]: num(n) } } as Block }); });
@@ -673,6 +696,82 @@ describe("Zwei Fenster schreiben im selben Text", () => {
     await t.settle();
     expect(texts(t)).toEqual(Array(3).fill("zero one two right four five"));
   });
+
+  it("abgelehnt ohne eigene Seite (Gast), und der andere nimmt seine Änderung zurück: Die Eingabe wird gespeichert", async () => {
+    const t = await typed(), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore];
+    t.worker.userID = "g-1";
+    f0.setText("TEXT", "one two left four five");
+    f1.setText("TEXT", "one two right four five");
+    await t.up(0);
+    await t.settle();
+    f0.setText("TEXT", LINE);
+    await t.settle();
+    expect(texts(t)).toEqual(Array(3).fill("one two right four five"));
+  });
+
+  /** Alle Absätze der Seite in ihrer Reihenfolge. */
+  const paragraphs = (s: WorkspaceStore) => s.children(s.blocks.get("TEXT")!.parent).map((id) => s.blocks.get(id)!).filter((b) => b.type === "text").map((b) => plainText(b.text));
+  const two = async (first: string, second?: string) => {
+    const t = await onPage(2, second === undefined ? [] : [{ id: "NEXT", type: "text", sk: "z00", text: second }]);
+    t.stores[0]!.setText("TEXT", first);
+    await t.settle();
+    return { ...t, shown: () => [t.worker, ...t.stores].map(paragraphs) };
+  };
+
+  it("geteilt und abgelehnt: Beide Hälften liegen auf der genannten Seite, und die nächste Änderung des anderen kürzt nichts", async () => {
+    const t = await two("one two three"), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore];
+    f0.setText("TEXT", "one two tree");
+    blockCommands.splitBlock(f1, "TEXT", "one two ".length);
+    await t.up(0);
+    await t.settle();
+    expect(copies(t.worker)).toEqual([["one two ", "three"]]);
+    expect(t.notices).toEqual(["Changed in another window. Your version is on the page “Recovered: one two”."]);
+    expect(t.shown()).toEqual(all(3, ["one two tree"]));
+    f0.setText("TEXT", "zero one two three");
+    await t.settle();
+    expect(t.shown()).toEqual(all(3, ["zero one two three"]));
+    await t.reload(1);
+    expect(t.shown()).toEqual(all(3, ["zero one two three"]));
+  });
+
+  it("geteilt und abgelehnt als Gast: Der Hinweis bittet ums Kopieren, und gespeichert wird keine Hälfte allein", async () => {
+    const t = await two("one two three"), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore];
+    t.worker.userID = "g-1";
+    f0.setText("TEXT", "one two tree");
+    blockCommands.splitBlock(f1, "TEXT", "one two ".length);
+    await t.up(0);
+    await t.settle();
+    expect([t.notices, copies(t.worker)]).toEqual([[COPY_IT], []]);
+    f0.setText("TEXT", "zero one two three");
+    await t.settle();
+    expect([t.worker, f0].map(paragraphs)).toEqual(all(2, ["zero one two three"]));
+  });
+
+  it("verbunden und abgelehnt: Der zweite Absatz steht danach nicht doppelt da", async () => {
+    const t = await two("one two three", "four five"), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore];
+    f0.setText("NEXT", "four five six");
+    blockCommands.mergeBackward(f1, "NEXT");
+    await t.up(0);
+    await t.settle();
+    f0.setText("TEXT", "zero one two three");
+    await t.settle();
+    expect(t.shown()).toEqual(all(3, ["zero one two three", "four five six"]));
+    expect(copies(t.worker)).toEqual([["one two threefour five"]]);
+    await t.reload(1);
+    expect(t.shown()).toEqual(all(3, ["zero one two three", "four five six"]));
+  });
+
+  it.each([["kommt nicht mehr an", false, false], ["kommt noch an", true, false], ["kommt noch an, und der Worker beginnt neu", true, true]])("mehrere Einfügungen im selben Absatz sind beim Neuladen offen, was unterwegs war, %s: Nichts steht doppelt im Absatz", async (_, arrives, restart) => {
+    const t = await two(LINE), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore];
+    f0.setText("TEXT", "one A two three four B five");
+    await t.up(0);
+    f1.setText("TEXT", "one two X three four five");
+    f1.setText("TEXT", "one two X three Y four five");
+    await t.reload(1, arrives, restart);
+    const text = t.shown()[0]!.join(), everything = [text, ...copies(t.worker).flat()].join();
+    for (const word of ["A", "B", "X", "Y"]) { expect(text.split(word).length, word).toBeLessThanOrEqual(2); expect(everything).toContain(word); }
+    expect(t.shown()).toEqual(all(3, t.shown()[0]!));
+  });
 });
 
 /** Immer dieselbe Folge zu einem Startwert (mulberry32). */
@@ -757,3 +856,59 @@ it.each([["Felder und Relationen", {}], ["dazu Rückgängig und Wiederholen", { 
   if (process.env.BASED_WINDOW_RUNS) process.stderr.write(`FUZZ ${JSON.stringify({ ...mode, runs: RUNS, refusedRuns, oneSided, promises, stuck, goneAfterNotice, bad: bad.length, first: bad.slice(0, 8) })}\n`);
   expect(bad).toEqual([]);
 }, 120_000);
+
+/** Was Fenster tun. `words`: echte Wörter, die mehrfach vorkommen, sonst lauter verschiedene Zeichen. */
+interface Writing { split?: boolean; join?: boolean; reload?: boolean; /** der Worker beginnt beim Neuladen auch neu */ restart?: boolean; guest?: boolean; words?: boolean }
+const WRITING: [string, Writing][] = [["tippen", {}], ["teilen", { split: true }], ["verbinden", { join: true }], ["neu laden", { reload: true }], ["neu laden samt Worker", { reload: true, restart: true }], ["als Gast", { guest: true }], ["alles", { split: true, join: true, reload: true }], ["alles als Gast", { split: true, join: true, reload: true, guest: true }]];
+const WORDS = ["pepper", "milk", "butter", "tea", "tee", "honey", "and", "mit"], START = ["salt bread rice", "oats corn figs"];
+/**
+ * Teilen beide Fenster gleichzeitig denselben Absatz, steht das Ende wie schon vor #1033 manchmal doppelt: etwa ein Lauf von
+ * zehn, in zwölf Läufen einer oder zwei. Neue Kennungen sind zufällig, daher einer mehr. Ohne Teilen steht nichts doppelt.
+ */
+const TWICE_WHEN_SPLIT = 3;
+const WRITING_RUNS = Number(process.env.BASED_WRITING_RUNS ?? 12), WRITING_FROM = Number(process.env.BASED_WRITING_FROM ?? 0);
+
+/** Zwei Fenster schreiben in zwei Absätzen, niemand löscht ein Wort. Danach laden beide neu: Es zählt, was gespeichert ist. */
+async function writing(seed: number, mode: Writing) {
+  const t = await onPage(2, [{ id: "NEXT", type: "text", sk: "z00", text: START[1]! }]), next = random(seed), page = t.worker.blocks.get("TEXT")!.parent;
+  t.stores[0]!.setText("TEXT", START[0]!);
+  await t.settle();
+  if (mode.guest) t.worker.userID = "g-1";
+  const written = START.join(" ").split(" "), ours = (s: WorkspaceStore) => s.children(page).map((id) => s.blocks.get(id)!).filter((b) => b.type === "text");
+  for (let n = 0; n < 24; n++) {
+    const i = next() < 0.5 ? 0 : 1, s = t.stores[i]!, what = next(), blocks = ours(s), at = Math.floor(next() * blocks.length), b = blocks[at]!, text = plainText(b.text);
+    const gaps = [...text].flatMap((c, k) => (c === " " ? [k + 1] : [])), gap = gaps[Math.floor(next() * gaps.length)];
+    if (mode.reload && what < 0.05) await t.reload(i, next() < 0.5, mode.restart);
+    else if (mode.split && what < 0.12) { if (gap) blockCommands.splitBlock(s, b.id, gap); }
+    else if (mode.join && what < 0.2) {
+      if (at === 0) continue;
+      // Ein Leerzeichen zwischen den Absätzen, sonst entstünde aus zwei Wörtern ein neues
+      if (!plainText(blocks[at - 1]!.text).endsWith(" ")) s.setText(blocks[at - 1]!.id, `${plainText(blocks[at - 1]!.text)} `);
+      blockCommands.mergeBackward(s, b.id);
+    } else if (what < 0.55) {
+      const word = mode.words ? WORDS[Math.floor(next() * WORDS.length)]! : `q${String.fromCodePoint(0x4e00 + n)}`, to = gap ?? 0;
+      s.setText(b.id, `${text.slice(0, to)}${word} ${text.slice(to)}`);
+      written.push(word);
+    } else if (what < 0.78) await t.up(i);
+    else await t.down(i);
+  }
+  await t.settle();
+  await t.reload(0, false, mode.restart);
+  await t.reload(1, false, mode.restart);
+  const count = (lines: string[], word: string) => lines.join(" ").split(word).length - 1, body = ours(t.worker).map((b) => plainText(b.text)), saved = copies(t.worker).flat();
+  const words = [...new Set(written)], times = (w: string) => words.reduce((n, x) => n + written.filter((y) => y === x).length * (x.split(w).length - 1), 0);
+  const lost = words.filter((w) => count([...body, ...saved], w) < times(w)), twice = words.filter((w) => count(body, w) > times(w));
+  return { lost, twice, extra: twice.reduce((n, w) => n + count(body, w) - times(w), 0), pages: copies(t.worker).length, asked: t.notices.includes(COPY_IT), broken: t.broken, body, saved };
+}
+
+it.each(WRITING.flatMap(([name, mode]) => [[name, "Zeichen", mode], [name, "Wörter", { ...mode, words: true }]] as [string, string, Writing][]))("zwei Fenster schreiben Absätze, %s (%s): Nichts fehlt ohne Seite oder Hinweis, doppelt steht höchstens gleichzeitig Geteiltes", async (name, kind, mode) => {
+  const sum = { lost: 0, silent: 0, twice: 0, extra: 0, pages: 0, asked: 0, broken: 0 }, bad: string[] = [];
+  for (let seed = 1 + WRITING_FROM; seed <= WRITING_FROM + WRITING_RUNS; seed++) {
+    const r = await writing(seed, mode), silent = r.lost.length > 0 && !r.asked;
+    sum.lost += +(r.lost.length > 0); sum.silent += +silent; sum.twice += +(r.twice.length > 0); sum.extra += r.extra; sum.pages += r.pages; sum.asked += +r.asked; sum.broken += +(r.broken.length > 0);
+    if (silent || r.twice.length || r.broken.length) bad.push(`${seed}: ${JSON.stringify(r)}`);
+    hosts.splice(0).forEach((h) => h.stop());
+  }
+  if (process.env.BASED_WRITING_RUNS) process.stderr.write(`WRITING ${name}/${kind} ${JSON.stringify(sum)}\n${process.env.BASED_WRITING_SHOW ? bad.slice(0, 3).join("\n") + "\n" : ""}`);
+  else expect([sum.silent, sum.broken, sum.twice > (mode.split ? TWICE_WHEN_SPLIT : 0)], bad.join("\n")).toEqual([0, 0, false]);
+}, 600_000);

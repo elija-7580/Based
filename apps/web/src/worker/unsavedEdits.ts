@@ -24,8 +24,8 @@ export interface UnsavedEdit {
   discards?: string;
 }
 
-/** Eine abgelehnte Eingabe liegt ganz auf der Seite `title`. `record`: der gespeicherte Stand, den das Fenster jetzt zeigen darf. */
-export interface Aside { title: string; record: WireRecord }
+/** Eine abgelehnte Eingabe liegt ganz auf der Seite `title`. `record`: der gespeicherte Stand, den das Fenster jetzt zeigen darf. `rest`: bei einer Bearbeitung über mehrere Blöcke der Stand der übrigen, und was es hier nicht gibt. */
+export interface Aside { title: string; record: WireRecord; rest?: { records: WireRecord[]; gone: RecordKeyString[] } }
 export const REFUSED = "Changed in another window. This edit wasn’t saved. Copy your changes before reopening.";
 /** Der Worker hat eine Eingabe abgelehnt und beiseitegelegt (aside.ts). Den Hinweis zeigt das Fenster. */
 export class EditSetAside extends Error { constructor(readonly aside: Aside) { super(REFUSED); } }

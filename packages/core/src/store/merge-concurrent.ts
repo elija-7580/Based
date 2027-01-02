@@ -10,6 +10,7 @@ import { compareStamps, ZERO_STAMP, type Stamp } from "../hlc.js";
 import type { RichText, WireRecord } from "../model/records.js";
 import { canonicalStringify } from "../json.js";
 import { derivedID } from "../interop/importids.js";
+import { mergeBlockEdit } from "./merge-edit.js";
 import { fields, isFields, later, list, own, type Fields, type Merge } from "./merge-lists.js";
 
 const equal = (a: unknown, b: unknown): boolean =>
@@ -315,6 +316,16 @@ export function mergeSeparateText(base: RichText | undefined, ours: RichText | u
     [i, j, k] = [n + 1, oi + 1, ti + 1];
   }
   return toRichText(normalize(out));
+}
+
+/** Wie `mergeBlockEdit`, der Text aber Stelle für Stelle (`mergeSeparateText`): für zwei offene Fenster, die im selben Absatz schreiben (#1033). */
+export function mergeSeparateBlock(base: WireRecord, ours: WireRecord, theirs: WireRecord, single?: (propertyID: string) => boolean): WireRecord | undefined {
+  if (base.kind !== "block" || ours.kind !== "block" || theirs.kind !== "block") return undefined;
+  const text = mergeSeparateText(base.data.text, ours.data.text, theirs.data.text);
+  if (text === undefined) return undefined;
+  const textless = (r: typeof base) => { const { text: _, ...data } = r.data; return { kind: "block", data } as WireRecord; };
+  const rest = mergeBlockEdit(textless(base), textless(ours), textless(theirs), single);
+  return rest && ({ kind: "block", data: { ...rest.data, text } } as WireRecord);
 }
 
 /** Bis zu so vielen Zeichen vergleicht `textDistance` genau, darüber wortweise. */
