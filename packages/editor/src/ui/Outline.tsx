@@ -133,7 +133,10 @@ export const PageOutline = memo(function PageOutline(props: { store: WorkspaceSt
       const text = container.matches("[data-testid=block-editor]") ? container : container.querySelector("[data-testid=block-editor]") ?? container;
       // Block-Editor: der Rahmen hat innen Platz für Griff und Ränder – maßgeblich ist die Textspalte (ohne Innenabstand)
       const textRight = text.getBoundingClientRect().right - (parseFloat(getComputedStyle(text).paddingRight) || 0);
-      setCramped(n.getBoundingClientRect().left < textRight);
+      // Rückt die Seite gerade herein (apps/web, shell/PaneTravel.tsx), zählt ihr Ruheplatz: Danach misst niemand mehr nach.
+      const moving = container.closest<HTMLElement>("[data-travel]");
+      const shift = moving ? parseFloat(getComputedStyle(moving).left) || 0 : 0;
+      setCramped(n.getBoundingClientRect().left < textRight - shift);
     };
     check();
     window.addEventListener("resize", check);

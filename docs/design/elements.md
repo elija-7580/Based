@@ -855,7 +855,7 @@ In Ruhe hat ein Element eine feine Kante oder bleibt ohne eigene Fläche.
 |---|---|
 | Ruhe | `bg` mit feiner Kante `control-edge` (Feld, sekundärer Button, Filter) oder keine (Ghost, Zeile) |
 | Überfahren | `surface-raised`; liegt das Element schon auf `surface-raised`: `selected` |
-| Gedrückt | wie Überfahren, keine Verkleinerung |
+| Gedrückt | wie Überfahren, keine Verkleinerung; Zeilen, Tabs und die Seitenleiste zeigen schon `selected`, die Trefferfläche bleibt |
 | Ausgewählt, aktiv | `selected`; in der Navigation zusätzlich gefülltes Icon. Im Umschalter: `bg` + `shadow-control` |
 | Tastatur-Fokus | 2 px `focus-ring`, 2 px Abstand; in Zellen und Zeilen innen. Nur bei `:focus-visible` |
 | In Bearbeitung | derselbe Fokusrahmen bleibt stehen, das Eingabefeld darin hat keinen eigenen Rahmen |
@@ -1015,6 +1015,10 @@ Vier Arten. Jede Einblendung in Based ist eine davon.
   dazu die Zeile mit der aktiven Zelle ihre Aktionen rechts. Die Laufleiste einer Tabelle mitten in einer Seite ist
   erst unter dem Zeiger sichtbar.
 - „Bewegung reduzieren“: alles erscheint sofort.
+- **Seitenwechsel am Desktop** (#850, `shell/PaneTravel.tsx`): Öffnen rückt die neue Ansicht in 180 ms um 8 px von rechts
+  an ihren Platz, Zurück von links, ohne Ausblenden; Kopfzeile und Leisten stehen. Sie ist vom ersten Bild an bedienbar.
+  Eine neue Ansicht beginnt oben, Zurück und Vor stellen die Rollstelle wieder her. Ein Tabwechsel und eine andere Auswahl
+  in derselben Ansicht bewegen nichts.
 
 ## 6 · Für Agenten: so wird gearbeitet
 

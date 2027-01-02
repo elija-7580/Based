@@ -64,6 +64,7 @@ import { GuestEmpty } from "./shell/GuestEmpty.js";
 import { StorageAlert } from "./shell/StorageAlert.js";
 import { SyncDenied } from "./shell/SyncDenied.js";
 import { PaneDivider } from "./shell/PaneDivider.js";
+import { PaneTravel } from "./shell/PaneTravel.js";
 import { dockHandlers } from "./shell/docking.js";
 import { appLooks } from "./apps/look.js";
 import { TabBar } from "./components/TabBar.js";
@@ -817,11 +818,12 @@ export function App({ client, history }: { client: StoreClient; history: History
             const take = on ? {} : paneTake(() => history.activate(t.id));
             return (
               <div key={t.id} className="panel" role={split ? "region" : undefined} aria-label={split ? (i === 0 ? "Left pane" : "Right pane") : undefined}
-                tabIndex={-1} data-pane={split ? side : undefined} data-active={split && on ? "" : undefined} data-key-area={KEY_AREA[t.route.name]}
+                tabIndex={-1} data-pane-tab={t.id} data-pane={split ? side : undefined} data-active={split && on ? "" : undefined} data-key-area={KEY_AREA[t.route.name]}
                 onScroll={keepPanelStill} {...take}>
                 <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>
                   <PaneTab.Provider value={t.id}>{screenFor(t.route, split ? history.pane(t.id) : history, on)}</PaneTab.Provider>
                   {on && <RouteFocus route={t.route} />}
+                  {!phone && <PaneTravel id={t.id} route={t.route} history={history} />}
                 </Suspense>
                 {phone && on && nativeScreens() ? <NativePanel route={t.route} /> : null}
                 <div className="area-keys" />

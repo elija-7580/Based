@@ -786,6 +786,19 @@ export class History {
     });
   }
 
+  /**
+   * In welche Richtung ein Tab gegangen ist, seit er `from` zeigte: 1 weiter, -1 zurück, 0 weder noch. Maßgeblich ist
+   * der Platz des Eintrags selbst, nicht seine Nummer: Am vollen Verlauf rücken die Nummern nach. Hat die neue Ansicht
+   * ihren Eintrag ersetzt, liegt eine einzelne Sache tiefer als ihre Liste.
+   */
+  travel(id: string, from: Route): -1 | 0 | 1 {
+    const tab = this.list.find((t) => t.id === id);
+    if (!tab) return 0;
+    const at = tab.entries.indexOf(from);
+    const way = at < 0 ? Number(isDetail(tab.entries[tab.index]!)) - Number(isDetail(from)) : tab.index - at;
+    return way > 0 ? 1 : way < 0 ? -1 : 0;
+  }
+
   /** Verlauf eines bestimmten Tabs (für die Kopfzeile seiner Hälfte). */
   pane(id: string): PaneHistory {
     const tab = () => this.list.find((t) => t.id === id);
