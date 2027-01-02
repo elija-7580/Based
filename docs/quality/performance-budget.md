@@ -27,10 +27,9 @@ gleich. Verlässlich ist `cpu` (Thread-Uhr), `wait` schwankt.
 
 | Kennzahl | Ziel | Stand | Wächter |
 | --- | --- | --- | --- |
-| Erststart-JS (index-*.js mit fest importierten Teilen, gzip) | so klein wie möglich; Grenze 570 KiB, die CI prüft sie bei jedem Lauf (27.12.) | 552 KiB (27.12.; davor kurz 625, weil `assetBridge.ts` den ganzen Import mitholte) · 918,8 kB (1 065,7) nach BSD-595 | `apps/web/scripts/bundle-budget.mjs` |
-| Store-Worker (store.worker-*.js, gzip) | Grenze 243 KiB | 234 KiB (27.12.) · 19.11.: 319 → 281 KiB | `bundle-budget.mjs` |
-| Erststart-JS (index-*.js mit fest importierten Teilen, gzip) | so klein wie möglich; Grenze 570 KiB, die CI prüft sie bei jedem Lauf (27.12.) | 552 KiB (27.12.; davor kurz 625, weil `assetBridge.ts` den ganzen Import mitholte) · 918,8 kB (1 065,7) nach BSD-595 | `apps/web/scripts/bundle-budget.mjs` |
-| Erststart-CSS (gzip) | Grenze 97 KiB | 94 KiB (27.12.) | `bundle-budget.mjs` |
+| Erststart-JS (index-*.js mit fest importierten Teilen, gzip) | so klein wie möglich; Grenze 531 KiB, die CI prüft sie bei jedem Lauf | 530,7 KiB (02.01.2027, Abfragen und zod raus; davor 573,2) · 552 KiB (27.12.; davor kurz 625, weil `assetBridge.ts` den ganzen Import mitholte) · 918,8 kB (1 065,7) nach BSD-595 | `apps/web/scripts/bundle-budget.mjs` |
+| Store-Worker (store.worker-*.js mit fest importierten Teilen, gzip) | Grenze 228 KiB | 224,1 KiB (02.01.2027, Ansichten und Aufgaben-Tracker laden später; davor 241,1 und 253,3) · 234 KiB (27.12.) · 19.11.: 319 → 281 KiB | `bundle-budget.mjs` |
+| Erststart-CSS (gzip) | Grenze 97 KiB | 96,1 KiB (02.01.2027) · 94 KiB (27.12.) | `bundle-budget.mjs` |
 | Web-Bundle gesamt (dist) | so klein wie möglich | 27,0 MB, davon 11,0 MB `ort-wasm-simd-threaded.wasm` | – |
 | Kaltstart bis Seitenleiste, leerer Workspace | < 1 s | 0,69 s (0,78); 23.11.: 0,82 s, abwechselnd gegen den Stand vom 22.11. gemessen 0,78 s (Median je 6 Läufe, +4,7 % im Rauschen, Einzelwerte 0,70–1,25 s) | `measure.mjs` |
 | Start mit 20 000 Seiten bis Seitenleiste | < 2 s | 1,0 s (1,56), längste Aufgabe < 50 ms | `e2e/startup-perf.spec.ts`, `scale-perf.spec.ts` |
@@ -160,6 +159,25 @@ und Agenten-Kerncode (`core/editor/agent.ts`, `core/whiteboard/agent.ts` ≈ 43 
 sowie Importer (≈ 165 kB) und Whiteboard (≈ 75 kB), die erst beim Import bzw. beim ersten Board gebraucht werden
 (Backlog, nach dem 23.11.). Die Küstenlinien der Karte (67 kB roh, 25 kB gzip) lädt seit dem Review vom 19.11. erst
 die erste Karte; `e2e/beta-build.spec.ts` prüft das.
+
+**02.01.2027, Startdatei:** zod (≈ 30 KiB gzip) und die Abfragen mit ihren Formeln (≈ 20 KiB) hingen nur an kleinen
+Helfern und stehen nicht mehr im Startskript: 574,1 → 524,4 KiB, Grenze jetzt 531 KiB. Die Stile des Meeting-Blocks laden
+mit ihm: Start-CSS 96,4 → 95,5 KiB, Grenze weiter 97 KiB. Zeit bis zur Bedienbarkeit unverändert (Median 3,37 s statt
+3,38 s, je 16 Läufe im Wechsel, leeres Profil, 10 Mbit/s, CPU halb so schnell, erstes Bild 0,79 s statt 0,85 s).
+`packages/core/test/start-parts.test.ts` hält die Helfer frei von beidem. Im Start-CSS bleiben Stile, bei
+denen gleich starke Regeln anderer Dateien mitreden (etwa `pairing.css` und `.settings-group > *`): Dort entscheidet die
+Reihenfolge.
+
+**02.01.2027, Store-Worker:** 241,3 → 219,3 KiB, Grenze jetzt 228 KiB (mit den
+PRs 1001, 972, 1005 und 1006: 224,1 KiB). Rollup teilt nur ganze Dateien auf: Braucht der Start
+eine Funktion, kommt alles mit, was nachgeladene Teile aus derselben Datei benutzen. Darum stehen Titel und Zeilen
+(`query/rows.ts`), Seitenlinks (`interop/page-link.ts`), Ansichten (`store/database-views.ts`) und Aufgaben-Tracker
+(`store/database-tasks.ts`) für sich. Nachgeladen wird dadurch nichts Neues. Der Versionsverlauf bleibt fest im Start: Er sichert
+den Stand einer Seite, bevor die erste Änderung gespeichert wird.
+Die Oberfläche bekam dadurch zwölf kleine Dateien mehr, die sich über HTTP/1.1 vor den Worker reihten (+50 bis 75 ms). Teile unter
+2 kB legt der Build deshalb zusammen (`experimentalMinChunkSize`, 475 → 376 Dateien): Bedienbar nach 2521 statt 2873 ms auf main
+(Median aus je 12 ersten Aufrufen, 10 Mbit/s, 40 ms, halbe CPU). `waitForSelector` taugt für solche Messungen nicht, es rundet
+auf Stufen bis 500 ms; gemessen wird in der Seite mit einem `MutationObserver` auf `data-ready`.
 
 ## Laufzeit-Analyse 20.11.2026 (Store-Worker in Node, Elijas Größenordnung)
 

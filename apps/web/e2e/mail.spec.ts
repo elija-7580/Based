@@ -1154,6 +1154,13 @@ test("Mail-Liste: eine Zeile je Unterhaltung – gleiche Höhe, Zeit auf einer K
       time: edges(time).right, timeFits: time.scrollWidth <= time.clientWidth + 1, end: edges(e.querySelector(".mail-row-end")!),
     };
   }));
+  // Das erste Bild der VirtualList zeigt nur das Fenster, ihr Vorrat von acht Zeilen kommt danach. Erst mit ihm steht
+  // fest, welche Zeilen es gibt; eine angeschnittene Zeile am unteren Rand kann ihn um eine verkürzen.
+  const reserve = () => page.locator(".mail-rows").evaluate((list) => {
+    const last = list.firstElementChild!.lastElementChild!.getBoundingClientRect();
+    return (last.bottom - list.getBoundingClientRect().bottom) / last.height;
+  });
+  await expect.poll(reserve).toBeGreaterThanOrEqual(7);
   const before = await geometry();
   expect(before.length).toBeGreaterThan(10);
   // jede Zeile so hoch wie `control-lg`, Absender, Betreff und Zeit je auf einer Kante

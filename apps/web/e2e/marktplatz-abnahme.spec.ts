@@ -48,7 +48,7 @@ test("Suche „Google“: sechs Einträge, die sagen, was sie verbinden; der Lin
   await expect(family).toHaveCount(1);
   await expect(family).toHaveAttribute("data-provider", "google");
   await expect(family.getByTestId("connection-offer")).toHaveCount(5);
-  await expect(family.getByTestId("provider-note")).toContainText("Gmail, Calendar, Contacts and the Workspace tools share one sign-in");
+  await expect(family.getByTestId("provider-note")).toContainText("Gmail can include Calendar, Contacts and Workspace tools in one sign-in");
   // Jede Zeile nennt, wo sie wirkt und ob sie schreibt.
   const facts = (name: string) => offers(page).and(page.getByRole("listitem", { name, exact: true })).getByTestId("connection-how");
   await expect(facts("Gmail")).toContainText("Works in Mail");

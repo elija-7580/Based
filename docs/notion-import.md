@@ -90,6 +90,38 @@ Seiten über die API.
   der jüngsten Datei im ZIP bearbeitet wurde – lieber eine Seite zu viel über die API als ein veralteter Stand.
 - Der reine API-Import (ohne ZIP) ist unverändert der Rückfall.
 
+## Vorschau und Bericht (#898)
+
+Vor dem ersten Schreiben zeigt der Dialog Quelle, Ziel, die Zahl der Seiten, Zeilen und Datenbanken, die obersten Titel und was nach
+jetzigem Stand anders ankommt (Ansichten, Spalten, Unterschiede zwischen Export und Notion). Bis „Start import“ entsteht kein
+Record und bleibt ein früherer Stand unverändert. Das gilt für den API-Weg und den vollen Hybridlauf, nicht für „Continue“ und
+„Update from Notion“. Nur gewählte Links ergeben Mindestzahlen („At least“): Unterseiten stehen erst im Seiteninhalt. Dasselbe gilt,
+wenn Notion seine Liste kürzt. Seiteninhalt liest Based erst nach der Bestätigung. Auch Dateien kommen erst dann auf das Gerät und in
+die Warteschlange zum Hochladen; Symbole, Titelbilder und Dateien aus Spalten hält der Hybridlauf bis dahin nur im Arbeitsspeicher. Was
+Inhalt und Dateien betrifft (nicht lesbare Blöcke, fehlende oder zu große Dateien), nennt deshalb nur der Bericht.
+
+Scheitert ein Lauf vor der Bestätigung, zeigt der Dialog den Fehler und den Bericht dieses Laufs; der Stand eines früheren Imports
+bleibt. Das gilt auch für „Update from Notion“: Scheitert es oder wird es abgebrochen, bevor etwas geschrieben ist, bleibt der fertige
+Stand, und der Knopf ist weiter da.
+
+Der Stand liegt je Workspace auf dem Gerät. Passt er dort nicht mehr hin, sagt es der Dialog. Stände aus der Zeit davor nennen keinen
+Workspace. Gab es auf dem Gerät nur einen, übernimmt Based den Stand. Gab es mehrere, bleibt er unbenutzt: Der Dialog sagt dann,
+dass ein voller Import mit dem Notion-Export nötig ist, bevor „Update from Notion“ wieder erscheint. Er legt nichts doppelt an, und
+lokale Änderungen bleiben.
+
+Kürzt Notion eine Liste, kommen nicht genannte Seiten nur noch mit, wenn sie in einer gefundenen Seite stecken (API) oder im Export
+liegen (Hybrid, ohne Ansichten und Relationen). Ob sich Dateien kopieren lassen, prüft Based erst beim Import.
+
+Nach der Bestätigung gilt die gelesene Struktur weiter. Based fragt dafür vorher und nachher einmal nach den zuletzt bearbeiteten
+Objekten. Hat sich etwas geändert, nennt Notion sie nicht oder stand die Vorschau über 30 Minuten offen (Notions Dateiadressen laufen
+ab), liest Based neu und sagt es im Bericht. Aufrufe ohne Vorschau (`scripts/notion-import`, Server) laufen wie bisher und
+nennen abweichende Spalten auf dem API-Weg nicht.
+
+Zeilen im Bericht führen zur Seite, Datenbank, Ansicht oder Spalte; Ansichten und Spalten öffnen ihre Datenbank. Ob es das Ziel
+gibt, entscheidet der Store dieses Geräts beim Anzeigen. Fehlt es, steht der Grund da („in the trash“, „not in this workspace“,
+nicht geteilt). Sammelzeilen ohne einzelnes Objekt haben keinen Link. „Copy report“ bleibt. Code: `interop/notion-preview.ts`,
+`interop/import-places.ts`. Tests: `packages/core/test/notion-preview.test.ts`, `apps/web/e2e/notion-preview.spec.ts`.
+
 ## Laufzeit
 
 Benchmark mit 20.000 simulierten Seiten (16.000 Zeilen in 40 Datenbanken, 4.000 Seiten im Baum):
@@ -121,7 +153,8 @@ Die Größe der Testwelt in `packages/core/test/fixtures/notion-exit.ts` beträg
 | Reiter (Tabs) | Je Reiter ein Toggle mit Namen und vollem Inhalt (Weg über die API) | Based hat keinen Reiter-Block. Knöpfe („Button“) gibt die API nicht heraus. |
 | Links auf Notion-Seiten | Führen zur Seite in Based, auch von `app.notion.com`. Der Anker auf einen Block bleibt erhalten, die Ansicht (`?v=`) nicht. Ziele außerhalb des Imports behalten ihre Notion-Adresse samt Anker und `?v=`. Dateiadressen (`file.notion.so`, signierte Bilder) sind keine Seitenlinks. | Seiten, die erst später geteilt werden, brauchen einen neuen vollen Lauf. |
 | Synchronisierter Block | HTML kann nur eine Textkopie enthalten. Die API kennt teilweise die Quelle. | Synchronisierung zwischen Kopien nicht voraussetzen. |
-| Kommentare, Vorlagen | Im HTML sichtbarer Text kann im Seiteninhalt stehen. | Keine Übernahme als Diskussion mit Autor, Antworten und Status. Keine ausführbaren Datenbankvorlagen. Wichtige Diskussionen sichern und Vorlagen neu anlegen. |
+| Datenbankvorlagen | Über die API (auch im Hybridweg): Name, Symbol, Cover, Inhalt, übertragbare Werte und die Standardvorlage. „Neu“ nimmt sie, bis in Based eine andere oder keine gewählt ist. Erneut importiert folgen nur unveränderte Vorlagen Notion; in Based gelöschte kommen nicht zurück, in Notion gelöschte bleiben. | Notion nennt nur Vorlagen, die die Integration lesen darf. Der Bericht nennt Vorlagen ohne lesbare Seite und Werte ohne Platz in Based. Platzhalter wie „Heute“ oder „Ich“ sind Text und füllen sich nicht aus, wiederkehrende Vorlagen wiederholen sich nicht. Ohne Token (`--describe`) kommen keine Vorlagen mit. |
+| Kommentare | Auf Wunsch („Open comments“, ab Werk aus) liest eine eigene Phase nach dem Import die offenen Diskussionen der Seiten über die API: Antworten, ursprünglicher Name und Zeitpunkt, am Kommentar steht „from Notion“. „Also comments on text passages“ fragt zusätzlich jeden Textblock ab (deutlich langsamer) und setzt den Kommentar an diesen Block. Anhalten, Neuladen und erneuter Import legen nichts doppelt an; in Based Gelöschtes und Erledigtes bleibt so. Ein angehaltener Lauf gehört zu dem Workspace, in dem er begann. Der Bericht nennt fehlendes Recht, nicht lesbare Seiten, inzwischen fehlende Seiten und Ausgelassenes. | Erledigte Diskussionen liefert Notions API nicht. Based hat keine Diskussionen an Datenbankzeilen, deren Kommentare bleiben in Notion. Notion nennt nur den Block, nicht die markierten Wörter. Anhänge fehlen. Die Integration braucht „Read comments“. Mit einem echten Workspace noch nicht geprüft. |
 
 Der Abschlussdialog zeigt allgemeine Grenzen auch dann, wenn die API keine Liste betroffener Objekte liefert. „Copy report“ für die Einzelheiten verwenden. Bei einer beidseitigen Änderung gewinnt die lokale Fassung. Die Abweichung `conflict` nennt die betroffene Seite. Es gibt keine automatische Zusammenführung. Auch bei einem erneuten Delta bleiben in Notion entfernte Seiten und Zeilen in Based. Unveränderter importierter Seiteninhalt kann durch eine neuere Fassung ersetzt werden.
 

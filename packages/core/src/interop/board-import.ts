@@ -8,15 +8,21 @@
 import { keysBetween } from "../sortkeys.js";
 import type { ConnectorSide, WBObject, WBShape, WBStyleValue } from "../whiteboard/model.js";
 import { encodeInk, type InkPoint } from "../whiteboard/ink.js";
+import { fromBase64 } from "../whiteboard/records.js";
 import { inkObjectGeometry } from "../whiteboard/stroke.js";
 import { BOARD_PEN_WIDTHS } from "../whiteboard/style.js";
+
+/** Datei im Dateispeicher, wie ein Board sie nennt. */
+export interface BoardFileRef { ref: string; name: string; mime: string; size: number }
 
 /** Was der Importer für ein Board auflöst. */
 export interface BoardImportContext {
   /** Notiz oder andere Board-Datei im Vault → Seiten-ID und Titel. */
   page(target: string): { id: string; title: string } | undefined;
   /** Datei (Bild, PDF …) → Verweis im Dateispeicher. */
-  file(target: string): { ref: string; name: string; mime: string; size: number } | undefined;
+  file(target: string): BoardFileRef | undefined;
+  /** In der Zeichnung selbst gespeichertes Bild (Excalidraw `files`) → Verweis im Dateispeicher. */
+  image?(id: string, mime: string, data: Uint8Array): BoardFileRef | undefined;
   newID(): string;
   warn(message: string): void;
 }
@@ -146,6 +152,18 @@ export interface ExcalidrawScene {
   elements: Record<string, unknown>[];
   /** fileId → Pfad im Vault (aus „## Embedded Files“ des Plugins). */
   files: Map<string, string>;
+  /** fileId → Bild als data:-URL (`files` der eigenständigen .excalidraw-Datei). */
+  images: Map<string, string>;
+}
+
+/** Wird die Datei dem Namen nach ein Board? (Canvas, Excalidraw-Datei oder -Notiz) */
+export const isBoardFileName = (path: string): boolean => /\.(canvas|excalidraw|excalidraw\.md)$/i.test(path);
+
+/** Bild aus einer data:-URL; nur Base64 und nur Bilder, sonst `undefined`. */
+export function imageFromDataURL(url: string): { mime: string; data: Uint8Array } | undefined {
+  const m = /^data:(image\/[a-z0-9.+-]+);base64,/i.exec(url.slice(0, 100));
+  const data = m ? fromBase64(url.slice(m[0].length)) : undefined;
+  return m && data && data.length > 0 ? { mime: m[1]!.toLowerCase(), data } : undefined;
 }
 
 /** Szene aus einer .excalidraw-Datei (JSON) oder einer Plugin-Notiz (```json bzw. ```compressed-json). */
@@ -161,9 +179,14 @@ export function readExcalidraw(text: string): ExcalidrawScene {
     else json = /```json\n([\s\S]*?)```/.exec(t)?.[1];
   }
   if (json === undefined) throw new Error("no drawing data");
-  const scene = JSON.parse(json) as { elements?: unknown };
+  const scene = JSON.parse(json) as { elements?: unknown; files?: unknown };
+  const images = new Map<string, string>();
+  for (const [id, f] of Object.entries(scene.files && typeof scene.files === "object" ? scene.files : {})) {
+    const url = (f as { dataURL?: unknown } | null)?.dataURL;
+    if (typeof url === "string") images.set(id, url);
+  }
   const elements = Array.isArray(scene.elements) ? (scene.elements as Record<string, unknown>[]).filter((e) => e && typeof e === "object" && e.isDeleted !== true) : [];
-  return { elements, files };
+  return { elements, files, images };
 }
 
 const SHAPES: Record<string, string> = { rectangle: "rect", ellipse: "oval", diamond: "diamond" };
@@ -219,7 +242,8 @@ export function excalidrawToBoard(scene: ExcalidrawScene, ctx: BoardImportContex
       continue;
     } else if (type === "image") {
       const target = scene.files.get(String(e.fileId ?? "").toLowerCase());
-      const file = target ? ctx.file(target) : undefined;
+      const embedded = imageFromDataURL(scene.images.get(String(e.fileId ?? "")) ?? "");
+      const file = (target ? ctx.file(target) : undefined) ?? (embedded ? ctx.image?.(String(e.fileId), embedded.mime, embedded.data) : undefined);
       if (file) o = { id: ctx.newID(), z: "", kind: "image", ...box(e), rot: rotation(e), ref: file.ref, style: { name: file.name, mime: file.mime, size: file.size } };
       else { ctx.warn(`${label}: an image without its file was skipped`); continue; }
     } else if (type === "freedraw") {

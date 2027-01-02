@@ -43,15 +43,12 @@ async function request<T>(server: Server, path: string, method = "GET", payload?
 
 /** Kennt der Server schon einen Client für diesen Anbieter (bei Google derselbe wie für Gmail)? */
 export async function sharedClient(server: Pick<Server, "url" | "token">, provider: "google" | "microsoft", fetcher: typeof fetch = (...a) => fetch(...a)): Promise<boolean> {
-  try {
-    const response = await fetcher(server.url.replace(/\/+$/, "") + source + provider + "/client",
-      { headers: { Authorization: "Bearer " + server.token }, redirect: "error", cache: "no-store" });
-    return response.ok && ((await response.json()) as { configured?: unknown }).configured === true;
-  } catch { return false; }
+  const response = await fetcher(server.url.replace(/\/+$/, "") + source + provider + "/client",
+    { headers: { Authorization: "Bearer " + server.token }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(8000) });
+  if (response.status === 404) return false;
+  if (!response.ok) throw new Error("Could not check sign-in on your Based server.");
+  return ((await response.json()) as { configured?: unknown }).configured === true;
 }
-
-/** Einen eigenen Client nur abfragen, wenn der Server keinen hat oder ein anderer gewünscht ist. */
-export const needsClient = (oauth: boolean, configured: boolean, manual: boolean): boolean => oauth && (manual || !configured);
 
 /** Seite von Microsoft, auf der man den Code eingibt; eine andere Adresse öffnet Based nicht. */
 export function microsoftPage(url: string): string {
@@ -88,18 +85,24 @@ function ContactForm({ provider, first, onDone, onCancel }: {
   const [failure, setFailure] = useState<string>();
   const abort = useRef<AbortController | undefined>(undefined);
   /** Der Server hat schon einen Google-Client (derselbe wie für Gmail): dann hier nicht noch einmal eintragen. */
-  const [configured, setConfigured] = useState(false);
+  const [configured, setConfigured] = useState<boolean>();
   const [manual, setManual] = useState(false);
   useEffect(() => {
-    void serverAccess().then((s) => {
+    let live = true;
+    void serverAccess().then(async (s) => {
+      if (!live) return;
       if (!s) return setFailure("Connect a Based server in Settings → Sync before adding an address book.");
       setServer(s);
-      // Ältere Server kennen die Frage nicht (404): dann bleibt es beim Formular mit Client-ID und Secret.
-      if (google || microsoft) void sharedClient(s, google ? "google" : "microsoft").then(setConfigured);
-    });
-    return () => abort.current?.abort();
+      if (google || microsoft) {
+        const ready = await sharedClient(s, google ? "google" : "microsoft");
+        if (live) setConfigured(ready);
+      }
+    }).catch(() => { if (live) setFailure("Could not check your Based server. Reopen this form to try again."); });
+    return () => { live = false; abort.current?.abort(); };
   }, [google, microsoft]);
-  const ask = needsClient(google || microsoft, configured, manual);
+  const oauth = google || microsoft;
+  const needsSetup = oauth && configured === false && !manual;
+  const ask = oauth && manual;
   const redirect = server ? server.url.replace(/\/+$/, "") + "/oauth/callback" : "";
   const problem = ask && google ? googleClientProblem(user) : undefined;
   /** Verbunden: auf Wunsch gleich einschalten. Scheitert das, steht die Verbindung trotzdem und die Zeile sagt, woran es liegt. */
@@ -111,7 +114,8 @@ function ContactForm({ provider, first, onDone, onCancel }: {
       : `Address book connected. ${on.linked === 1 ? "1 person is" : `${on.linked} people are`} in step.`);
   };
   const save = async () => {
-    if (!server) return;
+    if (!server || (oauth && configured === undefined)) return;
+    if (needsSetup) { setManual(true); return; }
     if (device) {
       // Der Klick kopiert und öffnet zugleich: auf der Seite von Microsoft fehlt dann nur noch das Einfügen.
       const opened = openPage(device.url);
@@ -193,22 +197,26 @@ function ContactForm({ provider, first, onDone, onCancel }: {
     </ConnectionForm>
   );
   return (
-    <ConnectionForm submit={google ? "Sign in with Google" : microsoft ? "Sign in with Microsoft" : "Connect address book"} busy={busy} waits={waits}
-      disabled={!server || !ready} onSubmit={() => void save()} onCancel={onCancel}>
+    <ConnectionForm submit={needsSetup ? `Set up ${google ? "Google" : "Microsoft"} manually` : google ? "Sign in with Google" : microsoft ? "Sign in with Microsoft" : "Connect address book"} busy={busy} waits={waits}
+      disabled={!server || (oauth && configured === undefined) || !ready} onSubmit={() => void save()} onCancel={onCancel}>
       {google ? <p className="t-desc">For Gmail and Contacts with one sign-in, connect Gmail instead and include Contacts there.</p>
         : provider === "icloud" ? <p className="t-desc">Already connected iCloud Mail and Calendar? Then choose Manage → Enable contact sync in its row. No second password.</p>
         : provider === "fastmail" ? <p className="t-desc">Already connected Fastmail Mail and Calendar? Then choose Manage → Enable contact sync in its row. No second password.</p>
         : microsoft ? <p className="t-desc">For Outlook.com, Hotmail and Microsoft 365. Syncs your main contacts folder.</p>
         : carddav ? <p className="t-desc">For Nextcloud, mailbox.org and any other server with CardDAV.</p> : null}
       <p className="t-desc">Contacts only. Your Based server stores the sign-in encrypted. Deletions always wait for your approval.</p>
-      {(google || microsoft) && !ask ? <>
-        <p className="t-desc" data-testid={`contacts-${provider}-shared`}>{google ? "Your Based server already has a Google client, the one Gmail uses. Sign in once; no client ID or secret needed here."
+      {oauth && !ask ? configured === undefined ? (
+        failure ? null : <p className="t-desc" role="status">Checking your Based server…</p>
+      ) : needsSetup ? (
+        <p className="t-desc" role="status">{google ? "Google" : "Microsoft"} sign-in is not set up on this server. Ask your administrator to enable it, then reopen this form.</p>
+      ) : <>
+        <p className="t-desc" data-testid={`contacts-${provider}-shared`}>{google ? "Choose your account on Google’s page and allow access to your contacts."
           : "You sign in on Microsoft’s own page with a short code. Based never sees your password."}</p>
-        <BasedButton variant="ghost" disabled={busy} label={google ? "Use a different Google client" : "Use your own Microsoft app"} onClick={() => setManual(true)} />
-      </> : google || microsoft ? <>
-        {configured ? <BasedButton variant="ghost" disabled={busy} label="Use configured client" onClick={() => { setManual(false); setUser(""); setSecret(""); }} /> : null}
+        <BasedButton variant="ghost" disabled={busy} label="Advanced setup" onClick={() => setManual(true)} />
+      </> : oauth ? <>
+        <BasedButton variant="ghost" disabled={busy} label="Close manual setup" onClick={() => { setManual(false); setUser(""); setSecret(""); setFailure(undefined); }} />
         {google ? <>
-          <p className="t-desc">Google asks every server for its own client. This is a one-time setup, and Gmail and Google Calendar can use it too. Enable the People API in <a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank" rel="noopener noreferrer">Google Cloud</a>, create a web OAuth client and register this redirect address.</p>
+          <p className="t-desc">Enable the People API in <a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank" rel="noopener noreferrer">Google Cloud</a>, create a web OAuth client and register this redirect address.</p>
           <SetupPrompt disabled={busy} text={googleSetupPrompt({ app: "Based", redirect, scopes: ["https://www.googleapis.com/auth/contacts"], apis: ["People API"] })} />
           {redirect ? <div>
             <p className="t-desc" style={{ overflowWrap: "anywhere", userSelect: "text" }}>{redirect}</p>

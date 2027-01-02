@@ -19,6 +19,13 @@ async function run(replies: (() => Response)[], reconnect = true) {
   return { ...out, calls: request.mock.calls.length, events, waiting };
 }
 
+it("folgt mit einem Bild keiner Umleitung, ohne Bild wie bisher", async () => {
+  const request = vi.fn(async (_url: string, _init: RequestInit) => lines(result));
+  const provider = serverProvider(server, "openai/m", request as unknown as typeof fetch);
+  for (const images of [undefined, [{ mimeType: "image/png" as const, data: "iVBORw0KGgo=" }]]) await provider.stream([{ role: "user", content: "a", ...(images ? { images } : {}) }], {} as never);
+  expect(request.mock.calls.map(([, init]) => init.redirect)).toEqual([undefined, "error"]);
+});
+
 describe("Modell über den Server, der neu startet", () => {
   it("fragt nach einem Aussetzer noch einmal und zeigt den Text nicht doppelt", async () => {
     const r = await run([() => lines(text("Hello ")), () => new Response("", { status: 503 }), () => lines(text("Hello "), text("world"), result)]);
@@ -45,6 +52,8 @@ describe("Modell über den Server, der neu startet", () => {
   it("ein Fehler des Modells ist kein Aussetzer", async () => {
     expect(await run([() => lines({ error: "No credit" })])).toMatchObject({ calls: 1, error: expect.objectContaining({ message: "No credit" }) });
     expect((await run([() => new Response("", { status: 401 })])).calls).toBe(1);
+    expect(await run([() => new Response("", { status: 429 })])).toMatchObject({ calls: 1, error: { httpStatus: 429 } });
+    expect(await run([() => lines({ error: "Busy (HTTP 529)" })])).toMatchObject({ calls: 1, error: { httpStatus: 529 } });
   });
 });
 

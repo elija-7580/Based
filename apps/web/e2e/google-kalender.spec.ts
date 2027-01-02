@@ -32,7 +32,9 @@ let child: ChildProcess | undefined;
 let stack: Stack;
 
 test.describe.configure({ mode: "serial", timeout: 150_000 });
-test.beforeAll(async ({ baseURL }) => {
+// The calendar cases share a mailbox and event history. Tool consent has its own server.
+test.beforeEach(async ({ baseURL }) => {
+  if (child) return;
   child = fork("test/google-stack.ts", ["--web", baseURL!], { cwd: serverDir, execArgv: ["--import", "tsx"] });
   stack = await new Promise<Stack>((resolve, reject) => {
     child!.once("message", (m) => resolve(m as Stack));
@@ -66,7 +68,7 @@ function at(n: number, hour: number, minute = 0): number {
  * Ein Gerät mit dem Based-Server verbunden. „Google“ ist im Browser abgefangen: die Zustimmungsseite stimmt allem
  * Verlangten zu und kehrt zum Server zurück. `consents` hält, wie oft und wozu gefragt wurde.
  */
-async function device(context: BrowserContext, consents: string[][]) {
+async function device(context: BrowserContext, consents: string[][], partialFirst = false) {
   // BASED_E2E_THEME=dark: derselbe Ablauf dunkel (für die Fotos beider Themes).
   await context.addInitScript(([url, token, theme]) => {
     localStorage.setItem("based.sync", JSON.stringify({ url, token }));
@@ -82,7 +84,7 @@ async function device(context: BrowserContext, consents: string[][]) {
     const back = new URL(u.searchParams.get("redirect_uri")!);
     expect(back.origin + back.pathname).toBe(stack.server + "/oauth/callback");
     back.searchParams.set("state", u.searchParams.get("state")!);
-    back.searchParams.set("code", consentCode(stack.email, scope));
+    back.searchParams.set("code", consentCode(stack.email, partialFirst && consents.length === 1 ? scope.split(" ")[0]! : scope));
     // Eine Seite, die sofort weiterleitet: Playwright kann in WebKit keine Antwort mit Status 302 nachstellen.
     await route.fulfill({ status: 200, contentType: "text/html", body: `<script>location.replace(${JSON.stringify(back.href)})</script>` });
   });
@@ -130,6 +132,44 @@ async function signInGmailOnly(page: Page) {
 }
 
 // MARK: Abläufe
+
+test("Workspace retries partial consent and connects Drive and Docs together without client fields, agents or a mailbox", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL: baseURL!, viewport: SIZES[0]! });
+  try {
+    const consents: string[][] = [];
+    const page = await device(context, consents, true);
+    await ready(page, "#connections");
+    await page.getByRole("button", { name: "Connect Google Workspace tools" }).click();
+    const form = page.getByTestId("connection-dialog");
+    await expect(form.getByTestId("google-workspace-sign-in")).toBeVisible();
+    await expect(form.locator("input:not([type=checkbox])")).toHaveCount(0);
+    await form.getByText("Google Docs", { exact: true }).click();
+    const signIn = form.getByRole("button", { name: "Sign in with Google" });
+    await signIn.click();
+    await expect(form.getByRole("alert")).toContainText("Nothing was added.", { timeout: 30_000 });
+    expect((await (await api(page, "/connections/v1", undefined, "GET")).json()).connections).toEqual([]);
+    await expect(form.getByRole("checkbox", { name: /Google Docs/ })).toBeChecked();
+    await signIn.click();
+    await expect(form).toBeHidden({ timeout: 30_000 });
+    expect(consents).toHaveLength(2);
+    expect(consents[0]).toEqual(consents[1]);
+    expect(consents[1]).toEqual(["https://www.googleapis.com/auth/drive.file", "https://www.googleapis.com/auth/drive.readonly", "https://www.googleapis.com/auth/documents"]);
+    expect(await mailAccounts(page)).toEqual([]);
+    const shared = await (await api(page, "/connections/v1", undefined, "GET")).json();
+    expect(shared.connections).toHaveLength(2);
+    expect(JSON.stringify(shared)).not.toMatch(/ya29|fake-refresh|fake-client-secret/);
+    await expect(rows(page).filter({ hasText: /Google (Drive|Docs)/ })).toHaveCount(2);
+    for (const row of await rows(page).all()) {
+      await row.getByTestId("connection-menu").getByRole("button").click();
+      await expect(page.getByRole("menuitem", { name: "Let agents use it" })).toBeVisible();
+      await page.keyboard.press("Escape");
+    }
+  } finally {
+    await context.close();
+    child?.kill();
+    child = undefined;
+  }
+});
 
 test("eine bestehende Google-Anmeldung bekommt den Kalender mit genau einer erneuten Zustimmung; Termine stehen in Calendar und auf Home", async ({ browser, baseURL, browserName }) => {
   const context = await browser.newContext({ baseURL: baseURL!, timezoneId: ZONE, locale: "en-GB", viewport: SIZES[0]! });

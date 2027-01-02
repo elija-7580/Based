@@ -48,6 +48,9 @@ export interface CatalogEntry {
 }
 
 export interface OwnApp {
+  /** Pinned endpoints from the provider's published OAuth metadata. Only this token URL receives the server secret. */
+  authorize: string;
+  token: string;
   /** Seite beim Anbieter, auf der die App angelegt wird. */
   url: string;
   /** Wie der Anbieter sie nennt („MCP app“, „MCP connector“). */
@@ -83,11 +86,17 @@ export const MCP_CATALOG: readonly CatalogEntry[] = [
   // Weggelassen, weil sie fremde Apps nur nach Freischaltung annehmen: Figma, Shopify, Square; Calendly verlangt eine
   // https-Rückkehr-Adresse, die es am Mac nicht gibt; Microsoft 365 gibt es nur als Vorschau für Firmen.
   oauth("dropbox", "Dropbox", "https://mcp.dropbox.com/mcp", "Docs & notes", "Find, read, upload and share files.", "https://help.dropbox.com/integrations/connect-dropbox-mcp-server", ["files", "cloud", "storage"], {
-    ownApp: { url: "https://www.dropbox.com/developers/apps", kind: "app", settings: ["Access: Scoped access, Full Dropbox", "Permissions: files.content.read, files.content.write, sharing.write, account_info.read"] },
+    ownApp: {
+      authorize: "https://www.dropbox.com/oauth2/authorize", token: "https://api.dropboxapi.com/oauth2/token",
+      url: "https://www.dropbox.com/developers/apps", kind: "app", settings: ["Access: Scoped access, Full Dropbox", "Permissions: files.content.read, files.content.write, sharing.write, account_info.read"],
+    },
   }),
   oauth("box", "Box", "https://mcp.box.com", "Docs & notes", "Find, read and organise files in Box.", "https://developer.box.com/guides/box-mcp/setup", ["files", "cloud", "storage"], {
     scopes: ["root_readwrite", "ai.readwrite"], note: "Only an admin of your Box account can set this up.",
-    ownApp: { url: "https://app.box.com/master/integrations", kind: "MCP server integration", settings: ["Admin Console → Integrations → Box MCP server → Configure → Additional Configuration → Add Integration Credentials", "Access scopes: root_readwrite, ai.readwrite"] },
+    ownApp: {
+      authorize: "https://account.box.com/api/oauth2/authorize", token: "https://api.box.com/oauth2/token",
+      url: "https://app.box.com/master/integrations", kind: "MCP server integration", settings: ["Admin Console → Integrations → Box MCP server → Configure → Additional Configuration → Add Integration Credentials", "Access scopes: root_readwrite, ai.readwrite"],
+    },
   }),
   {
     id: "github", name: "GitHub", purpose: "Issues, pull requests, code search and repositories.", category: "Projects & code", access: "write",
@@ -98,7 +107,10 @@ export const MCP_CATALOG: readonly CatalogEntry[] = [
   oauth("sentry", "Sentry", "https://mcp.sentry.dev/mcp", "Projects & code", "Errors, issues and releases.", "https://docs.sentry.io/product/sentry-mcp/", ["errors"]),
   oauth("atlassian", "Jira and Confluence", "https://mcp.atlassian.com/v2/mcp", "Projects & code", "Issues, projects and pages in your Atlassian account.", "https://github.com/atlassian/atlassian-mcp-server", ["atlassian", "jira", "confluence", "issues", "wiki", "bitbucket", "compass"], { vendor: "Atlassian" }),
   oauth("asana", "Asana", "https://mcp.asana.com/v2/mcp", "Projects & code", "Tasks, projects and goals.", "https://developers.asana.com/docs/integrating-with-asanas-mcp-server", ["tasks", "todo"], {
-    ownApp: { url: "https://app.asana.com/0/my-apps", kind: "MCP app" },
+    ownApp: {
+      authorize: "https://app.asana.com/-/oauth_authorize", token: "https://app.asana.com/-/oauth_token",
+      url: "https://app.asana.com/0/my-apps", kind: "MCP app",
+    },
   }),
   oauth("clickup", "ClickUp", "https://mcp.clickup.com/mcp", "Projects & code", "Tasks, lists, docs and time tracking.", "https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server", ["tasks", "todo"]),
   oauth("monday", "monday.com", "https://mcp.monday.com/mcp", "Projects & code", "Boards, items and updates.", "https://developer.monday.com/api-reference/docs/mondaycom-mcp", ["tasks", "boards", "crm"], { note: "An admin of your monday.com account may have to approve Based first." }),
@@ -106,7 +118,10 @@ export const MCP_CATALOG: readonly CatalogEntry[] = [
   oauth("gitlab", "GitLab", "https://gitlab.com/api/v4/mcp", "Projects & code", "Issues, merge requests and pipelines on gitlab.com.", "https://docs.gitlab.com/user/model_context_protocol/mcp_server/", ["code", "git", "issues", "merge request", "ci"], { note: "Access to the MCP server must be allowed in your GitLab group." }),
   oauth("slack", "Slack", "https://mcp.slack.com/mcp", "Team & automation", "Search and read conversations, send messages and edit canvases.", "https://docs.slack.dev/ai/slack-mcp-server/", ["chat", "messages", "channels", "team"], {
     scopes: SLACK_SCOPES,
-    ownApp: { url: "https://api.slack.com/apps", kind: "app", settings: ["Agents: switch on “Slack Model Context Protocol (MCP) Server”", `OAuth & Permissions → User Token Scopes: ${SLACK_SCOPES.join(", ")}`] },
+    ownApp: {
+      authorize: "https://slack.com/oauth/v2_user/authorize", token: "https://slack.com/api/oauth.v2.user.access",
+      url: "https://api.slack.com/apps", kind: "app", settings: ["Agents: switch on “Slack Model Context Protocol (MCP) Server”", `OAuth & Permissions → User Token Scopes: ${SLACK_SCOPES.join(", ")}`],
+    },
   }),
   oauth("intercom-us", "Intercom (US)", "https://mcp.intercom.com/mcp", "Team & automation", "Conversations, contacts and help articles of a workspace hosted in the US.", "https://developers.intercom.com/docs/guides/mcp", ["support", "customers", "help desk"], { vendor: "Intercom" }),
   oauth("intercom-eu", "Intercom (EU)", "https://mcp.eu.intercom.com/mcp", "Team & automation", "Conversations, contacts and help articles of a workspace hosted in the EU.", "https://developers.intercom.com/docs/guides/mcp", ["support", "customers", "help desk"], { vendor: "Intercom" }),
@@ -118,7 +133,10 @@ export const MCP_CATALOG: readonly CatalogEntry[] = [
   oauth("stripe", "Stripe", "https://mcp.stripe.com", "Sales & payments", "Customers, payments, invoices and subscriptions.", "https://docs.stripe.com/mcp", ["billing"]),
   oauth("attio", "Attio", "https://mcp.attio.com/mcp", "Sales & payments", "CRM records, lists and notes.", "https://attio.com/", ["crm", "customers"]),
   oauth("hubspot", "HubSpot", "https://mcp.hubspot.com", "Sales & payments", "Contacts, companies, deals and tickets.", "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/create-a-custom-mcp-connector", ["crm", "customers", "sales"], {
-    ownApp: { url: "https://app.hubspot.com/", kind: "MCP connector", settings: ["Development → MCP Connectors → Create MCP connector"] },
+    ownApp: {
+      authorize: "https://mcp.hubspot.com/oauth/authorize/user", token: "https://mcp.hubspot.com/oauth/v3/token",
+      url: "https://app.hubspot.com/", kind: "MCP connector", settings: ["Development → MCP Connectors → Create MCP connector"],
+    },
   }),
   oauth("paypal", "PayPal", "https://mcp.paypal.com/http", "Sales & payments", "Invoices, orders, subscriptions and disputes.", "https://developer.paypal.com/ai-tools/mcp-server", ["billing", "payments", "invoice"]),
   oauth("canva", "Canva", "https://mcp.canva.com/mcp", "Design", "Find, create and export designs.", "https://www.canva.dev/docs/mcp/"),

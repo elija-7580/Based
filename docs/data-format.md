@@ -44,6 +44,8 @@ Keine Änderung an Werten, Beziehungen oder am Dateiformat. Ältere Clients igno
 | Gmail-Anmeldung (16. 12. 2026) | In der privaten Serverdatei `<db>.mail.sqlite` kennzeichnet das erste Byte des verschlüsselten Felds `mail_accounts.password` ein Passwort (1) oder eine OAuth-Berechtigung (2). Für die OAuth-Variante bindet AES-GCM den Inhalt an Kontokennung und E-Mail-Adresse. Die Kontoantwort kann `auth: "google"` enthalten. Seit 21.12.2026 kann der verschlüsselte Grant zusätzlich eine zufällige `contactsID` für Google Contacts enthalten. Der Sync-Status ordnet sie per `gmailAccountID` dem Postfach zu. Die Kontaktdatei enthält nur den bisherigen Abgleichstand unter dieser Kennung. Der gemeinsame Grant verbleibt ausschließlich in der Maildatei. | Bestehende Passwörter bleiben unverändert. Frühere Server können die OAuth-Variante nicht als Passwort öffnen. Keine Änderung an Workspace-Records. |
 | Google Calendar an der Gmail-Anmeldung (22. 12. 2026) | additiv: der verschlüsselte Grant in `mail_accounts.password` (Variante 2) kann zusätzlich `calendar: true` tragen – dann öffnet der Server mit derselben Anmeldung Google Calendar über CalDAV (Bearer). In `<db>.caldav.json` steht dafür nichts; `GET /calendar/v1/accounts` nennt das Konto mit `auth: "google"` und `mailbox` (Kennung des Postfachs). `GET /calendar/v1/events` kann `problems` (`account`, `message`, optional `signIn`) tragen, `POST /calendar/v1/tool` nimmt `view: true` (aus der Ansicht), `POST /mail/v1/gmail/config` meldet `calendarAvailable`/`includeCalendar`, `…/gmail/start` nimmt `includeCalendar` und `keep`. | Bestehende Grants ohne das Feld bleiben, wie sie sind (kein Kalender). Ältere Server lesen den Grant weiter und beachten das Feld nicht (kein Kalender); ältere Apps ignorieren die neuen Antwortfelder und bekommen beim erneuten Anmelden eines Postfachs mit Kalender 409 statt ihn still zu trennen. Keine Änderung an Workspace-Records. |
 | Kontaktkonten (16. 12. 2026) | In der privaten Serverdatei `<db>.contacts.json` kann ein Eintrag zusätzlich `source` (Anbieter, E-Mail, verschlüsselte Zugangsdaten) und der Löschbericht eine optionale `approval` zur Bestätigung genau dieses Stands enthalten. Der separate Schlüssel `<db>.contacts.key` entsteht erst bei der Einrichtung. | Die bisherigen CalDAV-Zuordnungen bleiben unverändert. Ältere Server erkennen die separaten Konten nicht. Keine neuen Workspace-Records. |
+| Einmalige Anmeldung bei weiteren Diensten (1. 1. 2027) | Optionales Feld `appSignIns` in `GET /connections/v1` mit Katalogkennungen. `POST /connections/v1/apps/:service/start` und `/finish` für die Anmeldung. Der Server verwendet die versiegelten OAuth-Einträge aus v1. | Keine Änderung des Dateiformats oder vorhandener Records. Ältere Clients ignorieren die Liste. Fehlt sie, bleibt die manuelle Einrichtung möglich. |
+| Google Workspace ohne Postfach (1. 1. 2027) | Optionales Feld `googleWorkspace` in `GET /connections/v1`. Neue Aufrufe `POST /connections/v1/google/start` und `POST /connections/v1/google/finish` für die Werkzeugauswahl und die Freigabe. Der Server verwendet die vorhandenen verschlüsselten OAuth-Einträge in `<db>.connections.json` (v1). | Keine Änderung an Dateien oder Workspace-Records im Bestand. Ältere Clients ignorieren das Feld. Fehlt es, bleibt die bisherige Anmeldung am Gerät oder über Gmail verfügbar. |
 | Anmeldungen für alle Geräte (22. 12. 2026) | Neue private Serverdatei `<db>.connections.json` (`v: 1`, Listen `connections`, `models`, `calendars`; Geheimnisse je Eintrag mit AES-256-GCM versiegelt und an Kennung und Adresse gebunden) mit dem Schlüssel `<db>.connections.key`. Beide entstehen erst, wenn jemand etwas ablegt. Unbekannte Felder einer neueren Version bleiben beim Schreiben stehen; eine unlesbare Datei wird beiseitegelegt, nicht überschrieben. | Keine neuen oder geänderten Workspace-Records. Ältere Server und Apps kennen die Datei nicht: Geteiltes fehlt dort, die Verbindung zeigt „Not signed in yet“, nichts geht verloren. |
 | Zugänge für Agenten (28. 12. 2026) | Additiv in `<db>.connections.json`: `secrets` (Name, Art, Ziel `via`/`host`/`port`/`user`/`signIn`/`header`, Fingerabdruck des SSH-Servers, `free`; der Wert versiegelt und an Kennung und Ziel gebunden) und `secretAsks` (offene Bitten von Agenten, ohne Wert, verfallen nach 7 Tagen). Neue Art `secret` im Protokoll. | Keine Workspace-Records, keine Migration. Beide Listen entstehen erst beim ersten Eintrag; ein älterer Server lässt sie stehen und bietet sie nicht an. |
 | Passwort-Tresore (28. 12. 2026) | Additiv in `<db>.connections.json`: `vaults` (Art, Name, Adresse, Konto, `signIn`; die Anmeldung versiegelt und an Kennung und Art gebunden). An `secrets` optional `from` (Namen von Tresor, Eintrag und Feld); versiegelt liegt dann statt des Werts, wo er steht. Neue Art `vault` im Protokoll. | Keine Workspace-Records, keine Migration. Ein älterer Server lässt `vaults` stehen; ein Zugang mit `from` meldet sich dort nicht an, weil er keinen Wert hat. |
@@ -96,6 +98,8 @@ Keine Änderung an Werten, Beziehungen oder am Dateiformat. Ältere Clients igno
 | Erstes Transkript einer Sprachnotiz (27. 12. 2026) | Keine neue Form. Schreibt ein Gerät das erste Transkript einer Aufnahme mit `meeting.voiceNote`, bekommen dessen `transcript`-Blöcke die Kennung `derivedID("voice-transcript-v1", meetingID, String(index))`. App und Server, die dieselbe Aufnahme gleichzeitig abschreiben, legen damit denselben Block an, der jüngere Stand gilt. Ist die Kennung schon vergeben oder gelöscht, und bei jedem späteren Transkript, bleibt es bei einer neuen zufälligen. | Bestehende Transkripte bleiben unverändert. Ältere Apps vergeben weiter zufällige Kennungen und lesen die neuen Blöcke wie bisher. Keine Migration. |
 | Erwähnungen in Textzellen und Seitenkommentaren (22. 12. 2026) | Keine neue Form. Eine Textzelle mit „@“ speichert vorhandenen Rich Text: Läufe, der Titel als Text mit Link `based://<art>/<id>` (`m.link`); ohne Erwähnung bleibt der Wert der String. Ein Seitenkommentar behält seinen `body` als String mit `[Titel](based://<art>/<id>)`, wie der Kommentar an einer Aufgabe. Rückverweise sind abgeleitet (Link-Index, Beziehungs-Index). | Ältere Apps zeigen in der Zelle den Titel als Text und im Kommentar die Klartextform. Geschrieben wird nur die Zelle oder der Kommentar, den jemand ändert; keine Migration. |
 | Zielseite einer Routine (22. 12. 2026) | additiv: optionales `targetPageID` am Record `agentSchedule`. Läufe dieser Routine dürfen an genau diese Seite ohne Rückfrage anhängen. Nur der Mensch setzt das Feld (Dialog der Routine), kein Werkzeug. | Ältere Apps und Server kennen das Feld nicht: dort fragt der Lauf wie bisher oder wird abgelehnt. Bestehende Routinen bleiben unverändert und ohne Zielseite. |
+| Untergruppen in Tabellen (1. 1. 2027) | Keine neue Form. Eine gruppierte Tabelle liest und schreibt dasselbe optionale `swimlanePropertyID` der Ansicht wie das Board mit seinen Bahnen. Wer ein Board mit Bahnen in eine Tabelle umstellt, sieht dieselbe Aufteilung als Untergruppen. | Ältere Apps behalten das Feld und zeigen die Tabelle nur nach ihrer Gruppe. Keine Migration. |
+| Unterzeilen in Tabellen (1. 1. 2027) | additiv: optionales `subItemsPropertyID` an der Ansicht, die Kennung der Relation auf dieselbe Datenbank, in der die Oberzeile steht. Die Verschachtelung selbst sind gewöhnliche Werte zweier gespiegelter Relationen („Parent item“ mit `limitOne`, „Sub-items“). Das Einschalten nutzt ein vorhandenes Paar oder legt es an, das Ausschalten nimmt nur das Feld weg. Angelegte Spalten tragen feste Kennungen, `derivedID("sub-items-v1", <Datenbank-ID>, "parent" oder "children", <n>)`, damit zwei Geräte dasselbe Paar anlegen. `n` beginnt bei 0 und steigt, wenn die Kennung noch an einer Spalte hängt oder eine Löschmarke trägt. Paare mit anderen Kennungen gelten weiter. Beide Spalten tragen das optionale `hideByDefault: true`: Eine Tabelle zeigt sie erst, wenn die Ansicht sie eigens einblendet. Verliert eine der beiden ihre Gegenseite (gelöscht oder auf eine andere Datenbank gerichtet), entfällt das Feld an der übrigen Spalte. Grenze: Eine ältere App kennt das Feld nicht. Ändert sie in einer anderen Tabelle derselben Datenbank eine Spalte, schreibt sie das Paar dort als `visible: true` in die Ansicht; danach ist es dort auch in der neuen App sichtbar, bis man es ausblendet. So schreibt das Einschalten nur die eine Ansicht. Grenze bei zwei Geräten: Undo des einen löscht das gemeinsame Paar auch beim anderen, und kennt nur eines eine Löschmarke, entstehen zwei Paare (Issue 959). | Ältere Apps behalten das unbekannte Feld und zeigen dieselben Zeilen ohne Einrückung, die Relationen als gewöhnliche Spalten. Keine Migration. |
 | Eigene Vorlagen (28. 12. 2026) | additiv: neue Record-Art `pageTemplate` unter „w“; der Name steht als Text, `props.template` hält `v` (1), `description?`, `shape?` (offene Aufzählung für das Bild der Karte), `body` (die Kopie der Seite samt Unterseiten und Datenbanken als ein JSON-Text) und `assets?` (`{ asset, was }`, damit Dateien der Vorlage Verweise behalten und mit ins Archiv kommen). Die Vorlage ist ein Stand: spätere Änderungen an der Seite ändern sie nicht. Beim Anlegen bekommt jeder Record eine neue Kennung. Die Sammlung von Based liegt im Code (`template-gallery.ts`), nicht im Workspace. Weitergegeben wird eine Vorlage als `.based.zip` mit genau diesem Record; Personen und Verweise auf Seiten außerhalb bleiben draußen | ältere Apps lassen die Art unangetastet und zeigen sie nicht; keine vorhandene Seite wird geändert |
 | Datei `based.sqlite` | Records als Zeilen, fest; Spalten und Indizes darüber sind abgeleitet (ADR 0017 B) | Index-Aufbau beim Start, keine Umstellung der Daten |
 | Kompakte Records, Umschlag für Ende-zu-Ende (ADR 0017 C) | geplant vor Based Cloud – nach dem Grundsatz unten: beides lesen, Neues schreiben | bestehende Records bleiben, wie sie sind |
@@ -314,6 +318,8 @@ Der Zeitstempel `server_capture_voice.since` erlaubt Änderungen der Sprachregel
 
 Optionaler Blocktyp `pageComment` unter `w` mit `props.pageComment = {v:1,pageID,author:"owner"|"user"|"link",name,body}`. Neue Kennung pro Kommentar. Kein Umschreiben bestehender Seiten oder Aufgabenkommentare. Gäste lesen und schreiben nur über die authentifizierte Freigaberoute nach aktueller Seitenberechtigung. Keine Erwähnungsauswertung. Das optionale Feld `threadID` verweist bei Antworten auf den Startkommentar derselben Seite. Bestehende Kommentare ohne dieses Feld sind eigenständige Gesprächsanfänge. Seit 22. 12. 2026 entsteht für Kommentare anderer Menschen eine Benachrichtigung der Art `comment` (offene Aufzählung, `actor.kind` `person`); ältere Apps zeigen sie als „Update“. Weitere optionale Felder seit 22. 12. 2026: `authorID` (Mitglied, das geschrieben hat; fehlt es, darf nur der Besitzer löschen), `editedAt` (Swift-Sekunden) und am Startkommentar `resolvedAt`/`resolvedBy` für ein erledigtes Gespräch. Löschen entfernt den Record, beim Startkommentar samt Antworten. Ältere Apps zeigen den neuen Text und erledigte Gespräche als offen. Das Feld `editedAt` gibt es ebenso an `taskComment`. Ebenfalls optional und nur am Startkommentar: `anchor = {blockID, quote, start}` für einen Kommentar an einer Textstelle (Block, Wortlaut bis 1.000 UTF-16-Einheiten, Anfang im Blocktext beim Schreiben). Der Seitentext trägt keine Marke. Der Editor sucht beim Anzeigen das Vorkommen, das `start` am nächsten ist, ab 12 Zeichen auch in anderen Blöcken der Seite (geteilt oder zusammengeführt). Ist der Wortlaut weg, bleibt das Gespräch mit seinem Zitat stehen. Ältere Apps zeigen es als Kommentar zur ganzen Seite.
 
+Seit 01.01.2027 optional: `source = {from:"notion", id, discussionID}` an Kommentaren aus dem Notion-Import (`from` ist eine offene Aufzählung). Die Kennung des Records ist `derivedID("notion-comment", <Notion-Kommentar>)`, `author` ist `"link"`, `name` und Zeitpunkt sind die aus Notion. Apps, die `source` kennen, melden solche Kommentare nicht. Ältere Apps kennen das Feld nicht: Sie lassen es stehen, zeigen den Kommentar als gewöhnlichen Gastkommentar und können dafür eine Benachrichtigung anlegen. Keine Migration.
+
 ### Hybridimport · ursprüngliche Formelwerte
 
 Das optionale Zusatzfeld `notionFormulaValues` am importierten Zeilenblock ordnet der stabilen Based-Eigenschaftskennung das damalige Ergebnisobjekt von Notion zu. Es ist eine Momentaufnahme für den Vergleich. Die Auswertung einer lebenden Formel bleibt unverändert. Nur neu importierte und ohnehin aktualisierte Zeilen erhalten das Feld. Bestehende Kennungen und Fingerabdrücke bleiben kompatibel.
@@ -329,20 +335,25 @@ bisher die aus Notion, bei Blöcken aus dem HTML-Export die der Seite; für die 
 
 ### Erneuter Import · Merkfelder an Datenbanken und Ansichten (26.12.2026)
 
-Drei optionale Zusatzfelder, geschrieben von `commitImport` (HTML, Markdown mit Notion-Kennungen, API, Hybrid) nur an Records,
+Vier optionale Zusatzfelder, geschrieben von `commitImport` (HTML, Markdown mit Notion-Kennungen, API, Hybrid) nur an Records,
 die der Import ohnehin schreibt. Keine Migration, keine geänderten Kennungen, kein vorhandenes Feld ändert seine Bedeutung.
-Code: `packages/core/src/interop/reimport-merge.ts`, Tests: `packages/core/test/reimport-local-changes.test.ts`.
+Code: `packages/core/src/interop/reimport-merge.ts`, Tests: `packages/core/test/reimport-local-changes.test.ts`,
+`packages/core/test/notion-templates.test.ts`.
 
 | Feld | an | Inhalt |
 |---|---|---|
 | `importedSchema` | Datenbank (bei Spalten als Records: am Kern) | Titel, Beschreibung, Sperre und `properties`, wie die Quelle sie beim letzten Import nannte; in Based gelöschte Spalten bleiben darin stehen, auch wenn die Quelle sie gerade nicht nennt |
 | `importFingerprint` | Ansicht | Hash ihres Inhalts nach dem Import, ohne Zeiten, Stempel und `sortKey` (gleicher Name wie am Block, eigene Berechnung) |
 | `importViews` | Block der Datenbank | `ids`: `viewIDs` der Quelle; `sortKeys`: Ansicht → Sortierschlüssel der Quelle, auch für Widgets und für in Based gelöschte Ansichten |
+| `importedTemplates` (seit 01.01.2027) | Datenbank (bei Spalten als Records: am Kern) | `ids`: je importierte Vorlagen, auch in Based gelöschte; `default`: Standardvorlage der Quelle, `null` = keine, fehlt = nicht festzustellen |
 
 - **Based gewinnt:** Weicht ein Feld einer Spalte vom gemerkten Stand ab, bleibt es (Name, Typ, Formel, Relation, Optionen
   einzeln); die übrigen Felder folgen der Quelle. Eine geänderte Ansicht bleibt als Ganzes, ein Dashboard auch dann, wenn eines
   seiner Widgets geändert ist. Eigene Spalten, Optionen und Ansichten bleiben, gelöschte kommen nicht zurück, die eigene
   Reihenfolge bleibt. `nextUniqueID` sinkt nie.
+- **Vorlagen** sind Zeilen mit `props.isTemplate`, ihre Kennung ist die Seite in Notion. `defaultTemplateID` folgt der Quelle nur,
+  solange sie dem gemerkten `default` entspricht. Nennt die Quelle keine Vorlagen (nicht lesbar, HTML, Markdown), bleiben Vorlagen,
+  Standard und Merkfeld. Eine fehlende Vorlage wird nie entfernt. Kopien (Zeile aus Vorlage, Duplikat) tragen keine Import-Merkfelder.
 - **Verschwundenes geht nur unverändert** und nur, wenn keine in Based geänderte Zeile und keine eigene Ansicht es braucht.
 - **Records ohne die Felder** (frühere Importe, oder eine App hat sie fallen lassen): Spalten und Ansichten, die nur Based
   kennt, bleiben, bei Unterschieden gilt die Fassung in Based. Einzige Ausnahme ist der Typ einer Spalte: er folgt der Quelle,
@@ -534,6 +545,13 @@ der lokalen Datei: `{ seq, at }`, der Stand des Change-Logs und die Uhrzeit (ms)
 nach einem Neustart, welche leere Seite nur noch keinen Text hat. Der Wert gehört dem Gerät und geht nicht in den Sync;
 ältere Versionen lesen ihn nicht. Kein Record und keine Tabelle ändert sich, keine Migration.
 
+Seit dem 01.01.2027 steht er auch ohne vorgezogene Gliederung da, sobald ein Abgleich in mehreren Teilen kommt. Neu ist
+daneben `sync.v2.arrived.<Nummer>`: `{ of, wait?, done? }`. `of` ist der Wert von `sync.v2.arriving`, `wait` nennt Seiten und
+Zeilen, die in diesem Abgleich neu und ohne Text ankamen, `done` solche, deren Text da ist oder die gelöscht wurden. Jede
+Änderung an der Liste ist ein eigener Wert, geschrieben in derselben Transaktion wie die Records. Nur diese Seiten warten auf
+Text. Am Ende des Abgleichs entfallen alle Werte, auch solche, die eine ältere Version liegen ließ. Ältere Versionen lesen
+sie nicht. Was eine ältere Version angewendet hat, steht nicht darin: Diese Seiten sehen leer aus, bis ihr Text kommt.
+
 ### Benannte Abo-Konten · 26.12.2026
 
 Die optionale Kennung `account` in der Coding-Sitzung bezeichnet ein lokales Konto. Ohne Kennung gelten die bisherigen Ordner. Namen und Verbindungszustand stehen nur in der privaten Datei `~/.based-agent-accounts/accounts.json` (v1), die erst bei Änderungen entsteht. Die Anmeldung bleibt im jeweiligen Programm. Weder Workspace-Datei noch Exportformat ändern sich.
@@ -640,3 +658,26 @@ Neue Unteraufträge übernehmen die Zuordnungen ihrer Eltern und Zeitpläne in d
 Records. Die Tabelle gehört zur Serversicherung. Sie wird weder an Geräte synchronisiert noch aus übertragenen
 Autorennamen rekonstruiert. Für alte Aufträge ohne Zuordnung gelten die bisherigen Prüfungen. Die Records und die
 Version der Workspace-Datei bleiben unverändert.
+
+### Ausgangsstand ohne Bestätigung · 01.01.2027
+
+Wird ein Block geändert, dessen voriger Stand hier entstand und noch nicht bestätigt ist, entsteht dafür
+`sync.base.<Block-ID>` mit diesem Stand, `at: 0` und `open: true`. Bisher fehlte er, wenn der erste Push mehr als 200
+Records hatte: Die Änderung ging ohne `seen` hinaus und konnte die eines anderen Geräts überschreiben.
+
+Ob ein solcher Stand je beim Server ankam, ist offen. Zusammengeführt wird darauf nur, wenn der Server ihn in `had` nennt.
+Sonst gilt wie bisher der spätere Stand ganz. Solange ein Block nur solche Stände hat, geht er auch weiter ohne `seen`
+hinaus: Was der Server hat, ist hier vielleicht nicht enthalten und gälte sonst als absichtlich zurückgenommen.
+Bestätigter Echtzeit-Text wird wie sonst der gemeinsame Stand.
+
+Für so einen Block sieht das Gerät vor dem Push nach, was neu ist. Fällt nur das Holen aus, wartet der ganze Push, nicht nur
+der Block, wie bisher schon bei jedem Block mit Ausgangsstand.
+
+Hat der allererste Push höchstens 200 Records, zählt ab ihm der hinausgeschickte Stand, auch ohne dass der Server ihn nennt,
+und ersetzt dabei Stände ohne Bestätigung. So war es schon bisher; es hilft nach einem Neustart des Servers und bei älteren
+Servern. Kam der Push nie an, kann dafür eine Änderung von davor verloren gehen, ebenfalls wie bisher.
+
+Der lokale `meta`-Wert `sync.v2.firstPush` (`"1"`) steht, sobald etwas hinausging, bevor die Datei an eine Adresse gebunden
+war. Ein Serverwechsel entfernt ihn mit den übrigen Cursorn. Fehlt er, gilt das bisherige Verhalten; ältere Versionen
+lesen ihn nicht. Keine Migration, kein Record ändert sich. Wer mit unbestätigten Änderungen auf eine ältere Version
+zurückgeht, führt dort auch auf unbelegte Stände zusammen.

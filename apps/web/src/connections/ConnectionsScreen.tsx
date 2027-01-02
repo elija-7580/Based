@@ -41,6 +41,14 @@ import "./connections.css";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** Setzt den Fokus ins erste Feld eines Formulars, sonst auf seinen ersten Knopf. Falsch, solange es beides nicht gibt. */
+function focusFirstField(form: HTMLElement): boolean {
+  const first = form.querySelector<HTMLElement>("input:not([type=hidden], :disabled, [aria-disabled=true], [readonly]), textarea:not(:disabled)")
+    ?? form.querySelector<HTMLElement>("button:not(:disabled)");
+  first?.focus();
+  return !!first;
+}
+
 function offerBadge(status: OfferStatus) {
   if (status.broken) return { state: "reconnect", label: "Needs attention" };
   if (status.paused) return { state: "paused", label: "Paused" };
@@ -361,7 +369,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   const onFormKey = (e: FieldKey<HTMLDivElement>) => { if (e.key === "Escape" && !e.defaultPrevented) { e.stopPropagation(); closeForm(); } };
   const mine = open;
   const addForm = mine?.kind === "add" ? (
-    <div className="conn-inline" role="group" aria-label={`Connect ${mine.offer.name}`} data-testid="connection-dialog" onKeyDown={onFormKey}>
+    <div className="conn-inline" role="group" tabIndex={-1} aria-label={`Connect ${mine.offer.name}`} data-testid="connection-dialog" onKeyDown={onFormKey}>
       {/* Nach dem Hinzufügen steht die neue Verbindung oben; die alte Auswahl (das Angebot) wird gelöst, damit j sie wählt. */}
       <mine.offer.Form onDone={(text, id) => {
         if (openNow.current === mine) {
@@ -374,7 +382,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
     </div>
   ) : null;
   const editForm = mine?.kind === "edit" ? (
-    <div className="conn-inline" role="group" aria-label={`Edit ${mine.name}`} data-testid="connection-dialog" onKeyDown={onFormKey}>
+    <div className="conn-inline" role="group" tabIndex={-1} aria-label={`Edit ${mine.name}`} data-testid="connection-dialog" onKeyDown={onFormKey}>
       <mine.Edit key={mine.id} onDone={(text) => { leave(mine); if (text) setNote(text); }} />
       <span className="conn-form-actions"><BasedButton label="Close" ariaLabel={`Close ${mine.name}`} variant="ghost" onClick={closeForm} /></span>
     </div>
@@ -398,15 +406,21 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
     const from = lastForm.current;
     lastForm.current = formKey;
     if (isPhone) return;
+    let fields: MutationObserver | undefined;
     const t = requestAnimationFrame(() => {
       const root = listRef.current;
       if (formKey) {
         const form = root?.querySelector<HTMLElement>(".conn-inline");
         if (!form || form.contains(document.activeElement)) return;
-        (form.querySelector<HTMLElement>("input:not([type=hidden], :disabled, [aria-disabled=true], [readonly]), textarea:not(:disabled)") ?? form.querySelector<HTMLElement>("button:not(:disabled)"))?.focus();
+        if (focusFirstField(form)) return;
+        // Google prüft erst die Anmeldung und zeigt so lange kein Feld. Bis dahin hält das Formular den Fokus: Sonst läge er
+        // frei, und die Hülle gäbe ihn der nächsten Karte. Wer inzwischen weitergeht, behält seine Stelle.
+        form.focus({ preventScroll: true });
+        fields = new MutationObserver(() => { if (document.activeElement !== form || focusFirstField(form)) fields?.disconnect(); });
+        fields.observe(form, { childList: true, subtree: true });
       } else if (from && idleFocus(document.activeElement)) root?.querySelector<HTMLElement>(`[data-row="${CSS.escape(from)}"] button`)?.focus({ preventScroll: true });
     });
-    return () => cancelAnimationFrame(t);
+    return () => { cancelAnimationFrame(t); fields?.disconnect(); };
   }, [formKey, isPhone]);
   const body = (
     <>
@@ -414,8 +428,8 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
       <div className="conn-bar">
         {ai ? <BasedSwitcher label="Connections view" value={scope} onChange={(v) => { setScope(v); setBrowse(false); setCurrent(undefined); setCategory("all"); setQuery(""); }}
           items={[{ id: "all", label: "All connections" }, { id: "mcp", label: "MCP servers" }]} /> : null}
-        {googleActions.length && !open ? <BasedMenu label="Connect Google" items={googleActions} align="end" /> : null}
-        {calendarActions.length && !open ? <BasedMenu label="Add calendar" items={calendarActions} align="end" /> : null}
+        {googleActions.length ? <BasedMenu label="Connect Google" items={googleActions} align="end" /> : null}
+        {calendarActions.length ? <BasedMenu label="Add calendar" items={calendarActions} align="end" /> : null}
         {search}{showOffers ? categoryPicker : null}
         {custom && mcp ? <BasedButton label="Add MCP server" icon={<Icon name="plus" />} onClick={() => setOpen({ kind: "add", offer: custom })} /> : null}
         {mcp && !searching && catalog.length ? <BasedButton label={browse ? "Hide integrations" : "Browse integrations"}

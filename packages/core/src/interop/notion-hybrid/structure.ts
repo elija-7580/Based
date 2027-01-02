@@ -6,20 +6,16 @@
 // Die Hierarchie ergibt sich aus dem `parent` jedes API-Objekts. Der bestehende Mapper platziert Unterseiten über
 // `child_page`-Blöcke im Inhalt; die bauen wir hier aus den Eltern-Verweisen nach, statt den Inhalt zu holen.
 import type { JSONValue } from "../../json.js";
-import { ImportBuilder, type AssetSink, type LazyAsset } from "../builder.js";
+import { ImportBuilder, type LazyAsset } from "../builder.js";
 import { derivedID } from "../importids.js";
 import { NotionHTMLImporter } from "../notion-html.js";
 import { NotionAPIError, type NotionClient } from "../notion-api/client.js";
-import { at, jarr, jobj, jstr, nid, NotionCrawler, notionTitle, type NotionRoot, type NotionSnapshot } from "../notion-api/crawler.js";
+import { at, jarr, jobj, jstr, nid, NotionCrawler, notionTitle, templateIDs, type NotionRoot, type NotionSnapshot } from "../notion-api/crawler.js";
+import { noteConversions } from "../notion-api/conversions.js";
 import { mapNotionSnapshot, notionPropertyID } from "../notion-api/mapper.js";
 import type { NotionExportIndex } from "./export-index.js";
 
-/** Zusatzfelder an importierten Seiten (Blöcke lassen unbekannte Felder zu und syncen sie mit). */
-export const HYBRID_PENDING_KEY = "importPending";
-export const HYBRID_EDITED_KEY = "notionEdited";
-export const HYBRID_PARENT_KEY = "notionParent";
-/** An Blöcken aus einer Seite: die Notion-Seite, auf der dieser Block eingesetzt wurde (auch wenn ihn jemand verschiebt). */
-export const HYBRID_PAGE_KEY = "notionPage";
+export { HYBRID_EDITED_KEY, HYBRID_PAGE_KEY, HYBRID_PARENT_KEY, HYBRID_PENDING_KEY } from "../import-origin.js";
 
 export type HybridSource = "zip" | "api";
 
@@ -55,6 +51,8 @@ export interface HybridStructure {
   full: boolean;
   deviations: HybridDeviation[];
   stats: HybridStructureStats;
+  /** Titel der obersten Seiten und Datenbanken. */
+  rootTitles: string[];
 }
 
 export interface HybridStructureOptions {
@@ -70,7 +68,8 @@ export interface HybridStructureOptions {
   exportSkewHours?: number | undefined;
   /** `false`: Seiten, die nur im Export stehen, nicht dazuholen – die Quelle hat den Export schon ganz gelesen. */
   exportOnly?: boolean | undefined;
-  assets?: AssetSink | undefined;
+  /** `false`: nicht nach Datenbankvorlagen fragen (`NotionImportOptions.templates`). */
+  templates?: boolean | undefined;
   /** Heruntergeladene Dateien auslagern, statt sie bis zum Schreiben im Speicher zu halten (`NotionImportOptions.spill`). */
   spill?: ((data: Uint8Array) => LazyAsset) | undefined;
   onProgress?: ((done: number, total: number, message: string) => void) | undefined;
@@ -90,7 +89,7 @@ const abortLike = (e: unknown) => !(e instanceof NotionAPIError && (e.kind === "
 export async function crawlHybridStructure(client: NotionClient, index: NotionExportIndex | undefined, opts: HybridStructureOptions = {}): Promise<HybridStructure> {
   const crawler = new NotionCrawler(client, {
     rowContent: false, followRelations: true, downloadFiles: opts.downloadFiles ?? true, subpages: true, maxConcurrent: 3,
-    blockContent: false, strict: true, spill: opts.spill, ...(opts.editedSince !== undefined ? { editedSince: opts.editedSince } : {}),
+    blockContent: false, strict: true, spill: opts.spill, templates: opts.templates, ...(opts.editedSince !== undefined ? { editedSince: opts.editedSince } : {}),
   });
   crawler.onProgress = opts.onProgress;
   const snap = await crawler.crawl([]);
@@ -143,7 +142,7 @@ async function resolveBlockParents(client: NotionClient, snap: NotionSnapshot, i
  * übernimmt sie der Export samt Datenbank, wenn er sie hat; was danach übrig ist, wird eine gewöhnliche Seite.
  */
 function placeRows(snap: NotionSnapshot, index: NotionExportIndex | undefined, delta: boolean) {
-  const placed = new Set([...snap.rows.values()].flat());
+  const placed = new Set([...[...snap.rows.values()].flat(), ...templateIDs(snap)]);
   for (const [id, p] of [...snap.pages]) {
     const type = jstr(at(p, "parent", "type"));
     if (!isRowParent(type) || placed.has(id)) continue;
@@ -174,8 +173,10 @@ export function planHybridStructure(snap: NotionSnapshot, index: NotionExportInd
   const kids = new Map<string, { id: string; created: string; block: JSONValue }[]>();
   const roots: NotionRoot[] = [];
   const rows = new Set([...snap.rows.values()].flat());
+  const templates = templateIDs(snap);
   const desired = new Map<string, string>();
   for (const [id, p] of snap.pages) {
+    if (templates.has(id)) continue;
     const pt = jstr(at(p, "parent", "type"));
     if (isRowParent(pt)) {
       if (!delta && !rows.has(id)) {
@@ -215,33 +216,13 @@ export function planHybridStructure(snap: NotionSnapshot, index: NotionExportInd
   // when no row on the other side changed, or relations silently become text columns.
   if (snap.pages.size || snap.databases.size) {
     builder.notes.unshift(
-      "Comments and template behavior are not imported. Save discussions and check templates in Notion.",
+      "Comments are not imported unless “Open comments” is on. Resolved discussions stay in Notion. Repeating templates don't repeat in Based.",
       "Synced blocks may become links or static content, tabs become toggles. Check linked views, filters, embeds, columns and page order.",
       "People are names. Permissions and edit history are not copied. Date ranges retain instants, not named time zones.",
       "External URLs and expired links may stop working. Check files, icons and covers. Formatting and number formats may differ.",
     );
   }
-  const conversions = new Map<string, Set<string>>();
-  const note = (reason: string, name: string) => {
-    const names = conversions.get(reason) ?? new Set<string>();
-    names.add(name); conversions.set(reason, names);
-  };
-  for (const [ds, source] of snap.dataSources) {
-    const db = builder.database(ds);
-    if (!db) continue;
-    const types = new Map(db.properties.map(p => [p.id, p.type]));
-    for (const [name, raw] of Object.entries(jobj(at(source, "properties")) ?? {})) {
-      const kind = jstr(at(raw, "type"));
-      const type = types.get(notionPropertyID(ds, jstr(at(raw, "id")) ?? name));
-      const label = (notionTitle(source) || "Database") + " (" + ds + ") / " + name;
-      if (kind === "button") note("Button actions ignored", label);
-      if (kind === "formula" && type !== "formula") note("Formula imported as values only", label);
-      if (kind === "rollup" && type !== "rollup") note("Rollup imported as values only", label);
-      if (kind === "rollup" && type === "rollup" && at(raw, "rollup", "function") === "show_unique") note("Rollup of unique values repeats them in Based", label);
-      if (kind === "relation" && type !== "relation") note("Relation imported as text", label);
-    }
-  }
-  for (const [reason, names] of conversions) builder.notes.push(reason + ": " + [...names].join(", "));
+  noteConversions(snap, builder);
   // Die Struktur kennt den Inhalt nicht: nichts gilt als „vollständig“, also räumt `commitImport` nichts weg.
   builder.complete.clear();
 
@@ -261,6 +242,12 @@ export function planHybridStructure(snap: NotionSnapshot, index: NotionExportInd
     if (b.type !== "page") continue;
     const p = snap.pages.get(b.id);
     if (p === undefined) continue;
+    if (templates.has(b.id)) {
+      // Vorlagen stehen nicht im Export: ihr Inhalt kommt immer über die API, ohne als Abweichung zu gelten.
+      const edited = jstr(at(p, "last_edited_time"));
+      metas.push({ id: b.id, kind: "page", parent: b.parent, source: "api", ...(edited !== undefined ? { edited } : {}) });
+      continue;
+    }
     if (b.parent.startsWith("d:")) {
       stats.rows += 1;
       // Keep Notion's original result even for a live formula. Do not shadow Based's own computed cell.
@@ -311,11 +298,8 @@ export function planHybridStructure(snap: NotionSnapshot, index: NotionExportInd
     zipOnly = planZipOnly(snap, index, metas, deviations, opts);
     stats.onlyInZip = deviations.filter((d) => d.kind === "onlyInZip").length;
   }
-  if (opts.assets) {
-    builder.resolveAssets(opts.assets);
-    zipOnly?.resolveAssets(opts.assets);
-  }
-  return { builder, zipOnly, metas, full: !delta, deviations, stats };
+  const rootTitles = roots.map((r) => notionTitle(("page" in r ? snap.pages.get(r.page) : snap.databases.get(r.database)) ?? null) || "Untitled");
+  return { builder, zipOnly, metas, full: !delta, deviations, stats, rootTitles };
 }
 
 /**

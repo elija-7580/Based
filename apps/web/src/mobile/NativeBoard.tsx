@@ -5,16 +5,18 @@
 // Werkzeuge, Farben und Befehle wie in BoardView.tsx. Was auf der Fläche liegt, schickt boardFeed.ts daneben her.
 import { boardPagesWithoutCard, insertBoardPageCards, isShape, type WorkspaceStore } from "@based/core";
 import {
-  BOARD_TOOLS, boardCameras, boardInks, BoardPdfCache, BoardSession, BoardTextCache, boardTaskAt, COLOR_NAMES, FILL_COLORS, HIGHLIGHT_WIDTHS, highlightPalette, isEditTool, LINE_SHAPES, loadPresets,
-  namedTheme, PDF_SOURCE, PEN_COLORS, PEN_WIDTHS, PRESETS_MAX, readBoardFiles, readBoardTheme, ROW_LABEL, samePreset, saveBoardFile, shellFonts, STROKE_COLORS, storePresets, watchAppearance, WIDTH_NAMES,
-  type BoardTheme, type BoardTool, type ColorRow, type InkPreset,
+  type StepBoardPage, BOARD_TOOLS, boardCameras, boardSelectionActions, boardInks, BoardPdfCache, BoardSession, BoardTextCache, boardTaskAt, COLOR_NAMES, FILL_COLORS, HIGHLIGHT_WIDTHS, highlightPalette, isEditTool, LINE_SHAPES, loadPresets,
+  namedTheme, PDF_SOURCE, PEN_COLORS, PEN_WIDTHS, PRESETS_MAX, readBoardFiles, readBoardTheme, renderInkPicture, ROW_LABEL, samePreset, saveBoardFile, shellFonts, STROKE_COLORS, storePresets, watchAppearance, WIDTH_NAMES,
+  type BoardSelectionAction, type HandwritingReader, type BoardTheme, type BoardTool, type ColorRow, type InkPreset,
 } from "@based/editor";
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import { assets } from "../assetBridge.js";
 import { isGuest } from "../shell/guest.js";
 import { pickPage } from "../shell/pagePick.js";
+import { showMessage } from "../shell/prompts.js";
 import { deviceNode } from "../shell/storage.js";
 import { BoardFeed, boardFits, BoardHand, editOf, presetOf, type BoardCam, type BoardDraft, type BoardDrafts, type BoardPatch, type BoardStroke } from "./boardFeed.js";
+import { readOnBoard } from "./boardReading.js";
 import { picture } from "./nativePicture.js";
 import { sendPart, useNativePart, type NativeAction, type NativeEmpty } from "./nativeScreens.js";
 
@@ -37,6 +39,7 @@ const SYMBOLS: Record<BoardTool, string> = {
   select: "cursorarrow", hand: "hand.draw", pen: "pencil.tip", highlighter: "highlighter", eraser: "eraser", lasso: "lasso", text: "character.textbox", note: "note", shape: "square.on.circle",
   connector: "arrow.up.right", frame: "rectangle.dashed",
 };
+const DO_SYMBOLS: Record<BoardSelectionAction["id"], string> = { read: "pencil.tip", cleanUp: "square.on.circle", toPage: "doc.badge.plus", linkPage: "link", ask: "text.bubble" };
 const KINDS: Record<BoardTool, "tap" | "draw" | "drag" | "move"> = {
   select: "tap", hand: "move", pen: "draw", highlighter: "draw", eraser: "drag", lasso: "drag", text: "tap", note: "drag", shape: "drag", connector: "drag", frame: "drag",
 };
@@ -71,7 +74,7 @@ export function boardDrafts(pageID: string): BoardDrafts | undefined {
   };
 }
 
-interface Props { store: WorkspaceStore; pageID: string; title: string; readOnly: boolean; titles: ReadonlyMap<string, string>; onOpenPage: (id: string) => void; /** Dieses Board im Web zeigen. */ onWeb: () => void }
+interface Props { store: WorkspaceStore; pageID: string; title: string; readOnly: boolean; titles: ReadonlyMap<string, string>; onOpenPage: (id: string) => void; /** Dieses Board im Web zeigen. */ onWeb: () => void; stepPage?: StepBoardPage | undefined; /** Liest Handschrift; ohne fehlt der Eintrag. */ handwriting?: HandwritingReader | undefined }
 
 /** Eine Sitzung lebt so lange wie ihr Board; mit ihr das Rückgängig. */
 export function NativeBoard(p: Props) {
@@ -85,6 +88,7 @@ export function NativeBoard(p: Props) {
       camera: boardCameras.get(pageID), drafts: boardDrafts(pageID), taskAt: boardTaskAt, onOpenPage: (id) => openPage(id),
       onOpenFile: (o) => saveBoardFile(o, (ref) => assets()?.resolveFileUrl(ref) ?? Promise.reject(new Error("no file store"))),
     });
+    made.ctl.onNotice = (text) => void showMessage(text, { title: "Board" });
     // Fehlende Karten von Unterseiten, wie in BoardView: einmal, ohne eigenen Schritt im Rückgängig.
     if (!readOnly) {
       const missing = boardPagesWithoutCard(store, pageID);
@@ -104,7 +108,7 @@ export function NativeBoard(p: Props) {
   return <div ref={place} hidden data-native-page={"board:" + pageID}>{hand ? <Surface key={pageID} {...p} hand={hand} place={place} /> : null}</div>;
 }
 
-function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & { hand: BoardHand; place: RefObject<HTMLDivElement | null> }) {
+function Surface({ store, pageID, title, titles, onWeb, stepPage, handwriting, hand, place }: Props & { hand: BoardHand; place: RefObject<HTMLDivElement | null> }) {
   const { ctl, session } = hand;
   const [, draw] = useState(0);
   const [presets, setPresets] = useState<InkPreset[]>(loadPresets);
@@ -172,6 +176,7 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
     ...(only && isShape(only) && (only.kind === "file" || only.kind === "image") ? [{ id: "save", label: "Save file", symbol: "square.and.arrow.down", run: () => saveBoardFile(only, (ref) => assets()?.resolveFileUrl(ref) ?? Promise.reject(new Error("no file store"))) }] : []),
     ...(locked ? [] : [
       ...(ctl.selectionLineShape === null ? [] : [{ id: "line", label: "Line", symbol: "arrow.up.right", choices: LINE_SHAPES.map(([id, label]) => ({ id, label, ...(ctl.selectionLineShape === id ? { on: true as const } : {}) })), run: (shape?: string) => ctl.setLineShape(shape as "curved") }]),
+      ...boardSelectionActions(ctl, { store, pageID, pickPage, titleOf: (id) => titles.get(id), stepPage, onRead: handwriting && ((ink) => void readOnBoard(handwriting, () => renderInkPicture(ctl.strokesOf(ink)), (text) => ctl.convertToText(ink, text))) }).map(({ id, label, run }) => ({ id, label, symbol: DO_SYMBOLS[id], run })),
       { id: "duplicate", label: "Duplicate", symbol: "plus.square.on.square", run: () => ctl.duplicateSelection() },
       { id: "front", label: "Bring to front", symbol: "arrow.up", run: () => ctl.reorder("front") },
       { id: "back", label: "Send to back", symbol: "arrow.down", run: () => ctl.reorder("back") },

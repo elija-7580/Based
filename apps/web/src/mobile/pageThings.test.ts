@@ -27,7 +27,7 @@ function open(records: WireRecord[], over: Partial<PageThingsHost> = {}) {
     asset: async () => ({ error: "Offline" }), upload: async () => "based-asset:new", html: (code) => "<!doctype html>" + code, ...over,
   });
   const lead = { symbol: "doc.text" };
-  const text = new PageText({ store, pageID: "P", send: (p) => { sent.push(p); }, page: (id) => ({ title: plainText(store.blocks.get(id)?.text), lead }), slash: [], slashLead: () => lead, mentions: async () => [], mentionLead: () => lead, open: () => undefined, things });
+  const text = new PageText({ store, pageID: "P", send: (p) => { sent.push(p); }, page: (id) => ({ title: plainText(store.blocks.get(id)?.text), lead }), slash: [], slashLead: () => lead, mentions: async () => ({ items: [], failed: false }), mentionLead: () => lead, open: () => undefined, things });
   text.start();
   const lines = () => { text.later(); return sent; };
   return { store, things, text, calls, sent, lines, thing: (id: string): NativeThing | undefined => { const f = cmd.flatPage(store, "P"); return things.describe(store.blocks.get(id)!, f); } };
@@ -128,7 +128,20 @@ describe("Blöcke ohne Text", () => {
     expect(a.thing("m")!.card!.menu!.map((m) => m.label)).toEqual(["Edit code", "Duplicate", "Delete"]);
     expect(htmlTitle("<h1>Big <b>news</b></h1>")).toBe("Big news");
     expect(htmlTitle("<!-- <title>Alt</title> --><title>Neu</title>")).toBe("Neu");
+    expect(htmlTitle("<script>s = '<!--'</script><title>Neu</title><!-- Ende -->")).toBe("Neu");
+    expect(htmlTitle("<!--><title>Neu</title><!-- Ende -->")).toBe("Neu");
+    expect(htmlTitle("<style-guide></style-guide><title>Neu</title><style></style>")).toBe("Neu");
+    expect(htmlTitle('<svg><script href="a.js"/><title>Neu</title><script></script></svg>')).toBe("Neu");
     expect(htmlTitle("<title>A &lt; B &#39;x&#39; &uuml;ber&nbsp;&amp;lt;</title>")).toBe("A < B 'x' über &lt;");
+  });
+
+  it("sucht den Titel auch in kaputten großen Dateien schnell", () => {
+    // Je Form quadratisch gesucht dauerte 1 MB mehrere Sekunden.
+    for (const piece of ["<script>", "<script ", "<!-- ", "<title", "<title>", "<h1>"]) {
+      const since = performance.now();
+      htmlTitle("<p>" + piece.repeat(1_000_000 / piece.length));
+      expect(performance.now() - since, piece).toBeLessThan(2000);
+    }
   });
 
   it("führt im Inhaltsverzeichnis zu jeder Überschrift und folgt ihren Namen", async () => {

@@ -332,6 +332,7 @@ export class Router {
           // PATCH: /mail/v1/accounts/:id (docs/mail.md)
           "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
           "Access-Control-Allow-Headers": "Authorization, Content-Type, Content-Encoding, Range, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, X-Based-Protocol, X-Based-Workspace, X-Based-Member",
+          ...(res.hasHeader("Access-Control-Allow-Origin") ? { "Access-Control-Max-Age": String(PREFLIGHT_SECONDS) } : {}),
         },
       };
     }
@@ -399,6 +400,12 @@ export class Router {
 
 /** So lange darf eine Anfrage mit Kennung höchstens auf andere warten. */
 const ONCE_MS = 120_000;
+
+/**
+ * So lange merkt sich der Browser je Adresse, dass die App anfragen darf (ohne Angabe 5 s). Mehr nimmt Chromium nicht
+ * an, WebKit kürzt auf 10 Minuten. Das Token prüft der Server weiter bei jeder Anfrage.
+ */
+const PREFLIGHT_SECONDS = 7_200;
 
 /** Ab dieser Größe lohnt Kompression (ADR 0017 A2); darunter kostet sie mehr, als sie spart. */
 export const GZIP_MIN_BYTES = 1024;

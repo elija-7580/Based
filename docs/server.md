@@ -94,7 +94,8 @@ verweigert den Start.
 
 „Gast“ = Geräte-Token (`bdu_…`) oder Access-Link-Geheimnis (`bdl_…`); ein gültiger Gast-Token an einer Owner-Route
 bekommt 403. Router-Kette wie Swift `ServerRouter` (ADR 0006): CORS-Preflight → Route (404, 405 mit `Allow`) →
-Authentifizierung → Body lesen mit Grenze (413) → Handler. Unterschiede zum Swift-Router: Auth kommt **vor** dem
+Authentifizierung → Body lesen mit Grenze (413) → Handler. Erlaubte Origins merken sich den Preflight je Adresse bis
+zu 2 h. Unterschiede zum Swift-Router: Auth kommt **vor** dem
 Lesen des Bodys (Unangemeldete können keine 32 MiB hochladen); der Token wird nur aus `Authorization: Bearer`
 gelesen (nie `?token=`) und in konstanter Laufzeit verglichen.
 

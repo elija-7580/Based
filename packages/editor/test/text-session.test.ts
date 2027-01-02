@@ -464,6 +464,27 @@ describe("Echtzeit-Text: Server und zwei Geräte", () => {
     expect(c.server.doc.getMap(TEXTS).has("x")).toBe(false);
   });
 
+  // #602: Ohne Netz teilt die eine Person ein Wort mit Enter, die andere tippt in dieselbe Zeile.
+  it.each([
+    ["vor der Stelle", 2, ["heXllo wor", "ld"]],
+    ["genau an der Stelle", 9, ["hello worX", "ld"]],
+    ["hinter der Stelle", 10, ["hello worX", "ld"]],
+    ["am Ende", 11, ["hello worX", "ld"]],
+  ])("Enter mitten im Wort, während jemand %s tippt: Nichts fehlt, nichts steht doppelt", async (_, at, want) => {
+    for (const first of ["Enter", "Tippen"]) {
+      const c = cluster([blk("P", "page", "w", "a0"), blk("line", "text", "b:P", "a0", { text: "hello world" })]);
+      c.pause();
+      let made = "";
+      const enter = () => { made = (cmd.splitBlock(c.a.store, "line", 9) as { blockId: string }).blockId; };
+      if (first === "Enter") enter();
+      cmd.replaceText(c.b.store, { blockId: "line", from: at, to: at }, "X");
+      if (first === "Tippen") enter();
+      c.resume();
+      await Promise.resolve();
+      for (const n of [c.a, c.b, c.server]) expect([first, n.name, c.text(n, "line"), c.text(n, made)]).toEqual([first, n.name, ...want]);
+    }
+  });
+
   it("Zufall: abwechselnd getrennt tippen, löschen, formatieren – am Ende überall derselbe Text", async () => {
     let seed = 7;
     const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2147483648) % n);

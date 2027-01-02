@@ -173,6 +173,7 @@ export function commitHybridStructure(store: WorkspaceStore, wire: HybridStructu
     report.pages += r.pages; report.databases += r.databases; report.rows += r.rows;
     report.keptLocalChanges += r.keptLocalChanges; report.keptLocalAdditions += r.keptLocalAdditions;
     report.warnings.push(...r.warnings.filter((w) => !report.warnings.includes(w)));
+    if (r.places) report.places = { ...report.places, ...r.places };
     report.rootIDs.push(...r.rootIDs);
   }
 
@@ -181,6 +182,8 @@ export function commitHybridStructure(store: WorkspaceStore, wire: HybridStructu
     for (const b of store.blocks.values()) {
       if (!live(b) || metas.has(b.id) || extra(b, HYBRID_PARENT_KEY) === undefined) continue;
       if (b.type !== "page" && !isDBBlock(b)) continue;
+      // Notion nennt nur Vorlagen, die die Verbindung lesen darf: eine fehlende muss nicht gelöscht sein.
+      if (b.props?.isTemplate === true) continue;
       deviations.push({ kind: "deletedInNotion", id: b.id, title: plain(b.text) || "Untitled" });
     }
   }

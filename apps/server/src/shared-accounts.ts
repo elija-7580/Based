@@ -17,11 +17,12 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
-import { addressOf, KEY_NEEDS_HTTPS, keyNeedsHttps, type Connection } from "@based/brain";
+import { addressOf, MCP_CATALOG, KEY_NEEDS_HTTPS, keyNeedsHttps, type Connection } from "@based/brain";
 import { bindNotionQueue, type NotionProposal, BasedOAuthProvider, oauthRefFor, renewSignIn, SignInRequired, type OAuthRecord, type StaticClient } from "@based/brain/mcp";
 import { MailError } from "@based/brain/mail";
 import { DRIVE_MCP_URL, driveFileURL, driveRequest, type DriveAccess, type DriveUpload } from "./google-drive.js";
 import { KDriveClient, KDriveError, type KDriveLogin } from "./kdrive.js";
+import { googleWorkspaceServices } from "./mail/workspace.js";
 import { MailVault } from "./mail/store.js";
 import { BridgeHub } from "./bridge.js";
 import { apiReply, checkService, ownProblem, OwnServiceError, ownRequest, ProgramHost, signedHeaders, type OwnCheck, type OwnGrant, type OwnSend, type OwnSignIn, type ProgramGrant } from "./own-services.js";
@@ -406,6 +407,12 @@ export class SharedAccounts {
     this.save();
   }
 
+  /** Use the same transport for initial authorization and renewal. */
+  readonly requestAppToken: typeof fetch = (url, init) => {
+    if (!MCP_CATALOG.some(e => e.ownApp?.token === String(url))) throw new SharedAccountError("Choose a supported sign-in.", 400);
+    return this.request(url, { ...init, redirect: "error" });
+  };
+
   /** Token erneuern. Anbieter tauschen das Refresh-Token oft aus, deshalb läuft je Verbindung nur eine Erneuerung. */
   private async renew(row: ConnectionRow, stale: string): Promise<string> {
     const read = () => { const g = this.grant(row); return g?.auth === "oauth" ? g : undefined; };
@@ -416,6 +423,25 @@ export class SharedAccounts {
       running = (async () => {
         const g = read();
         if (!g?.oauth.tokens?.refresh_token) throw new SignInRequired("This connection");
+        // A server registration may only be used at the provider's pinned token endpoint, including on renewal.
+        const app = MCP_CATALOG.find(e => e.ownApp && e.url === row.url);
+        const tokenURL = app?.ownApp?.token ?? (googleWorkspaceServices.some(s => s.url === row.url) ? "https://oauth2.googleapis.com/token" : undefined);
+        if (g.client?.client_secret && tokenURL) {
+          const response = await this.request(tokenURL, {
+            method: "POST", redirect: "error", signal: AbortSignal.any([this.lifetime(row), AbortSignal.timeout(25_000)]),
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({ client_id: g.client.client_id, client_secret: g.client.client_secret,
+              ...(app ? { resource: row.url } : {}), refresh_token: g.oauth.tokens.refresh_token, grant_type: "refresh_token" }),
+          });
+          if (response.status === 429 || response.status >= 500) throw new Error("The service is unavailable.");
+          if (!response.ok) throw new SignInRequired(app?.name ?? "Google");
+          const next = await response.json() as { access_token?: string; refresh_token?: string; scope?: string };
+          const granted = next.scope?.split(/[\s,]+/);
+          if (!next.access_token || (granted && g.scopes?.some(scope => !granted.includes(scope)))) throw new SignInRequired(app?.name ?? "Google");
+          this.write(row, { ...g, oauth: { ...g.oauth, tokens: { ...g.oauth.tokens, access_token: next.access_token,
+            refresh_token: next.refresh_token || g.oauth.tokens.refresh_token } } });
+          return;
+        }
         const provider = new BasedOAuthProvider({
           key: oauthRefFor(row.id), name: "This connection", redirectUrl: "", scopes: g.scopes, client: g.client,
           vault: {

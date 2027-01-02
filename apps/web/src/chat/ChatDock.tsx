@@ -1,14 +1,15 @@
 // BSD-159: ⌘J öffnet den Chat als rechtes Panel (Breite ziehbar, gemerkt) bzw. schließt es; „Open as page“ zeigt
 // ihn als Vollseite (Route #chat). Die Chat-Liste hält der Store-Worker aktuell (`chats`-Ereignis).
-import { guarded } from "../shell/ViewBoundary.js";
+import { guarded, ViewBoundary } from "../shell/ViewBoundary.js";
 import { MAIN_CONVERSATION, type ChatInfo } from "@based/brain";
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { part } from "../shell/part.js";
 import type { History, Route } from "../shell/router.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import type { StoreClient } from "../worker/client.js";
 import { AgentButton } from "./AgentButton.js";
 import { dockWidth, sidebarSpace, useChatDock } from "./dockLayout.js";
-import { mainInPanel, type PanelTarget } from "./panel.js";
+import { isChatKey, mainInPanel, takeEarlyPanel, type PanelTarget } from "./panel.js";
 import { chatController, onOpenChatPanel, openChatPanel, restoreLastChat, setChatPanelOpen } from "./runtime.js";
 import { openOverlay } from "@based/ui/native";
 import { useRetry } from "../components/LoadProblem.js";
@@ -17,7 +18,7 @@ import { carryChatContext, usePanelReturn } from "./chatTransfer.js";
 import { isTalk } from "./projectThread.js";
 import type { ChatListState } from "./ChatView.js";
 // BSD-280: die Chat-Ansicht (Markdown, Code) erst laden, wenn der Chat aufgeht – nicht im Start-Bundle.
-const ChatView = lazy(() => import("./ChatView.js").then((m) => ({ default: m.ChatView })));
+const ChatView = part(() => import("./ChatView.js").then((m) => m.ChatView));
 
 const WIDTH_KEY = "based.chatWidth";
 const OPEN_KEY = "based.chatOpen";
@@ -110,16 +111,22 @@ function ChatDockContent({ client, history, route, homePage }: { client: StoreCl
     const late = setTimeout(go, 1500), stop = controller.subscribe(() => { if (controller.getState().chatID) go(); });
     left = () => { clearTimeout(late); stop(); };
   }, [controller, history]);
-  useEffect(() => onOpenChatPanel((v, next) => {
-    if (phone) {
-      if (v && next?.projectID) history.navigate({ name: "chat", projectID: next.projectID });
-      else if (v && next?.main) history.navigate({ name: "chat", id: MAIN_CONVERSATION });
-      else if (v) toChat();
-      return;
-    }
-    if (next) setTarget(next);
-    setOpenSaved(v);
-  }), [setOpenSaved, phone, toChat, history]);
+  // Layout-Effekt wie bei der Taste unten: übernimmt im selben Commit von ChatDockLoading, was vor dem Laden verlangt wurde.
+  useLayoutEffect(() => {
+    const show = (v: boolean, next?: PanelTarget) => {
+      if (phone) {
+        if (v && next?.projectID) history.navigate({ name: "chat", projectID: next.projectID });
+        else if (v && next?.main) history.navigate({ name: "chat", id: MAIN_CONVERSATION });
+        else if (v) toChat();
+        return;
+      }
+      if (next) setTarget(next);
+      setOpenSaved(v);
+    };
+    const early = takeEarlyPanel();
+    if (early) show(true, early.target);
+    return onOpenChatPanel(show);
+  }, [setOpenSaved, phone, toChat, history]);
   // BSD-168: der AI-Knopf in der Kopfzeile zeigt, ob das Panel gerade sichtbar ist.
   useEffect(() => setChatPanelOpen(open && !onPage && !phone), [open, onPage, phone]);
 
@@ -130,9 +137,9 @@ function ChatDockContent({ client, history, route, homePage }: { client: StoreCl
     if (open && !target.projectID) carryChatContext(to, history.route);
     history.navigate(to, { then: () => setOpenSaved(false) });
   }, [target, controller, history, open, setOpenSaved]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "j" || e.defaultPrevented || composing(e)) return;
+      if (!isChatKey(e)) return;
       e.preventDefault();
       if (e.repeat) return;
       if (e.shiftKey && !phone) {
@@ -153,7 +160,8 @@ function ChatDockContent({ client, history, route, homePage }: { client: StoreCl
     if (!floating) return;
     const onDown = (e: PointerEvent) => {
       const t = e.target as Element | null;
-      if (t?.closest(".chat-dock, [data-testid=topbar-ai], [role=menu], [role=dialog], [role=listbox]")) return;
+      // Eine Karte der Hülle rückte beim Schließen unter dem Zeiger weg, und ihr Knopf bekäme den Klick nicht.
+      if (t?.closest(".chat-dock, .shell-cards, [data-testid=topbar-ai], [role=menu], [role=dialog], [role=listbox]")) return;
       setOpenSaved(false);
     };
     const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !composing(e) && !openOverlay(document, "[role=menu], [role=dialog]")) setOpenSaved(false); };
@@ -180,6 +188,14 @@ function ChatDockContent({ client, history, route, homePage }: { client: StoreCl
     root.dataset.agentButton = "";
     return () => { delete root.dataset.agentButton; };
   }, [onPage, phone]);
+
+  // Karten der Hülle stehen links vom offenen Panel statt über dem Eingabefeld (`.shell-cards`, styles.css).
+  useLayoutEffect(() => {
+    if (!open || onPage || phone) return;
+    const { style } = document.documentElement;
+    style.setProperty("--chat-space", `${shown}px`);
+    return () => { style.removeProperty("--chat-space"); };
+  }, [open, onPage, phone, shown]);
 
   if (onPage || phone) return null;
   // Geschlossen steht an seiner Stelle der Knopf zum Hauptagenten, auf jeder Seite (Elijá, 28.12.2026).
@@ -212,9 +228,12 @@ function ChatDockContent({ client, history, route, homePage }: { client: StoreCl
           else if (e.key === "ArrowRight") resize(shown - 24);
         }}
       />
-      <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading chat" />}>
-        <ChatView client={client} controller={controller} chats={chats} list={list} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="panel" history={history} panelTarget={target} quiet={!asked} onClose={() => setOpenSaved(false)} onToggleMode={expand} />
-      </Suspense>
+      {/* Kommt die Ansicht nicht an, bleiben Panel, ⌘J und „Close“. */}
+      <ViewBoundary area="Chat" close={() => setOpenSaved(false)}>
+        <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading chat" />}>
+          <ChatView client={client} controller={controller} chats={chats} list={list} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="panel" history={history} panelTarget={target} quiet={!asked} onClose={() => setOpenSaved(false)} onToggleMode={expand} />
+        </Suspense>
+      </ViewBoundary>
     </aside>
   );
 }

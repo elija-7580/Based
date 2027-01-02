@@ -190,7 +190,7 @@ export function nudgeDelta(key: string, shift: boolean): Point | undefined {
   }
 }
 
-/** Tab-Reihenfolge: in Leserichtung (Zeilen von oben nach unten, darin von links nach rechts). Verbindungen zuletzt. */
+/** Leserichtung (Zeilen von oben nach unten, darin von links nach rechts). Verbindungen zuletzt. */
 export function readingOrder(objs: readonly WBObject[]): string[] {
   const byID = indexByID(objs);
   const rows = objs.map((o) => ({ o, r: objectBounds(o, byID) })).filter((x): x is { o: WBObject; r: Rect } => x.r !== undefined);
@@ -203,6 +203,13 @@ export function readingOrder(objs: readonly WBObject[]): string[] {
     if (a.r.x !== b.r.x) return a.r.x - b.r.x;
     return a.o.id < b.o.id ? -1 : a.o.id > b.o.id ? 1 : 0;
   }).map((x) => x.o.id);
+}
+
+/** Tab-Reihenfolge (BSD-269): erst die Frames in Leserichtung, dann alles andere in Leserichtung. */
+export function focusOrder(objs: readonly WBObject[]): string[] {
+  const order = readingOrder(objs);
+  const frames = new Set(objs.filter((o) => o.kind === "frame").map((o) => o.id));
+  return [...order.filter((id) => frames.has(id)), ...order.filter((id) => !frames.has(id))];
 }
 
 // MARK: Duplizieren

@@ -53,6 +53,13 @@ export interface BlockBase {
   before?: boolean;
 }
 
+/**
+ * Ein eigener Stand, von dem offen ist, ob er je beim Server ankam, und vor dem kein gemeinsamer bekannt ist (`at: 0`).
+ * Ausgangsstand ist er nur für eine fremde Fassung, zu der der Server ihn in `had` nennt. Ohne diesen Beleg sähe ein
+ * älterer Stand dort aus wie eine Änderung, die die eigene zurücknimmt; dann gilt der spätere Stand ganz.
+ */
+export const needsProof = (b: BlockBase): boolean => b.open === true && b.at === 0 && b.record.data.stamp !== undefined;
+
 /** Arten, deren Änderungen zusammengeführt werden (`mergeConcurrentRecord`). */
 const MERGED_KINDS = new Set<string>(["block", "property", "database", "workspace"]);
 /** Kennung der Ausgangsstände: bei Blöcken die Block-ID, sonst der ganze Schlüssel. `undefined`: Diese Art führt niemand zusammen. */
@@ -97,6 +104,11 @@ const LIVE_KEPT = 200;
 const BASE_MAX_WRITE = 2000;
 /** Wie `SERVER_KEY` und `PUSHED_KEY` in client.ts. */
 const BOUND_SERVER_KEY = "sync.v2.server";
+/**
+ * Es ging schon etwas hinaus, bevor die Datei an eine Adresse gebunden war (die Auskunft des Servers fiel aus): Was ab
+ * jetzt geändert wird, kann ein anderes Gerät schon haben.
+ */
+export const FIRST_PUSH_KEY = "sync.v2.firstPush";
 /** Steht, solange nach einem Serverwechsel noch nicht alles hinausging (`PUSH_ALL_KEY` in client.ts). */
 const START_OVER_KEY = "sync.v2.pushAll";
 const PUSH_CURSOR_KEY = "sync.v2.pushed";
@@ -483,6 +495,9 @@ export class SqlitePersistence implements Persistence {
     return () => { if (this.beforeUpserts === callback) delete this.beforeUpserts; };
   }
 
+  /** Schreibt in jeder Transaktion von `write` höchstens einen Meta-Wert mit: beides oder nichts (`arriving.ts`). */
+  alongside?: { step(upserts: readonly WireRecord[], deletions: readonly RecordKeyString[]): readonly [key: string, value: string] | undefined; saved(): void };
+
   write(upserts: WireRecord[], deletions: RecordKeyString[], tombstones: Map<RecordKeyString, Stamp>, local: boolean, derived = false): void {
     const flag = derived ? LOCAL_DERIVED : local ? 1 : 0;
     this.guard("write", () => {
@@ -505,6 +520,8 @@ export class SqlitePersistence implements Persistence {
         const waits = derived ? this.stillToSend(upserts) : new Set<WireRecord>();
         if (!derived) this.keepBases(upserts, deletions, flag === 1);
         if (staged) this.writeBases(staged);
+        const step = this.alongside?.step(upserts, deletions);
+        if (step) setMeta(this.db, step[0], step[1]);
         this.beforeUpserts?.(upserts);
         for (const r of upserts) {
           this.db.run(UPSERT_SQL, [r.kind, r.data.id, utf8(canonicalStringify(r.data))]);
@@ -529,6 +546,7 @@ export class SqlitePersistence implements Persistence {
         }
         this.db.exec("COMMIT");
         if (staged) this.trackBases(staged);
+        if (step) this.alongside?.saved();
       } catch (e) {
         try {
           this.db.exec("ROLLBACK");
@@ -600,7 +618,8 @@ export class SqlitePersistence implements Persistence {
       }
       return;
     }
-    if (upserts.length > BASE_MAX_WRITE || this.meta(BOUND_SERVER_KEY) === undefined) return;
+    const bound = this.meta(BOUND_SERVER_KEY) !== undefined;
+    if (upserts.length > BASE_MAX_WRITE || (!bound && this.meta(FIRST_PUSH_KEY) === undefined)) return;
     const pushed = this.metaInt(PUSH_CURSOR_KEY);
     // Der Server hat diese Stände vielleicht noch nicht: Sein älterer sähe aus wie eine Änderung daran
     const startOver = this.metaInt(START_OVER_KEY) > 0;
@@ -610,6 +629,7 @@ export class SqlitePersistence implements Persistence {
       const row = first(this.db, "SELECT data FROM records WHERE kind = ? AND id = ?", [r.kind, r.data.id]);
       const text = asText(row?.data);
       if (text === undefined) {
+        if (!bound) continue;
         // Neu, niemand sonst hat ihn: Der erste hinausgeschickte Stand wird der Ausgangsstand
         setMeta(this.db, BASE_PREFIX + id, "[]");
         ids.add(id);
@@ -617,7 +637,10 @@ export class SqlitePersistence implements Persistence {
       }
       if (startOver) continue;
       const e = this.change(keyOf(r.kind, r.data.id));
-      if (e?.local && e.seq > pushed) continue; // hier entstanden und noch nicht beim Server
+      // Hier entstanden und noch nicht bestätigt: Kam der Stand trotzdem an (die Antwort steht aus oder ging verloren), haben
+      // ihn vielleicht schon andere, und der nächste Push überschriebe deren Änderung ungesehen (`needsProof`)
+      const unconfirmed = e?.local === true && e.seq > pushed;
+      if (unconfirmed ? r.kind !== "block" : !bound) continue;
       let before: unknown;
       try {
         before = JSON.parse(text);
@@ -626,7 +649,7 @@ export class SqlitePersistence implements Persistence {
       }
       // Aus dem Y.Doc abgeleitet: Den Stempel hat dieses Gerät vergeben, er benennt keinen Stand des Servers
       if (e?.derived && before && typeof before === "object") delete (before as { stamp?: unknown }).stamp;
-      setMeta(this.db, BASE_PREFIX + id, JSON.stringify([{ at: 0, data: before }]));
+      setMeta(this.db, BASE_PREFIX + id, JSON.stringify([{ at: 0, data: before, ...(unconfirmed ? { open: true } : {}) }]));
       ids.add(id);
     }
   }
@@ -662,9 +685,9 @@ export class SqlitePersistence implements Persistence {
   /**
    * Echtzeit-Text: Diese Texte gingen über Yjs hinaus. `confirmed`: Der Server hat sie, von hier aus wird
    * zusammengeführt, falls die Verbindung abbricht und der Rest nur noch als Record hinausgeht. Sonst brach sie vorher
-   * ab, und es bleibt offen, wie viel davon ankam.
+   * ab, und es bleibt offen, wie viel davon ankam. `at`: wann das war, falls es erst später notiert wird.
    */
-  sentLive(texts: readonly LiveText[], confirmed: boolean): void {
+  sentLive(texts: readonly LiveText[], confirmed: boolean, at = Date.now()): void {
     const next = new Map<string, readonly BlockBase[]>();
     for (const [id, text] of texts) {
       const list = next.get(id) ?? this.bases(id), sure = Math.max(0, list.findLastIndex((b) => !b.open));
@@ -673,7 +696,7 @@ export class SqlitePersistence implements Persistence {
       const { stamp: _, text: __, ...rest } = from.data;
       const record = { kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord;
       if (confirmed) {
-        this.confirmedLive.set(id, Date.now());
+        this.confirmedLive.set(id, at);
         this.unsaved.delete(id);
         next.set(id, [{ at: 0, record }, ...list.slice(sure + 1)]);
         const [first, ...later] = this.duringRequest.get(id) ?? list;
@@ -685,7 +708,7 @@ export class SqlitePersistence implements Persistence {
         next.set(id, [...list.filter((b) => !(b.open && !b.record.data.stamp && over-- > 0)), { at: 0, record, open: true }]);
       }
     }
-    this.saveBases(next);
+    this.saveBasesSoon(next);
   }
 
   /** Wann der Server zuletzt Echtzeit-Text dieses Blocks bestätigte. */
@@ -713,7 +736,7 @@ export class SqlitePersistence implements Persistence {
       this.unsaved.add(id);
       this.duringRequest.delete(id);
     }
-    this.saveBases(next);
+    this.saveBasesSoon(next);
   }
 
   /** Je Block: Ausgangsstände von vor der laufenden Anfrage, dazu als offen, was der Server seither über Yjs bestätigte. */
@@ -779,6 +802,19 @@ export class SqlitePersistence implements Persistence {
     for (const [id, list] of all) values[BASE_PREFIX + id] = encodeBases(list);
     this.setMetas(values);
     this.trackBases(all);
+  }
+
+  /**
+   * Wie `saveBases`. Nimmt die Datei gerade nichts an (Platte voll), gilt es im Speicher weiter und geht mit dem nächsten
+   * `setMetas` hinaus: Vergessen hielte der Abgleich den bestätigten Text danach für eine Änderung von beiden Seiten.
+   */
+  private saveBasesSoon(all: ReadonlyMap<string, readonly BlockBase[]>): void {
+    try {
+      this.saveBases(all);
+    } catch (e) {
+      if (!(e instanceof PersistenceError)) throw e;
+      this.saveBasesLater(all);
+    }
   }
 
   /** Wartet auf das nächste `setMetas`. Geht es bei einem Absturz verloren, gilt der Stand weiter als unbestätigt. */
@@ -989,6 +1025,11 @@ export class SqlitePersistence implements Persistence {
   meta(key: string): string | undefined {
     if (this.later.has(key)) return this.later.get(key);
     return asText(first(this.db, "SELECT value FROM meta WHERE key = ?", [key])?.value);
+  }
+
+  /** Alle Schlüssel, die so beginnen. */
+  metaKeys(prefix: string): string[] {
+    return this.guard("read meta", () => this.db.all("SELECT key FROM meta WHERE key >= ? AND key < ?", [prefix, prefix + "\uffff"]).flatMap((r) => asText(r.key) ?? []));
   }
 
   /** Schreibt nur, was sich ändert: jeder Schreibzugriff ist eine eigene Transaktion, die auf die Platte wartet. */

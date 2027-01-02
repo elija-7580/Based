@@ -80,7 +80,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "home", label: "Home", keys: "Mod+Shift+H", scope: "global", group: NAV, menu: "Go", menuSeparator: true },
   { id: "toggleSidebar", label: "Show or hide the sidebar", keys: "Mod+\\", scope: "global", group: NAV, menu: "View", menuLabel: "Show / Hide Sidebar" },
   { id: "focusSidebar", label: "Jump to the sidebar and back", keys: "Mod+Shift+E", scope: "global", group: NAV, menu: "View", menuLabel: "Focus Sidebar", hud: true },
-  { id: "region", label: "Next area: sidebar, header, page", keys: "F6 / Shift+F6", scope: "global", group: NAV },
+  { id: "region", label: "Next area: sidebar, header, page, note beside the text", keys: "F6 / Shift+F6", scope: "global", group: NAV },
   { id: "arrows", label: "Move between buttons and lists", keys: "Arrows", scope: "global", group: NAV, hud: true },
   { id: "activate", label: "Press the focused button", keys: "Enter / Space", scope: "global", group: NAV },
   { id: "tabStop", label: "Next or previous field", keys: "Tab / Shift+Tab", scope: "global", group: NAV },
@@ -228,6 +228,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "db.done", action: "done", label: "Mark the selected rows done", keys: ACTION_KEYS.done, scope: "database", group: "Database table" },
   { id: "db.duplicate", label: "Duplicate the row (or the selected rows), or fill down the selected cells", keys: "Mod+D", scope: "database", group: "Database table" },
   { id: "db.delete", label: "Delete the row (or the selected rows)", keys: "Mod+Backspace", scope: "database", group: "Database table" },
+  { id: "db.subItems", label: "Show or hide sub-items, then go to the parent item", keys: "Alt+ArrowRight / Alt+ArrowLeft", scope: "database", group: "Database table" },
   { id: "db.menu", label: "Row menu", keys: "Shift+F10", scope: "database", group: "Database table", hud: true },
   { id: "db.leave", label: "Clear the selection", keys: "Escape", scope: "database", group: "Database table" },
 
@@ -454,7 +455,7 @@ export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
   if (el.closest("[data-list-keys]")) return "list";
   if (el.closest("[role=menu], [role=listbox], [role=dialog], .dbui-popover")) return "menu";
   if (el.closest(".bx2-cell, .bx2-table-wrap")) return "table";
-  if (el.closest("[role=grid]")) return "database";
+  if (el.closest("[role$=grid]")) return "database";
   if (el.closest("[data-editable-id]")) return "editor";
   if (el.closest("[data-testid=block-editor]")) return "blocks";
   if (el.closest("nav.sidebar")) return "sidebar";
@@ -543,6 +544,7 @@ const whiteboard = [
   ["highlighter", "Highlighter", "Shift+P"], ["eraser", "Eraser", "E"], ["lasso", "Lasso", "L"],
   ["text", "Text", "T"], ["note", "Sticky note", "N"], ["shape", "Shape", "R"],
   ["connector", "Connector", "A"], ["frame", "Frame", "F"],
+  ["page", "Page", "@"], ["file", "Image or file", "Shift+I"], ["present", "Present the frames as slides", "Mod+Enter"],
   ["next", "Focus the next object", "Tab / Shift+Tab"], ["edit", "Place, edit or open", "Enter"],
   ["clear", "Cancel or return to Select", "Escape"], ["delete", "Delete selection", "Backspace / Delete"],
   ["duplicate", "Duplicate selection", "Mod+D"], ["fit", "Fit to contents", "Mod+0"],

@@ -2,19 +2,22 @@
 // den Transport der Hülle (Tauri-HTTP in der Desktop-App, sonst fetch), reicht Dateien einzeln an den Store-Worker
 // und liefert am Ende die `ImportPayload` für `StoreClient.commitImport`. `cancel()` bricht laufende Anfragen ab und
 // beendet den Worker.
-import type { NotionAPIImportOptions as NotionImportOptions, NotionTransport } from "@based/core";
+import type { NotionAPIImportOptions as NotionImportOptions, NotionPreview, NotionTransport } from "@based/core";
 import { ImportCancelledError, IMPORT_NOT_STARTED, onWorkerFailure } from "./importClient.js";
 import type { ImportPayload, PackedImportPayload, StreamedAsset } from "./importer.js";
 
 export type NotionWorkerRequest =
   | { type: "start"; token: string; targets: string[]; options: Partial<NotionImportOptions>; baseURL?: string; requestsPerSecond?: number }
+  | { type: "confirm" }
   | { type: "http"; id: number; status?: number; headers?: Record<string, string>; body?: Uint8Array; error?: string };
 
 export type NotionWorkerEvent =
   | { type: "http"; id: number; method: string; url: string; headers: Record<string, string>; body?: string }
   | { type: "progress"; fraction: number; message: string }
+  /** Gelesen, aber noch nichts übersetzt oder geschrieben: wartet auf `confirm`. */
+  | { type: "preview"; preview: NotionPreview }
   | { type: "asset"; asset: StreamedAsset }
-  | { type: "done"; payload: ImportPayload | PackedImportPayload; report: string }
+  | { type: "done"; payload: ImportPayload | PackedImportPayload; report: string; /** Seiten dieses Imports (für die Kommentare danach). */ pageIDs: string[] }
   | { type: "error"; message: string; report: string };
 
 export interface NotionWorkerLike {
@@ -35,8 +38,12 @@ export class NotionImportError extends Error {
   }
 }
 
+export interface NotionImportResult { payload: ImportPayload | PackedImportPayload; report: string; pageIDs: string[] }
+
 export interface NotionImportJob {
-  result: Promise<{ payload: ImportPayload | PackedImportPayload; report: string }>;
+  result: Promise<NotionImportResult>;
+  /** Die Vorschau bestätigen; ablehnen heißt `cancel`. */
+  confirm(): void;
   cancel(): void;
 }
 
@@ -49,6 +56,7 @@ export interface NotionImportStart {
   requestsPerSecond?: number | undefined;
   transport: NotionTransport;
   onProgress?: (fraction: number, message: string) => void;
+  onPreview: (p: NotionPreview) => void;
   /** Dateien einzeln ablegen (Store-Worker); das Ergebnis wartet, bis alle angekommen sind. */
   onAsset?: (a: StreamedAsset) => Promise<unknown>;
   make?: () => NotionWorkerLike;
@@ -57,8 +65,8 @@ export interface NotionImportStart {
 export function runNotionImport(s: NotionImportStart): NotionImportJob {
   const worker = (s.make ?? createNotionWorker)();
   const abort = new AbortController();
-  let settle: { resolve: (r: { payload: ImportPayload | PackedImportPayload; report: string }) => void; reject: (e: Error) => void } | undefined;
-  const result = new Promise<{ payload: ImportPayload | PackedImportPayload; report: string }>((resolve, reject) => (settle = { resolve, reject }));
+  let settle: { resolve: (r: NotionImportResult) => void; reject: (e: Error) => void } | undefined;
+  const result = new Promise<NotionImportResult>((resolve, reject) => (settle = { resolve, reject }));
   const finish = (fn: () => void) => {
     if (!settle) return;
     fn();
@@ -85,13 +93,14 @@ export function runNotionImport(s: NotionImportStart): NotionImportJob {
         );
         break;
       case "progress": if (settle) s.onProgress?.(m.fraction, m.message); break;
+      case "preview": if (settle) s.onPreview(m.preview); break;
       case "asset": if (settle && s.onAsset) forwarded.push(s.onAsset(m.asset).then(() => true, () => false)); break;
       case "done": {
-        const { payload, report } = m;
+        const { payload, report, pageIDs } = m;
         void Promise.all(forwarded).then((ok) => {
           const failed = ok.filter((x) => !x).length;
           if (failed > 0) payload.notes.push(`${failed} attached file${failed === 1 ? "" : "s"} couldn't be saved (storage full or blocked) and will show as missing.`);
-          finish(() => settle!.resolve({ payload, report }));
+          finish(() => settle!.resolve({ payload, report, pageIDs }));
         });
         break;
       }
@@ -99,5 +108,5 @@ export function runNotionImport(s: NotionImportStart): NotionImportJob {
     }
   });
   worker.postMessage({ type: "start", token: s.token, targets: s.targets, options: s.options ?? {}, ...(s.baseURL ? { baseURL: s.baseURL } : {}), ...(s.baseURL && s.requestsPerSecond !== undefined ? { requestsPerSecond: s.requestsPerSecond } : {}) });
-  return { result, cancel: () => finish(() => settle!.reject(new ImportCancelledError())) };
+  return { result, confirm: () => { if (settle) worker.postMessage({ type: "confirm" }); }, cancel: () => finish(() => settle!.reject(new ImportCancelledError())) };
 }

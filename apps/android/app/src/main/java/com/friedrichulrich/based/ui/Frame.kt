@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,6 +57,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -314,13 +316,16 @@ fun List<MenuItem>.entries(pick: (Int) -> Unit): List<Entry> = mapIndexed { inde
 @Composable
 private fun Way(shell: Shell, back: String?) {
     var menu by remember { mutableStateOf(false) }
-    Box(Modifier.size(44.dp).clip(CircleShape).combinedClickable(role = Role.Button, onLongClick = { if (back != null) { shell.haptics.play(Haptics.Kind.Medium); menu = true } }) {
+    Box(Modifier.size(Finger).clip(CircleShape).combinedClickable(role = Role.Button, onLongClick = { if (back != null) { shell.haptics.play(Haptics.Kind.Medium); menu = true } }) {
         if (back != null) shell.press(back) else shell.goHome()
     }.semantics { contentDescription = if (back == null) "Home" else "Back"; testTag = "native-back" }, Alignment.Center) {
         SignView(if (back == null) "house" else "chevron.backward", size = 24.dp)
         EntryMenu(menu, listOf(Entry("Home", "house") { shell.goHome() })) { menu = false }
     }
 }
+
+/** How far the signs of the places grow with the text. */
+private const val SIGNS = 1.25f
 
 /** The places of the workspace beside each other: its own sign, then one capsule each. Only the open one says its name. */
 @Composable
@@ -329,26 +334,31 @@ private fun Capsules(shell: Shell, bars: BarsState, modifier: Modifier) {
     val name = bars.workspace ?: "Workspace"
     // With large text they don't fit beside each other. Then the row rolls instead of pressing the open one to a line.
     val large = largeText()
+    // The signs stop growing before they outgrow the width of a finger: the last place stays in the row.
+    val density = LocalDensity.current
+    val calm = Density(density.density, minOf(density.fontScale, SIGNS))
     val roll = rememberScrollState()
     val seen = remember { BringIntoViewRequester() }
     if (large) LaunchedEffect(open) { delay(300); seen.bringIntoView() }
-    Row(if (large) modifier.horizontalScroll(roll) else modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+    // Every place takes a finger's width. Its ground is drawn smaller, as the signs of the bar are.
+    Row(if (large) modifier.horizontalScroll(roll) else modifier, verticalAlignment = Alignment.CenterVertically) {
         AskedMenu(shell, "places") { act ->
-            Box(Modifier.padding(end = 6.dp).size(38.dp).clip(CircleShape).background(palette.desk("sun")).clickable(role = Role.Button, onClick = act)
-                .semantics { contentDescription = "$name, all places"; testTag = "native-places" }, Alignment.Center) { Words(firstLetter(name).ifEmpty { "B" }, style = Type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = palette.ink) }
+            Box(Modifier.size(Finger).press(act = act).semantics { contentDescription = "$name, all places"; testTag = "native-places" }, Alignment.Center) {
+                Box(Modifier.size(38.dp).background(palette.desk("sun"), CircleShape), Alignment.Center) { Words(firstLetter(name).ifEmpty { "B" }, style = Type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = palette.ink) }
+            }
         }
         bars.tabs.forEach { tab ->
             val on = tab.id == open
             val back by animateColorAsState(if (on) palette.chosen else palette.chosen.copy(alpha = 0f), label = "capsule")
             // The open one takes the room its name needs, the others never share it.
-            Box(if (!on) Modifier else if (large) Modifier.bringIntoViewRequester(seen) else Modifier.weight(1f, false)) {
-                Row(Modifier.shadow(if (on) 5.dp else 0.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)).background(back, CircleShape).clip(CircleShape).clickable(role = Role.Tab) { shell.choose(tab.id) }
-                    .semantics { contentDescription = tab.label; selected = on; testTag = "tab-" + tab.id; tab.badge?.let { stateDescription = "$it new" } }
-                    .height(38.dp).animateContentSize().padding(horizontal = if (on) 13.dp else 9.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
-                    SignView(tab.symbol, color = if (on) palette.text else palette.quiet)
+            Box((if (!on) Modifier else if (large) Modifier.bringIntoViewRequester(seen) else Modifier.weight(1f, false)).sizeIn(minWidth = Finger, minHeight = Finger).press(role = Role.Tab) { shell.choose(tab.id) }
+                .semantics { contentDescription = tab.label; selected = on; testTag = "tab-" + tab.id; tab.badge?.let { stateDescription = "$it new" } }, Alignment.Center) {
+                Row(Modifier.shadow(if (on) 5.dp else 0.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)).background(back, CircleShape)
+                    .height(38.dp).animateContentSize().padding(horizontal = if (on) 13.dp else 0.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+                    CompositionLocalProvider(LocalDensity provides calm) { SignView(tab.symbol, color = if (on) palette.text else palette.quiet) }
                     if (on) Text(tab.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = Type.body.semi())
                 }
-                if (!on && tab.badge != null) Box(Modifier.align(Alignment.TopEnd).offset((-5).dp, 6.dp).size(9.dp).background(palette.action, CircleShape))
+                if (!on && tab.badge != null) Box(Modifier.align(Alignment.TopEnd).offset((-8).dp, 10.dp).size(9.dp).background(palette.action, CircleShape))
             }
         }
     }
@@ -370,12 +380,12 @@ private fun SearchBar(shell: Shell) {
 /** A field to search in, with its sign and a way to empty it. */
 @Composable
 fun SearchLine(words: String, prompt: String, modifier: Modifier = Modifier, focus: FocusRequester? = null, go: () -> Unit = {}, change: (String) -> Unit) {
-    Row(modifier.height(44.dp).background(palette.raised, CircleShape).padding(start = 13.dp, end = 4.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+    Row(modifier.height(Finger).background(palette.raised, CircleShape).padding(start = 13.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
         SignView("magnifyingglass", size = 19.dp, color = palette.quiet)
         BasicTextField(words, change, Modifier.weight(1f).then(if (focus != null) Modifier.focusRequester(focus) else Modifier), singleLine = true, textStyle = Type.body.copy(color = palette.text), cursorBrush = SolidColor(palette.accent),
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions { go() },
             decorationBox = { field -> Box(contentAlignment = Alignment.CenterStart) { if (words.isEmpty()) Words(prompt, color = palette.quiet, lines = 1); field() } })
-        if (words.isNotEmpty()) SignButton("xmark", "Clear", Modifier.size(36.dp), 16.dp, palette.quiet) { change("") }
+        if (words.isNotEmpty()) SignButton("xmark", "Clear", size = 16.dp, color = palette.quiet) { change("") }
     }
 }
 

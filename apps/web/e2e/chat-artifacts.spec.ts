@@ -135,14 +135,18 @@ test("a narrow project preview keeps repeated text distinct and only prepares th
   await action(page, "Mark changes");
   await expect(pane.locator("iframe")).toHaveAttribute("sandbox", "");
   const picker = pane.getByRole("button", { name: /Mark text/ });
-  await picker.press("Enter");
-  await page.getByRole("menuitem", { name: /Change me.*2/ }).press("Enter");
+  const choose = async (name: RegExp) => {
+    await picker.press("Enter");
+    // Das Menü fokussiert seinen ersten Eintrag erst im nächsten Bild. Ohne Warten träfe Enter „Choose text…“.
+    await expect(page.getByRole("menuitem").first()).toBeFocused();
+    await page.getByRole("menuitem", { name }).press("Enter");
+  };
+  await choose(/Change me.*2/);
   await pane.locator("textarea").fill("Only change the second label");
   await pane.getByRole("button", { name: "Cancel" }).click();
   await action(page, "Mark changes");
   await expect(pane.locator("textarea")).toHaveCount(0);
-  await picker.press("Enter");
-  await page.getByRole("menuitem", { name: /Change me.*1/ }).press("Enter");
+  await choose(/Change me.*1/);
   await pane.locator("textarea").fill("Only change the first label");
   await pane.getByRole("button", { name: "Add to draft" }).click();
   const draft = page.getByRole("textbox", { name: "Ask the main agent", exact: true });

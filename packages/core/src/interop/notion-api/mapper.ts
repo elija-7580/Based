@@ -17,7 +17,9 @@ import { derivedID, notionUUID, removingPercentEncoding } from "../importids.js"
 import { notionAnchor, notionPageLink } from "./client.js";
 import { localizedStandardCompare } from "../../query/value.js";
 import { normalize, toRichText, type Marks, type Run } from "../runs.js";
-import { at, emptySnapshot, INLINE_LIMIT, jarr, jobj, jstr, nid, notionFileKey, notionTitle, viewSource, widgetIDs, type NotionFile, type NotionSnapshot } from "./crawler.js";
+import type { ImportPlace } from "../import-places.js";
+import { at, emptySnapshot, INLINE_LIMIT, jarr, jobj, jstr, nid, notionFileKey, notionTitle, viewSource, widgetIDs, templateIDs, type NotionFile, type NotionSnapshot } from "./crawler.js";
+import { IMPORT_TEMPLATES_KEY, type ImportedTemplates } from "../import-origin.js";
 
 type DateValue = { start: number; end?: number; includeTime: boolean };
 type ViewProperty = NonNullable<DatabaseView["properties"]>[number];
@@ -91,6 +93,10 @@ export function readableNotionFormula(expr: string, names: ReadonlyMap<string, s
   return replacePlaceholders(expr, (id) => `prop("${names.get(pct(id)) ?? names.get(id) ?? id}")`);
 }
 
+/** Spalten, deren Wert Notion selbst bestimmt. */
+const COMPUTED_TYPES: ReadonlySet<string> = new Set(["formula", "rollup", "unique_id", "created_time", "last_edited_time", "created_by", "last_edited_by", "last_visited_time", "button", "verification"]);
+const isBlankValue = (v: JSONValue | undefined) => v === undefined || v === null || v === "" || (Array.isArray(v) ? v.length === 0 : typeof v === "object" && Object.keys(v).length === 0);
+
 /** Adresse einer Seite in Notion, wenn nur ihre ID bekannt ist. */
 export const notionPageURL = (id: string) => "https://www.notion.so/" + id.replaceAll("-", "");
 export const notionPropertyID = (ds: string, notionID: string) => derivedID(ds, "prop", pct(notionID));
@@ -115,6 +121,8 @@ export interface NotionMapOptions {
    */
   assumeImported?: boolean;
 }
+
+const NOT_SHARED = "its database isn't shared with the integration";
 
 export function mapNotionSnapshot(snap: NotionSnapshot, builder: ImportBuilder, opts: NotionMapOptions = {}): void {
   new Mapper(snap, builder, opts).run();
@@ -180,6 +188,7 @@ class Mapper {
   private readonly owner = new Map<string, string>();
   private readonly liveFormula = new Set<string>();
   private readonly unsupported = new Map<string, number>();
+  private readonly unsupportedAt: ImportPlace[] = [];
   private approximations = 0;
   /** Weggelassene Filterbedingungen der Ansicht, die gerade übersetzt wird. */
   private lost = 0;
@@ -192,6 +201,9 @@ class Mapper {
   private readonly unplaced = new Map<string, number>();
   /** Feste Werte von Formeln und Rollups, die Notion nicht oder nur gekürzt nennt: „Datenbank / Spalte“ → Anzahl. */
   private readonly unread = new Map<string, number>();
+  private readonly unreadAt: ImportPlace[] = [];
+  /** „heute“, „jetzt“ und „ich“ in Vorlagen: Based füllt sie beim Anlegen einer Zeile nicht aus. */
+  private placeholders = 0;
   private widgetCache: Set<string> | undefined;
 
   constructor(private readonly snap: NotionSnapshot, private readonly builder: ImportBuilder, private readonly opts: NotionMapOptions = {}) {}
@@ -228,6 +240,10 @@ class Mapper {
     this.finish();
   }
 
+  /** Eine Zeile im Bericht und wohin sie zeigt. */
+  private warn(to: readonly ImportPlace[], text: string) { this.builder.warnings.push(text); this.builder.point(text, ...to); }
+  private note(to: readonly ImportPlace[], text: string) { this.builder.notes.push(text); this.builder.point(text, ...to); }
+
   private mapUnowned(ds: string) {
     const db = nid(at(this.snap.dataSources.get(ds), "parent", "database_id"));
     if (db && this.snap.databases.has(db) && !this.mappedContainers.has(db)) this.mapContainer(db, "w", true, false, undefined);
@@ -240,7 +256,7 @@ class Mapper {
     const type = jstr(at(p, "parent", "type"));
     if (p === undefined || (type !== "data_source_id" && type !== "database_id")) return;
     const names = Object.entries(jobj(at(p, "properties")) ?? {}).filter(([, v]) => at(v, "type") !== "title").map(([n]) => n);
-    this.builder.warnings.push(`“${this.pageTitle(id)}” is a row of a database that couldn't be read — imported as a page${names.length > 0 ? ` without its properties (${names.join(", ")})` : ""}. Share the database with the integration (••• → Connections) and import again.`);
+    this.warn([{ kind: "page", id, title: this.pageTitle(id) }], `“${this.pageTitle(id)}” is a row of a database that couldn't be read — imported as a page${names.length > 0 ? ` without its properties (${names.join(", ")})` : ""}. Share the database with the integration (••• → Connections) and import again.`);
   }
 
   private precompute() {
@@ -254,6 +270,7 @@ class Mapper {
       }
     }
     for (const rows of this.snap.rows.values()) for (const r of rows) this.reachable.add(r);
+    for (const t of templateIDs(this.snap)) this.reachable.add(t);
     this.importedIDs = new Set([...this.snap.pages.keys(), ...this.snap.databases.keys(), ...this.blockIDs]);
     this.learnUsers();
   }
@@ -389,6 +406,7 @@ class Mapper {
       case "transcription": case "meeting_notes": bt = "toggle"; text = rich("title"); if (isEmptyRT(text)) text = "Meeting notes"; break;
       default:
         this.unsupported.set(type, (this.unsupported.get(type) ?? 0) + 1);
+        this.unsupportedAt.push({ kind: "block", id, title: "" });
         bt = "callout";
         props.icon = "⚠️"; props.color = "grayBackground";
         text = `This Notion block (${type.replaceAll("_", " ")}) isn't available through the Notion API.`;
@@ -442,7 +460,7 @@ class Mapper {
       const b: Block = { id: dbID, type: "page", parent, sk: "", text: fallbackTitle ?? "Database", props: { icon: "🗃️" }, createdAt: now, updatedAt: now };
       if (this.builder.createdBy !== null) { b.createdBy = this.builder.createdBy; b.updatedBy = this.builder.createdBy; }
       this.builder.add(b, root);
-      this.builder.warnings.push(`Database “${fallbackTitle ?? dbID}” couldn't be read — share it with the integration (••• → Connections) and import again.`);
+      this.warn([{ kind: "page", id: dbID, title: fallbackTitle ?? "Database" }], `Database “${fallbackTitle ?? dbID}” couldn't be read — share it with the integration (••• → Connections) and import again.`);
       return;
     }
     const title = this.richText(at(db, "title"));
@@ -451,7 +469,7 @@ class Mapper {
     for (const t of this.tabs(dbID)) {
       if (t.source === undefined || sources.includes(t.source)) continue;
       if (this.schemas.has(t.source)) sources.push(t.source);
-      else this.builder.warnings.push(`View “${jstr(at(t.view, "name")) ?? "Untitled"}” of “${plainRT(title) || fallbackTitle || "Untitled"}” shows a database that isn't shared with the integration and was skipped.`);
+      else this.warn([{ kind: "view", title: jstr(at(t.view, "name")) ?? "Untitled", missing: NOT_SHARED }], `View “${jstr(at(t.view, "name")) ?? "Untitled"}” of “${plainRT(title) || fallbackTitle || "Untitled"}” shows a database that isn't shared with the integration and was skipped.`);
     }
     if (sources.length === 0) {
       const any = (this.snap.views.get(dbID) ?? []).map((v) => nid(at(v, "data_source_id"))).find((x) => x !== undefined && this.snap.dataSources.has(x));
@@ -484,7 +502,7 @@ class Mapper {
       const b = this.block(isInline ? "databaseInline" : "databasePage", db, parent, text, p);
       b.id = c.id;
       this.builder.add(b, root);
-      if (c.ds === undefined) this.builder.warnings.push(`The data source of “${plainRT(title)}” couldn't be read.`);
+      if (c.ds === undefined) this.warn([{ kind: "block", id: c.id, title: plainRT(title) }], `The data source of “${plainRT(title)}” couldn't be read.`);
     });
   }
 
@@ -538,15 +556,17 @@ class Mapper {
       this.builder.warnings.push(`${[...this.unplaced].map(([where, n]) => `${where} (${n})`).join(", ")}: values of a property that the database doesn't have (anymore) were left out. If it changed in Notion during the import, import again.`);
     }
     if (this.unread.size > 0) {
-      this.builder.warnings.push(`${[...this.unread].map(([where, n]) => `${where} (${n})`).join(", ")}: Notion didn't return the complete result of these formulas or rollups. The cells are empty or may lack entries.`);
+      this.warn(this.unreadAt, `${[...this.unread].map(([where, n]) => `${where} (${n})`).join(", ")}: Notion didn't return the complete result of these formulas or rollups. The cells are empty or may lack entries.`);
     }
     const skipped = [...this.unsupported.values()].reduce((a, b) => a + b, 0);
     if (skipped > 0) {
       const kinds = [...this.unsupported.keys()].sort().join(", ");
-      this.builder.warnings.push(`${skipped} block(s) aren't available through the Notion API (${kinds}) and were replaced by a note.`);
+      this.warn(this.unsupportedAt, `${skipped} block(s) aren't available through the Notion API (${kinds}) and were replaced by a note.`);
     }
+    if (this.placeholders > 0) this.builder.warnings.push(`${this.placeholders} placeholder(s) like “Today”, “Now” or “Me” in templates are plain text in Based. They aren't filled in when a page is created.`);
     if (this.approximations > 0) this.builder.notes.push(`${this.approximations} view filter(s) were approximated.`);
     this.builder.warnings.push(...this.snap.warnings);
+    for (const [text, to] of this.snap.places) this.builder.point(text, ...to);
   }
 
   /**
@@ -603,8 +623,51 @@ class Mapper {
       this.mapChildren(rid, "b:" + rid);
     }
     if (maxUnique > 0) db.nextUniqueID = maxUnique + 1;
+    this.mapTemplates(ds, db);
     this.builder.addDatabase(db);
     if (this.snap.rows.has(ds)) this.builder.markComplete("d:" + ds);
+  }
+
+  /** Vorlagen einer Quelle: Zeilen mit `isTemplate`. Welche es in Notion gibt, merkt sich die Datenbank für den nächsten Lauf. */
+  private mapTemplates(ds: string, db: Database) {
+    const listed = this.snap.templates.get(ds);
+    if (listed === undefined) return;
+    const marks: ImportedTemplates = { ids: [], default: null };
+    for (const t of listed) {
+      const page = this.snap.pages.get(t.id);
+      if (page === undefined || this.mappedPages.has(t.id) || at(page, "in_trash") === true) {
+        // Nicht lesbar (steht im Bericht): Welche Vorlage der Standard ist, lässt sich dann in Based nicht sagen.
+        if (t.isDefault) delete marks.default;
+        continue;
+      }
+      this.mappedPages.add(t.id);
+      const props: BlockProps = { isTemplate: true };
+      const icon = this.icon(at(page, "icon")); if (icon !== undefined) props.icon = icon;
+      const cover = this.cover(at(page, "cover")); if (cover !== undefined) props.cover = cover;
+      const text = this.titleText(page);
+      this.builder.add(this.block("page", page, "d:" + ds, isEmptyRT(text) ? t.name || "Untitled" : text, props, this.templateValues(ds, page, t, db)));
+      this.mapChildren(t.id, "b:" + t.id);
+      marks.ids.push(t.id);
+      if (t.isDefault) marks.default = t.id;
+    }
+    if (marks.ids.length > 0) db.templateIDs = [...marks.ids];
+    if (typeof marks.default === "string") db.defaultTemplateID = marks.default;
+    Object.assign(db, { [IMPORT_TEMPLATES_KEY]: marks });
+  }
+
+  private templateValues(ds: string, page: JSONValue, t: { id: string; name: string }, db: Database): Record<string, PropertyValue> {
+    const values: Record<string, PropertyValue> = {}, lost: string[] = [];
+    for (const [name, v] of Object.entries(jobj(at(page, "properties")) ?? {})) {
+      const type = jstr(at(v, "type")) ?? "";
+      // Nummer, Zeiten, Formeln und Rollups entstehen für jede Zeile neu.
+      if (type === "title" || COMPUTED_TYPES.has(type)) continue;
+      const s = this.prop(ds, v, name);
+      const pv = s === undefined ? undefined : this.value(v, s, ds, t.id);
+      if (s !== undefined && pv !== undefined) values[s.id] = pv;
+      else if (!isBlankValue(at(v, type))) lost.push(name);
+    }
+    if (lost.length > 0) this.warn([{ kind: "page", id: t.id, title: t.name || "Untitled" }], `Template “${t.name || "Untitled"}” of “${plainRT(db.title) || "Untitled"}”: the values of ${lost.join(", ")} can't be used in Based and were left out.`);
+    return values;
   }
 
   // MARK: Schema
@@ -893,6 +956,7 @@ class Mapper {
     const type = jstr(at(r, "type"));
     if (type === "unsupported" || type === "incomplete" || (type === "array" && jarr(at(r, "array")).length >= INLINE_LIMIT)) {
       const where = `“${plainRT(this.richText(at(this.snap.dataSources.get(ds), "title")))}” / ${s.name}`;
+      if (!this.unread.has(where)) this.unreadAt.push({ kind: "column", id: s.id, databaseID: ds, title: s.name });
       this.unread.set(where, (this.unread.get(where) ?? 0) + 1);
     }
     return this.computed(r, s);
@@ -1048,10 +1112,10 @@ class Mapper {
         const wid = nid(at(w, "view_id"));
         if (!wid) return;
         const wjson = this.notionView(wid);
-        if (wjson === undefined) { this.builder.notes.push(`Dashboard “${name}”: a widget view wasn't returned by the API and was skipped.`); return; }
+        if (wjson === undefined) { this.note([{ kind: "view", id, title: name }], `Dashboard “${name}”: a widget view wasn't returned by the API and was skipped.`); return; }
         const wds = nid(at(wjson, "data_source_id")) ?? ds;
         if (!this.schemas.has(wds)) {
-          this.builder.notes.push(`Dashboard “${name}”: widget “${jstr(at(wjson, "name")) ?? wid}” shows a database that isn't shared with the integration — skipped.`);
+          this.note([{ kind: "view", id, title: name }, { kind: "view", title: jstr(at(wjson, "name")) ?? "Widget", missing: NOT_SHARED }], `Dashboard “${name}”: widget “${jstr(at(wjson, "name")) ?? wid}” shows a database that isn't shared with the integration — skipped.`);
           return;
         }
         const wv = this.mapView(wjson, wid, container, wds, FIRST_KEY);
@@ -1079,7 +1143,7 @@ class Mapper {
     const cfg = at(v, "configuration");
     let type = VIEW_TYPES.includes(ntype) ? ntype : "table";
     if (type !== ntype || !AVAILABLE_VIEWS.includes(type) || type === "dashboard") {
-      this.builder.notes.push(`“${jstr(at(v, "name")) ?? ntype}” is a ${ntype} view in Notion — imported as a table.`);
+      this.note([{ kind: "view", id, title: jstr(at(v, "name")) ?? ntype }], `“${jstr(at(v, "name")) ?? ntype}” is a ${ntype} view in Notion — imported as a table.`);
       type = "table";
     }
     let name = jstr(at(v, "name")) ?? "";
@@ -1181,10 +1245,10 @@ class Mapper {
       else if (item !== "none") quick.push(item);
     }
     if (this.lost > 0) {
-      this.builder.notes.push(`View “${name}”: ${this.lost} filter condition${this.lost === 1 ? "" : "s"} couldn't be carried over and ${this.lost === 1 ? "was" : "were"} left out, so it may show more rows than in Notion.`);
+      this.note([{ kind: "view", id, title: name }], `View “${name}”: ${this.lost} filter condition${this.lost === 1 ? "" : "s"} couldn't be carried over and ${this.lost === 1 ? "was" : "were"} left out, so it may show more rows than in Notion.`);
     }
     if (this.widened > 0) {
-      this.builder.notes.push(`View “${name}”: ${this.widened} filter condition${this.widened === 1 ? " is" : "s are"} wider in Based, so it may show more rows than in Notion.`);
+      this.note([{ kind: "view", id, title: name }], `View “${name}”: ${this.widened} filter condition${this.widened === 1 ? " is" : "s are"} wider in Based, so it may show more rows than in Notion.`);
     }
     if (quick.length > 0) {
       const base: FilterItem[] = view.filter === undefined ? [] : view.filter.combinator === "and" ? view.filter.items : [{ group: { _0: view.filter } }];
@@ -1203,7 +1267,7 @@ class Mapper {
     if (view.filter !== undefined && (scope === "parents" || scope === "subitems") && at(cfg, "subtasks", "display_mode") !== "disabled") {
       this.differs.push(`the filter only applies to ${scope === "parents" ? "parent items" : "sub-items"} in Notion, here to every row, so other rows may show than in Notion`);
     }
-    for (const d of new Set(this.differs)) this.builder.notes.push(`View “${name}”: ${d}.`);
+    for (const d of new Set(this.differs)) this.note([{ kind: "view", id, title: name }], `View “${name}”: ${d}.`);
     return view;
   }
 
@@ -1516,6 +1580,7 @@ class Mapper {
               break;
             }
             default: {
+              if (kind === "template_mention") this.placeholders += 1;
               const h = jstr(at(r, "href")); if (h !== undefined) m.link = this.link(h);
               runs.push({ t: plain, m });
             }

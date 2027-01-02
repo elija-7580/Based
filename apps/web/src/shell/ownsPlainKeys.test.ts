@@ -28,6 +28,9 @@ it("ein eben geschlossener Dialog, schon ausgeblendet, aber noch `open`, schluck
 it("in Tasks sind Buchstaben auch auf der Tabelle Befehle, in anderen Tabellen und beim Bearbeiten nicht", () => {
   expect(ownsPlainKeys(at(`<div role="grid"></div>`, "[role=grid]"))).toBe(true);
   expect(ownsPlainKeys(at(`<div data-letters="free"><div role="grid"></div></div>`, "[role=grid]"))).toBe(false);
+  // Mit Unterzeilen ist die Tabelle ein Baumraster und behält ihre Tasten genauso.
+  expect(ownsPlainKeys(at(`<div role="treegrid"></div>`, "[role=treegrid]"))).toBe(true);
+  expect(ownsPlainKeys(at(`<div data-letters="free"><div role="treegrid"></div></div>`, "[role=treegrid]"))).toBe(false);
   expect(ownsPlainKeys(at(`<div data-letters="free"><div role="grid" data-editing></div></div>`, "[role=grid]"))).toBe(true);
   expect(ownsPlainKeys(at(`<div data-letters="free"><div role="grid"><input></div></div>`, "input"))).toBe(true);
 });

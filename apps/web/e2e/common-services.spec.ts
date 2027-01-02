@@ -75,7 +75,9 @@ for (const theme of ["light", "dark"] as const) {
     }; });
     await market.getByRole("button", { name: "Connect Asana" }).click();
     const form = page.getByTestId("connection-dialog"), submit = form.getByRole("button", { name: "Sign in with Asana" });
-    await expect(form.getByTestId("own-app-hint")).toContainText("Asana only accepts apps you registered there.");
+    await expect(form.getByLabel("Client secret")).toHaveCount(0);
+    await form.getByRole("button", { name: "Set up Asana manually" }).click();
+    await expect(form.getByTestId("own-app-hint")).toContainText("Asana needs a registered MCP app.");
     await expect(form.getByLabel("Redirect address")).toHaveValue(/^http/);
     await expect(submit).toBeDisabled();
     await form.getByLabel("Client ID").fill("asana-app");

@@ -633,7 +633,30 @@ pre code { padding: 0 !important; background: none !important; font: inherit !im
 
 
 .plans { --line: color-mix(in srgb, var(--ink) 13%, transparent); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } .plans > * { padding: 26px 26px 30px; border-radius: var(--r-xl); background: var(--wash); } .plans > :first-child { background: var(--desk); } .plans h3 { font-size: 21px; } .plans .amt { margin: 12px 0 8px; font: 400 32px/1.1 var(--display); letter-spacing: -.02em; } .plans .soon { color: var(--muted); } .plans .per { min-height: 3em; font-size: 15px; color: var(--muted); } .plans ul { margin-top: 16px; font-size: 15.5px; } .plans li { padding: 7px 0; border-top: 1px solid var(--line); } .plans .btn { margin-top: 18px; }
-.bill { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 32px 72px; align-items: start; } .bill label.row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); cursor: pointer; } .bill .row span { display: block; } .bill .row small { display: block; font-size: 14px; color: var(--muted); } .bill .row b { font-weight: 550; font-variant-numeric: tabular-nums; } .bill input[type=checkbox] { appearance: none; width: 18px; height: 18px; margin: 0; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ring); cursor: pointer; } .bill input[type=checkbox]:checked { box-shadow: inset 0 0 0 5.5px var(--ink); } .bill output { display: block; font: 400 64px/1 var(--display); letter-spacing: -.04em; font-variant-numeric: tabular-nums; } .bill-r { position: sticky; top: 96px; } .bill-r p { margin-top: 8px; color: var(--muted); } .bill input[type=range] { width: 100%; margin: 10px 0 24px; accent-color: var(--ink); }
+.bill { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 32px 72px; align-items: start; }
+.bill-examples { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.bill-examples .btn { min-height: 44px; }
+.bill-examples [aria-pressed=true] { background: var(--button); color: white; }
+.bill .row, .bill label { display: flex; align-items: center; gap: 12px; }
+.bill .row { padding: 12px 0; border-top: 1px solid var(--line); }
+.bill label:first-child { min-width: 0; overflow-wrap: anywhere; flex: 1; min-height: 44px; cursor: pointer; }
+.bill .row small { display: block; }
+.bill .row small, .bill .seats { font-size: 14px; color: var(--muted); }
+.bill .row b { min-width: 4ch; max-width: 32%; overflow-wrap: anywhere; text-align: right; font-weight: 550; font-variant-numeric: tabular-nums; }
+.bill input[type=checkbox] { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--button); cursor: pointer; }
+.bill .seats { display: flex; gap: 8px; }
+.bill .seats:has(:disabled) { visibility: hidden; }
+.bill input[type=number] { width: 76px; height: 44px; padding: 0 6px; border: 1px solid var(--ring); border-radius: var(--r-md); color: var(--ink); background: var(--control); font-size: 16px; }
+.bill output { display: block; margin-top: 16px; font: 400 56px/1 var(--display); letter-spacing: -.04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.bill-r { position: sticky; top: 96px; }
+.bill-r p { margin-top: 8px; color: var(--muted); }
+@media (max-width: 640px) {
+  .bill .row { gap: 8px; }
+  .bill .seats { flex-direction: column; gap: 0; }
+  .bill input[type=number] { width: 64px; }
+  .bill label:first-child { gap: 8px; }
+  .bill .seats:has(:disabled) { display: none; }
+}
 
 .kb { display: grid; gap: 8px; min-width: 760px; } .kb-r { display: flex; gap: 8px; } .kb-r:nth-child(2) { padding-inline-start: 36px; } .kb-r:nth-child(3) { padding-inline-start: 56px; } .kb-r:nth-child(4) { padding-inline-start: 88px; }
 .key { width: 62px; height: 58px; display: grid; align-content: space-between; padding: 7px 9px; border: 0; border-radius: var(--r-md); background: transparent; box-shadow: inset 0 0 0 1px var(--edge); font-size: 15px; font-weight: 550; color: var(--ring); text-align: start; transition: background .15s linear, color .15s linear; } .key[data-on] { background: var(--bg); color: var(--ink); box-shadow: var(--lift); cursor: pointer; } .key small { font-size: 11px; font-weight: 400; color: var(--muted); } .key[data-down] { background: var(--ink) !important; color: var(--bg); transform: translateY(1px); } .kb-s { min-height: 28px; margin-top: 18px; font-size: 18px; } kbd.k, .kb-s kbd, .keys kbd { display: inline-block; min-width: 24px; padding: 2px 7px; border-radius: 6px; background: var(--bg); box-shadow: var(--lift); font-size: 14px; font-weight: 550; text-align: center; }
