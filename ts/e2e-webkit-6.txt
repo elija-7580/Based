@@ -1,61 +1,61 @@
-success 3daac79f3eaef9de5bf4a4b25642697c743b69d3
-(node:24867) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 25e42a854812cfe845d4c97cc9a8f5443e311da7
+  ✓  206 [webkit] › e2e/screen-keys.spec.ts:155:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (light) (6.0s)
+  ✓  207 [webkit] › e2e/phone-writing.spec.ts:43:7 › Writing 932 × 430 dark › touch editing keeps the selection above the keyboard on a long page (4.9s)
+  ✓  208 [webkit] › e2e/screen-keys.spec.ts:256:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (light) (3.9s)
+  ✓  210 [webkit] › e2e/screen-keys.spec.ts:312:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) (6.2s)
+  ✓  209 [webkit] › e2e/semantic-search.spec.ts:18:1 › BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, Index, bereit, entfernen (7.9s)
+  ✓  212 [webkit] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected (4.1s)
+  ✓  211 [webkit] › e2e/screen-keys.spec.ts:85:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (dark) (5.0s)
+  ✓  213 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (5.5s)
+  ✓  214 [webkit] › e2e/screen-keys.spec.ts:155:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (dark) (6.4s)
+  ✓  215 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (5.6s)
+  ✓  216 [webkit] › e2e/screen-keys.spec.ts:256:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (dark) (4.2s)
+  ✓  217 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (6.0s)
+  ✓  218 [webkit] › e2e/screen-keys.spec.ts:312:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) (6.4s)
+(node:22951) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  238 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (12.4s)
-(node:25001) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  219 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (6.0s)
+  ✓  221 [webkit] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (2.6s)
+{"t":"2027-01-02T01:14:20.656Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
+  ✓  220 [webkit] › e2e/tailnet.spec.ts:39:1 › BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes Token), widerrufen (6.6s)
+  ✓  222 [webkit] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (3.7s)
+  ✓  223 [webkit] › e2e/tailnet.spec.ts:116:1 › Device pairing belongs to Settings and returns to the same place (4.6s)
+  ✓  224 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (light) (5.5s)
+  ✓  225 [webkit] › e2e/tailnet.spec.ts:144:1 › The pairing code stays in view when rows above it arrive late (4.7s)
+  ✓  226 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (dark) (5.0s)
+  ✓  228 [webkit] › e2e/templates.spec.ts:36:1 › Vorlage ansehen und anlegen: Vorschau zeigt den Inhalt, „Use template“ öffnet die neue Seite (3.0s)
+  ✓  229 [webkit] › e2e/templates.spec.ts:48:1 › Suche und Gruppen: nichts gefunden nennt den Text, „Clear search“ bringt alles zurück (2.9s)
+  ✓  230 [webkit] › e2e/templates.spec.ts:63:1 › Tastatur: Pfeile gehen über das Raster, Enter öffnet, Esc führt zur Karte zurück (2.0s)
+  ✓  227 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 390 (13.3s)
+  ✓  231 [webkit] › e2e/templates.spec.ts:82:1 › Eigene Seite als Vorlage: speichern, umbenennen, benutzen, löschen und zurückholen (7.6s)
+  ✓  232 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 430 (11.9s)
+  ✓  233 [webkit] › e2e/templates.spec.ts:114:1 › Weitergeben: Vorlage als Datei sichern und in einem anderen Workspace hinzufügen (7.5s)
+  ✓  234 [webkit] › e2e/tailnet.spec.ts:255:1 › Sync opens the local workspace and its matching AI app setup without copying credentials (4.2s)
+  ✓  236 [webkit] › e2e/tailnet.spec.ts:274:1 › Pasting a pairing link accepts only invitations and still requires review (2.6s)
+(node:24607) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-{"t":"2027-01-01T22:49:22.464Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  239 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (5.6s)
-  -  240 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
-  -  241 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
-  -  242 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
-  -  243 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
-  -  244 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
-  -  245 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
-  -  246 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
-  -  247 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
-  -  248 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
-  -  249 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
-  -  250 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  251 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  252 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  253 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  254 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  255 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  256 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  257 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  258 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  259 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  260 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  261 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
-  -  262 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
-  -  263 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  264 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  265 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  266 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  267 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  268 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  269 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  270 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  271 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  272 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  273 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  274 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  275 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  276 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  277 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  278 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  279 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  280 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  281 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  282 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-(node:25032) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  235 [webkit] › e2e/templates.spec.ts:139:3 › Nichts läuft über oder wird abgeschnitten, in drei Größen, light (8.9s)
+  ✓  238 [webkit] › e2e/templates.spec.ts:139:3 › Nichts läuft über oder wird abgeschnitten, in drei Größen, dark (9.6s)
+  ✓  239 [webkit] › e2e/templates.spec.ts:161:1 › Am Telefon: eine Spalte oder zwei, die Vorschau ersetzt die Karten (2.4s)
+(node:25049) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:25081) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:25175) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:25464) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:25305) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  237 [webkit] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.3m)
+{"t":"2027-01-02T01:15:32.274Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mail/v1/wait","attempts":1}
+{"t":"2027-01-02T01:15:33.667Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  240 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (13.8s)
+(node:25325) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  241 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (9.7s)
+{"t":"2027-01-02T01:15:47.592Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  242 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (4.9s)
+(node:25659) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:26040) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  237 [webkit] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.2m)
 
-  47 skipped
-  235 passed (13.2m)
+  4 skipped
+  238 passed (12.2m)
