@@ -135,6 +135,8 @@ export const syncConfig = {
   },
   /** Hier ist ein Server gespeichert, das letzte `load` konnte ihn aber nicht lesen (nicht dasselbe wie „keiner“). */
   unread: (): boolean => syncUnread,
+  /** Hier ist ein Server gespeichert, ob schon gelesen oder nicht. Gleich nach dem Start ist `get` noch leer. */
+  saved: (): boolean => !!syncCache?.url || (!noMigrate && read<unknown>(SYNC_SAVED, false) === true),
   /** Nach einem späten `load`: wer die Einstellung schon gezeichnet hat, zeichnet neu. */
   announce: () => { for (const fn of syncListeners) fn(); },
   /** Für Tests: anderen Speicher verwenden. */

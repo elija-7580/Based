@@ -636,6 +636,8 @@ test("Drive retries an initial read failure with the keyboard", async ({ page })
 });
 
 test("viele Dateien: Rollen und Tasten erreichen jede Zeile, ohne dass alle im DOM stehen", async ({ page }) => {
+  // 13 Rollschritte, jeder mit Warten auf seine Wirkung: in WebKit braucht das je nach CI-Maschine 18 bis 29 s.
+  test.setTimeout(90_000);
   // Erst die Dateien anlegen, dann die fertige Liste öffnen. Die 400 Zwischenstände müssen nicht gezeichnet werden.
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");

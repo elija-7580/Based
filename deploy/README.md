@@ -84,6 +84,9 @@ BASED_UPDATE_DIR=/opt/based-server   # folder with docker-compose.yml, .env and 
 BASED_UPDATE_WEB_URL=https://…       # optional: the web app, fetched after the update
 ```
 
+The Mac app can update the server too, without a copy of the repository: Settings → Sync & server → **Update server…**.
+It uses the same file and the same steps ([setup and limits](../docs/server-update.md)).
+
 What happens:
 
 - **Build** in a separate copy of the repository (`~/Library/Caches/based-update/src`), never in your working folder:

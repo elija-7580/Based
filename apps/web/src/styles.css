@@ -530,7 +530,8 @@ html:not([data-phone]) {
 .qf-head:empty { display: none; }
 /* Auf Glas (Apple) scheint die Seite durch: „Recent“ in `muted` lag je nach Untergrund knapp unter 4,5:1 (axe, WebKit). */
 [data-material="glass"] .qf-head { color: var(--ink-2); }
-.qf-list { list-style: none; margin: 0; padding: var(--space-1) var(--space-2) var(--space-2); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-gutter: stable; }
+/* `relative`: unsichtbare Texte der Zeilen (`.sr-only`, absolut) rollen mit der Liste, statt den Dialog rollbar zu machen. */
+.qf-list { position: relative; list-style: none; margin: 0; padding: var(--space-1) var(--space-2) var(--space-2); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .qf-item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-lg); cursor: pointer; }
 .qf-item[aria-selected="true"] { background: var(--surface-raised); }
 .qf-item .tile { width: var(--space-6); height: var(--space-6); background: var(--surface-raised); }

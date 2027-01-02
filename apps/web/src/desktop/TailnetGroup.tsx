@@ -9,6 +9,7 @@ import { BasedButton, BasedConfirm } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Group, Row, Value } from "../screens/settings/parts.js";
 import { relative } from "../shell/format.js";
+import { serverRestarting } from "../shell/syncText.js";
 import { AddDevice, ownerRequest } from "./AddDevice.js";
 import { localServer } from "./localServer.js";
 import type { SyncConfig } from "../worker/protocol.js";
@@ -127,7 +128,8 @@ function ServerDevices({ server }: { server: SyncConfig }) {
       if (mine !== asked.current) return;
       setDevices(data.devices.filter((d) => !d.scope && !d.id.startsWith("mcp-")));
       setCurrent(typeof data.current === "string" ? data.current : undefined);
-    } catch { if (mine === asked.current) setError("Could not load devices. Check the connection and try again."); }
+      // Während eines Server-Updates ist er kurz weg; danach lädt die Liste neu (sections.tsx).
+    } catch { if (mine === asked.current && !serverRestarting({ state: "offline" })) setError("Could not load devices. Check the connection and try again."); }
   }, [access]);
   // Die Liste steht gleich da: wer ein Gerät verloren hat, soll nicht erst einen Knopf suchen müssen.
   useEffect(() => { void load(); }, [load]);
