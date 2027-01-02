@@ -138,6 +138,8 @@ Entwicklungsbranch · 100 gespiegelte Test-Issues ergeben zwei eigene Zuweisunge
 
 In der Projektaktivität unter Check pull requests together das Repository und zwei bis 16 PR-Nummern in der gewünschten Reihenfolge eingeben. Load commits zeigt Basis, Commit-IDs und Einzelstatus. Erst Check combination startet die gemeinsame Prüfung in einer temporären Kopie. Konflikte nennen den betroffenen PR und die Dateien. Eine geänderte Auswahl oder Basis macht den Stand ungültig. Es gibt keinen Push oder Merge der geprüften Änderungen. [Test](../../apps/server/test/pull-combination.test.ts)
 
+Eine neue Aufgabe, die leer verlassen wird, verschwindet wieder. Sie bleibt, sobald etwas auf sie zeigt, auch auf einer Seite, die gerade nicht offen ist. [Code](../../packages/database-ui/src/logic/draftRow.ts) · [Prüfung](../../apps/web/src/worker/draft-task.test.ts)
+
 Aufgaben zuweisen, wiederholen und nach Projekt planen. GitHub-Issues spiegeln, persönliche Aufgaben übernehmen, Status und Abhängigkeiten bearbeiten.
 
 Einstieg und Belege · [tasks](../../apps/web/src/tasks) · [task-tracker.spec.ts](../../apps/web/e2e/task-tracker.spec.ts) · [tasks-area.spec.ts](../../apps/web/e2e/tasks-area.spec.ts) · [github-issues.spec.ts](../../apps/web/e2e/github-issues.spec.ts) · [github-review.spec.ts](../../apps/web/e2e/github-review.spec.ts) · [bulk-tasks.spec.ts](../../apps/web/e2e/bulk-tasks.spec.ts)
@@ -227,6 +229,8 @@ Im Desktop-Web stehen Ziel, Modell und Berechtigung oberhalb der Aktionen. Im sc
 Entwicklungsbranch · Ein fehlgeschlagener Dateiersatz erhält das Original. Tests prüfen Text-PDF, Scan, unbekannte Typen, 33 KB, Mischsendungen sowie vier Bilder und die Grenze von 6 MiB. [Code](../../apps/web/src/components/DocumentDraft.tsx) · [Prüfung](../../apps/server/test/picture-turns.test.ts)
 
 Entwicklungsbranch · Vom Desktop-Chat über Home und Zurück zur Leseposition wechseln. Strukturierte Vergleiche lassen sich sortieren. In Haupt- und Projektchat lassen sich Formularantworten vor dem Versand prüfen. [Formulartest](../../apps/web/src/chat/formReply.test.tsx) [Code](../../apps/web/src/chat/AnswerBlock.tsx) · [Prüfung](../../apps/web/e2e/chat-continuity.spec.ts)
+
+Mit ⌘J oder Strg+J und mit „AI chat“ in der Kopfzeile öffnet sich im Web das Chat-Panel. Das gilt auch direkt nach dem Start, solange der Chat-Code noch lädt. ⌘⇧J wirkt erst danach. [Code](../../apps/web/src/chat/ChatDockLoading.tsx) · [Prüfung](../../apps/web/e2e/chat-early.spec.ts) in Chromium und WebKit, native Apps nicht geprüft.
 
 Vor einem ChatGPT- oder Claude-Abo-Chat prüft der Webclient die offenen Änderungen der referenzierten Seite. Das gilt auch für markierten Text und eingefügte Seitenlinks. Bereits abgeglichene Seiten benötigen keinen zusätzlichen Push. Bei offenen Änderungen stößt der Client den Abgleich an und prüft erneut. Nach spätestens 3,5 Sekunden bricht er bei Unklarheit mit einem Hinweis ab. Die Kennung bleibt maßgeblich. Der lokale Worker wartet auf open_link und die Chatregeln prüfen auch den Lesezugriff auf das Ziel. [Test](../../apps/web/src/chat/pageRead.test.ts)
 
