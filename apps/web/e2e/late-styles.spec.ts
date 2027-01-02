@@ -105,7 +105,7 @@ test("Papierkorb ohne seine Skriptdatei: Fehlerseite, nach „Reload this view�
   await expect(page.getByRole("main").getByRole("heading", { name: "Trash" }).first()).toBeVisible();
 });
 
-test("Fehlt dauerhaft ein Teil, den niemand geöffnet hat, bleibt Based ganz und fragt nicht weiter nach", async ({ page }) => {
+test("Fehlt dauerhaft ein Teil, den niemand geöffnet hat, bleibt Based ganz und fragt nur selten nach", async ({ page }) => {
   let asked = 0;
   await page.route(/\/assets\/(EventReminders|ReportProblem)-[^/]*\.js/, (route) => { asked++; return route.abort(); });
   await page.goto("/");
@@ -121,4 +121,82 @@ test("Fehlt dauerhaft ein Teil, den niemand geöffnet hat, bleibt Based ganz und
   await page.getByRole("button", { name: "Reload this view" }).click();
   await expect(page.getByTestId("view-error")).toHaveCount(0);
   await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("Terminerinnerungen kommen wieder, sobald das Netz zurück ist, ohne dass jemand die Ansicht wechselt", async ({ page }) => {
+  test.slow();
+  let broken = true, asked = 0;
+  await page.addInitScript(() => localStorage.setItem("based.calendar.remind", "10"));
+  await page.route(/\/assets\/EventReminders-[^/]*\.js/, (route) => { asked += 1; return broken ? route.abort() : route.continue(); });
+  await page.goto("/");
+  await expect(page.locator("[data-testid=based-root][data-ready]")).toBeVisible();
+  await expect.poll(() => asked).toBeGreaterThan(1);
+  await page.waitForTimeout(1000);
+  await expect(page.getByTestId("view-error")).toHaveCount(0);
+  broken = false;
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("online"));
+    // Fällig in fünf Sekunden (zehn Minuten vorher).
+    const startMs = Date.now() + 10 * 60_000 + 5000;
+    return (globalThis as unknown as { __based: { client: { agents(c: unknown): Promise<unknown> } } }).__based.client
+      .agents({ op: "calendarChange", change: { kind: "create", fields: { title: "Standup", startMs, endMs: startMs + 30 * 60_000, allDay: false, zone: Intl.DateTimeFormat().resolvedOptions().timeZone } } });
+  });
+  await expect(page.getByTestId("event-reminder")).toContainText("Standup", { timeout: 60_000 });
+});
+
+test("Chat ohne die Stile seines Eingabefelds: Panel mit Fehlerseite, „Reload this view“ hilft, ⌘J schließt", async ({ page }) => {
+  let broken = true, asked = 0;
+  await page.route(/\/assets\/Composer-[^/]+\.css$/, (route) => { asked += 1; return broken ? route.abort("connectionreset") : route.continue(); });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/#trash");
+  await expect(page.getByTestId("agent-button")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+j");
+  const failed = page.getByTestId("view-error"), dock = page.getByTestId("chat-dock");
+  await expect(failed).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(asked).toBeLessThanOrEqual(6);
+  // Die Fehlerseite nimmt dem Panel die Taste nicht weg.
+  await page.keyboard.press("ControlOrMeta+j");
+  await expect(failed).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+j");
+  await expect(failed).toBeVisible();
+  broken = false;
+  await failed.getByRole("button", { name: "Reload this view" }).click();
+  await expect(dock.getByLabel("Ask Based")).toBeVisible();
+  await expect(failed).toHaveCount(0);
+});
+
+// Antwortet der Server gar nicht: erst ein Ladehinweis, nach zwei Zeitgrenzen (loadLimits.ts) die Fehlerseite.
+for (const [hash, name, ready] of [["calendar", "CalendarScreen", "calendar-screen"], ["team", "TeamScreen", "team-screen"]] as const) {
+  test(`hängende Stildatei (${name}): Ladehinweis, dann Fehlerseite, eine späte Antwort gilt noch`, async ({ page }) => {
+    let answer = () => {};
+    const late = new Promise<void>((resolve) => { answer = resolve; });
+    let asked = 0;
+    await page.route(new RegExp(`/assets/${name}-[^/]+\\.css$`), async (route) => { asked += 1; await late; await route.continue(); });
+    await page.clock.install();
+    await page.goto(`/#${hash}`);
+    const waiting = page.locator(".panel .screen-loading");
+    await expect(waiting).toBeVisible();
+    await expect.poll(() => waiting.evaluate((e) => getComputedStyle(e, "::after").opacity), { timeout: 8000 }).toBe("1");
+    expect(await waiting.evaluate((e) => getComputedStyle(e, "::after").content)).toContain("Opening");
+    await page.clock.runFor(29_000);
+    await expect(page.getByTestId("view-error")).toHaveCount(0);
+    await page.clock.runFor(33_000);
+    await expect(page.getByTestId("view-error")).toBeVisible();
+    expect(asked).toBeLessThanOrEqual(3);
+    answer();
+    await expect.poll(() => page.evaluate((file) => [...document.styleSheets].some((s) => s.href?.includes(file)), `${name}-`)).toBe(true);
+    await page.getByTestId("view-error").getByRole("button", { name: "Reload this view" }).click();
+    await page.clock.runFor(1000);
+    await expect(page.getByTestId(ready)).toBeVisible();
+  });
+}
+
+test("ein gescheitertes Seitenteil nimmt der Ansicht keinen Platz weg", async ({ page }) => {
+  await page.route(/\/assets\/(ImportDialog|PhoneBar)-[^/]*\.js/, (route) => route.abort());
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  const failed = page.getByTestId("view-error");
+  await expect(failed).toBeVisible();
+  expect((await failed.boundingBox())!.height).toBeLessThan(812 / 3);
 });

@@ -4,15 +4,17 @@
 // Steckplatz unter einer Datenbankzeile: gehört die Zeile zur Datenbank „Runs“, steht hier der Abschnitt „Run“
 // (team/RunRow.tsx). Dieser Teil liegt im Start-Paket und bleibt deshalb klein: der Abschnitt selbst hängt an Chat und
 // Agenten und wird erst für eine solche Zeile nachgeladen (BSD-595: die Beta lädt keinen Chat- oder Agenten-Code).
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { part, sidePart } from "../shell/part.js";
 import { nativeRows, symbolLead, useNativePart } from "../mobile/nativeScreens.js";
+import { ViewBoundary } from "../shell/ViewBoundary.js";
 import { LoadFailure } from "../shell/useSnapshot.js";
 import type { RowActivityProps, RunBodyProps } from "../slots.js";
 import type { StoreClient } from "../worker/client.js";
 
-const Body = lazy(() => import("./RunRow.js").then((m) => ({ default: m.RunRowBody })));
+const Body = sidePart("Run", () => import("./RunRow.js").then((m) => m.RunRowBody));
 
-const Lead = lazy(() => import("./RunRowBody.js").then((m) => ({ default: m.RunBodyWithPages })));
+const Lead = part(() => import("./RunRowBody.js").then((m) => m.RunBodyWithPages));
 
 let client: StoreClient | undefined;
 /** In main.tsx: den Client bekannt machen (der Steckplatz bekommt nur die Zeile). */
@@ -49,7 +51,8 @@ export function RunBody({ rowID, readOnly, onOpenPage, children }: RunBodyProps)
   if (failed) return <>{children}</>;
   if (runID === undefined && c) return null;
   if (!c || !runID) return <>{children}</>;
-  return <Suspense fallback={null}><Lead client={c} runID={runID} readOnly={readOnly} onOpenPage={onOpenPage}>{children}</Lead></Suspense>;
+  // Ohne den Kopf des Laufs steht der Text der Seite trotzdem da.
+  return <ViewBoundary area="Run text" quiet idle={children}><Suspense fallback={null}><Lead client={c} runID={runID} readOnly={readOnly} onOpenPage={onOpenPage}>{children}</Lead></Suspense></ViewBoundary>;
 }
 
 /** Für Zeilen der Datenbank „Runs“: der Lauf dahinter. Für jede andere Zeile nichts. */
@@ -61,5 +64,5 @@ export function RunRow({ rowID, readOnly, drawn }: RowActivityProps) {
   const rows = nativeRows();
   useNativePart("run", drawn && runID ? { page: rowID, row: rows.row({ id: runID, title: "Open run", lead: symbolLead("agent") }, () => { location.hash = "agentlog-" + runID; }) } : undefined, rows.on);
   if (failed && !drawn) return failed;
-  return c && runID && !drawn ? <Suspense fallback={null}><Body client={c} runID={runID} readOnly={readOnly} /></Suspense> : null;
+  return c && runID && !drawn ? <Body client={c} runID={runID} readOnly={readOnly} /> : null;
 }

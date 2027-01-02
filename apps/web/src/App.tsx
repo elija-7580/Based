@@ -11,7 +11,7 @@ import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange, 
 import { basedFontsReady, loadBasedFonts } from "./fonts.js";
 import { GoneOnServerDialog } from "./components/GoneOnServerDialog.js";
 import { ServerChangeDialog } from "./components/ServerChangeDialog.js";
-import { ChatDock, ChatPage, DevOverlay, EventReminders, IdeaFilingHost, ImportDialog, NativeDialogs, NativeGuest, NativePanel, PageView, PhoneBar } from "./components/viewParts.js";
+import { ChatPage, DevOverlay, EventReminders, IdeaFilingHost, ImportDialog, NativeDialogs, NativeGuest, NativePanel, PageView, PhoneBar } from "./components/viewParts.js";
 import { hybridImport } from "./worker/notionHybridClient.js";
 import { toggleVoiceNote, VoiceNote } from "./inbox/VoiceNote.js";
 import { CaptureDialog } from "./inbox/CaptureDialog.js";
@@ -68,7 +68,7 @@ import { dockHandlers } from "./shell/docking.js";
 import { appLooks } from "./apps/look.js";
 import { TabBar } from "./components/TabBar.js";
 import { HomePlain, missingHomeAction } from "./screens/HomePlain.js";
-import { ChatDockLoading } from "./chat/ChatDockLoading.js";
+import { ChatHost } from "./chat/ChatHost.js";
 import { loadChatRuntime, needsModelSetup } from "./chat/load.js";
 import { installHistoryGestures } from "./shell/historyGestures.js";
 import { installKeyHints } from "./shell/keyHints.js";
@@ -845,7 +845,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       {!guest ? live("captureHost", ({ agents }) => <PhoneCaptureHost inbox={route.name === "notifications"} openRecording={false} writable={ready && !readOnly} notifications={agents?.notifications}
         openPage={openPage} openInbox={() => navigate({ name: "notifications" })} />) : null}
       <VoiceNote client={client} enabled={ready && !readOnly && !isGuest()} recover={!phone && !isIdeaWindow()} onSaved={openPage} />
-      {ai ? <ViewBoundary area="Chat" quiet={!!failure}><Suspense fallback={<ChatDockLoading history={history} route={route} />}><ChatDock client={client} history={history} route={route} homePage={homePage} /></Suspense></ViewBoundary> : null}
+      {ai ? <ChatHost client={client} history={history} route={route} homePage={homePage} quiet={!!failure} /> : null}
       <Notice notice={assignmentError ?? notice} onDismiss={assignmentError ? dismissAssignmentError : client.dismissNotice} />
       <PromptHost />
       {phone && nativeScreens() ? <NativeDialogs /> : null}

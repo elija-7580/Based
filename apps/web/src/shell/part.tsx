@@ -4,7 +4,7 @@
 // Nachgeladene Teile der Oberfläche. Anders als bei `lazy` allein zeichnet ein schon geladener Teil sofort (kein
 // Zwischenbild), und er lässt sich vorab holen (`preload`). Der Kern steht in lateView.tsx, samt der Regel, wann ein
 // gescheiterter Teil neu lädt.
-import { Suspense, type ComponentType } from "react";
+import { Suspense, type ComponentType, type ReactNode } from "react";
 import { lateView, type LateView } from "./lateView.js";
 import { ViewBoundary } from "./ViewBoundary.js";
 
@@ -13,17 +13,20 @@ export type Part<P> = LateView<P>;
 /** Ein Teil, der bis zum Laden an die nächste Suspense-Grenze abgibt (ganze Ansichten). */
 export const part = lateView;
 
-/** Dialoge und Hinweise neben der Ansicht: bis zum Laden steht nichts da, und ein Fehler trifft nur diesen Teil. */
-export function sidePart<P extends object>(area: string, load: () => Promise<ComponentType<P>>): Part<P> {
+/** Dauert das Laden, steht nach kurzer Zeit „Opening…“ da (styles.css). */
+export const PartLoading = () => <div className="part-loading" role="status" aria-label="Loading" />;
+
+/** Dialoge und Teile neben oder in der Ansicht: Ein Fehler trifft nur diesen Teil. `waiting` steht da, solange er lädt. */
+export function sidePart<P extends object>(area: string, load: () => Promise<ComponentType<P>>, waiting: ReactNode = <PartLoading />): Part<P> {
   const Inner = part(load);
   const Side = (props: P) => {
     const { onClose } = props as { onClose?: () => void };
-    return <ViewBoundary area={area} close={onClose}><Suspense fallback={null}><Inner {...props} /></Suspense></ViewBoundary>;
+    return <ViewBoundary area={area} close={onClose}><Suspense fallback={waiting}><Inner {...props} /></Suspense></ViewBoundary>;
   };
   return Object.assign(Side, { preload: Inner.preload });
 }
 
-/** Teile, die still mitlaufen, ohne dass sie jemand geöffnet hat: Ein Fehler nimmt der App keinen Platz weg. */
+/** Teile, die still mitlaufen, ohne dass sie jemand geöffnet hat: Ein Fehler nimmt der App keinen Platz weg, und sie versuchen es selbst wieder. */
 export function backgroundPart<P extends object>(area: string, load: () => Promise<ComponentType<P>>): Part<P> {
   const Inner = part(load);
   const Quiet = (props: P) => <ViewBoundary area={area} quiet><Suspense fallback={null}><Inner {...props} /></Suspense></ViewBoundary>;

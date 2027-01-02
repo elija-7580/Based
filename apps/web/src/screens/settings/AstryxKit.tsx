@@ -9,7 +9,8 @@ import { EmptyDesk } from "../Desk.js";
 import { LinkRows } from "./parts.js";
 import { ThemeChoice } from "./ThemeChoice.js";
 import { PriorityIcon, ProgressCircle, StatusCircle } from "@based/ui";
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
+import { sidePart } from "../../shell/part.js";
 import type { ChatPart } from "@based/brain";
 import { Icon } from "../../icons.js";
 import { libraryHints } from "../../shell/listHints.js";
@@ -17,7 +18,7 @@ import { ModelNotice } from "../../components/ModelState.js";
 import { useIsPhone } from "../../phone/usePhoneLayout.js";
 
 // Schritt-Zeile des Chats: nachgeladen, damit die Einstellungen den Chat nicht mitziehen.
-const StepRow = lazy(() => import("../../chat/ChatMessages.js").then((m) => ({ default: m.StepRow })));
+const StepRow = sidePart("Steps", () => import("../../chat/ChatMessages.js").then((m) => m.StepRow));
 const step = (id: string, toolName: string, extra: Partial<ChatPart>): ChatPart =>
   ({ id, kind: "tool", text: "", toolName, detail: "", status: "done", provisional: false, ...extra });
 const KIT_STEPS = [

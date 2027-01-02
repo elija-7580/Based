@@ -3,17 +3,21 @@
 // @vitest-environment jsdom
 import { Suspense } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, test, vi } from "vitest";
-import { viewAction } from "./lateView.js";
+import { afterEach, expect, test, vi } from "vitest";
+import { FIRST_RETRY_MS } from "./backgroundRetry.js";
 import { lazyView } from "./lazyView.js";
+import { ATTEMPT_MS, TRIES } from "./loadLimits.js";
 import { backgroundPart, part, sidePart } from "./part.js";
 import { ViewBoundary } from "./ViewBoundary.js";
 
 const Hello = ({ name }: { name: string }) => <p>Hello {name}</p>;
 // React zeigt den nächsten Ladezustand bis zu 300 ms später: Eine Schleife fällt erst danach auf.
 const settled = () => new Promise((r) => setTimeout(r, 700));
-/** So oft lädt ein gezeichneter Teil höchstens, bis jemand etwas tut. */
-const TRIES = 2;
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+// Reacts eigene Uhr (performance) läuft echt weiter, sonst hält es den nächsten Ladezustand für weit in der Zukunft.
+const fakeTime = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], shouldAdvanceTime: true });
+/** Länger als UNSEEN_MS in lateView.tsx: Der Fehler, den niemand sah, zählt nicht mehr. */
+const unseen = () => new Promise((r) => setTimeout(r, 1200));
 
 for (const [kind, make] of [["lazyView", lazyView], ["part", part]] as const) {
   function setup() {
@@ -85,7 +89,7 @@ test("ein Dialog, der beim Laden oder mit Fehlerseite geschlossen wurde, lädt b
   show(true);
   await vi.waitFor(() => expect(load).toHaveBeenCalled());
   show(false);
-  await settled();
+  await unseen();
   show(true);
   await vi.waitFor(() => expect(host.textContent).toContain("Something went wrong"));
   await settled();
@@ -99,7 +103,59 @@ test("ein Dialog, der beim Laden oder mit Fehlerseite geschlossen wurde, lädt b
   root.unmount();
 });
 
-test("backgroundPart: ohne sein Zutun gescheitert bleibt er still und lädt bei der nächsten Handlung neu", async () => {
+test("scheitert ein Teil an einer Stelle, lädt ihn eine zweite beim Öffnen selbst", async () => {
+  let broken = true;
+  const load = vi.fn(async () => { if (broken) throw new Error("offline"); return Hello; });
+  const Shared = part(load);
+  const host = document.createElement("main");
+  const root = createRoot(host);
+  const place = (name: string) => <ViewBoundary area={name}><Suspense fallback="wait"><Shared name={name} /></Suspense></ViewBoundary>;
+  root.render(<>{place("a")}</>);
+  await vi.waitFor(() => expect(host.textContent).toContain("Something went wrong"));
+  broken = false;
+  root.render(<>{place("a")}{place("b")}</>);
+  await vi.waitFor(() => expect(host.textContent).toContain("Hello b"));
+  expect(load).toHaveBeenCalledTimes(TRIES + 1);
+  root.unmount();
+});
+
+test("antwortet niemand, kommt nach zwei Zeitgrenzen die Fehlerseite, und eine späte Antwort gilt noch", async () => {
+  fakeTime();
+  const answers: ((c: typeof Hello) => void)[] = [];
+  const load = vi.fn(() => new Promise<typeof Hello>((resolve) => { answers.push(resolve); }));
+  const View = part(load);
+  const host = document.createElement("main");
+  const root = createRoot(host);
+  root.render(<ViewBoundary area="Test"><Suspense fallback="wait"><View name="a" /></Suspense></ViewBoundary>);
+  await vi.waitFor(() => expect(host.textContent).toBe("wait"));
+  await vi.advanceTimersByTimeAsync(ATTEMPT_MS * 0.9);
+  expect(load).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(ATTEMPT_MS * 1.1);
+  await vi.waitFor(() => expect(host.textContent).toContain("Something went wrong"));
+  expect(load).toHaveBeenCalledTimes(TRIES);
+  answers[0]!(Hello);
+  await vi.advanceTimersByTimeAsync(0);
+  [...host.querySelectorAll("button")].find((b) => b.textContent === "Reload this view")!.click();
+  await vi.waitFor(() => expect(host.textContent).toBe("Hello a"));
+  expect(load).toHaveBeenCalledTimes(TRIES);
+  root.unmount();
+});
+
+test("ohne Netz nennt die Fehlerseite das als Ursache, bei einem Absturz nicht", async () => {
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  const Lost = part<{ name: string }>(async () => { throw new Error("offline"); });
+  const Crash = ({ name }: { name: string }): React.JSX.Element => { throw new Error(name); };
+  const host = document.createElement("main");
+  const root = createRoot(host);
+  root.render(<ViewBoundary area="Test"><Suspense fallback="wait"><Lost name="a" /></Suspense></ViewBoundary>);
+  await vi.waitFor(() => expect(host.textContent).toContain("You’re offline"));
+  root.render(<ViewBoundary key="crash" area="Test"><Crash name="a" /></ViewBoundary>);
+  await vi.waitFor(() => expect(host.textContent).toContain("Something went wrong"));
+  root.unmount();
+});
+
+test("backgroundPart: gescheitert bleibt er still und kommt ohne Handlung wieder", async () => {
+  fakeTime();
   let broken = true;
   const load = vi.fn(async () => { if (broken) throw new Error("offline"); return Hello; });
   const Quiet = backgroundPart("Quiet", load);
@@ -108,15 +164,40 @@ test("backgroundPart: ohne sein Zutun gescheitert bleibt er still und lädt bei 
   root.render(<Quiet name="a" />);
   await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(TRIES));
   await settled();
-  expect(load).toHaveBeenCalledTimes(TRIES);
-  expect(host.textContent).toBe("");
-  viewAction();
+  await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS + 1000);
   await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2 * TRIES));
-  await settled();
-  expect(load).toHaveBeenCalledTimes(2 * TRIES);
   expect(host.textContent).toBe("");
+  // Immer noch ohne Netz: Er gibt nicht auf, und je Runde bleibt es bei einem Anlauf (Takt: backgroundRetry.test.ts).
+  for (let round = 3; round <= 4; round += 1) {
+    await settled();
+    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(round * TRIES));
+    expect(host.textContent).toBe("");
+  }
+  await settled();
   broken = false;
-  viewAction();
+  window.dispatchEvent(new Event("online"));
+  await vi.advanceTimersByTimeAsync(30_000);
   await vi.waitFor(() => expect(host.textContent).toBe("Hello a"));
+  root.unmount();
+});
+
+test("backgroundPart: stürzt er beim Zeichnen ab, startet er nur wenige Male neu", async () => {
+  fakeTime();
+  const drawn = vi.fn();
+  const Crash = (_: { name: string }): React.JSX.Element => { drawn(); throw new Error("bug"); };
+  const Quiet = backgroundPart("Quiet", async () => Crash);
+  const host = document.createElement("main");
+  const root = createRoot(host);
+  root.render(<Quiet name="a" />);
+  await vi.waitFor(() => expect(drawn).toHaveBeenCalled());
+  await vi.advanceTimersByTimeAsync(3 * 60 * 60_000);
+  const after = drawn.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(3 * 60 * 60_000);
+  window.dispatchEvent(new Event("online"));
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(drawn).toHaveBeenCalledTimes(after);
+  // React zeichnet einen Absturz zweimal, bevor die Grenze ihn nimmt.
+  expect(after).toBeLessThanOrEqual(2 * 4);
   root.unmount();
 });

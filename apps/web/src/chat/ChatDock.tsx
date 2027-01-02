@@ -1,8 +1,9 @@
 // BSD-159: ⌘J öffnet den Chat als rechtes Panel (Breite ziehbar, gemerkt) bzw. schließt es; „Open as page“ zeigt
 // ihn als Vollseite (Route #chat). Die Chat-Liste hält der Store-Worker aktuell (`chats`-Ereignis).
-import { guarded } from "../shell/ViewBoundary.js";
+import { guarded, ViewBoundary } from "../shell/ViewBoundary.js";
 import { MAIN_CONVERSATION, type ChatInfo } from "@based/brain";
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { part } from "../shell/part.js";
 import type { History, Route } from "../shell/router.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import type { StoreClient } from "../worker/client.js";
@@ -17,7 +18,7 @@ import { carryChatContext, usePanelReturn } from "./chatTransfer.js";
 import { isTalk } from "./projectThread.js";
 import type { ChatListState } from "./ChatView.js";
 // BSD-280: die Chat-Ansicht (Markdown, Code) erst laden, wenn der Chat aufgeht – nicht im Start-Bundle.
-const ChatView = lazy(() => import("./ChatView.js").then((m) => ({ default: m.ChatView })));
+const ChatView = part(() => import("./ChatView.js").then((m) => m.ChatView));
 
 const WIDTH_KEY = "based.chatWidth";
 const OPEN_KEY = "based.chatOpen";
@@ -218,9 +219,12 @@ function ChatDockContent({ client, history, route, homePage }: { client: StoreCl
           else if (e.key === "ArrowRight") resize(shown - 24);
         }}
       />
-      <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading chat" />}>
-        <ChatView client={client} controller={controller} chats={chats} list={list} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="panel" history={history} panelTarget={target} quiet={!asked} onClose={() => setOpenSaved(false)} onToggleMode={expand} />
-      </Suspense>
+      {/* Kommt die Ansicht nicht an, bleiben Panel, ⌘J und „Close“. */}
+      <ViewBoundary area="Chat" close={() => setOpenSaved(false)}>
+        <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading chat" />}>
+          <ChatView client={client} controller={controller} chats={chats} list={list} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="panel" history={history} panelTarget={target} quiet={!asked} onClose={() => setOpenSaved(false)} onToggleMode={expand} />
+        </Suspense>
+      </ViewBoundary>
     </aside>
   );
 }

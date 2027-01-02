@@ -23,7 +23,8 @@ import { when } from "../calendar/planner.js";
 import { matchCombo, parseCombo } from "@based/ui";
 import { objectLink, TASK_SUBTASKS } from "@based/core";
 import { BasedButton, BasedIconButton, BasedMenu, BasedLinkRow, BasedToast } from "@based/ui/astryx";
-import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { sidePart } from "../shell/part.js";
 import { Icon } from "../icons.js";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { objectAttr } from "../shell/objects.js";
@@ -35,7 +36,7 @@ import { editorClient } from "../editorSlot.js";
 import { OBJECT_ICON, ObjectPicker } from "./ObjectPicker.js";
 import "./backlinks.css";
 
-const NotionPreview = lazy(() => import("../notion/NotionPreview.js"));
+const NotionPreview = sidePart("Notion preview", () => import("../notion/NotionPreview.js").then((m) => m.default), <span>Notion…</span>);
 const GROUP: Record<string, string> = {
   notion: "Notion",
   page: "Pages", task: "Tasks", project: "Projects", person: "People", company: "Companies", call: "Meetings", file: "Files", folder: "Folders",
