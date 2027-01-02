@@ -26,7 +26,7 @@ import type { AgentSnapshot, ChatInfo, ChatMeta, StoredChatEvent, ToolResult } f
 import type { LiveText } from "@based/sync";
 import type { AgentAction } from "./agents.js";
 import type { DriveAction } from "./drive.js";
-import type { DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, JSONValue, SearchFilters, SearchSort } from "@based/core";
+import type { DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, ImportPlace, JSONValue, ResolvedPlace, SearchFilters, SearchSort } from "@based/core";
 import type { WorkspaceStore } from "@based/core";
 import type { ChatDeleted, ChatLoaded, ToolCatalog } from "./chat.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, LinkObjectsResult, PageRecords, RelationCandidates, Request, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
@@ -61,7 +61,7 @@ export class RequestCancelled extends Error {
 /** BSD-336: Anfragen, die etwas speichern (Lesen, Suchen, Öffnen zählen nicht). */
 const WRITE_TYPES = new Set(["command", "applyLocal", "commitImport", "importAsset", "assetPut", "ydocSave", "discardImport", "linkObjects", "unlinkObjects", "undoUnlink",
   "completeDue", "completeTodo", "todoToTask", "hybridStructure", "hybridContent", "importTemplates"]);
-const READ_COMMANDS = new Set(["pageAncestors", "pageDeleted", "textArriving", "unsentText", "templates", "templatePreview", "templateEntries"]);
+const READ_COMMANDS = new Set(["pageAncestors", "pageDeleted", "unsentText", "templates", "templatePreview", "templateEntries"]);
 const READ_CALLS = new Set<CallsQuery["op"]>(["list", "get", "search", "contacts", "followUpSource"]);
 const receiptWrites = new Set<AgentAction["op"]>(["calendarImport", "calendarChange", "saveCapture"]);
 /** Was Agenten, Chat, Drive und Brain nur lesen. Alles andere zählt als Änderung: Eine neue Aktion fragt lieber einmal zu viel nach (C18-7). */
@@ -74,7 +74,7 @@ const AGENT_READS = new Set<AgentAction["op"]>(["snapshot", "finishedSince", "ru
 const CHAT_WRITES = new Set(["create", "save", "rename", "pin", "fork", "delete", "undoTool", "importLegacy", "tool"]);
 const BRAIN_WRITES = new Set(["saveSkill", "setSkillEnabled", "importSkills", "saveMemory", "correctMemory", "saveOwn", "undoOwn", "saveStyle", "forgetLearned", "importMemories", "ensure", "tool"]);
 function isWrite(req: Request): boolean {
-  if (req.type === "agents") return req.action.op === "pageDiscussion" ? !!req.action.message : !AGENT_READS.has(req.action.op);
+  if (req.type === "agents") return req.action.op === "pageDiscussion" ? !!req.action.message : req.action.op === "notionComments" ? req.action.call.k === "write" : !AGENT_READS.has(req.action.op);
   if (req.type === "chat") return req.action.op === "human" ? !req.action.preview : CHAT_WRITES.has(req.action.op);
   if (req.type === "brain") return BRAIN_WRITES.has(req.action.op);
   if (req.type === "drive") return req.action.op !== "snapshot";
@@ -388,7 +388,7 @@ export class StoreClient {
       }
       case "drive": this.set({ drive: ev.snapshot }); return;
       case "notice": this.set({ notice: { id: (this.state.notice?.id ?? 0) + 1, message: ev.message, ...(ev.lasting ? { lasting: true } : {}) } }); return;
-      case "pageChanges": this.replicas.get(ev.pageID)?.receive(ev.upserts, ev.deletions, ev.corrected); return;
+      case "pageChanges": this.replicas.get(ev.pageID)?.receive(ev.upserts, ev.deletions, ev.corrected, ev.waiting); return;
       case "localModelProgress": for (const f of this.modelProgress) f(ev); return;
     }
   };
@@ -741,6 +741,11 @@ export class StoreClient {
     return new ImportRun((req) => this.request(req));
   }
 
+  /** #898: Ziele der Zeilen eines Importberichts. */
+  importPlaces(places: ImportPlace[][]): Promise<ResolvedPlace[][]> {
+    return this.request<ResolvedPlace[][]>({ type: "importPlaces", places });
+  }
+
   hybridPending(): Promise<HybridPendingPage[]> {
     return this.request<HybridPendingPage[]>({ type: "hybridPending" });
   }
@@ -882,7 +887,7 @@ export class StoreClient {
       try {
         // Ohne `flat`: `reset` nimmt weg, was fehlt – hier geschriebener oder nachgeholter Zeileninhalt ginge aus der Replik verloren.
         const data = await this.request<PageRecords>({ type: "openPage", pageID: r.pageID });
-        if (this.replicas.get(r.pageID) === r) r.reset(data.records);
+        if (this.replicas.get(r.pageID) === r) r.reset(data);
       } catch {
         // Seite weg oder Store nicht bereit: die Replik behält ihren Stand
       }

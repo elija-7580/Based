@@ -1216,6 +1216,10 @@
   gap: var(--space-3);
 }
 
+/* Die Marke rechts im Kopf behält ihren vollen Text, der Titel links bricht um. */
+.uxdemo-feel-head > :first-child { flex: 1 1 auto; min-width: 0; }
+.uxdemo-feel-head > :last-child { flex: none; max-width: none; }
+
 .uxdemo-feel-tabbar {
   display: flex;
   align-items: center;

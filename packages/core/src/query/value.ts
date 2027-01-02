@@ -476,3 +476,25 @@ export function plainDecimal(t: string): string {
   if (comma >= 0) return t.indexOf(",") !== comma || /^[+-]?[1-9]\d{0,2},\d{3}$/.test(t) ? t.replaceAll(",", "") : t.replace(",", ".");
   return /^[+-]?[1-9]\d{0,2}(\.\d{3}){2,}$/.test(t) ? t.replaceAll(".", "") : t;
 }
+
+/** Swift `PlaceValue.display`. */
+export function placeDisplay(raw: string): string {
+  const t = raw.trim();
+  if (t.startsWith("{")) {
+    try {
+      const v = JSON.parse(t) as { name?: string; address?: string; lat?: number; lon?: number };
+      const name = v.name?.trim() ? v.name : undefined, address = v.address?.trim() ? v.address : undefined;
+      if (name && address) return address.startsWith(name) ? address : `${name}, ${address}`;
+      if (name) return name;
+      if (address) return address;
+      if (v.lat !== undefined && v.lon !== undefined) return `${v.lat.toFixed(5)}, ${v.lon.toFixed(5)}`;
+      return "";
+    } catch { /* kein JSON: wie Text behandeln */ }
+  }
+  const parts = t.split(",").map((s) => s.trim());
+  if (parts.length === 2) {
+    const a = parseSwiftDouble(parts[0]!), b = parseSwiftDouble(parts[1]!);
+    if (a !== undefined && b !== undefined && Math.abs(a) <= 90 && Math.abs(b) <= 180) return `${a.toFixed(5)}, ${b.toFixed(5)}`;
+  }
+  return t;
+}

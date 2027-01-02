@@ -58,10 +58,10 @@ function targetOwnsKeys(t: HTMLElement): boolean {
   if (t.isContentEditable || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return true;
   if (t instanceof HTMLInputElement) return !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file"].includes(t.type);
   // In Tasks schreiben Buchstaben nicht in die Zellen (`typeToEdit` aus): c, /, ?, g, s und W gelten auch auf der Tabelle.
-  if (t.matches("[role=grid]:not([data-editing])") && t.closest("[data-letters=free]")) return !!t.parentElement && targetOwnsKeys(t.parentElement);
+  if (t.matches("[role$=grid]:not([data-editing])") && t.closest("[data-letters=free]")) return !!t.parentElement && targetOwnsKeys(t.parentElement);
   // Eine Bereichsliste (data-list-keys) ist kein Menü und kein Zellenraster: dort gelten g, c, / und s weiter.
   // Vom Ziel aus prüfen, nicht per querySelector: geschlossene Astryx-Menüs stehen mit role=menu im DOM.
-  return !!t.closest("[role=textbox], [role=searchbox], [role=menu], [role=listbox]:not([data-list-keys]), [role=dialog], [role=grid]:not([data-list-keys]), [role=application], [data-testid=block-editor], [data-plain-keys=off]");
+  return !!t.closest("[role=textbox], [role=searchbox], [role=menu], [role=listbox]:not([data-list-keys]), [role=dialog], [role$=grid]:not([data-list-keys]), [role=application], [data-testid=block-editor], [data-plain-keys=off]");
 }
 
 /** Astryx blendet einen geschlossenen Dialog sofort aus und ruft `close()` erst im Effekt danach: so lange zählt er nicht. */

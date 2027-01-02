@@ -13,7 +13,7 @@ import {
   deleteTeamspace,
   duplicatePages,
   fold,
-  libraryItems, libraryTypeFor, setLibraryType,
+  libraryTypeFor, setLibraryType,
   buildRowMatcher, rowMatch, setRowMatch, clearRowMatch,
   renameTeamspace,
   setTeamspaceIcon,
@@ -43,9 +43,8 @@ import {
   renamePage,
   renameWorkspace,
   setWorkspaceIcon,
-  unlinkedMentions,
   restorePages,
-  SearchIndex,
+  type SearchIndex,
   setFavorite,
   subtree,
   structureSignature,
@@ -455,7 +454,7 @@ export class StoreHost {
         case "customers": reply(await this.f.customersRequest(this.store, msg.q)); break;
         // ADR 0017 Stufe B: Mit Laden nach Bedarf müsste jede Seitenöffnung die ganze Datei absuchen (gemessen 1 s bei
         // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
-        case "unlinkedMentions": reply(this.store.isPartial ? [] : unlinkedMentions(this.store, msg.pageID).map((m) => ({ ...m, pageTitle: titleOf(this.store, m.pageID) || "Untitled" }))); break;
+        case "unlinkedMentions": reply(this.store.isPartial ? [] : this.f.unlinkedMentions(this.store, msg.pageID).map((m) => ({ ...m, pageTitle: titleOf(this.store, m.pageID) || "Untitled" }))); break;
         case "applyLocal":
           this.history?.finishOpened(msg.pageID); // der Stand vor der Änderung steht im Verlauf, bevor sie gespeichert ist
           if (this.held.length || !this.edit(msg)) this.held.push(msg);
@@ -479,6 +478,7 @@ export class StoreHost {
         case "importAsset": reply(await this.importAsset(msg.run, msg.bytes, msg.name, msg.mime)); break;
         case "hybridStructure": reply(this.hybridStructure(await transfer(), msg.wire, msg.parent, msg.assets)); break;
         case "hybridPending": reply(this.f.hybridPending(this.store)); break;
+        case "importPlaces": { const { resolveImportPlaces } = await transfer(); reply(msg.places.map((p) => resolveImportPlaces(this.store, p))); break; }
         case "hybridContent": reply(this.hybridContent(await transfer(), msg.batch, msg.assets)); break;
         case "discardImport": reply(await this.discardImport(msg.run)); break;
         case "exportTemplate": reply(await (await transfer()).exportTemplate(this.store, msg.template, this.exportAssets())); break;
@@ -486,7 +486,7 @@ export class StoreHost {
         case "exportPage": reply(await (await transfer()).exportPage(this.store, msg.pageID, msg.format, this.exportAssets(), msg.html)); break;
         case "exportWorkspace": later(transfer().then((t) => t.exportWorkspace(this.store, msg.format, this.exportAssets(), msg.html, (work) => this.inSlices(op, work)))); break;
         case "printPage": reply(await (await transfer()).printPage(this.store, msg.pageID, this.exportAssets(), msg.css)); break;
-        case "library": reply(libraryItems(this.store, msg.includeCRM)); break;
+        case "library": reply(this.f.libraryItems(this.store, msg.includeCRM)); break;
         case "graph": answer(this.graphWork(msg.filter)); break;
         case "history": reply(this.historyAction(msg.action)); break;
         case "assetPut": reply(await this.assetPut(msg.bytes, msg.name, msg.mime)); break;
@@ -849,7 +849,6 @@ export class StoreHost {
       }
       case "pageAncestors": return pageAncestors(store, c.id);
       case "pageDeleted": return !store.blocks.has(c.id) && this.ws?.persistence.change(`block:${c.id}` as RecordKeyString)?.deleted === true;
-      case "textArriving": return this.sync?.textArriving(c.id) === true;
       case "unsentText": return this.unsentText();
       case "addWelcomeGuides": return this.f.addWelcomeGuides(store, c.parent);
       case "addStarterTemplate": return this.f.addStarterTemplate(store, c.template);
@@ -1374,7 +1373,7 @@ export class StoreHost {
     for (const pageID of this.syncedDirty) this.refreshSyncedDeps(pageID);
     this.syncedDirty.clear();
     for (const [pageID, d] of this.pageDelta) {
-      if (d.upserts.size || d.deletions.size) this.opts.post({ type: "pageChanges", pageID, upserts: [...d.upserts.values()], deletions: [...d.deletions], ...(d.corrected ? { corrected: [...d.corrected] } : {}) });
+      this.opts.post({ type: "pageChanges", pageID, upserts: [...d.upserts.values()], deletions: [...d.deletions], waiting: this.textWaits(pageID), ...(d.corrected ? { corrected: [...d.corrected] } : {}) });
     }
     this.pageDelta.clear();
     const chats = this.chatHost?.takeList();
@@ -1387,6 +1386,16 @@ export class StoreHost {
   }
 
   // MARK: Offene Seiten (Repliken im Hauptthread)
+
+  private textWaits(pageID: string): boolean {
+    return this.sync?.textArriving(pageID) === true;
+  }
+
+  /** Den offenen Seiten sagen, ob ihr Text noch aussteht, auch wenn sich kein Record ändert. */
+  private tellWaiting() {
+    for (const pageID of this.openPages.keys()) this.deltaOf(pageID);
+    this.scheduleFlush();
+  }
 
   private belongsTo(key: RecordKeyString, pageID: string): boolean {
     const store = this.store;
@@ -1761,10 +1770,16 @@ export class StoreHost {
     return { found: true, records };
   }
 
-  private notePageChange(pageID: string, key: RecordKeyString, corrected = false) {
-    const keys = this.openPages.get(pageID)!;
+  /** Was `flush` den Fenstern zu dieser Seite schickt. */
+  private deltaOf(pageID: string) {
     let d = this.pageDelta.get(pageID);
     if (!d) this.pageDelta.set(pageID, (d = { upserts: new Map(), deletions: new Set() }));
+    return d;
+  }
+
+  private notePageChange(pageID: string, key: RecordKeyString, corrected = false) {
+    const keys = this.openPages.get(pageID)!;
+    const d = this.deltaOf(pageID);
     const r = this.store.record(key);
     if (r) {
       keys.add(key);
@@ -1915,7 +1930,7 @@ export class StoreHost {
     }
     this.syncedDeps.set(pageID, deps);
     this.history?.pageOpenedLater(pageID);
-    return { pageID, node: store.clock.node, records, propertyRecords: store.propertyRecords, ...(flat ? { flat } : {}) };
+    return { pageID, node: store.clock.node, records, propertyRecords: store.propertyRecords, ...(flat ? { flat } : {}), waiting: this.textWaits(pageID) };
   }
 
   // MARK: Seiten-Angaben, Seitensuche und Backlinks (Erwähnungen im Editor)
@@ -2456,7 +2471,7 @@ export class StoreHost {
   /** Den Index beginnen, falls es noch keinen gibt. Ab hier sammelt `onChange`, was sich seitdem ändert. */
   private startIndex(): SearchIndex {
     if (!this.index) {
-      this.index = new SearchIndex();
+      this.index = new this.f.SearchIndex();
       this.indexSteps = this.index.loadSteps(this.store, INDEX_BLOCKS);
       this.indexDirty.clear();
     }
@@ -2527,7 +2542,8 @@ export class StoreHost {
     // Gerade kam eine Anfrage (Seite öffnen, Tippen): erst Ruhe abwarten. Der Abgleich hat ebenso Vorrang.
     if (!urgent && performance.now() - this.lastRequest < QUIET_MS) return this.prepareSoon(QUIET_MS);
     if (!urgent && this.syncState === "syncing") return this.prepareSoon(1000);
-    if (!urgent && !this.features) return void this.loadFeatures().then(() => this.prepareSoon(0), () => undefined);
+    // Der Index selbst liegt in features.ts. Lädt es nicht, erfahren Wartende das sofort: Ihre Suche meldet den Fehler.
+    if (!this.features) return void this.loadFeatures().then(() => this.prepareSoon(0), () => this.answerPrepared());
     const end = performance.now() + SLICE_MS;
     let done = true;
     try {
@@ -2552,6 +2568,10 @@ export class StoreHost {
       done = true; // Datei gerade nicht lesbar: die erste Suche versucht es wieder und meldet den Fehler
     }
     if (!done) return this.prepareSoon(0);
+    this.answerPrepared();
+  }
+
+  private answerPrepared(): void {
     for (const ready of this.preparedWaiters.splice(0)) ready();
   }
 
@@ -2627,6 +2647,7 @@ export class StoreHost {
     this.sync = undefined;
     const ws = this.ws;
     if (!ws) return;
+    this.tellWaiting();
     // BSD-220: ohne Echtzeit-Text gehen abgeleitete Text-Änderungen (nur über /collab gemeldet) doch per Push raus.
     if (!liveTextOn(cfg)) {
       try {
@@ -2667,7 +2688,7 @@ export class StoreHost {
       onGoneItems: () => { if (this.sync === sync) this.postStatus(); },
       openPage: () => this.lastOpened,
       firstMissing: this.opts.syncTiming?.firstMissing,
-      onArriving: () => { if (this.sync === sync) this.postStatus(); },
+      onArriving: () => { if (this.sync === sync) this.tellWaiting(); },
       onServerChange: (change) => {
         if (this.sync !== sync) return;
         if (change && !this.assetsOnHold) {

@@ -93,3 +93,13 @@ export function saveBoardFile(o: WBShape, resolve: ((ref: string) => Promise<str
     a.click();
   }).catch(sorry);
 }
+
+/**
+ * Alle Ebenen der Fläche auf dieselbe Größe; `true`, wenn sich eine geändert hat. Jede wird für sich geprüft: Beginnt das
+ * Zeichnen neu, ist die Leinwand schon passend, die frische Zwischenebene aber noch 300 × 150.
+ */
+export function fitLayers(layers: readonly { width: number; height: number }[], width: number, height: number): boolean {
+  const off = layers.filter((l) => l.width !== width || l.height !== height);
+  for (const l of off) { l.width = width; l.height = height; }
+  return off.length > 0;
+}

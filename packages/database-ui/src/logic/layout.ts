@@ -1,20 +1,29 @@
 // BSD-155: Layout-Logik der virtualisierten Ansichten (rein, ohne React): flache Elementlisten für Tabelle,
 // Liste und Galerie, Spaltenzahl der Galerie, Spaltenbreiten der Tabelle.
 import type { Block, Database, DatabaseView, PropertySchema, QueryResult, RowGroup } from "@based/core";
+import { nestRows } from "./subItems.js";
+
+export { subKey } from "./subItems.js";
 
 export type FlatItem =
-  | { kind: "group"; key: string; group: RowGroup; collapsed: boolean }
-  | { kind: "row"; key: string; row: Block; groupID: string | null }
+  /** `within`: Die Gruppe, in der diese Untergruppe steht. */
+  | { kind: "group"; key: string; group: RowGroup; collapsed: boolean; within?: RowGroup }
+  /** `depth`, `kids`: Tiefe und Zahl der direkten Unterzeilen; fehlen beide, ist die Zeile flach. */
+  | { kind: "row"; key: string; row: Block; groupID: string | null; depth?: number; kids?: number }
   | { kind: "cards"; key: string; rows: Block[]; groupID: string | null }
   | { kind: "new"; key: string; groupID: string | null };
 
 export interface FlattenOptions {
-  /** Eingeklappte Gruppen (IDs). */
+  /** Eingeklappte Gruppen (IDs) und Oberzeilen (`subKey`). */
   collapsed?: ReadonlySet<string>;
   /** „+ New“ am Ende jeder Gruppe bzw. der Liste; mit `in` nur einmal, in dieser Gruppe (fehlt sie, am Ende). */
   newRow?: boolean | { in: string };
   /** Galerie: Karten je Zeile (sonst eine Zeile pro Element). */
   columns?: number;
+  /** Unterzeilen: Relation zur Oberzeile. Je Gruppe steht jede Zeile unter ihrer Oberzeile. */
+  parentProperty?: string | undefined;
+  /** Untergruppen je Gruppe (`subGroups`). Eine Gruppe ohne Eintrag zeigt ihre Zeilen direkt. */
+  subGroups?: ReadonlyMap<string, RowGroup[]> | undefined;
 }
 
 function chunk<T>(xs: T[], n: number): T[][] {
@@ -33,9 +42,15 @@ export function flatten(result: QueryResult, opts: FlattenOptions = {}, before: 
   const push = (rows: Block[], groupID: string | null) => {
     if (opts.columns && opts.columns > 0) {
       chunk(rows, opts.columns).forEach((rs, i) => out.push({ kind: "cards", key: `c:${groupID ?? ""}:${i}`, rows: rs, groupID }));
+    } else if (opts.parentProperty !== undefined) {
+      for (const { row: r, depth, kids } of nestRows(rows, opts.parentProperty, opts.collapsed)) {
+        const old = before[out.length];
+        if (old?.kind === "row" && old.groupID === groupID && old.row === r && old.depth === depth && old.kids === kids) out.push(old);
+        else out.push({ kind: "row", key: (groupID === null ? "r:" : `r:${groupID}:`) + r.id, row: r, groupID, depth, kids });
+      }
     } else for (const r of rows) {
       const old = before[out.length];
-      if (old?.kind === "row" && old.groupID === groupID && old.row.id === r.id) out.push(old.row === r ? old : { ...old, row: r });
+      if (old?.kind === "row" && old.groupID === groupID && old.row.id === r.id && old.depth === undefined) out.push(old.row === r ? old : { ...old, row: r });
       else out.push({ kind: "row", key: (groupID === null ? "r:" : `r:${groupID}:`) + r.id, row: r, groupID });
     }
     if (opts.newRow === true || (only !== undefined && only === groupID)) out.push({ kind: "new", key: `n:${groupID ?? ""}`, groupID });
@@ -47,7 +62,16 @@ export function flatten(result: QueryResult, opts: FlattenOptions = {}, before: 
   for (const g of result.groups) {
     const collapsed = opts.collapsed?.has(g.id) ?? false;
     out.push({ kind: "group", key: "g:" + g.id, group: g, collapsed });
-    if (!collapsed) push(g.rows, g.id);
+    if (collapsed) continue;
+    const subs = opts.subGroups?.get(g.id);
+    if (!subs) { push(g.rows, g.id); continue; }
+    for (const s of subs) {
+      const closed = opts.collapsed?.has(s.id) ?? false;
+      out.push({ kind: "group", key: "g:" + s.id, group: s, collapsed: closed, within: g });
+      if (!closed) push(s.rows, s.id);
+    }
+    // „New“ nur in dieser Gruppe: einmal an ihrem Ende, ohne Wert für die Untergruppe.
+    if (only === g.id) out.push({ kind: "new", key: "n:" + g.id, groupID: g.id });
   }
   if (only !== undefined && !result.groups.some((g) => g.id === only)) out.push({ kind: "new", key: "n:" + only, groupID: only });
   return out;

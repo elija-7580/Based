@@ -11,6 +11,7 @@ im Browser: `apps/web/e2e/interop.spec.ts`. Für den großen Notion-Import über
 | Notion, HTML | .zip (auch alle Teile `…-Part-N.zip`), Ordner | Seiten, Datenbanken mit Typen, Farben, Zeilenseiten |
 | Notion, Markdown & CSV | .zip, Ordner | Seiten, Datenbanken (Typen aus den Werten geraten), Relationen |
 | Obsidian | Vault als Ordner oder .zip | Ordner und Notizen als Seiten, `[[Links]]` als Erwähnungen; Canvas (.canvas) und Excalidraw-Zeichnungen (`….excalidraw.md`, .excalidraw) als Boards (BSD-566) |
+| Excalidraw, JSON Canvas | einzelne .excalidraw, `….excalidraw.md`, .canvas | je Datei ein Board (BSD-269) |
 | Logseq | Graph als Ordner oder .zip | wie Obsidian; Journale, Namensräume, Aufgaben-Marken |
 | Bear | Markdown, TextBundle, .bear2bk, .textpack | Seiten |
 | Evernote | .enex | Datenbank je Notizbuch (Tags, Daten, Quelle) |
@@ -56,6 +57,12 @@ Seitenkarten (echte Links), Bilder und Dateien Datei-Objekte, Gruppen und Excali
 zwei Formen gebundene Pfeile Verbindungen, Freihand und lose Linien Tinte. Farben nach dem Farbton auf die Board-Palette
 (Gelb → Orange). Einbettungen, Webseiten und Unbekanntes fallen mit Hinweis weg; eine unlesbare Zeichnung wird ein
 leeres Board mit Hinweis.
+
+Ohne Vault (BSD-269, Test `board-file-import.test.ts`): einzeln gewählte Dateien werden je ein Board oben im Workspace.
+Ein Ordner oder ZIP, in dem nur Notizen, Zeichnungen und Anhänge liegen, wird wie ein Vault gelesen. Liegt dort etwas für
+einen anderen Importer (HTML, CSV, Text, Word …), liest der es, und die Zeichnungen kommen als Boards dazu. In einem
+Notion-Export bleiben sie Anhänge. Bilder der eigenständigen .excalidraw-Datei (`files` mit Base64-`dataURL`) gehen in den
+Dateispeicher; andere Inhalte als Bilder, kaputte Daten und Bildadressen ohne Inhalt fallen mit Hinweis weg.
 
 ## Wie andere Apps eingebunden sind
 

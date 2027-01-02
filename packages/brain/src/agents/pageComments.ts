@@ -19,11 +19,13 @@ type Comment = {
   resolvedBy?: string;
   /** Nur am Startkommentar: die Textstelle, um die es geht. Fehlt bei Kommentaren zur ganzen Seite. */
   anchor?: CommentAnchor;
+  /** Aus einem anderen Dienst übernommen (agents/importedComments.ts): woher, und die Kennungen dort. `name` und Zeit stammen von dort. */
+  source?: { from: "notion"; id: string; discussionID: string };
 };
 
 /** Block, Wortlaut und Anfang (UTF-16) beim Schreiben. Der Seitentext trägt keine Marke; gesucht wird beim Anzeigen. */
 export interface CommentAnchor { blockID: string; quote: string; start: number }
-const QUOTE_MAX = 1000;
+export const QUOTE_MAX = 1000;
 function readAnchor(value: unknown): CommentAnchor | undefined {
   const a = value as Partial<CommentAnchor> | null;
   if (typeof a !== "object" || a === null || typeof a.blockID !== "string" || !a.blockID || a.blockID.length > 100
@@ -50,9 +52,9 @@ function abilities(c: Rec<Comment>, replies: readonly Rec<Comment>[], who: Comme
 }
 
 function present(c: Rec<Comment>, replies: readonly Rec<Comment>[], who?: CommentViewer) {
-  const { author, name, body, threadID, editedAt, resolvedAt, resolvedBy, anchor } = c.data;
+  const { author, name, body, threadID, editedAt, resolvedAt, resolvedBy, anchor, source } = c.data;
   return {
-    id: c.id, atMs: toMs(c.createdAt), author, name, body, ...(threadID ? { threadID } : {}), ...(anchor ? { anchor } : {}),
+    id: c.id, atMs: toMs(c.createdAt), author, name, body, ...(threadID ? { threadID } : {}), ...(anchor ? { anchor } : {}), ...(source ? { from: source.from } : {}),
     ...(editedAt !== undefined ? { editedAtMs: toMs(editedAt) } : {}),
     ...(resolvedAt !== undefined ? { resolvedAtMs: toMs(resolvedAt), ...(resolvedBy ? { resolvedBy } : {}) } : {}),
     ...(who ? abilities(c, replies, who) : {}),

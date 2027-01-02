@@ -46,12 +46,23 @@ export class PageReplica {
    */
   private unsure = new Set<RecordKeyString>();
   private unobserve: () => void;
+  /**
+   * Der Text der Seite ist noch unterwegs. Der Worker sagt es mit der Nachricht, die die Seite bringt: Niemand muss auf
+   * eine Antwort warten. Eine Seite, die hier schon beschreibbar war, wird nie wieder wartend.
+   */
+  waiting: boolean;
+  private readonly waitingListeners = new Set<() => void>();
+  readonly onWaiting = (fn: () => void): (() => void) => {
+    this.waitingListeners.add(fn);
+    return () => void this.waitingListeners.delete(fn);
+  };
   /** Letzter Fehler beim Speichern (z. B. schreibgeschützt). */
   lastError: string | undefined;
   private lastMarked = 0;
 
   constructor(private readonly client: StoreClient, data: PageRecords) {
     this.pageID = data.pageID;
+    this.waiting = data.waiting === true;
     for (const r of data.records) this.baseline.set(recordKey(r), r);
     // BSD-30: gleiche Form wie der Worker – so schickt eine Schema-Änderung nur die geänderte Property zurück
     this.store = new WorkspaceStore({ node: data.node, persistence: new ReplicaPersistence(data.records), propertyRecords: data.propertyRecords === true, resumeClock: false });
@@ -191,7 +202,10 @@ export class PageReplica {
   }
 
   /** Änderungen aus dem Worker übernehmen (Sync, Seitenleiste, Bestätigung eigener Änderungen). */
-  receive(upserts: WireRecord[], deletions: RecordKeyString[], corrected?: readonly RecordKeyString[]) {
+  receive(upserts: WireRecord[], deletions: RecordKeyString[], corrected?: readonly RecordKeyString[], waiting = this.waiting) {
+    const was = this.waiting;
+    // Vor den Records: Wer bei ihnen neu zeichnet, sieht beides zusammen.
+    this.waiting = waiting && (was || !this.store.blocks.has(this.pageID));
     const take = upserts.filter((r) => {
       const key = recordKey(r);
       if (!this.inflight.has(key)) return true;
@@ -209,6 +223,7 @@ export class PageReplica {
     }
     for (const key of del) this.baseline.delete(key);
     if (take.length || del.length) this.store.applyRemote(take, del, undefined, corrected && new Set(corrected));
+    if (this.waiting !== was) this.waitingListeners.forEach((fn) => fn());
   }
 
   /** Hat die Replik alles (`reset`)? Dann wartet niemand mehr auf einzelne Zeilen. */
@@ -228,7 +243,7 @@ export class PageReplica {
         async (e: Error) => {
           if (this.closed) throw e;
           // Ein neuer Store-Tab kennt die Seite noch nicht: ganz holen.
-          this.reset((await this.client.request<PageRecords>({ type: "openPage", pageID: this.pageID })).records);
+          this.reset(await this.client.request<PageRecords>({ type: "openPage", pageID: this.pageID }));
         });
       // Ein älterer Store-Tab, der gerade übernommen hat, kennt die Frage nicht und antwortet nie; dann kommt alles.
       await Promise.race([rows, this.filled]);
@@ -238,7 +253,7 @@ export class PageReplica {
   }
 
   /** Vollständiger Stand der Seite (nach einem Wechsel des Store-Tabs): übernehmen, Fehlendes entfernen. */
-  reset(records: WireRecord[]) {
+  reset({ records, waiting }: Pick<PageRecords, "records" | "waiting">) {
     const have = new Set(records.map(recordKey));
     const gone: RecordKeyString[] = [];
     const s = this.store;
@@ -246,7 +261,7 @@ export class PageReplica {
     for (const d of s.databases.values()) gone.push(recordKey({ kind: "database", data: d }));
     for (const v of s.views.values()) gone.push(recordKey({ kind: "view", data: v }));
     for (const p of s.properties.values()) gone.push(recordKey({ kind: "property", data: p }));
-    this.receive(records, gone.filter((k) => !have.has(k)));
+    this.receive(records, gone.filter((k) => !have.has(k)), undefined, waiting === true);
     setRowContentsLoader(this.store, undefined);
     this.whole();
   }

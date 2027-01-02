@@ -2,8 +2,8 @@
 // BasedCore Store/DatabaseOps.swift (propertyConversion, conversionLoss, PropertyValue.plainString).
 // Verifiziert über fixtures/conversion/conversion.utc.json (BSD-174).
 import type { PropertySchema, PropertyValue, RichText } from "../model/records.js";
-import { formatICU, parseDate, plainDecimal, plainNumber, parseSwiftDouble, type DateValue } from "../query/value.js";
-import { placeDisplay, richPlain, titleOf } from "../query/engine.js";
+import { formatICU, parseDate, placeDisplay, plainDecimal, plainNumber, parseSwiftDouble, type DateValue } from "../query/value.js";
+import { richPlain, titleOf } from "../query/rows.js";
 import type { WorkspaceStore } from "./store.js";
 
 const TEXT_COLORS = ["default", "gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"];

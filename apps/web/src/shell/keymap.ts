@@ -228,6 +228,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "db.done", action: "done", label: "Mark the selected rows done", keys: ACTION_KEYS.done, scope: "database", group: "Database table" },
   { id: "db.duplicate", label: "Duplicate the row (or the selected rows), or fill down the selected cells", keys: "Mod+D", scope: "database", group: "Database table" },
   { id: "db.delete", label: "Delete the row (or the selected rows)", keys: "Mod+Backspace", scope: "database", group: "Database table" },
+  { id: "db.subItems", label: "Show or hide sub-items, then go to the parent item", keys: "Alt+ArrowRight / Alt+ArrowLeft", scope: "database", group: "Database table" },
   { id: "db.menu", label: "Row menu", keys: "Shift+F10", scope: "database", group: "Database table", hud: true },
   { id: "db.leave", label: "Clear the selection", keys: "Escape", scope: "database", group: "Database table" },
 
@@ -454,7 +455,7 @@ export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
   if (el.closest("[data-list-keys]")) return "list";
   if (el.closest("[role=menu], [role=listbox], [role=dialog], .dbui-popover")) return "menu";
   if (el.closest(".bx2-cell, .bx2-table-wrap")) return "table";
-  if (el.closest("[role=grid]")) return "database";
+  if (el.closest("[role$=grid]")) return "database";
   if (el.closest("[data-editable-id]")) return "editor";
   if (el.closest("[data-testid=block-editor]")) return "blocks";
   if (el.closest("nav.sidebar")) return "sidebar";
@@ -543,6 +544,7 @@ const whiteboard = [
   ["highlighter", "Highlighter", "Shift+P"], ["eraser", "Eraser", "E"], ["lasso", "Lasso", "L"],
   ["text", "Text", "T"], ["note", "Sticky note", "N"], ["shape", "Shape", "R"],
   ["connector", "Connector", "A"], ["frame", "Frame", "F"],
+  ["page", "Page", "@"], ["file", "Image or file", "Shift+I"], ["present", "Present the frames as slides", "Mod+Enter"],
   ["next", "Focus the next object", "Tab / Shift+Tab"], ["edit", "Place, edit or open", "Enter"],
   ["clear", "Cancel or return to Select", "Escape"], ["delete", "Delete selection", "Backspace / Delete"],
   ["duplicate", "Duplicate selection", "Mod+D"], ["fit", "Fit to contents", "Mod+0"],

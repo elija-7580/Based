@@ -4,10 +4,12 @@
 // Dateien an den Store-Worker und legt den Stand lokal ab (damit ein Neustart dort weitermacht).
 import { IMPORT_NOT_STARTED, onWorkerFailure } from "./importClient.js";
 import type {
-  HybridErrorKind, HybridImportReport, HybridImportState, HybridMode, HybridPageContent, HybridProgress, HybridStructureWire, NotionTransport,
+  HybridErrorKind, HybridImportReport, HybridImportState, HybridMode, HybridPageContent, HybridProgress, HybridStructureWire, NotionPreview, NotionTransport,
 } from "@based/core";
 import type { StreamedAsset } from "./importer.js";
 import type { ImportRun, StoreClient } from "./client.js";
+import { ImportStateSlot, importStorage, type ImportStateStorage } from "./importState.js";
+import { activeSlot, type Slot } from "../shell/localWorkspace.js";
 
 export type HybridWorkerRequest =
   | { type: "start"; token: string; mode: HybridMode; zips?: Blob[]; zipName?: string; baseURL?: string; downloadFiles?: boolean; requestsPerSecond?: number }
@@ -15,6 +17,7 @@ export type HybridWorkerRequest =
   | { type: "rpc"; id: number; result?: unknown; error?: string }
   | { type: "ack"; id: number; error?: string }
   | { type: "prioritize"; pageID: string }
+  | { type: "confirm"; ok: boolean }
   | { type: "cancel" };
 
 export type HybridWorkerEvent =
@@ -22,8 +25,10 @@ export type HybridWorkerEvent =
   | { type: "rpc"; id: number; method: "commitStructure" | "pending" | "commitContent" | "loadState" | "saveState"; arg?: unknown }
   | { type: "asset"; id: number; asset: StreamedAsset }
   | { type: "progress"; progress: HybridProgress }
+  /** Struktur gelesen, nichts geschrieben: wartet auf `confirm`. */
+  | { type: "preview"; preview: NotionPreview }
   | { type: "done"; report: HybridImportReport; diagnostic: string }
-  | { type: "error"; message: string; kind?: HybridErrorKind; diagnostic?: string };
+  | { type: "error"; message: string; kind?: HybridErrorKind; state?: HybridImportState; diagnostic?: string };
 
 export interface HybridWorkerLike {
   postMessage(msg: HybridWorkerRequest, transfer?: Transferable[]): void;
@@ -35,19 +40,18 @@ export interface HybridWorkerLike {
 export const createHybridWorker = (): HybridWorkerLike =>
   new Worker(new URL("./notionHybrid.worker.ts", import.meta.url), { type: "module", name: "based-notion-hybrid" }) as unknown as HybridWorkerLike;
 
-/** Wo der Stand liegt (lokal auf diesem Gerät; die Markierungen an den Seiten selbst syncen mit dem Workspace). */
-export interface HybridStateStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-}
-
-export const HYBRID_STATE_KEY = "based:notion-hybrid:v1";
+/** Der Stand liegt je Workspace lokal auf diesem Gerät; die Markierungen an den Seiten selbst syncen mit dem Workspace. */
+export const HYBRID_STATE_KEY = "based:notion-hybrid:v2";
+const HYBRID_OLD_KEY = "based:notion-hybrid:v1";
 
 export interface HybridStatus {
   /** `idle`: nichts läuft. `paused`: ein früherer Lauf ist nicht fertig. `stopping`: Abbruch angefordert. */
   k: "idle" | "running" | "stopping" | "paused" | "done" | "error";
   progress?: HybridProgress;
+  /** Wartet auf die Bestätigung (#898). */
+  preview?: NotionPreview;
+  /** Name des gewählten Exports. */
+  zipName?: string;
   /** Die Struktur steht – man kann arbeiten. */
   structureReady: boolean;
   /** Seiten, die noch auf Inhalt warten. */
@@ -57,6 +61,10 @@ export interface HybridStatus {
   diagnostic?: string;
   error?: string;
   errorKind?: HybridErrorKind;
+  /** Der Stand passte nicht aufs Gerät: Nach einem Neustart fehlen Bericht und Zeitmarke. */
+  unsaved?: true;
+  /** „Update from Notion“ wurde angehalten, bevor etwas geschrieben war. */
+  updateStopped?: true;
 }
 
 export interface HybridStart {
@@ -73,10 +81,6 @@ export interface HybridStart {
   make?: (() => HybridWorkerLike) | undefined;
 }
 
-const safeStorage = (): HybridStateStorage | undefined => {
-  try { return globalThis.localStorage; } catch { return undefined; }
-};
-
 export class HybridImportManager {
   private listeners = new Set<() => void>();
   private worker: HybridWorkerLike | undefined;
@@ -87,28 +91,43 @@ export class HybridImportManager {
   private turn = 0;
   status: HybridStatus = { k: "idle", structureReady: false, remaining: 0, waitingForZip: 0 };
 
-  constructor(private readonly storage: () => HybridStateStorage | undefined = safeStorage) {}
+  private readonly stored: ImportStateSlot;
+  /** Der letzte Stand, falls er nicht aufs Gerät passte. */
+  private unsaved: HybridImportState | undefined;
+
+  constructor(storage: () => ImportStateStorage | undefined = importStorage, slot: Slot = activeSlot) {
+    this.stored = new ImportStateSlot(storage, HYBRID_STATE_KEY, HYBRID_OLD_KEY, slot);
+  }
 
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   getStatus = () => this.status;
-  private set(next: HybridStatus) { this.status = next; for (const fn of [...this.listeners]) fn(); }
+  private set(next: HybridStatus) { this.status = this.unsaved && next.k !== "idle" ? { ...next, unsaved: true } : next; for (const fn of [...this.listeners]) fn(); }
 
   savedState(): HybridImportState | undefined {
+    if (this.unsaved) return this.unsaved;
     try {
-      const raw = this.storage()?.getItem(HYBRID_STATE_KEY);
+      const raw = this.stored.read();
       const s = raw ? (JSON.parse(raw) as HybridImportState) : undefined;
       return s && s.version === 1 ? s : undefined;
     } catch { return undefined; }
   }
 
+  /** Hier liegt Importiertes, aber sein Stand ging mit der Trennung der Workspaces verloren: Ein Abgleich braucht erst wieder einen vollen Import. */
+  async needsFullImport(client: StoreClient): Promise<boolean> {
+    if (this.unsaved || !this.stored.unclaimed) return false;
+    const found = await client.agents<{ pageIDs: string[]; rows: number }>({ op: "notionComments", call: { k: "pages" } });
+    return found.pageIDs.length + found.rows > 0;
+  }
+
   private saveState(s: HybridImportState) {
-    try { this.storage()?.setItem(HYBRID_STATE_KEY, JSON.stringify(s)); } catch { /* voller Speicher: der Lauf geht weiter, nur der Bericht fehlt nach einem Neustart */ }
+    this.unsaved = this.stored.write(JSON.stringify(s)) ? undefined : s;
   }
 
   /** Den gemerkten Stand vergessen (die Seiten bleiben; wartende Seiten bleiben gesperrt, bis ein Lauf sie lädt). */
   forget() {
     this.turn += 1;
-    try { this.storage()?.removeItem(HYBRID_STATE_KEY); } catch { /* nichts zu tun */ }
+    this.unsaved = undefined;
+    this.stored.clear();
     if (!this.running) this.set({ k: "idle", structureReady: false, remaining: 0, waitingForZip: 0 });
   }
 
@@ -141,7 +160,7 @@ export class HybridImportManager {
     const abort = new AbortController();
     this.worker = worker;
     this.abort = abort;
-    this.set({ k: "running", structureReady: s.mode === "resume" && this.savedState()?.phase === "content", remaining: this.status.remaining, waitingForZip: 0,
+    this.set({ k: "running", structureReady: s.mode === "resume" && this.savedState()?.phase === "content", remaining: this.status.remaining, waitingForZip: 0, ...(s.zipName ? { zipName: s.zipName } : {}),
       progress: { phase: "structure", fraction: 0, message: "Connecting to Notion…", done: 0, total: 0 } });
     const end = (next: HybridStatus) => {
       if (this.worker !== worker) return;
@@ -157,9 +176,10 @@ export class HybridImportManager {
         (err: unknown) => { if (this.worker === worker) worker.postMessage({ type: "rpc", id, error: err instanceof Error ? err.message : String(err) }); },
       );
     };
-    const failed = (error: string, more: Pick<HybridStatus, "errorKind" | "diagnostic"> = {}) => {
-      const state = this.savedState();
-      end({ k: "error", structureReady: state !== undefined && state.phase !== "structure", remaining: this.status.remaining, waitingForZip: 0, error, ...more, ...(state ? { state } : {}) });
+    // Nur was dieser Lauf erreicht hat: Der abgelegte Stand kann von einem früheren Import sein.
+    const failed = (error: string, more: Pick<HybridStatus, "errorKind" | "diagnostic" | "state"> = {}) => {
+      const state = more.state ?? this.status.state;
+      end({ k: "error", structureReady: state ? state.phase !== "structure" : this.status.structureReady, remaining: this.status.remaining, waitingForZip: 0, error, ...more, ...(state ? { state } : {}) });
     };
     onWorkerFailure(worker, () => failed(IMPORT_NOT_STARTED));
     worker.addEventListener("message", (e) => {
@@ -202,8 +222,18 @@ export class HybridImportManager {
             this.set({ ...this.status, progress: m.progress, structureReady: this.status.structureReady || m.progress.phase === "content", ...(m.progress.phase === "content" ? { remaining: Math.max(0, m.progress.total - m.progress.done) } : {}) });
           }
           break;
+        case "preview":
+          if (this.status.k === "running") this.set({ ...this.status, preview: m.preview });
+          break;
         case "done": {
           const r = m.report;
+          // Vor dem ersten Schreiben abgebrochen: kein Bericht, und der frühere Stand gilt weiter.
+          if (r.cancelled && r.state.phase === "structure") {
+            this.files = undefined;
+            void files.discard().catch(() => undefined);
+            end({ k: "idle", structureReady: false, remaining: 0, waitingForZip: 0, ...(r.state.mode === "delta" ? { updateStopped: true } : {}) });
+            break;
+          }
           const left = r.remaining > 0;
           end({ k: left ? "paused" : "done", structureReady: true, remaining: r.remaining, waitingForZip: r.waitingForZip, state: r.state, diagnostic: m.diagnostic });
           // Wie viele der wartenden Seiten das ZIP brauchen, weiß nur der Store.
@@ -211,7 +241,7 @@ export class HybridImportManager {
           break;
         }
         case "error":
-          failed(m.message, { ...(m.kind ? { errorKind: m.kind } : {}), ...(m.diagnostic ? { diagnostic: m.diagnostic } : {}) });
+          failed(m.message, { ...(m.kind ? { errorKind: m.kind } : {}), ...(m.state ? { state: m.state } : {}), ...(m.diagnostic ? { diagnostic: m.diagnostic } : {}) });
           break;
       }
     });
@@ -227,9 +257,22 @@ export class HybridImportManager {
     this.abort?.abort();
   }
 
+  /** Antwort auf die Vorschau. */
+  confirm(ok: boolean) {
+    if (this.status.preview === undefined || !this.worker) return;
+    const { preview: _seen, ...rest } = this.status;
+    this.set({ ...rest, k: ok ? "running" : "stopping" });
+    this.worker.postMessage({ type: "confirm", ok });
+  }
+
   /** Eine geöffnete Seite vorziehen. */
   prioritize(pageID: string) {
     if (this.running) this.worker?.postMessage({ type: "prioritize", pageID });
+  }
+
+  /** Die Meldung zum angehaltenen Abgleich ist gelesen. */
+  seen() {
+    if (this.status.updateStopped) this.set({ k: "idle", structureReady: false, remaining: 0, waitingForZip: 0 });
   }
 
   /** Den Abschluss- oder Fehlerhinweis wegklicken. */
