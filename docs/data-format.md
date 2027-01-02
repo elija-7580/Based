@@ -331,20 +331,25 @@ bisher die aus Notion, bei Blöcken aus dem HTML-Export die der Seite; für die 
 
 ### Erneuter Import · Merkfelder an Datenbanken und Ansichten (26.12.2026)
 
-Drei optionale Zusatzfelder, geschrieben von `commitImport` (HTML, Markdown mit Notion-Kennungen, API, Hybrid) nur an Records,
+Vier optionale Zusatzfelder, geschrieben von `commitImport` (HTML, Markdown mit Notion-Kennungen, API, Hybrid) nur an Records,
 die der Import ohnehin schreibt. Keine Migration, keine geänderten Kennungen, kein vorhandenes Feld ändert seine Bedeutung.
-Code: `packages/core/src/interop/reimport-merge.ts`, Tests: `packages/core/test/reimport-local-changes.test.ts`.
+Code: `packages/core/src/interop/reimport-merge.ts`, Tests: `packages/core/test/reimport-local-changes.test.ts`,
+`packages/core/test/notion-templates.test.ts`.
 
 | Feld | an | Inhalt |
 |---|---|---|
 | `importedSchema` | Datenbank (bei Spalten als Records: am Kern) | Titel, Beschreibung, Sperre und `properties`, wie die Quelle sie beim letzten Import nannte; in Based gelöschte Spalten bleiben darin stehen, auch wenn die Quelle sie gerade nicht nennt |
 | `importFingerprint` | Ansicht | Hash ihres Inhalts nach dem Import, ohne Zeiten, Stempel und `sortKey` (gleicher Name wie am Block, eigene Berechnung) |
 | `importViews` | Block der Datenbank | `ids`: `viewIDs` der Quelle; `sortKeys`: Ansicht → Sortierschlüssel der Quelle, auch für Widgets und für in Based gelöschte Ansichten |
+| `importedTemplates` (seit 01.01.2027) | Datenbank (bei Spalten als Records: am Kern) | `ids`: je importierte Vorlagen, auch in Based gelöschte; `default`: Standardvorlage der Quelle, `null` = keine, fehlt = nicht festzustellen |
 
 - **Based gewinnt:** Weicht ein Feld einer Spalte vom gemerkten Stand ab, bleibt es (Name, Typ, Formel, Relation, Optionen
   einzeln); die übrigen Felder folgen der Quelle. Eine geänderte Ansicht bleibt als Ganzes, ein Dashboard auch dann, wenn eines
   seiner Widgets geändert ist. Eigene Spalten, Optionen und Ansichten bleiben, gelöschte kommen nicht zurück, die eigene
   Reihenfolge bleibt. `nextUniqueID` sinkt nie.
+- **Vorlagen** sind Zeilen mit `props.isTemplate`, ihre Kennung ist die Seite in Notion. `defaultTemplateID` folgt der Quelle nur,
+  solange sie dem gemerkten `default` entspricht. Nennt die Quelle keine Vorlagen (nicht lesbar, HTML, Markdown), bleiben Vorlagen,
+  Standard und Merkfeld. Eine fehlende Vorlage wird nie entfernt. Kopien (Zeile aus Vorlage, Duplikat) tragen keine Import-Merkfelder.
 - **Verschwundenes geht nur unverändert** und nur, wenn keine in Based geänderte Zeile und keine eigene Ansicht es braucht.
 - **Records ohne die Felder** (frühere Importe, oder eine App hat sie fallen lassen): Spalten und Ansichten, die nur Based
   kennt, bleiben, bei Unterschieden gilt die Fassung in Based. Einzige Ausnahme ist der Typ einer Spalte: er folgt der Quelle,

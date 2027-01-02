@@ -16,7 +16,7 @@ import { IDS, smallWorld, type World } from "./fixtures/hybrid-world.js";
 type Files = Record<string, Uint8Array>;
 type Obj = { [k: string]: JSONValue };
 const F = OFFLINE_FINDING, D = DESCRIPTION_FINDING;
-const OPTIONS = { exportOnly: false, exportSkewHours: -1e6 };
+const OPTIONS = { exportOnly: false, exportSkewHours: -1e6, templates: false };
 
 function target() {
   const store = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "t" });
