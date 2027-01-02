@@ -342,6 +342,8 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
             // On the window, so that taps in sheets are seen as well. It is there once the first screen stands.
             DispatchQueue.main.async { [view] in (view?.window ?? view)?.addGestureRecognizer(TouchWitness(first: 400)) }
             StandstillWitness.start()
+            FocusWitness.start()
+            ClipboardWitness.start()
         }
         #endif
         browser.load(URLRequest(url: AppRoutes.origin))
@@ -606,6 +608,52 @@ private enum StandstillWitness {
                 answered.wait()
                 let still = -asked.timeIntervalSinceNow
                 if still > 2 { log.fault("The app stood still for \(still, format: .fixed(precision: 1)) s") }
+            }
+        }
+    }
+}
+
+/// Says which field began or stopped being written in, and who in the app ended it. A test that finds the keyboard gone
+/// (testTable, testPasteInTitle, 2.1.2027) otherwise can't tell whether iOS, the workspace or the finger took it.
+@MainActor
+private enum FocusWitness {
+    nonisolated private static let log = Logger(subsystem: "com.friedrich-ulrich.based.next", category: "focus")
+    private static var watches: [NSObjectProtocol] = []
+
+    static func start() {
+        guard watches.isEmpty else { return }
+        for (name, what) in [(UITextView.textDidBeginEditingNotification, "began"), (UITextView.textDidEndEditingNotification, "ended")] {
+            // Without a queue the block runs inside the call that ended it, and the stack still shows who that was.
+            watches.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { note in
+                let field = (note.object as? UIView)?.accessibilityIdentifier ?? "a field"
+                log.fault("Writing \(what, privacy: .public) in \(field, privacy: .public)")
+                guard what == "ended" else { return }
+                // Past about a thousand characters the log cuts a line off.
+                let calls = Thread.callStackSymbols.dropFirst(2).prefix(32).map { String($0.split(separator: " ", maxSplits: 3).last ?? "").prefix(90) }
+                for at in stride(from: 0, to: calls.count, by: 8) {
+                    log.fault("  by \(calls[at..<min(at + 8, calls.count)].joined(separator: " < "), privacy: .public)")
+                }
+            })
+        }
+    }
+}
+
+/// Tells the test that the app knows of a new clipboard. iOS brings it from one app to the other a moment later. ⌘V in that
+/// moment finds the clipboard of before, whose words can no longer be loaded, and nothing is pasted (2.1.2027). A person who
+/// copies elsewhere and comes back is never that fast. Only the count is read, never what was copied.
+@MainActor
+private enum ClipboardWitness {
+    private static var timer: Timer?
+
+    static func start() {
+        guard timer == nil else { return }
+        var known = UIPasteboard.general.changeCount
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                let count = UIPasteboard.general.changeCount
+                guard count != known else { return }
+                known = count
+                CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.friedrich-ulrich.based.next.clipboard" as CFString), nil, nil, true)
             }
         }
     }

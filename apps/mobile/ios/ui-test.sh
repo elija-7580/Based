@@ -73,12 +73,12 @@ for look in ${BASED_LOOKS:-light dark}; do
       echo "FAILED: $test ($look)" >&2
       status=1
       # Jeder Griff des Tests mit seiner Zeit, sonst sieht man nicht, wann der verlorene Tipp kam.
-      grep -E "^ *t = |error:" "$steps" | cut -c1-220 | head -n 1500 > "$photos/$look-STEPS-$test.txt" || true
+      grep -E "^ *t = |error:" "$steps" | cut -c1-220 | tail -n 1500 > "$photos/$look-STEPS-$test.txt" || true
       # Stürzte sie ab, steht hier, womit („Terminating app“, „Fatal error“). Mit dem Simulator verschwindet das.
       xcrun simctl spawn "$device" log show --style compact --last 8m --predicate 'process == "Based" AND (messageType == fault OR eventMessage CONTAINS "Terminating app" OR eventMessage CONTAINS "Fatal error")' 2>/dev/null | tail -n 80 | cut -c1-3000 > "$photos/$look-FAULTS-$test.txt" || true
     }
     # Was die Hülle selbst als Fehler festhält (ein Tipp kam nicht an, Tasten kamen beim Zeichnen), auch wenn der Test grün war.
-    xcrun simctl spawn "$device" log show --style compact --last 10m --predicate 'subsystem == "com.friedrich-ulrich.based.next" AND messageType == fault' 2>/dev/null | grep ' F ' | cut -c1-300 > "$photos/$look-NOTES-$test.txt" || rm -f "$photos/$look-NOTES-$test.txt"
+    xcrun simctl spawn "$device" log show --style compact --last 45m --predicate 'subsystem == "com.friedrich-ulrich.based.next" AND messageType == fault' 2>/dev/null | grep ' F ' | cut -c1-2400 > "$photos/$look-NOTES-$test.txt" || rm -f "$photos/$look-NOTES-$test.txt"
     # Nahm iOS einem Knopf den Tipp weg, sagt nur das volle Protokoll dieses Augenblicks, wer es war (App oder SpringBoard).
     lost=$(grep -E 'Touch cancelled .*Button|Swipe cancelled' "$photos/$look-NOTES-$test.txt" 2>/dev/null | head -n 1 | cut -c1-19 || true)
     [ -z "$lost" ] || xcrun simctl spawn "$device" log show --style compact --info --debug --start "$(date -j -v-1S -f '%Y-%m-%d %H:%M:%S' "$lost" '+%Y-%m-%d %H:%M:%S')" --end "$(date -j -v+1S -f '%Y-%m-%d %H:%M:%S' "$lost" '+%Y-%m-%d %H:%M:%S')" --predicate 'process IN {"Based", "SpringBoard", "backboardd"} AND NOT subsystem BEGINSWITH "com.apple.network"' 2>/dev/null | cut -c1-400 | head -n 3000 > "$photos/$look-LOST-$test.txt" || true

@@ -357,9 +357,24 @@ final class BasedUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(month.frame.width, whole * 0.79, "The month is cut off")
     }
 
+    /// Puts words on the clipboard and waits until the app knows of them (`ClipboardWitness`). Before that it pastes nothing.
+    private func copy(_ words: String, line: UInt = #line) {
+        let known = XCTDarwinNotificationExpectation(notificationName: "com.friedrich-ulrich.based.next.clipboard")
+        UIPasteboard.general.string = words
+        XCTAssertEqual(XCTWaiter().wait(for: [known], timeout: 10), .completed, "The app does not hear of the clipboard", line: line)
+    }
+
+    /// What a field says once `done` holds. iOS hands over pasted words later than the key or the tap, on a slow machine by seconds.
+    private func value(of field: XCUIElement, once done: (String) -> Bool) -> String {
+        let end = Date().addingTimeInterval(10)
+        var now = field.value as? String ?? ""
+        while !done(now), Date() < end { pause(0.2); now = field.value as? String ?? "" }
+        return now
+    }
+
     /// Holds the finger on a text and chooses "Paste" there, as a person does.
     private func paste(_ words: String, into element: XCUIElement, line: UInt = #line) {
-        UIPasteboard.general.string = words
+        copy(words, line: line)
         let item = app.menuItems["Paste"].firstMatch, other = app.buttons["Paste"].firstMatch
         for _ in 0..<3 {
             element.press(forDuration: 1.2)
@@ -379,13 +394,14 @@ final class BasedUITests: XCTestCase {
         // The keyboard of a new simulator explains itself first.
         if app.buttons["Continue"].firstMatch.waitForExistence(timeout: 2) { app.buttons["Continue"].firstMatch.tap(); pause(1) }
         paste("Trip to\r\nthe sea", into: title)
-        XCTAssertEqual(title.value as? String, "Trip to the sea", "The title keeps its breaks")
+        XCTAssertEqual(value(of: title) { $0 == "Trip to the sea" }, "Trip to the sea", "The title keeps its breaks")
         title.typeText("\n")
         pause(1)
         paste("Pack the tent\nBook the ferry", into: text)
+        let both = { (now: String) in now.contains("Pack the tent") && now.contains("Book the ferry") }
+        let pasted = value(of: text, once: both)
         photo("123-pasted")
-        let value = text.value as? String ?? ""
-        XCTAssertTrue(value.contains("Pack the tent") && value.contains("Book the ferry"), "The text did not arrive: \(value)")
+        XCTAssertTrue(both(pasted), "The text did not arrive: \(pasted)")
     }
 
     /// Lines pasted into a title: the cursor stands behind them, and undo and redo lead through every step without an end of the app (#681).
@@ -400,10 +416,11 @@ final class BasedUITests: XCTestCase {
         func words() -> String { title.value as? String ?? "" }
         func key(_ key: String, _ flags: XCUIElement.KeyModifierFlags, times: Int = 1) { for _ in 0..<times { title.typeKey(key, modifierFlags: flags) }; pause(0.5) }
         func move(_ steps: Int, _ flags: XCUIElement.KeyModifierFlags = []) { for _ in 0..<steps { title.typeKey(.leftArrow, modifierFlags: flags) } }
-        func put(_ text: String, _ flags: XCUIElement.KeyModifierFlags = .command) { UIPasteboard.general.string = text; key("v", flags) }
+        func put(_ text: String, _ flags: XCUIElement.KeyModifierFlags = .command) { copy(text); key("v", flags) }
+        func arrived(_ whole: String, line: UInt = #line) { XCTAssertEqual(value(of: title) { $0 == whole }, whole, "What was pasted did not arrive", line: line) }
         /// Further back than there are steps, and forward again.
         func backAndForth(_ now: String, line: UInt = #line) {
-            XCTAssertEqual(words(), now, line: line)
+            arrived(now, line: line)
             key("z", .command, times: 12)
             XCTAssertEqual(app.state, .runningForeground, "Undo ended the app", line: line)
             key("z", [.command, .shift], times: 12)
@@ -415,7 +432,7 @@ final class BasedUITests: XCTestCase {
         title.typeText("Trip home")
         move(4)
         put("to\r\nthe sea and ")
-        XCTAssertEqual(words(), "Trip to the sea and home")
+        arrived("Trip to the sea and home")
         key("z", .command)
         XCTAssertEqual(words(), "Trip home", "Undo took back something else")
         key("z", .command, times: 14)
@@ -430,9 +447,12 @@ final class BasedUITests: XCTestCase {
         // Over chosen words, twice in a row, after an emoji, without the style, and into the empty title.
         move(5); move(5, .shift)
         put("or\nnot ")
-        backAndForth(words())
+        let chosen = value(of: title) { $0.contains("or not") }
+        XCTAssertTrue(chosen.contains("or not"), "What was pasted did not arrive: \(chosen)")
+        backAndForth(chosen)
         clear()
         put("One\r\nTwo")
+        arrived("One Two")
         put("\nThree\n\nFour")
         // The space before "Three" comes from iOS, as with every word that is pasted right behind another one.
         backAndForth("One Two Three Four")
@@ -478,7 +498,7 @@ final class BasedUITests: XCTestCase {
         let body = app.webViews.textViews.matching(NSPredicate(format: "label != 'Page title'")).firstMatch
         paste("Pack the tent\nBook the ferry", into: body)
         photo("124-pad-pasted")
-        XCTAssertTrue(app.webViews.staticTexts["Pack the tent"].exists && app.webViews.staticTexts["Book the ferry"].exists, "The text did not arrive")
+        XCTAssertTrue(app.webViews.staticTexts["Pack the tent"].waitForExistence(timeout: 10) && app.webViews.staticTexts["Book the ferry"].waitForExistence(timeout: 5), "The text did not arrive")
     }
 
     /// Areas without a screen of their own: agents, projects, connections and the settings, reached from the workspace sign.
