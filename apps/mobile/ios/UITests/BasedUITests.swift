@@ -2851,7 +2851,8 @@ final class BasedUITests: XCTestCase {
         tab("Inbox")
         let requests = ["Send the issue to 240 readers", "Book the studio for 14 January"]
         for request in requests { XCTAssertTrue(find(request).exists, "Missing before: \(request)") }
-        let place = { (number: Int) in self.app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "\(number) of ")).firstMatch }
+        // Project, question and place are read out as one.
+        let place = { (number: Int) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "\(number) of ")).firstMatch }
         press(app.buttons["Review one by one"].firstMatch, "Review one by one")
         XCTAssertTrue(place(1).waitForExistence(timeout: 5), "The review does not begin with the first request")
         photo("04d-review-first")
