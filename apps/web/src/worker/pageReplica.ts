@@ -3,11 +3,12 @@
 
 // Seiten-Repliken des StoreClient (client.ts). Eigene Datei: sie bringt den WorkspaceStore samt Schema mit, den der
 // Start nicht braucht; der Client lädt sie mit der ersten Seite.
-import { discardedRow, recordKey, setRowContentsLoader, WorkspaceStore, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
+import { compareStamps, discardedRow, recordKey, setRowContentsLoader, WorkspaceStore, ZERO_STAMP, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
 import type { StoreClient } from "./client.js";
 import { APART_TAKE_MS, type ApartEdit, type PageRecords, type Request } from "./protocol.js";
 import { recentPages } from "../shell/storage.js";
 import { withEdit } from "./apart.js";
+import { stampOf } from "./unsavedEdits.js";
 
 /** Speicher der Replik: lädt die Records der Seite, schreibt nichts (der Worker speichert). */
 class ReplicaPersistence implements Persistence {
@@ -175,7 +176,13 @@ export class PageReplica {
       return WorkspaceStore.sameContent(this.store.record(key), r);
     });
     const del = deletions.filter((k) => !this.inflight.has(k));
-    for (const r of take) this.baseline.set(recordKey(r), r);
+    for (const r of take) {
+      const key = recordKey(r), here = this.store.record(key);
+      // Ist die Fassung hier neuer, nimmt der Store diese nicht an. Dann bleibt auch der Ausgangsstand: Sonst nähme die
+      // nächste Änderung zurück, was hier nie zu sehen war.
+      if (here && !corrected?.includes(key) && compareStamps(stampOf(here) ?? ZERO_STAMP, stampOf(r) ?? ZERO_STAMP) > 0) continue;
+      this.baseline.set(key, r);
+    }
     for (const key of del) this.baseline.delete(key);
     if (take.length || del.length) this.store.applyRemote(take, del, undefined, corrected && new Set(corrected));
   }
