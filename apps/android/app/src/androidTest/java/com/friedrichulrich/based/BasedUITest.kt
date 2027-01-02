@@ -183,7 +183,7 @@ class BasedUITest {
     /** Android 12 to 14 may still have a web view that is too old. Then the app says so instead of showing nothing. */
     @Test fun webView() {
         launch(seed = false)
-        val version = androidx.webkit.WebViewCompat.getCurrentWebViewPackage(context)?.versionName
+        val version = webViewAgent(context)
         val asks = By.textStartsWith("Based needs a newer Android System WebView")
         if (drawsWorkspace(version)) {
             check(wait(id("start-begin"), 90) != null, "The workspace does not appear with web view $version")

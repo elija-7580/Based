@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       tests: { description: "Nur diese UI-Tests (z. B. chat mail), leer = alle", default: "", type: string }
-      api: { description: "Android-Stufe des Emulators (35 = Android 15, 34-ext12 = 14 mit neuer WebView, 31 = 12 …)", default: "35", type: string }
+      api: { description: "Android-Stufe des Emulators (35 = Android 15, 34-ext12 = 14, 31 = 12 …; unter 35 ist die WebView zu alt, dort nur tests=webView)", default: "35", type: string }
 
 permissions:
   contents: write # Bilder und Protokoll nach ci-logs
@@ -124,4 +124,7 @@ jobs:
         with: { name: "android-${{ matrix.look }}", path: /tmp/out }
       - name: Bilder und Protokoll
         if: always()
-        run: bash scripts/publish-logs.sh "branch-${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}/android/${{ inputs.api && inputs.api != '35' && format('api-{0}-', inputs.api) || '' }}${{ matrix.look }}"
+        env: { API: "${{ inputs.api }}", LOOK: "${{ matrix.look }}" }
+        run: |
+          case "$API" in "" | 35) folder="$LOOK" ;; *) folder="api-$API-$LOOK" ;; esac
+          bash scripts/publish-logs.sh "branch-${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}/android/$folder"

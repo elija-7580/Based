@@ -5,6 +5,8 @@ package com.friedrichulrich.based
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
+import android.util.Log
+import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
@@ -38,8 +40,14 @@ val JsonElement?.int: Int? get() = (this as? JsonPrimitive)?.intOrNull
 /** The workspace asks for what is open with `:popover-open`, which came with this version. Before it nothing would appear, and nobody would say why. */
 private const val LEAST_WEBVIEW = 114
 
-/** Whether a web view of this version can show the workspace. One that counts differently gets to try. */
-fun drawsWorkspace(version: String?): Boolean = (version?.substringBefore('.')?.toIntOrNull() ?: LEAST_WEBVIEW) >= LEAST_WEBVIEW
+private val CHROMIUM = Regex("""Chrome/(\d+)""")
+
+/** Whether the web view that calls itself `agent` can show the workspace. The version of its package says nothing: Huawei counts its
+ *  own, 14.0.2.309 may be Chromium 114. One that doesn't name its Chromium gets to try. */
+fun drawsWorkspace(agent: String?): Boolean = (agent?.let(CHROMIUM::find)?.groupValues?.get(1)?.toIntOrNull() ?: LEAST_WEBVIEW) >= LEAST_WEBVIEW
+
+/** What the web view of this device calls itself. Null where it can't be asked, for example while it is being updated. */
+fun webViewAgent(context: Context): String? = try { WebSettings.getDefaultUserAgent(context) } catch (error: RuntimeException) { Log.w("Based", "The web view does not say what it is", error); null }
 
 /**
  * The only way between the workspace and the app. The web part talks to `window.webkit.messageHandlers`, as it does on the
@@ -55,7 +63,7 @@ class Bridge(private val receive: (to: String, body: JsonObject, reply: (Any?, S
 
     companion object {
         fun supported(context: Context): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
-            drawsWorkspace(WebViewCompat.getCurrentWebViewPackage(context)?.versionName)
+            drawsWorkspace(webViewAgent(context))
     }
 
     @SuppressLint("RequiresFeature")

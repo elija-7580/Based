@@ -59,9 +59,11 @@ die Änderung auch auf einem zweiten Gerät ankommt, ist separat im gekoppelten 
 Der Workflow `android` baut bei Pull Requests, die `apps/android` ändern, und bedient die App im Emulator hell und dunkel.
 Auf einem Branch ohne Pull Request startet man ihn von Hand („Run workflow“).
 Der Emulator hat dort Android 15. Ältere Stufen startet man von Hand, zum Beispiel Android 14:
-`gh workflow run android.yml --ref <branch> -f api=34-ext12`. Die Bilder liegen dann unter `api-34-ext12-light` und
-`api-34-ext12-dark`. Die WebView aktualisiert sich im Emulator nicht: `34` bringt 113 mit, `31` bringt 91 mit. Dort
-läuft nur der Test `webView`, der den Hinweis auf die zu alte WebView prüft.
+`gh workflow run android.yml --ref <branch> -f api=34-ext12 -f tests=webView`. Die Bilder liegen dann unter `api-34-ext12-light` und
+`api-34-ext12-dark`. Die WebView aktualisiert sich im Emulator nicht: `34` bringt 113 mit, `31` bringt 91 mit, und
+auch `34-ext12` liegt noch unter den nötigen 114. Auf allen dreien läuft nur der Test `webView`, der den Hinweis auf die
+zu alte WebView prüft. Den Arbeitsbereich selbst belegt der Emulator erst ab Android 15. Die App liest die
+Chromium-Version aus dem User-Agent, nicht aus der Paketversion: Huawei zählt seine WebView eigenständig.
 
 Die Testversion heißt `com.friedrichulrich.based.next.test`. Ohne eigenen Schlüssel (`BASED_ANDROID_KEYSTORE`,
 `BASED_ANDROID_PASSWORD`, `BASED_ANDROID_ALIAS`) signiert der Debug-Schlüssel des jeweiligen Rechners. Eine neue Version
