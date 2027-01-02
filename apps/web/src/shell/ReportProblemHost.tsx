@@ -12,7 +12,7 @@ const isOpen = () => reportUI.get().phase !== "idle";
 /** „Report a problem“ hängt immer mit in der Hülle. Fehlt sein Code, stört das erst, wenn jemand den Dialog öffnet. */
 export function ReportProblemHost({ onOpenDiagnostics }: { onOpenDiagnostics: () => void }) {
   const open = useSyncExternalStore(reportUI.subscribe, isOpen);
-  return <ViewBoundary area="ReportProblemDialog" quiet={!open} reset={open} close={closeReport}>
+  return <ViewBoundary area="ReportProblemDialog" quiet={!open} reset={open} close={closeReport} noReport>
     <Suspense fallback={open ? <PartLoading /> : null}><ReportProblemDialog onOpenDiagnostics={onOpenDiagnostics} /></Suspense>
   </ViewBoundary>;
 }

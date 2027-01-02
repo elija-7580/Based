@@ -142,13 +142,18 @@ test("antwortet niemand, kommt nach zwei Zeitgrenzen die Fehlerseite, und eine s
 });
 
 test("ohne Netz nennt die Fehlerseite das als Ursache, bei einem Absturz nicht", async () => {
-  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   const Lost = part<{ name: string }>(async () => { throw new Error("offline"); });
   const Crash = ({ name }: { name: string }): React.JSX.Element => { throw new Error(name); };
   const host = document.createElement("main");
   const root = createRoot(host);
   root.render(<ViewBoundary area="Test"><Suspense fallback="wait"><Lost name="a" /></Suspense></ViewBoundary>);
   await vi.waitFor(() => expect(host.textContent).toContain("You’re offline"));
+  // Zurück im Netz klingt die Meldung nicht schlimmer als vorher.
+  online.mockReturnValue(true);
+  window.dispatchEvent(new Event("online"));
+  await vi.waitFor(() => expect(host.textContent).toContain("You’re back online"));
+  expect(host.textContent).not.toContain("Something went wrong");
   root.render(<ViewBoundary key="crash" area="Test"><Crash name="a" /></ViewBoundary>);
   await vi.waitFor(() => expect(host.textContent).toContain("Something went wrong"));
   root.unmount();

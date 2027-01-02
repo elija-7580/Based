@@ -854,16 +854,17 @@ export function App({ client, history }: { client: StoreClient; history: History
       {live("goneOnServer", ({ status }) => <GoneOnServerDialog client={client} status={status} onOpen={(id) => navigate({ name: "page", id })} />)}
       {captureOpen ? <CaptureDialog client={client} onClose={(id) => { setCaptureOpen(false); if (id) navigate({ name: "notifications" }); }} /> : null}
       <Shown when={palette}>{() => <NewPalette commands={commands} onClose={() => setPalette(false)} />}</Shown>
-      {devView ? <DevOverlay /> : null}
+      {devView ? <DevOverlay onClose={() => devViewPref.set(false)} /> : null}
       <Shown when={sheet}>{() => <ShortcutSheet ai={ai} commands={commands} onClose={() => setSheet(false)} />}</Shown>
       <ShortcutHud ai={ai} commands={commands} />
+      <div className="shell-cards" />
       <ReportProblemHost onOpenDiagnostics={() => history.navigate({ name: "settings", page: "diagnostics" })} />
       <PageUndo client={client} onOpenPage={openPage} />
       <CopyNote />
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage}
         // Aus dem Schritt „context“ geöffnet, geht der Einstieg danach weiter; er endet nur mit der Wahl am Ende.
         onImported={welcome && (welcome.step ?? "start") === "start" ? () => { void client.command({ op: "addWelcomeGuides", parent: welcome.page }).catch(() => undefined); firstRun.done(); firstDays.start(); } : undefined} /> : null}
-      {filingOpen && !isGuest() ? <IdeaFilingHost client={client} /> : null}
+      {filingOpen && !isGuest() ? <IdeaFilingHost client={client} onClose={ideaFiling.close} /> : null}
       {pick ? live("pick", ({ titles, outline }) => <QuickFind client={client} titles={titles} outline={outline} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} />) : null}
       <Shown when={quickFind}>{() => live("quickFind", (state) => <QuickFind desktop={!phone} places={phone && !guest ? phonePlaces(phoneNavigation({ ai, advanced: appearance.agentDetails }, phoneShortcut.get()).places, homePage, state.titles) : undefined} client={client} titles={state.titles} outline={state.outline} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)}
         // Gast-Tab: die Suche findet nur die geteilten Seiten – keine Befehle, keine anderen Dinge des Workspace.

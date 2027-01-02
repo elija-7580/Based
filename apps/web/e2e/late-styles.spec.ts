@@ -205,7 +205,7 @@ test("ein hängender Dialog zeigt nach dem Öffnen einen Ladehinweis, vorher nic
   await page.route(/\/assets\/ReportProblem-[^/]*\.js/, () => undefined);
   await page.goto("/#trash");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  const waiting = page.locator(".shell > .part-loading");
+  const waiting = page.locator(".shell-cards > .part-loading, .shell > .part-loading");
   await expect(waiting).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+Shift+b");
   await expect.poll(() => waiting.evaluate((e) => getComputedStyle(e, "::after").opacity)).toBe("1");
@@ -213,3 +213,44 @@ test("ein hängender Dialog zeigt nach dem Öffnen einen Ladehinweis, vorher nic
   // Nur der Hinweis liegt über der Ansicht.
   await expect(page.getByRole("main").getByRole("heading", { name: "Trash" }).first()).toBeVisible();
 });
+
+/** ⌘K → „Set up idea filing“, dessen Code nicht ankommt. */
+async function openFiling(page: Page) {
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByLabel("Search pages").fill("file ideas");
+  await page.getByTestId("qf-command").filter({ hasText: "Set up idea filing" }).click();
+}
+const apart = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
+  a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+
+for (const width of [1280, 900]) {
+  test(`Karten neben der Ansicht lassen den Chat frei, stehen gestapelt und gehen zu (${width})`, async ({ page }) => {
+    await page.route(/\/assets\/(FilingDialog|ReportProblem)-[^/]*\.js/, (route) => route.abort());
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/#trash");
+    await expect(page.getByTestId("agent-button")).toBeVisible();
+    await openFiling(page);
+    const cards = page.getByTestId("view-error");
+    await expect(cards).toHaveCount(1);
+    await page.keyboard.press("ControlOrMeta+j");
+    const field = page.getByTestId("chat-dock").getByLabel("Ask Based");
+    await expect(field).toBeVisible();
+    const dock = (await page.getByTestId("chat-dock").boundingBox())!;
+    expect(apart((await cards.boundingBox())!, dock)).toBe(true);
+    await page.keyboard.press("ControlOrMeta+Shift+b");
+    await expect(cards).toHaveCount(2);
+    const [first, second] = [(await cards.nth(0).boundingBox())!, (await cards.nth(1).boundingBox())!];
+    expect(apart(first, second)).toBe(true);
+    for (const card of [first, second]) {
+      expect(card.x).toBeGreaterThanOrEqual(0);
+      expect(card.y).toBeGreaterThanOrEqual(0);
+      expect(apart(card, dock)).toBe(true);
+    }
+    // Die Meldung des Berichtsdialogs bietet nicht an, sich selbst zu melden.
+    await expect(cards.getByRole("button", { name: "Report" })).toHaveCount(1);
+    await cards.first().getByRole("button", { name: "Close" }).click();
+    await expect(cards).toHaveCount(1);
+    await cards.first().getByRole("button", { name: "Close" }).click();
+    await expect(cards).toHaveCount(0);
+  });
+}

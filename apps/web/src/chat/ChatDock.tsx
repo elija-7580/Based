@@ -160,7 +160,8 @@ function ChatDockContent({ client, history, route, homePage }: { client: StoreCl
     if (!floating) return;
     const onDown = (e: PointerEvent) => {
       const t = e.target as Element | null;
-      if (t?.closest(".chat-dock, [data-testid=topbar-ai], [role=menu], [role=dialog], [role=listbox]")) return;
+      // Eine Karte der Hülle rückte beim Schließen unter dem Zeiger weg, und ihr Knopf bekäme den Klick nicht.
+      if (t?.closest(".chat-dock, .shell-cards, [data-testid=topbar-ai], [role=menu], [role=dialog], [role=listbox]")) return;
       setOpenSaved(false);
     };
     const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !composing(e) && !openOverlay(document, "[role=menu], [role=dialog]")) setOpenSaved(false); };
@@ -187,6 +188,14 @@ function ChatDockContent({ client, history, route, homePage }: { client: StoreCl
     root.dataset.agentButton = "";
     return () => { delete root.dataset.agentButton; };
   }, [onPage, phone]);
+
+  // Karten der Hülle stehen links vom offenen Panel statt über dem Eingabefeld (`.shell-cards`, styles.css).
+  useLayoutEffect(() => {
+    if (!open || onPage || phone) return;
+    const { style } = document.documentElement;
+    style.setProperty("--chat-space", `${shown}px`);
+    return () => { style.removeProperty("--chat-space"); };
+  }, [open, onPage, phone, shown]);
 
   if (onPage || phone) return null;
   // Geschlossen steht an seiner Stelle der Knopf zum Hauptagenten, auf jeder Seite (Elijá, 28.12.2026).

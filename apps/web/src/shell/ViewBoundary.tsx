@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { Component, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { Component, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { BasedButton } from "@based/ui/astryx";
+import { useBeside } from "./beside.js";
 import { backgroundRetry, type BackgroundRetry } from "./backgroundRetry.js";
 import { diagnosticsLog } from "./diagnostics.js";
 import { PartLoadError } from "./lateView.js";
@@ -15,6 +16,8 @@ interface Props {
   /** Niemand hat diesen Teil geöffnet: Scheitert er, steht `idle` da (sonst nichts), und er versucht es von selbst wieder. */
   quiet?: boolean | undefined;
   idle?: ReactNode;
+  /** Der Berichtsdialog selbst: Aus seiner Meldung heraus gibt es nichts zu melden. */
+  noReport?: boolean;
 }
 interface State { failed: { load?: PartLoadError } | undefined }
 
@@ -68,7 +71,7 @@ export class ViewBoundary extends Component<Props, State> {
     const { failed } = this.state;
     if (!failed) return this.props.children;
     if (this.props.quiet) return this.props.idle ?? null;
-    return <ViewFailure loading={!!failed.load} reload={this.restart} close={this.props.close} />;
+    return <ViewFailure loading={!!failed.load} reload={this.restart} close={this.props.close} report={!this.props.noReport} />;
   }
 }
 
@@ -78,19 +81,24 @@ function subscribeNetwork(fn: () => void): () => void {
   return () => { window.removeEventListener("online", fn); window.removeEventListener("offline", fn); };
 }
 
-function ViewFailure({ loading, reload, close }: { loading: boolean; reload: () => void; close: (() => void) | undefined }) {
+function ViewFailure({ loading, reload, close, report }: { loading: boolean; reload: () => void; close: (() => void) | undefined; report: boolean }) {
   const away = useSyncExternalStore(subscribeNetwork, () => navigator.onLine === false, () => false);
-  const offline = loading && away;
-  return (
-    <section className="view-error" role="alert" data-testid="view-error">
-      <h2 className="t-section">{offline ? "You’re offline" : "Something went wrong"}</h2>
-      <p className="t-desc">{offline ? "Reconnect, then reload this view. The rest of Based keeps working." : "Only this view stopped. The rest of Based keeps working."}</p>
+  const [missed, setMissed] = useState(false);
+  useEffect(() => { if (loading && away) setMissed(true); }, [loading, away]);
+  const [title, text] = !loading || !(away || missed) ? ["Something went wrong", "Only this view stopped. The rest of Based keeps working."]
+    : away ? ["You’re offline", "Reconnect, then reload this view. The rest of Based keeps working."]
+    : ["You’re back online", "Reload this view to open it."];
+  const { ref, place } = useBeside();
+  return place(
+    <section ref={ref} className="view-error" role="alert" data-testid="view-error">
+      <h2 className="t-section">{title}</h2>
+      <p className="t-desc">{text}</p>
       <div className="view-error-actions">
         <BasedButton label="Reload this view" onClick={reload} />
-        <BasedButton label="Report" variant="ghost" onClick={() => void import("./reportUI.js").then(m => m.startReport())} />
+        {report && <BasedButton label="Report" variant="ghost" onClick={() => void import("./reportUI.js").then(m => m.startReport())} />}
         {close && <BasedButton label="Close" variant="ghost" onClick={close} />}
       </div>
-    </section>
+    </section>,
   );
 }
 

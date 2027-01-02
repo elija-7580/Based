@@ -4,7 +4,8 @@
 // Nachgeladene Teile der Oberfläche. Anders als bei `lazy` allein zeichnet ein schon geladener Teil sofort (kein
 // Zwischenbild), und er lässt sich vorab holen (`preload`). Der Kern steht in lateView.tsx, samt der Regel, wann ein
 // gescheiterter Teil neu lädt.
-import { Suspense, type ComponentType, type ReactNode } from "react";
+import { Suspense, type ComponentType, type ReactNode, type RefObject } from "react";
+import { useBeside } from "./beside.js";
 import { lateView, type LateView } from "./lateView.js";
 import { ViewBoundary } from "./ViewBoundary.js";
 
@@ -14,7 +15,10 @@ export type Part<P> = LateView<P>;
 export const part = lateView;
 
 /** Dauert das Laden, steht nach kurzer Zeit „Opening…“ da (styles.css). */
-export const PartLoading = () => <div className="part-loading" role="status" aria-label="Loading" />;
+export function PartLoading() {
+  const { ref, place } = useBeside();
+  return place(<div ref={ref as RefObject<HTMLDivElement | null>} className="part-loading" role="status" aria-label="Loading" />);
+}
 
 /** Dialoge und Teile neben oder in der Ansicht: Ein Fehler trifft nur diesen Teil. `waiting` steht da, solange er lädt. */
 export function sidePart<P extends object>(area: string, load: () => Promise<ComponentType<P>>, waiting: ReactNode = <PartLoading />): Part<P> {
