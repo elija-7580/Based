@@ -344,6 +344,7 @@ Code: `packages/core/src/interop/reimport-merge.ts`, Tests: `packages/core/test/
 | `importFingerprint` | Ansicht | Hash ihres Inhalts nach dem Import, ohne Zeiten, Stempel und `sortKey` (gleicher Name wie am Block, eigene Berechnung) |
 | `importViews` | Block der Datenbank | `ids`: `viewIDs` der Quelle; `sortKeys`: Ansicht → Sortierschlüssel der Quelle, auch für Widgets und für in Based gelöschte Ansichten |
 | `importSource` | Zeile mit abgeleiteter Kennung | Notion-ID ihrer Seite, wenn erst ein späterer Export die Seite mitbrachte. Die Zeile behält ihre Kennung; der nächste Import findet sie über dieses Feld auch nach einer Umbenennung (GitHub #622) |
+| `importSource` | Datenbank (bei Spalten als Records: am Kern) | Kennung, unter der der Export sie führt, wenn sie in Based unter einer früheren steht. Der nächste Import erkennt sie daran, auch wenn sich Name, Platz und Zeilen geändert haben (GitHub #622) |
 | `importedTemplates` (seit 01.01.2027) | Datenbank (bei Spalten als Records: am Kern) | `ids`: je importierte Vorlagen, auch in Based gelöschte; `default`: Standardvorlage der Quelle, `null` = keine, fehlt = nicht festzustellen |
 
 - **Based gewinnt:** Weicht ein Feld einer Spalte vom gemerkten Stand ab, bleibt es (Name, Typ, Formel, Relation, Optionen
