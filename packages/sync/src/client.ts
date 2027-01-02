@@ -871,7 +871,10 @@ export class SyncClient {
     if (this.arrivals.begin()) this.opts.onArriving?.();
   }
 
-  /** Die Seite kam in diesem Abgleich neu an, und von ihrem Text ist hier noch nichts. Eine leere Seite ist etwas anderes. */
+  /**
+   * Die Seite kam in diesem Abgleich neu an oder wurde durch ihn leer, und von ihrem (neuen) Text ist hier noch nichts.
+   * Eine hier geleerte Seite ist etwas anderes.
+   */
   textArriving(page: string): boolean {
     return this.store.blocks.has(page) && !this.complete.has(page) && this.arrivals.waits(page) && this.store.children("b:" + page).length === 0;
   }
@@ -1224,7 +1227,8 @@ export class SyncClient {
       const refused = new Set([...rejected].filter((k) => !restamped.includes(k)));
       if (refused.size > 0) this.opts.onRefused?.(refused, new Set(newer.map(recordKey)));
       // Neuere Server-Kopien gewinnen; was der Server gelöscht hält (neuerer Tombstone), wird auch hier gelöscht.
-      if (newer.length > 0 || deleted.keys.length > 0) this.store.applyRemote(newer, deleted.keys, deleted.stamps, rejected);
+      // Ohne `newer`: Ob zu einer Seite, die so zurückkommt, noch Text folgt oder er mitgelöscht ist, sagt die Antwort nicht.
+      if (newer.length > 0 || deleted.keys.length > 0) this.arrivals.applying([], () => this.store.applyRemote(newer, deleted.keys, deleted.stamps, rejected), undefined, deleted.keys);
       result.pushed += records.length + deletions.length - unread.size;
       return [...unread];
     };
@@ -1469,7 +1473,7 @@ export class SyncClient {
         const here = records;
         records = this.mergeIncoming(records, page);
         // Angekommenes wird als nicht-lokal geloggt und deshalb nie zurückgepusht.
-        this.arrivals.applying(records, () => this.store.applyRemote(records, removed, deletions.stamps));
+        this.arrivals.applying(records, () => this.store.applyRemote(records, removed, deletions.stamps), undefined, removed);
         if (this.gone.size > 0) this.backOnServer(here);
         for (const c of orphanCandidates(this.store, here, removed)) candidates.push(c);
       }

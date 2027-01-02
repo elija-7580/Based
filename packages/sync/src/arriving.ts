@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Ein Abgleich kommt in mehreren Teilen: Welche leeren Seiten warten noch auf ihren Text? Nur solche, die in diesem
-// Abgleich vom Server neu ankamen. Ihre Kennungen stehen in der Datei, geschrieben in derselben Transaktion wie die
-// Records selbst. Aus Stempeln, Zeiten oder dem Change-Log lässt es sich nicht ablesen: Eine eigene leere Seite kann
-// alt datiert sein, und eine ältere umbenannt werden.
+// Abgleich vom Server neu ankamen oder durch ihn leer wurden (der neue Text kann noch folgen). Ihre Kennungen stehen in
+// der Datei, geschrieben in derselben Transaktion wie die Records selbst. Aus Stempeln, Zeiten oder dem Change-Log lässt
+// es sich nicht ablesen: Eine eigene leere Seite kann alt datiert sein, und eine ältere umbenannt werden.
 import type { RecordKeyString, WireRecord, WorkspaceStore } from "@based/core";
 import type { SqlitePersistence } from "./persistence.js";
 
@@ -16,7 +16,7 @@ const ARRIVED_PREFIX = "sync.v2.arrived.";
 interface Step {
   /** Zu welchem Abgleich (`ARRIVING_KEY`) das gehört. Passt es nicht, hat eine ältere Version ihn beendet. */
   of: string;
-  /** Neu angekommen, ohne Text. */
+  /** Neu angekommen, ohne Text. Oder der Server hat ihren Inhalt gelöscht, und der neue kann noch kommen. */
   wait?: string[];
   /** Ihr Text ist angekommen, oder die Seite ist gelöscht. */
   done?: string[];
@@ -26,6 +26,8 @@ export class ArrivingPages {
   private loaded: { of: string; waiting: Set<string>; next: number } | undefined;
   /** Seiten, die der Server gerade bringt und die es hier noch nicht gab. */
   private fresh: ReadonlySet<string> | undefined;
+  /** Worin die Blöcke liegen, die der Server gerade löscht. */
+  private cleared: ReadonlySet<string> = new Set();
   private staged: Step | undefined;
 
   constructor(private readonly store: WorkspaceStore, private readonly persistence: SqlitePersistence) {
@@ -57,9 +59,15 @@ export class ArrivingPages {
     this.loaded = undefined;
   }
 
-  /** `apply` übernimmt `records` vom Server. `whole`: Diese Seite ist mit allem darin, auch wenn das nichts ist. */
-  applying(records: readonly WireRecord[], apply: () => void, whole?: string): void {
+  /** `apply` übernimmt `records` und `removed` vom Server. `whole`: Diese Seite ist mit allem darin, auch wenn das nichts ist. */
+  applying(records: readonly WireRecord[], apply: () => void, whole?: string, removed: readonly RecordKeyString[] = []): void {
     if (!this.active) return apply();
+    const going = blockIDs(removed);
+    this.store.prefetchBlocks(going);
+    this.cleared = new Set(going.flatMap((id) => {
+      const parent = this.store.blocks.peek(id)?.parent;
+      return parent?.startsWith("b:") ? [parent.slice(2)] : [];
+    }));
     const withText = textParents(records);
     this.fresh = new Set(records.flatMap((r) => {
       if (r.kind !== "block" || r.data.type !== "page" || r.data.id === whole || withText.has(r.data.id) || this.store.blocks.get(r.data.id)?.type === "page") return [];
@@ -71,6 +79,7 @@ export class ArrivingPages {
       apply();
     } finally {
       this.fresh = this.whole = undefined;
+      this.cleared = new Set();
     }
   }
   private whole: string | undefined;
@@ -108,9 +117,10 @@ export class ArrivingPages {
     if (!fresh && !deletions.length) return undefined;
     const s = this.state();
     if (!s) return undefined;
-    const wait = fresh ? upserts.flatMap((r) => (r.kind === "block" && fresh.has(r.data.id) ? [r.data.id] : [])) : [];
-    const gone = deletions.flatMap((k) => (k.startsWith("block:") ? [k.slice(6)] : []));
-    const done = [...new Set([...gone, ...(fresh ? [...textParents(upserts), ...(this.whole ? [this.whole] : [])] : [])])].filter((id) => s.waiting.has(id));
+    // Der Speicher ist hier schon auf dem neuen Stand: Ist vom Inhalt noch etwas da oder kam neuer mit, fehlt nichts.
+    const emptied = (id: string) => !s.waiting.has(id) && this.store.blocks.get(id)?.type === "page" && !this.store.children("b:" + id).length;
+    const wait = fresh ? [...upserts.flatMap((r) => (r.kind === "block" && fresh.has(r.data.id) ? [r.data.id] : [])), ...[...this.cleared].filter(emptied)] : [];
+    const done = [...new Set([...blockIDs(deletions), ...(fresh ? [...textParents(upserts), ...(this.whole ? [this.whole] : [])] : [])])].filter((id) => s.waiting.has(id));
     if (wait.length + done.length === 0) return undefined;
     this.staged = { of: s.of, ...(wait.length ? { wait } : {}), ...(done.length ? { done } : {}) };
     return [ARRIVED_PREFIX + s.next, JSON.stringify(this.staged)];
@@ -125,6 +135,8 @@ export class ArrivingPages {
     for (const id of staged.done ?? []) loaded.waiting.delete(id);
   }
 }
+
+const blockIDs = (keys: readonly RecordKeyString[]): string[] => keys.flatMap((k) => (k.startsWith("block:") ? [k.slice(6)] : []));
 
 /** Seiten, von deren Inhalt etwas dabei ist. Unterseiten zählen nicht: Die Gliederung bringt sie ohne den Text. */
 function textParents(records: readonly WireRecord[]): Set<string> {

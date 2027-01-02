@@ -562,6 +562,11 @@ Zeilen, die in diesem Abgleich neu und ohne Text ankamen, `done` solche, deren T
 Text. Am Ende des Abgleichs entfallen alle Werte, auch solche, die eine ältere Version liegen ließ. Ältere Versionen lesen
 sie nicht. Was eine ältere Version angewendet hat, steht nicht darin: Diese Seiten sehen leer aus, bis ihr Text kommt.
 
+Seit dem 02.01.2027 nennt `wait` auch Seiten und Zeilen, deren letzter Block in diesem Abgleich durch eine Löschung vom
+Server wegfiel (#958). Wird ein ganzer Text ersetzt, kommt die Löschung des alten oft vor dem neuen an. Form, Schlüssel und
+Ende der Werte bleiben gleich. Versionen vom 01.01.2027 lesen solche Einträge richtig, schreiben sie aber nicht. Kein Record
+und keine Tabelle ändert sich, keine Migration.
+
 ### 02.01.2027 · Neuester Stempel aller Löschungen
 
 Der `meta`-Wert `clock.deletions` der lokalen Datei hält fest, bis wohin das Change-Log nach Löschungen durchgesehen ist
