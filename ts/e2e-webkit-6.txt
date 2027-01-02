@@ -1,61 +1,61 @@
-success 4f4864faa399878dd77ebfbae3305633ff240a84
-  ✓  212 [webkit] › e2e/sidebar-multi.spec.ts:82:1 › Sammelmenü am unteren Rand (900 × 600) bleibt im Fenster (3.4s)
-  ✓  214 [webkit] › e2e/sidebar-multi.spec.ts:118:1 › Zugeklappt heißt nicht mehr gewählt, und ein unverändertes Umbenennen schreibt nichts zurück (3.2s)
-  ✓  213 [webkit] › e2e/screen-keys.spec.ts:312:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) (5.6s)
-  ✓  215 [webkit] › e2e/sidebar-scroll.spec.ts:10:1 › @smoke Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile bleibt unter der Maus (2.5s)
-(node:22328) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+failure 8f016803e7465dc48659a9ae5e4b880f9d9d6f34
+  -  283 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  284 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  285 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  286 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  287 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  288 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  289 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  290 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  291 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  292 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  293 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  294 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+(node:26697) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  216 [webkit] › e2e/screen-keys.spec.ts:85:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (dark) (4.1s)
-{"t":"2027-01-02T11:03:16.428Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
-  ✓  217 [webkit] › e2e/tailnet.spec.ts:39:1 › BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes Token), widerrufen (5.9s)
-  ✓  218 [webkit] › e2e/screen-keys.spec.ts:155:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (dark) (5.4s)
-  ✓  219 [webkit] › e2e/tailnet.spec.ts:116:1 › Device pairing belongs to Settings and returns to the same place (4.0s)
-  ✓  220 [webkit] › e2e/screen-keys.spec.ts:256:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (dark) (3.6s)
-  ✓  221 [webkit] › e2e/tailnet.spec.ts:144:1 › The pairing code stays in view when rows above it arrive late (4.1s)
-  ✓  222 [webkit] › e2e/screen-keys.spec.ts:312:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) (5.5s)
-  ✓  224 [webkit] › e2e/templates.spec.ts:36:1 › Vorlage ansehen und anlegen: Vorschau zeigt den Inhalt, „Use template“ öffnet die neue Seite (2.9s)
-  ✓  225 [webkit] › e2e/templates.spec.ts:48:1 › Suche und Gruppen: nichts gefunden nennt den Text, „Clear search“ bringt alles zurück (2.4s)
-  ✓  223 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 390 (9.0s)
-  ✓  226 [webkit] › e2e/templates.spec.ts:63:1 › Tastatur: Pfeile gehen über das Raster, Enter öffnet, Esc führt zur Karte zurück (2.5s)
-  ✓  228 [webkit] › e2e/templates.spec.ts:82:1 › Eigene Seite als Vorlage: speichern, umbenennen, benutzen, löschen und zurückholen (6.2s)
-  ✓  227 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 430 (9.8s)
-  ✓  230 [webkit] › e2e/tailnet.spec.ts:255:1 › Sync opens the local workspace and its matching AI app setup without copying credentials (2.8s)
-  ✓  229 [webkit] › e2e/templates.spec.ts:114:1 › Weitergeben: Vorlage als Datei sichern und in einem anderen Workspace hinzufügen (7.1s)
-  ✓  231 [webkit] › e2e/tailnet.spec.ts:274:1 › Pasting a pairing link accepts only invitations and still requires review (2.6s)
-  ✓  233 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (3.7s)
-  ✓  234 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (2.9s)
-  ✓  232 [webkit] › e2e/templates.spec.ts:139:3 › Nichts läuft über oder wird abgeschnitten, in drei Größen, light (9.2s)
-  ✓  235 [webkit] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (2.5s)
-  ✓  237 [webkit] › e2e/today.spec.ts:24:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (3.4s)
-  ✓  238 [webkit] › e2e/today.spec.ts:43:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (3.6s)
-  ✓  236 [webkit] › e2e/templates.spec.ts:139:3 › Nichts läuft über oder wird abgeschnitten, in drei Größen, dark (8.4s)
-  ✓  240 [webkit] › e2e/templates.spec.ts:161:1 › Am Telefon: eine Spalte oder zwei, die Vorschau ersetzt die Karten (2.3s)
-  ✓  239 [webkit] › e2e/today.spec.ts:93:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (3.5s)
-(node:24442) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  242 [webkit] › e2e/today.spec.ts:118:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (2.8s)
-  ✓  243 [webkit] › e2e/today.spec.ts:150:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (4.2s)
-  ✓  244 [webkit] › e2e/today.spec.ts:182:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (2.9s)
-  ✓  245 [webkit] › e2e/today.spec.ts:197:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (2.4s)
-(node:24978) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-(node:25129) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-{"t":"2027-01-02T11:04:33.665Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mail/v1/wait","attempts":1}
-{"t":"2027-01-02T11:04:34.551Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
-  ✓  246 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (12.0s)
-(node:25258) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-(node:25338) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  247 [webkit] › e2e/verbindungen-abnahme.spec.ts:183:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (9.2s)
-{"t":"2027-01-02T11:04:46.355Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  248 [webkit] › e2e/verbindungen-abnahme.spec.ts:248:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (2.8s)
-(node:25601) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-(node:25978) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  241 [webkit] › e2e/two-devices.spec.ts:137:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.1m)
+  ✓  237 [webkit] › e2e/two-devices.spec.ts:137:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.5m)
 
-  4 skipped
-  244 passed (10.8m)
+
+  1) [webkit] › e2e/drive.spec.ts:638:1 › viele Dateien: Rollen und Tasten erreichen jede Zeile, ohne dass alle im DOM stehen 
+
+    Error: Test timeout of 30000ms exceeded
+
+      656 |   for (let i = 1; i <= 12; i++) {
+      657 |     await page.mouse.wheel(0, 1300);
+    > 658 |     await expect.poll(moved).toBe(1300 * i);
+          |                              ^
+      659 |     await expect.poll(() => page.evaluate(() => [200, 400, 600].every((y) => { const r = document.querySelector("[data-testid=drive-rows]")!.getBoundingClientRect(); return y < r.top || y > r.bottom || !!document.elementFromPoint(r.left + 200, y)?.closest("[data-drive-row]"); }))).toBe(true);
+      660 |   }
+      661 |   await page.mouse.wheel(0, 4000);
+        at /home/runner/work/Based/Based/apps/web/e2e/drive.spec.ts:658:30
+
+    Error Context: test-results/drive-viele-Dateien-Rollen-9cb29-hne-dass-alle-im-DOM-stehen-webkit/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 15600
+    Received: 14333
+
+    Call Log:
+    - Test timeout of 30000ms exceeded
+
+      656 |   for (let i = 1; i <= 12; i++) {
+      657 |     await page.mouse.wheel(0, 1300);
+    > 658 |     await expect.poll(moved).toBe(1300 * i);
+          |                              ^
+      659 |     await expect.poll(() => page.evaluate(() => [200, 400, 600].every((y) => { const r = document.querySelector("[data-testid=drive-rows]")!.getBoundingClientRect(); return y < r.top || y > r.bottom || !!document.elementFromPoint(r.left + 200, y)?.closest("[data-drive-row]"); }))).toBe(true);
+      660 |   }
+      661 |   await page.mouse.wheel(0, 4000);
+        at /home/runner/work/Based/Based/apps/web/e2e/drive.spec.ts:658:30
+
+    Error Context: test-results/drive-viele-Dateien-Rollen-9cb29-hne-dass-alle-im-DOM-stehen-webkit-retry1/error-context.md
+
+  1 failed
+    [webkit] › e2e/drive.spec.ts:638:1 › viele Dateien: Rollen und Tasten erreichen jede Zeile, ohne dass alle im DOM stehen 
+  54 skipped
+  238 passed (15.7m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --workers=2 --grep-invert @perf /e2e/daily-flows\.spec\.ts$ /e2e/drive\.spec\.ts$ /e2e/home\.spec\.ts$ /e2e/editor-notion\.spec\.ts$ /e2e/two-devices\.spec\.ts$ /e2e/a11y\.spec\.ts$ /e2e/buchung-abnahme\.spec\.ts$ /e2e/contacts-sales\.spec\.ts$ /e2e/tailnet\.spec\.ts$ /e2e/chat-journey\.spec\.ts$ /e2e/review-library\.spec\.ts$ /e2e/calls\.spec\.ts$ /e2e/templates\.spec\.ts$ /e2e/phone-writing\.spec\.ts$ /e2e/abnahme-datenbanken\.spec\.ts$ /e2e/verbindungen-abnahme\.spec\.ts$ /e2e/screen-keys\.spec\.ts$ /e2e/chat-project\.spec\.ts$ /e2e/admin\.spec\.ts$ /e2e/first-load\.spec\.ts$ /e2e/phone-native-talk\.spec\.ts$ /e2e/sweep\.spec\.ts$ /e2e/peek-resize\.spec\.ts$ /e2e/composer-context\.spec\.ts$ /e2e/area-column-head\.spec\.ts$ /e2e/phone-gestures\.spec\.ts$ /e2e/mail-saved\.spec\.ts$ /e2e/empty-page\.spec\.ts$ /e2e/notion-exit\.spec\.ts$ /e2e/agent-memory\.spec\.ts$ /e2e/ipad-touch\.spec\.ts$ /e2e/phase2\.spec\.ts$ /e2e/phone-page\.spec\.ts$ /e2e/mcp-rights\.spec\.ts$ /e2e/crm-native\.spec\.ts$ /e2e/semantic-search\.spec\.ts$ /e2e/old-webkit-esc\.spec\.ts$ /e2e/connected-link\.spec\.ts$ /e2e/task-tracker\.spec\.ts$ /e2e/plan-usage\.spec\.ts$ /e2e/server-change\.spec\.ts$
