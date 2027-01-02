@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Rechenregeln der Projektübersicht ohne React: Priorität und Zieltag einer Zeile, gespeicherte Ansichten und die
-// angehefteten Projekte von Home.
+// Rechenregeln der Projektübersicht ohne React: Priorität, Zieltag und Reihenfolge, sichtbare Angaben, gespeicherte
+// Ansichten und die angehefteten Projekte von Home.
 import { PROJECT_PRIORITY_LEVELS, type ProjectData, type ProjectPriorityLevel, type Rec } from "@based/brain";
 import type { SavedProjectView } from "../shell/storage.js";
 
@@ -37,10 +37,73 @@ export function targetMissed(project: Rec<ProjectData>, now: Date): boolean {
   return !!day && project.data.status !== "done" && day < today;
 }
 
-type ViewSettings = Omit<SavedProjectView, "name">;
+/**
+ * Reihenfolgen im Menü Sort. „priority“ hieß schon vor der Priorität eines Projekts so und ordnet weiter nach dem, was wartet
+ * oder läuft: gespeicherte Ansichten behalten damit ihre Folge. Eine unbekannte Kennung ordnet wie „priority“, auch in älteren Versionen.
+ */
+export const PROJECT_SORTS: readonly { id: string; label: string }[] = [
+  { id: "level", label: "Priority" }, { id: "priority", label: "Needs you first" }, { id: "target", label: "Target date" },
+  { id: "name", label: "Name A–Z" }, { id: "updated", label: "Recently changed" }, { id: "tasks", label: "Most open tasks" },
+];
+export const DEFAULT_SORT = "level";
+export const DEFAULT_SECONDARY = "priority";
+
+export interface SortableProject {
+  p: Rec<ProjectData>;
+  /** Was wartet, läuft oder ansteht (`ProjectBranch.priority`); kleiner heißt weiter oben. */
+  rank: number;
+}
+
+/** Erst die gewählte Reihenfolge, dann die gewählte zweite. Nur was danach noch gleich ist, entscheidet die Übersicht selbst. */
+export function compareProjects(sort: string, secondary: string, openTasks: (id: string) => number): (a: SortableProject, b: SortableProject) => number {
+  const by = (key: string, a: SortableProject, b: SortableProject): number => {
+    switch (key) {
+      case "level": return comparePriority(a.p.data.priority, b.p.data.priority);
+      case "target": return compareTarget(a.p.data.targetDay, b.p.data.targetDay);
+      case "name": return a.p.name.localeCompare(b.p.name);
+      case "updated": return b.p.updatedAt - a.p.updatedAt;
+      case "tasks": return openTasks(b.p.id) - openTasks(a.p.id);
+      default: return a.rank - b.rank;
+    }
+  };
+  return (a, b) => by(sort, a, b) || by(secondary, a, b) || by("priority", a, b) || by("updated", a, b) || by("name", a, b);
+}
+
+export type ProjectColumnID = "goal" | "next" | "people" | "tasks" | "status" | "priority" | "target" | "budget";
+export interface ProjectColumn { id: ProjectColumnID; label: string }
+/** Was eine Zeile neben dem Namen zeigen kann. Der Name steht immer da. */
+const PROJECT_COLUMNS: readonly ProjectColumn[] = [
+  { id: "goal", label: "Goal" }, { id: "next", label: "Next step" }, { id: "people", label: "People" }, { id: "tasks", label: "Progress" },
+  { id: "status", label: "Status" }, { id: "priority", label: "Priority" }, { id: "target", label: "Target date" }, { id: "budget", label: "Monthly budget" },
+];
+/** Die Listen sind einzeilig, und wo nach Status gruppiert ist, steht er schon über der Gruppe. */
+const NOT_SHOWN: Readonly<Record<string, readonly ProjectColumnID[]>> = {
+  list: ["goal", "next", "people"], grouped: ["goal", "next", "people", "status"], board: ["status"],
+};
+/** Nur Angaben, deren Häkchen in dieser Darstellung etwas ändert. */
+export function columnsIn(layout: string): ProjectColumn[] {
+  return PROJECT_COLUMNS.filter((column) => !NOT_SHOWN[layout]?.includes(column.id));
+}
+
+/**
+ * Die ausgeblendeten Angaben einer Ansicht, geordnet und ohne Doppelte. Kennungen einer neueren Version bleiben stehen und
+ * bewirken hier nichts. People hat sein eigenes, älteres Feld.
+ */
+export function hiddenIn(view: { hidden?: unknown }): string[] {
+  const hidden: readonly unknown[] = Array.isArray(view.hidden) ? view.hidden : [];
+  return [...new Set(hidden.filter((id): id is string => typeof id === "string" && id !== "people"))].sort();
+}
+
+export type ViewSettings = Omit<SavedProjectView, "name">;
 const SETTINGS = ["filter", "search", "layout", "sort", "secondary", "people"] as const;
+const settingsKey = (view: ViewSettings): string => JSON.stringify([...SETTINGS.map((key) => view[key]), hiddenIn(view)]);
 export function sameView(a: ViewSettings, b: ViewSettings): boolean {
-  return SETTINGS.every((key) => a[key] === b[key]);
+  return settingsKey(a) === settingsKey(b);
+}
+
+/** Der Stand einer gespeicherten Ansicht als Text: gleich nur, wenn Name und alle Einstellungen gleich sind. */
+export function viewVersion(view: SavedProjectView): string {
+  return JSON.stringify([view.name, settingsKey(view)]);
 }
 
 /** Die Ansicht mit diesem Namen, auch in anderer Groß- und Kleinschreibung; die genaue Schreibweise geht vor. */
@@ -53,6 +116,20 @@ export function viewNamed(views: readonly SavedProjectView[], name: string): Sav
 export function withView(views: readonly SavedProjectView[], view: SavedProjectView): SavedProjectView[] {
   const old = viewNamed(views, view.name);
   return old ? views.map((each) => each === old ? view : each) : [...views, view];
+}
+
+/** Die Ansicht, die ein Fenster zuletzt angewendet oder gespeichert hat, und ihr Stand in dem Moment. */
+export interface AppliedView { name: string; version: string }
+
+/**
+ * Steht unter dem Namen etwas anderes, als dieses Fenster kennt? Bekannt ist der Stand beim Anwenden, für jede andere
+ * Ansicht der beim Öffnen des Formulars (`seen`). Dann darf weder Speichern noch Löschen still darübergehen.
+ */
+export function changedElsewhere(stored: SavedProjectView, seen: readonly SavedProjectView[], applied: AppliedView): boolean {
+  const known = viewNamed(seen, stored.name);
+  if (!known) return true;
+  const own = applied.version && viewNamed(seen, applied.name) === known ? applied.version : viewVersion(known);
+  return own !== viewVersion(stored);
 }
 
 /**

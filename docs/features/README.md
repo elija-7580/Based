@@ -168,9 +168,11 @@ Tickets · [#639](https://github.com/elija-7580/Based/issues/639) · [#822](http
 
 ## Projekte
 
-Entwicklungsbranch · Die zweite Sortierung (Then by) steht im Menü Sort. Ein Klick auf eine Projektzeile öffnet das Projekt, Add property ergänzt leere Angaben. [Code](../../apps/web/src/home/Projects.tsx) · [Prüfung](../../apps/web/e2e/project-page.spec.ts)
+Entwicklungsbranch · Die zweite Sortierung (Then by) steht im Menü Sort und entscheidet bei Gleichstand vor allem anderen. Ein Klick auf eine Projektzeile öffnet das Projekt, Add property ergänzt leere Angaben. [Code](../../apps/web/src/home/Projects.tsx) · [Prüfung](../../apps/web/e2e/project-page.spec.ts)
 
 Entwicklungsbranch · Priorität und Zieltag setzt man auf der Projektseite über Add property oder unter Edit project. Die Übersicht zeigt beide, sortiert danach und nennt einen verpassten Zieltag Overdue. Das Häkchen unter Views zeigt die geltende Ansicht. Ein Name gilt unabhängig von Groß- und Kleinschreibung nur einmal. Muss auf Home ein angeheftetes Projekt weichen, steht sein Name in der Meldung. Ansichten und Pins bleiben auf dem Gerät. Agenten lesen beide Angaben und ändern sie nicht. [Code](../../apps/web/src/home/projectOverview.ts) · [Prüfung](../../apps/web/e2e/project-views.spec.ts)
+
+Entwicklungsbranch · Unter Views › Properties… wählt man, welche Angaben die Übersicht zeigt. Die Wahl gehört zur benannten Ansicht, ältere Ansichten zeigen alles. Status, Priorität, Zieltag und Budget teilen sich die Spalte mit dem Fortschritt, die Liste bietet nur diese fünf an. Die nativen Projektkarten übernehmen die Wahl einer Ansicht, ändern sie aber nicht. Hat ein anderes Fenster eine Ansicht inzwischen geändert oder neu angelegt, bleibt sie beim ersten Druck auf Update view oder Delete view stehen. [Code](../../apps/web/src/home/ProjectViewPanels.tsx) · [Prüfung](../../apps/web/src/home/Projects.test.tsx)
 
 Entwicklungsbranch · Projektplanung und automatische Abnahme prüfen Modell und Budget nach der Reservierung unmittelbar vor dem Versand neu. Bei Widerruf entfällt der Versand und die Reservierung wird freigegeben. [Code](../../apps/server/src/background.ts) · [Prüfung](../../apps/server/test/background.test.ts)
 

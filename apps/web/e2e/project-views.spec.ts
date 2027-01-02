@@ -22,12 +22,16 @@ test("Saved project filters and board moves survive a trip to project details", 
   await item("Board");
   await search.fill("Garden");
   await views();
-  await item("Hide people");
+  await item("Properties…");
+  await projects.getByRole("checkbox", { name: "People", exact: true }).uncheck();
   await views();
   await item("Save view…");
   await projects.getByLabel("View name").fill("Personal");
   await projects.getByLabel("View name").press("Enter");
   await expect(projects.getByLabel("View name")).toHaveCount(0);
+  // Der Fokus kehrt zum Menü zurück, und derselbe Tastendruck öffnet es nicht gleich wieder.
+  await expect(projects.getByRole("button", { name: "Views" })).toBeFocused();
+  await expect(page.getByRole("menuitem", { name: "Save view…", exact: true })).toBeHidden();
   await rows.getByRole("button", { name: "More for Garden" }).click();
   await item("Move to Paused");
   await expect(projects.getByRole("region", { name: "Paused" })).toContainText("Garden");
@@ -92,6 +96,62 @@ test("Pinned projects follow status on Home and saved board filters survive a br
     await expect(projects.getByRole("searchbox")).toHaveValue("Garden");
     await expect(projects.getByRole("region", { name: "Paused" })).toContainText("Garden");
     await expect(projects.getByTestId("project-row")).toHaveCount(1);
+  });
+});
+
+// #825: sichtbare Angaben und beide Stufen der Reihenfolge gehören zur benannten Ansicht, auch nach einem Neustart.
+test("A named view keeps its properties and both sort levels across a browser restart", async ({ playwright, browserName, baseURL }) => {
+  const order = [/Atelier/, /Bakery/, /Client/];
+  await inWorkspace(playwright[browserName], baseURL!, async page => {
+    await page.goto("/#team-projects");
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    await page.evaluate(async () => {
+      const { client } = (globalThis as unknown as { __based: { client: { agents(a: unknown): Promise<unknown> } } }).__based;
+      await client.agents({ op: "createProject", name: "Client" });
+      for (const name of ["Atelier", "Bakery"]) {
+        const { id } = await client.agents({ op: "createProject", name, goal: "Launch in spring" }) as { id: string };
+        await client.agents({ op: "updateProject", id, patch: { priority: "high" } });
+        // „Recently changed“ zählt Millisekunden: die beiden Änderungen dürfen nicht in dieselbe fallen.
+        await new Promise(done => setTimeout(done, 20));
+      }
+    });
+    const projects = page.getByTestId("projects"), rows = projects.getByTestId("project-row");
+    const item = (name: string) => page.getByRole("menuitem", { name, exact: true }).click();
+    const views = () => projects.getByRole("button", { name: "Views" }).click();
+    const property = (name: string) => projects.getByRole("checkbox", { name, exact: true });
+    // Gleiche Priorität: ohne Wahl steht das zuletzt Geänderte oben, mit „Then by Name“ entscheidet der Name.
+    await expect(rows).toHaveText([/Bakery/, /Atelier/, /Client/]);
+    await projects.getByRole("button", { name: "Sort" }).click();
+    await item("Then by Name A–Z");
+    await expect(rows).toHaveText(order);
+    await expect(projects.getByText("Launch in spring")).toHaveCount(2);
+    await views();
+    await item("Properties…");
+    await expect(property("Goal")).toBeFocused();
+    await property("Goal").uncheck();
+    await property("Next step").uncheck();
+    await expect(projects.getByText("Launch in spring")).toHaveCount(0);
+    if (process.env.BASED_SCREENSHOTS === "1") await projects.screenshot({ path: test.info().outputPath("projects-properties.png") });
+    await views();
+    await item("Save view…");
+    await projects.getByLabel("View name").fill("Plan");
+    await projects.getByRole("button", { name: "Save view", exact: true }).click();
+    await expect(projects.getByLabel("View name")).toHaveCount(0);
+    await page.evaluate(() => (globalThis as unknown as { __based: { client: { settled(): Promise<void> } } }).__based.client.settled());
+  }, async page => {
+    await page.goto("/#team-projects");
+    const projects = page.getByTestId("projects"), rows = projects.getByTestId("project-row");
+    // Ein neuer Start beginnt mit allen Angaben; erst die Ansicht blendet aus.
+    await expect(projects.getByText("Launch in spring")).toHaveCount(2);
+    await projects.getByRole("button", { name: "Views" }).click();
+    await page.getByRole("menuitem", { name: "Plan", exact: true }).click();
+    await expect(rows).toHaveText(order);
+    await expect(projects.getByText("Launch in spring")).toHaveCount(0);
+    await expect(projects.locator('[data-portfolio="table"][data-next="hide"]')).toBeVisible();
+    await projects.getByRole("button", { name: "Views" }).click();
+    await page.getByRole("menuitem", { name: "Properties…", exact: true }).click();
+    await expect(projects.getByRole("checkbox", { name: "Goal", exact: true })).not.toBeChecked();
+    await expect(projects.getByRole("checkbox", { name: "Priority", exact: true })).toBeChecked();
   });
 });
 

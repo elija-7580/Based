@@ -45,7 +45,7 @@ it("orders equal projects by the second choice, from the Sort menu, not from Vie
     view.press("Sort");
     // Das Häkchen steht an der zweiten Stufe, nicht das Wort „Selected“.
     const checked = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].filter((el) => el.textContent?.startsWith("Then by") && el.querySelector("svg")).map((el) => el.textContent?.trim());
-    expect(checked()).toEqual(["Then by Recently changed"]);
+    expect(checked()).toEqual(["Then by Needs you first"]);
     flushSync(() => item("Then by Name A–Z").click());
     expect(names()).toEqual(["Atelier", "Bakery"]);
     view.press("Sort");
@@ -88,6 +88,17 @@ describe("the overview as a working list (#825)", () => {
   };
   const rows = (host: HTMLElement) => [...host.querySelectorAll("[data-testid=project-row]")].map((row) => row.textContent);
   const view = (name: string, filter: string) => ({ name, filter, search: "", layout: "table", sort: "name", secondary: "updated", people: true });
+  /** Ein Häkchen unter Views › Properties…, wie von Hand. */
+  const toggle = (page: ReturnType<typeof open>, label: string) => {
+    if (!page.field(label)) { page.press("Views"); pick("Properties…"); }
+    flushSync(() => page.field(label)!.click());
+  };
+  /** Ein anderes Fenster schreibt; sein „storage“-Ereignis kommt erst später oder gar nicht. */
+  const otherWindow = (views: object[], event = false) => {
+    localStorage.setItem("based.projects.views", JSON.stringify(views));
+    if (event) flushSync(() => window.dispatchEvent(new StorageEvent("storage", { key: "based.projects.views" })));
+  };
+  const notice = () => document.querySelector("p[role=alert]")?.textContent;
 
   it("marks the view that is showing, and stops once a filter changes", () => {
     savedProjectViews.set([view("Clients", "active"), view("On hold", "paused")]);
@@ -98,7 +109,8 @@ describe("the overview as a working list (#825)", () => {
       pick("On hold");
       expect(rows(page.host)).toEqual(["GardenPaused"]);
       expect(marked()).toEqual(["On hold"]);
-      pick("Hide people");
+      pick("Properties…");
+      toggle(page, "People");
       expect(marked()).toEqual([]);
     } finally { page.unmount(); }
   });
@@ -117,6 +129,97 @@ describe("the overview as a working list (#825)", () => {
       page.type("View name", "CLIENTS");
       page.press("Delete view");
       expect(savedProjectViews.get().map((v) => v.name)).toEqual(["On hold"]);
+    } finally { page.unmount(); }
+  });
+
+  it("keeps the visible properties with each view; a view from before shows them all", () => {
+    savedProjectViews.set([view("Before", "all")]);
+    const page = open([project("Website", { goal: "Launch in spring", priority: "high", targetDay: "2999-01-31" })]);
+    try {
+      expect(rows(page.host)).toEqual(["WebsiteLaunch in springHigh priorityTarget Jan 31, 2999"]);
+      toggle(page, "Goal");
+      toggle(page, "Target date");
+      expect(rows(page.host)).toEqual(["WebsiteHigh priority"]);
+      page.press("Close");
+      expect(page.field("Goal")).toBeUndefined();
+      page.press("Views");
+      pick("Save view…");
+      page.type("View name", "Short");
+      page.press("Save view");
+      expect(savedProjectViews.get().map((v) => v.hidden)).toEqual([undefined, ["goal", "target"]]);
+      page.press("Views");
+      pick("Before");
+      expect(rows(page.host)).toEqual(["WebsiteLaunch in springHigh priorityTarget Jan 31, 2999"]);
+      page.press("Views");
+      pick("Short");
+      expect(rows(page.host)).toEqual(["WebsiteHigh priority"]);
+    } finally { page.unmount(); }
+  });
+
+  it("drops the columns nobody wants to see, and their headings with them", () => {
+    const page = open([project("Website", { priority: "high" })]);
+    const heads = () => [...page.host.querySelectorAll(".portfolio-cols > span")].map((el) => el.textContent);
+    try {
+      expect(heads()).toEqual(["Project", "Next", "Progress"]);
+      toggle(page, "Next step");
+      toggle(page, "Progress");
+      expect(heads()).toEqual(["Project", "Details"]);
+      for (const label of ["Status", "Priority", "Target date", "Monthly budget"]) toggle(page, label);
+      expect(rows(page.host)).toEqual(["Website"]);
+      expect(page.host.querySelector('[data-portfolio="table"][data-next="hide"][data-details="hide"]')).not.toBeNull();
+    } finally { page.unmount(); }
+  });
+
+  it.each([false, true])("does not replace a view that another window changed until asked again (storage event: %s)", (event) => {
+    savedProjectViews.set([view("Clients", "active")]);
+    const page = open([project("Website")]);
+    try {
+      page.press("Views");
+      pick("Clients");
+      toggle(page, "Goal");
+      page.press("Views");
+      pick("Save view…");
+      otherWindow([view("Clients", "done"), view("On hold", "paused")], event);
+      page.press("Update view");
+      expect(notice()).toBe("“Clients” was changed in another window, so it was kept. Choose Update view again to replace it.");
+      expect(savedProjectViews.get().map((v) => v.filter)).toEqual(["done", "paused"]);
+      page.press("Update view");
+      // Die zweite Ansicht des anderen Fensters bleibt in jedem Fall stehen.
+      expect(savedProjectViews.get().map((v) => [v.name, v.filter, v.hidden])).toEqual([["Clients", "active", ["goal"]], ["On hold", "paused", undefined]]);
+      expect(notice()).toBeUndefined();
+    } finally { page.unmount(); }
+  });
+
+  it("does not delete a view of the same name that another window made in the meantime", () => {
+    savedProjectViews.set([view("Clients", "active")]);
+    const page = open([project("Website")]);
+    try {
+      page.press("Views");
+      pick("Clients");
+      page.press("Views");
+      pick("Save view…");
+      otherWindow([view("Clients", "paused")]);
+      page.press("Delete view");
+      expect(notice()).toBe("“Clients” was changed in another window, so it was kept. Choose Delete view again to delete it.");
+      expect(savedProjectViews.get().map((v) => v.filter)).toEqual(["paused"]);
+      page.press("Delete view");
+      expect(savedProjectViews.get()).toEqual([]);
+    } finally { page.unmount(); }
+  });
+
+  it("asks again when the view changes once more after the notice", () => {
+    savedProjectViews.set([view("Clients", "active")]);
+    const page = open([project("Website")]);
+    try {
+      page.press("Views");
+      pick("Save view…");
+      page.type("View name", "Clients");
+      otherWindow([view("Clients", "done")]);
+      page.press("Delete view");
+      otherWindow([view("Clients", "paused")]);
+      page.press("Delete view");
+      expect(notice()).toContain("so it was kept");
+      expect(savedProjectViews.get().map((v) => v.filter)).toEqual(["paused"]);
     } finally { page.unmount(); }
   });
 

@@ -209,6 +209,7 @@ echt nicht“, danach „Ja, überall so“). Ab 640 px Breite, außer am Telefo
 - **Projekte-Liste:** je Zeile Name mit Fortschrittskreis und Ziel, der nächste Schritt (Entscheidung oder laufende Arbeit,
   sonst die nächste fällige Aufgabe) mit Fälligkeit und nächstem Meilenstein, die Zuständigen, die Zahl der erledigten
   Aufgaben. Budget nur, wenn eines gesetzt oder etwas ausgegeben ist. „Ready“ steht nirgends, weil es nichts sagt.
+  Was davon zu sehen ist, wählt man unter Views › Properties…; eine ausgeblendete Spalte gibt ihren Platz ab.
 - **Monat:** eine Woche ist so hoch wie ihr vollster Tag, zwischen drei und sieben Zeilen, auf großen Bildschirmen mehr. Termine und
   Aufgaben teilen sich den Platz (`calendar/monthRoom.ts`). Was fehlt, steht als eine Zahl neben dem Datum;
   ein Klick klappt den Tag an seinem Platz auf (26. 12. 2026), Monat und Datum bleiben.

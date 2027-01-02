@@ -360,22 +360,39 @@ globalThis.window?.addEventListener?.("storage", (e) => {
   else devicePrefs.get(e.key)?.();
 });
 
+/** Was gerade wirklich im Speicher steht, ungelesen: zum Vergleich, ob ein anderes Fenster geschrieben hat. */
+function rawValue(key: string): string | null {
+  try { return storage()?.getItem(workspaceKey(key)) ?? null; } catch { return null; }
+}
+
 /** Einfache Einstellung pro Gerät mit Benachrichtigung (für useSyncExternalStore). */
 function devicePref<T>(key: string, fallback: T, valid: (v: unknown) => v is T) {
   const listeners = new Set<() => void>();
   let cache: { v: T } | undefined;
+  let seen: string | null = null;
   devicePrefs.set(workspaceKey(key), () => { cache = undefined; listeners.forEach((fn) => fn()); });
+  const get = (): T => {
+    if (!cache) {
+      const v = read<unknown>(key, undefined);
+      cache = { v: valid(v) ? v : fallback };
+      seen = rawValue(key);
+    }
+    return cache.v;
+  };
   return {
-    get: (): T => {
-      if (!cache) {
-        const v = read<unknown>(key, undefined);
-        cache = { v: valid(v) ? v : fallback };
-      }
-      return cache.v;
+    get,
+    /**
+     * Vor dem Ändern einer Liste: auch das, was ein anderes Fenster eben geschrieben hat und dessen „storage“-Ereignis noch
+     * unterwegs ist. Was sich hier nicht speichern ließ (voller Speicher), bleibt für diese Sitzung stehen.
+     */
+    latest: (): T => {
+      if (cache && rawValue(key) !== seen) { cache = undefined; listeners.forEach((fn) => fn()); }
+      return get();
     },
     set: (v: T) => {
       cache = { v };
       write(key, v);
+      seen = rawValue(key);
       listeners.forEach((fn) => fn());
     },
     subscribe: (fn: () => void) => {
@@ -385,8 +402,11 @@ function devicePref<T>(key: string, fallback: T, valid: (v: unknown) => v is T) 
   };
 }
 
-/** Coding: worin man zuletzt begonnen hat, „based“ oder ein anderes Programm (brain acp/hosts.ts). */
-export type SavedProjectView = { name: string; filter: string; search: string; layout: string; sort: string; secondary: string; people: boolean };
+/**
+ * Eine benannte Ansicht der Projektübersicht. `hidden` nennt ausgeblendete Angaben außer People (#825). Ältere Ansichten haben
+ * das Feld nicht und zeigen alles; gelesen wird es mit `hiddenIn` (home/projectOverview.ts), das Unbekanntes verträgt.
+ */
+export type SavedProjectView = { name: string; filter: string; search: string; layout: string; sort: string; secondary: string; people: boolean; hidden?: string[] };
 export const savedProjectViews = devicePref<SavedProjectView[]>("based.projects.views", [], (v): v is SavedProjectView[] =>
   Array.isArray(v) && v.every(view => view && typeof view.people === "boolean" &&
     ["name", "filter", "search", "layout", "sort", "secondary"].every(key => typeof view[key] === "string")));
@@ -394,6 +414,7 @@ export const personalIssueIDs = devicePref<string[]>("based.tasks.personalIssues
 export const projectHomePins = devicePref<string[]>("based.projects.pins", [], (v): v is string[] => Array.isArray(v) && v.every(id => typeof id === "string"));
 export const projectHomeHidden = devicePref<string[]>("based.projects.hidden", [], (v): v is string[] => Array.isArray(v) && v.every(id => typeof id === "string"));
 
+/** Coding: worin man zuletzt begonnen hat, „based“ oder ein anderes Programm (brain acp/hosts.ts). */
 export const codingPlacePref = devicePref<string>("based.coding.runsIn", "based", (v): v is string => typeof v === "string");
 
 export interface NewPageFormat { font: "default" | "serif" | "mono"; smallText: boolean; fullWidth: boolean }

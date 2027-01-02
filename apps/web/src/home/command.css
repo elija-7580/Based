@@ -46,11 +46,17 @@
 .portfolio-tools > * { min-width: 0; max-width: 100%; }
 .portfolio-tools > :first-child { overflow-x: auto; }
 .portfolio-tools > :last-child { width: min(100%, 16rem); }
+.portfolio-panel { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); min-width: 0; }
 .portfolio-list { margin: 0; padding: 0; list-style: none; }
 /* Spalten: Projekt, Nächstes, Personen, Fortschritt, Menü. Schmal stehen sie untereinander. Die erste Zeile jeder
    Spalte ist so hoch wie eine BasedLinkRow, die zweite beginnt unter dem Text der ersten (Icon 16 px und Abstand). */
 .portfolio { --row: var(--control-lg); --under: calc(var(--space-4) + var(--space-2)); }
-.portfolio-row, .portfolio-cols { display: grid; grid-template-columns: minmax(0, 12fr) minmax(0, 11fr) minmax(5rem, 4fr) minmax(7rem, 4fr) var(--control-md); column-gap: var(--space-4); align-items: start; }
+/* Jede Spur hängt die folgenden an: Eine ausgeblendete Angabe nimmt ihre Spur samt Abstand mit. */
+[data-portfolio] { --after-people: minmax(7rem, 4fr) var(--control-md); --after-next: minmax(5rem, 4fr) var(--after-people); --after-name: minmax(0, 11fr) var(--after-next); }
+[data-portfolio][data-details="hide"] { --after-people: var(--control-md); }
+[data-portfolio][data-people="hide"] { --after-next: var(--after-people); }
+[data-portfolio][data-next="hide"] { --after-name: var(--after-next); }
+.portfolio-row, .portfolio-cols { display: grid; grid-template-columns: minmax(0, 12fr) var(--after-name); column-gap: var(--space-4); align-items: start; }
 .portfolio-cols { padding-block: var(--space-2); }
 .portfolio-row { min-width: 0; padding-block: var(--space-2); border-top: thin solid color-mix(in srgb, var(--ink) 10%, transparent); }
 .portfolio-row > * { min-width: 0; }
@@ -160,11 +166,6 @@ html[data-phone] .home-notes .based-action-strip .astryx-button {
 .portfolio-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-5); }
 .portfolio-board > section { min-width: 0; }
 .portfolio-board h3 { margin: 0 0 var(--space-3); }
-@container portfolio (min-width: 46.01rem) {
-[data-portfolio="table"][data-people="hide"] :is(.portfolio-row, .portfolio-cols) {
-  grid-template-columns: minmax(0, 12fr) minmax(0, 11fr) minmax(7rem, 4fr) var(--control-md);
-}
-}
 [data-portfolio="list"] .portfolio-row, .portfolio-board .portfolio-row {
   grid-template: "name menu" "next next" "progress progress" "people people" / minmax(0, 1fr) var(--control-md);
   row-gap: var(--space-1);
