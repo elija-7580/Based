@@ -7,6 +7,7 @@
 // der Anmeldung ihres Besitzers. Kein Code von dort übernommen.
 import { statSync } from "node:fs";
 import { isAbsolute } from "node:path";
+import type { RunRights } from "./run-access.js";
 import { AgentStore, getRecord, PROJECT_TYPE, type AgentEngineRequest, type ProjectData } from "@based/brain";
 import { chatgptStatus, claudePlanStatus, CodingError, toolCatalog, type ChatGPTStatus, type ClaudePlanStatus, type CodexChatBackend, type CodexLogin, type CodingSessions } from "@based/brain";
 import { desktopChannel, type WorkspaceStore } from "@based/core";
@@ -78,6 +79,8 @@ export async function claudeStatusOf(coding: CodingSessions, host: CodingHost): 
 /** `CodexChatBackend` direkt über die Sitzungen dieses Prozesses (was die App über /coding per HTTP tut). */
 export function localPlanBackend(
   coding: CodingSessions, host: CodingHost, store: WorkspaceStore, req: AgentEngineRequest, projectID: string | undefined,
+  /** Was der Lauf darf (run-access.ts). Ohne persönliche Verbindungen startet die CLI auch ohne ihre eigenen. */
+  rights?: RunRights | undefined,
 ): CodexChatBackend & { claude(): Promise<ClaudePlanStatus> } {
   // The account check can finish long after the run was selected. Re-read its binding at session creation.
   const sessionFolder = (fallback: string) => {
@@ -114,7 +117,7 @@ export function localPlanBackend(
     chatgpt: () => chatgptStatusOf(coding, host),
     claude: () => claudeStatusOf(coding, host),
     accountStatus: id=>accountStatus(coding,id),
-    create: async (i) => coding.create({ account: i.account, agentId: i.agent, cwd: sessionFolder(i.cwd), mode: i.mode, effort: i.effort, model: i.model, thinking: i.thinking, purpose: i.purpose, connections: i.connections }),
+    create: async (i) => coding.create({ ...(req.runID && rights?.personal(req.runID) === false ? { run: { id: req.runID, personal: false } } : {}), account: i.account, agentId: i.agent, cwd: sessionFolder(i.cwd), mode: i.mode, effort: i.effort, model: i.model, thinking: i.thinking, purpose: i.purpose, connections: i.connections }),
     session: async (id) => need(id),
     prompt: async (id, prompt) => coding.prompt(id, prompt),
     promptImages: async (id, prompt, images) => coding.prompt(id, prompt, [], images),

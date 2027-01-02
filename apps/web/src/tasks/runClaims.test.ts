@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { from } from "@based/brain";
 import { expect, it } from "vitest";
-import { claimOnServer } from "./runClaims.js";
+import { claimOnServer, readsOnServer } from "./runClaims.js";
 
 const server = () => ({ url: "https://s/", token: "t" });
 const reply = (status: number, body: unknown = {}) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
@@ -45,4 +46,18 @@ it("fragt nach, solange der Server den neuen Lauf noch nicht kennt, und beginnt 
   expect(await claim([{ granted: false, unknown: true }])).toBe(false);
   expect(waits).toHaveLength(6);
   expect(unseen).toEqual([["r", "0.0"]]);
+});
+
+it("fragt, was ein Lauf nicht zu lesen bekommt, und beginnt ihn nie ohne Antwort", async () => {
+  const sent: unknown[] = [], waits: number[] = [], brief = from("a", "Text");
+  const wait = async (ms: number) => { waits.push(ms); };
+  const answering = (...answers: Response[]) => (async (url: string, init: RequestInit) => { sent.push([url, JSON.parse(init.body as string)]); return answers.shift() ?? new Response("", { status: 502 }); }) as unknown as typeof fetch;
+  const ok = (body: unknown) => new Response(JSON.stringify(body));
+  expect(await readsOnServer(server, answering(ok({ withheld: [true], personal: true })), wait)("r", brief, false)).toEqual({ withheld: [true], personal: true });
+  expect(await readsOnServer(server, answering(new Response("", { status: 502 }), ok({ withheld: [], personal: false })), wait)("r", brief, true)).toEqual({ withheld: [], personal: false });
+  expect(sent[0]).toEqual(["https://s/agents/v1/runs/reads", { run: "r", pieces: brief.pieces }]);
+  expect(sent[2]).toEqual(["https://s/agents/v1/runs/reads", { run: "r", pieces: brief.pieces, request: true }]);
+  expect(waits).toHaveLength(1);
+  await expect(readsOnServer(server, answering(ok({ withheld: "x" })), wait)("r", brief, false)).rejects.toThrow("Your server did not answer");
+  await expect(readsOnServer(() => undefined, answering(), wait)("r", brief, false)).rejects.toThrow("Your server did not answer");
 });

@@ -666,3 +666,10 @@ Ein neuer Lauf kann in `props.run.textOrigins` zu `instructions` und `system` ne
 Abschnitte decken den Text lückenlos ab; einer ohne Stelle ist fester Text von Based. Das Feld ist optional. Fehlt es oder
 passt es nicht mehr zum Text, gilt die Herkunft als nicht angegeben. Die Felder `instructions` und `system` bleiben
 gewöhnlicher Text, und ältere Apps lassen `textOrigins` unangetastet. Vorhandene Läufe werden nicht ergänzt.
+
+### Verfasser eines GitHub-Issues · 02.01.2027
+
+`agentTask.githubIssue.author?: string` ist der GitHub-Login, der das Issue verfasst hat. Das Feld ist optional und kommt mit
+dem nächsten Abgleich eines Issues dazu, das sich bei GitHub geändert hat. Fehlt es, ist der Verfasser nicht bekannt; ein Update
+ergänzt nichts nachträglich. Der Server legt daneben die lokale Tabelle `server_ever_shared` an. Sie hält fest, ob hier je ein
+anderes Konto, ein Gast oder ein Bearbeitungslink Zugang hatte, und wird nicht synchronisiert.

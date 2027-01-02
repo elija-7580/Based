@@ -204,7 +204,7 @@ it("does not call a run it has never seen unlimited once other accounts took par
   expect(await claim(step)).toEqual({ granted: false, unknown: true });
   expect(await claim(step, {})).toEqual({ granted: false, unknown: true });
   await owner.send();
-  expect(await claim(step)).toEqual({ granted: true, personal: false });
+  expect(await claim(step)).toEqual({ granted: true, personal: false, reads: true });
   // Reserving a run before it exists says nothing about what it may use.
   expect((await post(app.url + "/agents/v1/runs/claim", { run: crypto.randomUUID().toUpperCase(), attempt: "new", owner: "app", limits: true })).body).toMatchObject({ granted: true });
 });
@@ -216,5 +216,5 @@ it("gives the owner's app no run another account asked for", async () => {
   await author.send(admin.headers);
   const claim = async (headers?: Record<string, string>) => (await post(app.url + "/agents/v1/runs/claim", { run, attempt: "0.0", owner: headers ? "theirs" : "mine", limits: true }, headers)).body;
   expect(await claim()).toEqual({ granted: false });
-  expect(await claim(admin.headers)).toEqual({ granted: true });
+  expect(await claim(admin.headers)).toEqual({ granted: true, reads: true });
 });

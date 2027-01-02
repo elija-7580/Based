@@ -7,8 +7,9 @@
 // Zeitpläne: in der App, solange sie offen ist; auf dem Server (BSD-243) mit eigenem Runner, wenn dort ein Modell eingerichtet ist.
 import { callRules, companyCheck, companyPolicies } from "./companyPolicy.js";
 import { canonicalEqual, makeRecordID, objectLink } from "@based/core";
-import { briefText, constant, EMPTY, fixed, from, joined, type Brief } from "./brief.js";
+import { briefText, constant, EMPTY, fixed, from, type Brief } from "./brief.js";
 import { readsConversation, readsOverview, runSystem } from "./runBrief.js";
+import { withoutOthers, type Withhold } from "./withheld.js";
 import { ASK_LEAD, consultLead, PART_SYSTEM, questionForLead } from "./teamQuestion.js";
 import { CHECK_IN_ID, CHECK_IN_ROLE, changesDuringCheckIn, inHours, isCheckIn, saysNothing } from "./checkIn.js";
 import type { DailyRead } from "./briefing.js";
@@ -19,7 +20,7 @@ import { historyForModel, historyFromEvents } from "../history.js";
 import type { ChatImage, ToolCall } from "../messages.js";
 import { KEEPS_DECISIONS, readMemories, withChat, type KeptMemory, type OwnMemory } from "../memory/reading.js";
 import type { MemoryRecord } from "../memory/suggestions.js";
-import { isReadOnlyRole, planBudgets, startableRuns, type AgentPlanData } from "./graph.js";
+import { dependencyContext, isReadOnlyRole, planBudgets, runsByID, startableRuns, type AgentPlanData } from "./graph.js";
 import { reviewDenied } from "../mail/review.js";
 import { busyRoutines, causeOf, routineInstructions } from "./routines.js";
 import { BUDGET_BUSY, budgetForceLow, budgetLevel, projectSpentThisMonth, scheduleBudgetStop } from "./budget.js";
@@ -96,6 +97,10 @@ export interface AgentRunBackend {
   contextPack?(runID: string): Promise<Brief>;
   /** Hält fest, woraus ein Lauf liest, bevor sein Modell und seine Werkzeuge bereitstehen. Entscheidet über persönliche Verbindungen. */
   noteSources?(runID: string, brief: Brief): Promise<void>;
+  /** Welche Stücke, die dem Lauf nur nebenbei begegnen, von anderen sind und deshalb wegbleiben (withheld.ts). Der Rest gilt als gelesen. */
+  withhold?(runID: string, brief: Brief): Promise<readonly boolean[]>;
+  /** Was diesem Lauf fehlt, weil Text von anderen zu seinem Auftrag gehört; `undefined`, wenn nichts fehlt. */
+  limits?(runID: string): Promise<string | undefined>;
   /** Current, authorized data only. This never saves or changes a task. */
   briefing?(runID: string, nowMs: number): Promise<DailyRead | undefined>;
   /** Das Gespräch mit dem Hauptagenten: der Verlauf, den eine Nachricht mitbekommt. Ohne: jede steht für sich. */
@@ -794,10 +799,13 @@ export class AgentRunner {
       if (before.some((d) => startsForeign(d.data))) await noteForeign();
       // Eine Nachricht im Gespräch kennt, was davor gesagt wurde, auch von anderen Geräten (conversation.ts).
       const turnOfTalk = isConversationTurn(run.data);
+      // Ergebnisse vorheriger Schritte gehören zum Auftrag, alles Weitere begegnet ihm nur nebenbei.
+      await b.noteSources?.(runID, dependencyContext(run.data, runsByID([...before])));
+      const withhold: Withhold | undefined = b.withhold && (brief => b.withhold!(runID, brief));
       // Auch eine direkte Antwort der Projektleitung (einschließlich Nachfrage) steht im Gespräch.
       const projectReply = run.data.kind === "subagent" && !!run.data.projectID && !run.data.taskID
         && !run.data.taskRowID && !run.data.planID && !run.data.squadPart;
-      const talk = readsConversation(run.data) && b.conversation && !memoriesResume ? await conversationHistory(await b.conversation(), runID, b.chatLoad?.bind(b)) : undefined;
+      const talk = readsConversation(run.data) && b.conversation && !memoriesResume ? await conversationHistory(await b.conversation(), runID, b.chatLoad?.bind(b), withhold) : undefined;
       if (talk?.foreign) await noteForeign();
       const keeps = turnOfTalk && !inquiry && run.data.keepDecisions === true && !!b.memories && !!b.saveOwn;
       const agentID = run.data.agentID ?? MAIN_AGENT_ID;
@@ -821,11 +829,11 @@ export class AgentRunner {
       const pack = b.contextPack ? await b.contextPack(runID).catch(() => EMPTY) : EMPTY;
       const canAskLead = run.data.squadPart && project?.data.lead?.squadID === run.data.squadID
         && !!project?.data.lead?.squadID && !run.data.taskID && !run.data.squadQuestion && !resume;
-      const system = runSystem({ run, project, before, pack, inquiry, hints: [
-        run.data.squadPart ? constant(PART_SYSTEM) : EMPTY, canAskLead ? constant(ASK_LEAD) : EMPTY, keeps ? constant(KEEPS_DECISIONS) : EMPTY] });
-      // Der eigene Auftrag und das eigene Transkript stehen schon am Lauf.
-      await b.noteSources?.(runID, joined([system, talk?.brief], "\n"));
-      const daily = !resume && b.briefing && readsOverview(run.data) ? await b.briefing(runID, this.now()) : undefined;
+      const system = await withoutOthers(runSystem({ run, project, before, pack, inquiry, hints: [
+        run.data.squadPart ? constant(PART_SYSTEM) : EMPTY, canAskLead ? constant(ASK_LEAD) : EMPTY, keeps ? constant(KEEPS_DECISIONS) : EMPTY] }), withhold);
+      const overview = !resume && b.briefing && readsOverview(run.data) ? await b.briefing(runID, this.now()) : undefined;
+      const daily = overview && { ...overview, text: await withoutOthers(overview.text, withhold) };
+      const missing = await b.limits?.(runID);
       if (this.stopped || expired) return;
       const engine = await this.o.engine({
         runID, model: selected, ...(run.data.account && { account: run.data.account }), policy, ...(project ? { project: project.data } : {}), task, agentID,
@@ -872,6 +880,7 @@ export class AgentRunner {
         ? fixed`Continue the interrupted task. Use the completed steps and results above. Do not repeat them. Finish only the missing work and give the complete answer.`
         : ofRun(task));
       events.push({ type: "userMessage", text: prompt, at: this.now(), ...(pictures ? { pictureCount: pictures.length } : {}), ...(turnOfTalk && !resume && !retrying ? {} : { agentPrompt: true }) });
+      if (missing && !prior.some(e => e.type === "notice" && e.text === missing)) events.push({ type: "notice", text: missing });
       let cost = run.data.costEUR, final = "", failed: string | undefined;
       const meter = meteredEngine(engine, (patch) => update(patch), async (addUsage, _model, settled) => {
         const updated = await update({ addUsage, ...(settled ? { reserveUSD: null } : {}) });

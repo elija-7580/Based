@@ -66,7 +66,7 @@ export class ProgramSessions {
     }
     return new CodexChatEngine({
       backend, sessions: pool.sessions, key: o.key, level: "auto", policy: o.policy,
-      system: o.system, onReconnect: o.onReconnect, ...(o.connections && { connections: "chat" as const }),
+      system: o.system, onReconnect: o.onReconnect, ...(o.connections && { connections: "chat" as const }), ...(o.run && { run: o.run }),
       plan: { name: program.name, label: program.name + " · " + program.location, status: async () => {
         if (choice.model === "claude") return backend.claude();
         if (choice.model === "chatgpt") return backend.chatgpt();

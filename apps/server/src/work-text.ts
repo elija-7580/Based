@@ -4,7 +4,7 @@
 // What counts as text in a task, a request, a plan or a tracker, and whether somebody's text still stands in it. Text is
 // kept as fingerprints only, so that a rewrite by the owner can be told from an edit that leaves foreign words standing.
 import { createHash } from "node:crypto";
-import { dataOf, MAIN_AGENT_ID, parseWorkflowAssignee, PLAN_TYPE, RUN_TYPE, SCHEDULE_TYPE, TASK_TYPE, type TaskRowFact } from "@based/brain";
+import { dataOf, MAIN_AGENT_ID, parseWorkflowAssignee, PLAN_TYPE, RUN_TYPE, SCHEDULE_TYPE, TASK_TYPE, type TaskData, type TaskRowFact } from "@based/brain";
 import { personRef, plainText, valueCase, type Block, type Database, type PropertySchema, type WireRecord } from "@based/core";
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -80,10 +80,18 @@ function picked(value: unknown, property: PropertySchema | undefined): boolean {
   }
 }
 
+/** An issue without what only stands next to it: who wrote it, and titles of pull requests (`shownTexts`). */
+function requestTexts(block: Block): Fields {
+  const { githubIssue, ...request } = dataOf<TaskData>(block, TASK_TYPE) ?? {} as Partial<TaskData>;
+  if (!githubIssue) return request;
+  const { author: _author, pulls: _pulls, ...issue } = githubIssue;
+  return { ...request, githubIssue: issue };
+}
+
 /** The texts an agent would read from this record. `db`: the tracker of a task, to tell a choice from text. */
 export function textsOf(block: Block | undefined, db?: Database): Words[] {
   if (!block) return [];
-  if (block.type === TASK_TYPE) return wordsOf(dataOf<Fields>(block, TASK_TYPE), TASK_NEUTRAL);
+  if (block.type === TASK_TYPE) return wordsOf(requestTexts(block), TASK_NEUTRAL);
   if (block.type === PLAN_TYPE) return wordsOf([plainText(block.text), dataOf<Fields>(block, PLAN_TYPE)], PLAN_NEUTRAL);
   // Values of a page outside a database count as well: they show again once it is a task.
   const typed = Object.entries(block.values ?? {}).filter(([id, value]) => !picked(value, db?.properties.find(p => p.id === id)));
@@ -100,7 +108,8 @@ const WHOEVER_WRITES = "me";
 export function shownTexts(block: Block | undefined): Words[] {
   if (!block) return [];
   const { taskWorkflow: _, ...props } = (block.props ?? {}) as Fields;
-  return [...wordsOf([block.createdBy, block.updatedBy].filter(name => name !== WHOEVER_WRITES)), ...(OWN_RULES.has(block.type) ? [] : wordsOf(stringsIn(props)))];
+  const pulls = dataOf<TaskData>(block, TASK_TYPE)?.githubIssue?.pulls;
+  return [...wordsOf(pulls?.map(pull => pull.title)), ...wordsOf([block.createdBy, block.updatedBy].filter(name => name !== WHOEVER_WRITES)), ...(OWN_RULES.has(block.type) ? [] : wordsOf(stringsIn(props)))];
 }
 
 function stringsIn(value: unknown): string[] {

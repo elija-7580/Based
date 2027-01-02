@@ -28,6 +28,7 @@ export * from "./agents/index.js";
 export * from "./agents/briefing.js";
 export * from "./agents/brief.js";
 export * from "./agents/runBrief.js";
+export * from "./agents/withheld.js";
 export * from "./agents/namedSources.js";
 export * from "./memory/commitments.js";
 export * from "./inbox/index.js";

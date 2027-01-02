@@ -13,7 +13,7 @@ import { Permissions, parseMode } from "../agents/permissions.js";
 import type { PermissionMode } from "../engine.js";
 import { pathWithin, normalizePath, type AcpMcpServer, type AgentDefinition } from "./agents.js";
 import type { AcpClient, AcpCommand } from "./client.js";
-import { askingModes, cliRefusal, companyAgent, companySessionMeta } from "./company.js";
+import { askingModes, cliRefusal, companyAgent, companySessionMeta, impersonalSessionMeta } from "./company.js";
 import { AcpEngine } from "./engine.js";
 import { withCodexEffort } from "./chatgpt.js";
 import type { ComputeLevel } from "../routing.js";
@@ -27,6 +27,9 @@ export type CodingSessionState = "starting" | "idle" | "running" | "failed" | "c
 /** Verbindungen einer Chat-Sitzung: „chat“ = der Mensch selbst, sonst das, was der Lauf dieses Agenten darf. */
 export type ChatConnections = "chat" | { run: string };
 
+/** Der Lauf, für den eine App diese Sitzung öffnet. `personal: false`: ohne persönliche Verbindungen, auch wenn der Server nichts davon weiß. */
+export interface SessionRun { id: string; personal: boolean }
+
 export interface PlanLimit { message:string; reset?:number }
 export function planLimit(message:string):PlanLimit|undefined {
   if(!/(?:usage|rate|plan|weekly|daily|session)[ _-]*limit|quota (?:exceeded|exhausted)|out of credits/i.test(message))return;
@@ -38,6 +41,8 @@ export function planLimit(message:string):PlanLimit|undefined {
 export interface CodingSessionView {
   limit?: PlanLimit | undefined;
   id: string;
+  /** Lauf, an den die Sitzung gebunden ist: dieser Server bestimmt ihre Werkzeuge. */
+  run?: string;
   agentId: string;
   account?: string;
   agentName: string;
@@ -158,6 +163,7 @@ class Session {
   chat = false;
   work: CodingWork | undefined;
   tools = false;
+  run: SessionRun | undefined;
   constructor(
     readonly id: string,
     readonly agent: AgentDefinition,
@@ -228,7 +234,7 @@ export class CodingSessions {
   }
 
   /** Sitzung anlegen und Agenten starten. `handoffFrom`: Verlauf dieser Sitzung geht an den neuen Agenten. */
-  async create(input: { carryTranscript?: boolean; recovery?: StoredChatEvent[]; account?: string | undefined; agentId: string; cwd: string; mode?: string | undefined; resume?: string | undefined; handoffFrom?: string | undefined; effort?: ComputeLevel | undefined; model?: string | undefined; thinking?: string | undefined; purpose?: "chat" | "coding" | undefined; connections?: ChatConnections | undefined; work?: CodingWork | undefined }): Promise<CodingSessionView> {
+  async create(input: { carryTranscript?: boolean; recovery?: StoredChatEvent[]; account?: string | undefined; agentId: string; cwd: string; mode?: string | undefined; resume?: string | undefined; handoffFrom?: string | undefined; effort?: ComputeLevel | undefined; model?: string | undefined; thinking?: string | undefined; purpose?: "chat" | "coding" | undefined; connections?: ChatConnections | undefined; work?: CodingWork | undefined; run?: SessionRun | undefined }): Promise<CodingSessionView> {
     const found = this.agents().find((a) => a.id === input.agentId);
     // BSD-257: Denkstufe (Low/Auto/High) als Codex-Konfig-Override; andere Agenten bleiben gleich.
     // Eine ausdrückliche Wahl (Modell oder Stufe) setzt die Sitzung selbst; der Override gilt nur für die alte Form.
@@ -256,6 +262,7 @@ export class CodingSessions {
     // Nach einem Agentenwechsel arbeitet die neue Sitzung an der Aufgabe weiter, die alte nicht mehr.
     s.work = input.work ?? from?.work;
     s.tools = !!s.work && this.workspace?.hasTask(s.work.rowID) === true && !!this.o.chatMcpServers;
+    s.run = input.run;
     this.release();
     this.sessions.set(s.id, s);
     const permissions = () => this.permissionsFor(s);
@@ -282,13 +289,14 @@ export class CodingSessions {
         // Wechselt die CLI von selbst in einen Modus, der nicht fragt: zurück, sonst endet die Sitzung.
         if (s.state !== "starting") void this.requireAsking(s, proc.client).catch(() => { if (s.state !== "closed") this.close(s.id); });
       };
+      const impersonal = input.run?.personal === false;
       s.engine = new AcpEngine({
         agent,
         connect: async () => proc.client,
         cwd,
-        mcpServers: [...(this.o.mcpServers?.() ?? []), ...(input.purpose === "chat" || s.tools ? this.o.chatMcpServers?.(input.connections, s.id) ?? [] : [])],
+        mcpServers: [...(impersonal ? [] : this.o.mcpServers?.() ?? []), ...(input.purpose === "chat" || s.tools ? this.o.chatMcpServers?.(input.connections, s.id) ?? [] : [])],
         resumeSessionId: input.resume,
-        sessionMeta: companySessionMeta(agent.id),
+        sessionMeta: impersonal ? impersonalSessionMeta(agent.id) : companySessionMeta(agent.id),
         inbox: this.inbox,
         permissions,
         handoffFrom: from?.agent.name,
@@ -530,6 +538,11 @@ export class CodingSessions {
     return this.sessions.get(id)?.placeholders ?? new Set();
   }
 
+  /** Der Lauf einer App, an den diese Sitzung gebunden ist. */
+  runOf(id: string): SessionRun | undefined {
+    return this.sessions.get(id)?.run;
+  }
+
   cancel(id: string): void {
     this.require(id).turn?.abort();
   }
@@ -611,6 +624,7 @@ export class CodingSessions {
       id: s.id,
       agentId: s.agent.id,
       ...(s.account && { account: s.account }),
+      ...(s.run && { run: s.run.id }),
       ...(s.limit && {limit:s.limit}),
       agentName: s.agent.name,
       cwd: s.cwd,

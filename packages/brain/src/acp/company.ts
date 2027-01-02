@@ -53,6 +53,12 @@ export function companySessionMeta(agentID: string): Record<string, JSONValue> |
   } } };
 }
 
+/** Wie `companySessionMeta`, dazu ohne die Verbindungen, die der Besitzer in der CLI selbst eingerichtet hat. Nur Claude Code lässt sie sich so nehmen. */
+export function impersonalSessionMeta(agentID: string): Record<string, JSONValue> | undefined {
+  const company = companySessionMeta(agentID) as { claudeCode: { options: Record<string, JSONValue> } } | undefined;
+  return agentID === "claude" ? { claudeCode: { options: { ...company?.claudeCode.options, strictMcpConfig: true } } } : company;
+}
+
 /** Codex: Sandbox nur lesend, Rückfragen an den Menschen statt an ein Prüfer-Modell. Andere Agenten unverändert. */
 export function companyAgent(agent: AgentDefinition): AgentDefinition {
   if (agent.id !== "codex" || !companyLimitsCli()) return agent;
