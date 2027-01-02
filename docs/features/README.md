@@ -254,7 +254,7 @@ Im Desktop-Web stehen Ziel, Modell und Berechtigung in der Zeile der Aktionen. I
 
 Entwicklungsbranch · Ein fehlgeschlagener Dateiersatz erhält das Original. Tests prüfen Text-PDF, Scan, unbekannte Typen, 33 KB, Mischsendungen sowie vier Bilder und die Grenze von 6 MiB. [Code](../../apps/web/src/components/DocumentDraft.tsx) · [Prüfung](../../apps/server/test/picture-turns.test.ts)
 
-Entwicklungsbranch · Vom Desktop-Chat über Home und Zurück zur Leseposition wechseln. Strukturierte Vergleiche lassen sich sortieren. In Haupt- und Projektchat lassen sich Formularantworten vor dem Versand prüfen. [Formulartest](../../apps/web/src/chat/formReply.test.tsx) [Code](../../apps/web/src/chat/AnswerBlock.tsx) · [Prüfung](../../apps/web/e2e/chat-continuity.spec.ts)
+Entwicklungsbranch · Vom Desktop-Chat über Home und Zurück zur Leseposition wechseln. Strukturierte Vergleiche lassen sich sortieren, im Web gleiten die Zeilen an ihren Platz. In Haupt- und Projektchat lassen sich Formularantworten vor dem Versand prüfen. Bei einer unvollständigen Antwort springt der Fokus zum ersten Fehler. [Formulartest](../../apps/web/src/chat/formReply.test.tsx) · [Antwort auf zwei Geräten](../../apps/web/src/chat/projectThread.devices.test.ts) · [Code](../../apps/web/src/chat/AnswerBlock.tsx) · [Prüfung](../../apps/web/e2e/chat-continuity.spec.ts) · [Bewegung, Tastatur und Layout](../../apps/web/e2e/chat-answer-blocks.spec.ts)
 
 Mit ⌘J oder Strg+J und mit „AI chat“ in der Kopfzeile öffnet sich im Web das Chat-Panel. Das gilt auch direkt nach dem Start, solange der Chat-Code noch lädt. ⌘⇧J wirkt erst danach. [Code](../../apps/web/src/chat/ChatDockLoading.tsx) · [Prüfung](../../apps/web/e2e/chat-early.spec.ts) in Chromium und WebKit, native Apps nicht geprüft.
 

@@ -6,12 +6,25 @@
 }
 .answer-block-scroll { overflow-x: auto; }
 .answer-block-scroll table { width: 100%; text-align: start; border-collapse: collapse; }
-.answer-block-scroll td { border-top: 1px solid var(--line); padding: var(--space-2); }
+/* The header button brings its own inset, so the cells take the same one: name and values start on one line. */
+.answer-block-scroll th { white-space: nowrap; text-align: start; padding: 0; }
+.answer-block-scroll td { border-top: 1px solid var(--line); padding: var(--space-2) var(--space-3); }
+/* The table scrolls in itself, so a narrow column never breaks a word in the middle. */
+.answer-block-scroll :is(th, td) { overflow-wrap: normal; }
+th[aria-sort="none"] > .answer-block-sort { visibility: hidden; }
+.answer-block-form { display: contents; }
 .answer-block-preview { white-space: pre-wrap; }
 .answer-block-bar { display: block; height: var(--space-1); background: var(--ink); border-radius: var(--radius-sm); }
 .answer-block [role="alert"] { color: var(--danger); }
-.answer-block > button { justify-self: start; }
-.answer-block [role="group"] > button { max-width: 100%; }
+/* A question that comes into view keeps clear of "Jump to latest", which lies over the lower edge of the chat. */
+.answer-block-form > div, .answer-block-form .astryx-field-label { scroll-margin-block: var(--space-3) calc(var(--control-md) + var(--space-3)); }
+.answer-block-form > button, .answer-block > [role="status"] { justify-self: start; }
+.answer-block > [role="status"]:empty { position: absolute; }
+/* The button shows the chosen answer, so a long one wraps instead of being cut off. */
+.answer-block .based-picker { max-width: 100%; }
+.answer-block .based-picker button { height: auto; min-height: var(--size-element-md, var(--control-md)); padding-block: var(--space-1); white-space: normal; text-align: start; }
+/* The same red edge as around a text field with a mistake (styles.css). */
+.answer-block [role="group"][aria-describedby] .based-picker button:not(:focus-visible) { box-shadow: inset 0 0 0 1px var(--danger); }
 .chat-usage .context-source-sizes { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }
 .chat-usage .context-source-sizes > div { display: contents; }
 .context-source-sizes dd { text-align: end; }

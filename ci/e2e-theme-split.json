@@ -80,6 +80,13 @@
   "Calls: Seite einer Aufnahme – Zusammenfassung, Transkript, umbenennen, löschen mit Undo ({theme})",
   "Calls: leer, Liste, Suche, Tastatur ({theme})"
  ],
+ "chat-answer-blocks.spec.ts": [
+  "answer block layout 1280 {theme}",
+  "answer block layout 1728 {theme}",
+  "answer block layout 375 {theme}",
+  "answer block layout 390 {theme}",
+  "answer block layout 900 {theme}"
+ ],
  "chat-artifacts.spec.ts": [
   "artifact layout 1280 {theme}",
   "artifact layout 1728 {theme}",

@@ -9,6 +9,12 @@ import { AnswerMarkdown } from "./ChatMessages.js";
 
 const table = "Table | Projects\nSource | Tasks\nName | Days\nNorth | 10\nWest | 2";
 const form = "Form | Plan\nSource | Tasks\ntext | Project\nnumber | Hours\ndate | Due";
+/** The question around a choice, found by the name that stands above it. */
+const group = (host: HTMLElement, label: string) => [...host.querySelectorAll('.answer-block [role="group"]')]
+  .find((el) => document.getElementById(el.getAttribute("aria-labelledby")!)?.textContent?.startsWith(label))!;
+/** What the page speaks up with right now: one shared place, outside of the form. */
+const spoken = () => document.querySelector('[data-astryx-live-region="assertive"]')?.textContent ?? "";
+const required = "A response is required.";
 const markdown = (body: string, streaming = false, close = true) =>
   <AnswerMarkdown text={"```based_v1\n" + body + (close ? "\n```" : "")} streaming={streaming} />;
 
@@ -109,7 +115,7 @@ it("never submits when selecting an option", async () => {
     {markdown("Form | Plan\nSource | Tasks\nsingle | Priority | Low | High\nmultiple | Teams | East | West")}
   </AnswerReply.Provider>);
   try {
-    ui.press("Priority");
+    ui.press("Choose an option");
     await vi.waitFor(() => expect(ui.button("High")).toBeTruthy());
     ui.press("High");
     const checks = ui.host.querySelectorAll<HTMLElement>('input[type="checkbox"], [role="checkbox"]');
@@ -133,4 +139,169 @@ it("does not reuse values or sort columns when another block replaces a copy-onl
     expect(ui.host.querySelector("tbody tr")?.textContent).toBe("North10");
     expect(ui.host.querySelector('[aria-sort="ascending"]')).toBeNull();
   } finally { ui.unmount(); }
+});
+
+it("leads to the first wrong answer and ties each message to its question", () => {
+  const ui = mount(<AnswerReply.Provider value={() => ({ key: "errors", conversation: "Example", answered: false, send: vi.fn() })}>
+    {markdown("Form | Plan\nSource | Tasks\ntext | Project\nnumber | Hours\nsingle | Priority | Low | High")}
+  </AnswerReply.Provider>);
+  try {
+    ui.type("Project", "North");
+    ui.press("Send reply");
+    const hours = ui.field("Hours")!;
+    expect(document.activeElement).toBe(hours);
+    expect(hours.getAttribute("aria-invalid")).toBe("true");
+    expect(ui.field("Project")!.getAttribute("aria-invalid")).not.toBe("true");
+    expect(document.getElementById(group(ui.host, "Priority").getAttribute("aria-describedby")!)?.textContent).toBe(required);
+    ui.type("Hours", "2");
+    ui.press("Send reply");
+    expect(document.activeElement).toBe(ui.button("Choose an option"));
+  } finally { ui.unmount(); }
+});
+
+it("brings the whole question into view, its name last", () => {
+  const ui = mount(markdown("Form | Plan\nSource | Tasks\ntext | Project\nsingle | Priority | Low | High"));
+  const shown: string[] = [];
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element, options) {
+    expect(options).toEqual({ block: "nearest" });
+    // The message is already there, or the place for it would be missing.
+    shown.push(this.textContent!.includes(required) ? "question" : this.textContent!.replace(/\W*Required$/, ""));
+  });
+  try {
+    ui.press("Copy reply");
+    expect(shown).toEqual(["question", "Project"]);
+    ui.type("Project", "North");
+    shown.length = 0;
+    ui.press("Copy reply");
+    expect(shown).toEqual(["question", "Priority"]);
+    expect(document.activeElement).toBe(ui.button("Choose an option"));
+  } finally { scroll.mockRestore(); ui.unmount(); }
+});
+
+it("hands the focus to the confirmation, but never takes it from where the reader went", async () => {
+  const view = (key: string, answered: boolean) => <><input aria-label="Composer" />
+    <AnswerReply.Provider value={() => ({ key, conversation: "Example", answered, send: async () => true })}>
+      {markdown("Form | Plan\nSource | Tasks\ntext | Project")}
+    </AnswerReply.Provider></>;
+  const ui = mount(view("one", false));
+  const note = () => ui.host.querySelector<HTMLElement>('.answer-block > [role="status"]')!;
+  const send = () => { ui.type("Project", "North"); ui.button("Send reply")!.focus(); ui.press("Send reply"); };
+  try {
+    const region = note();
+    expect(region.textContent).toBe("");
+    send();
+    await settle();
+    expect(note()).toBe(region);
+    expect(region.textContent).toBe("Answered");
+    expect(document.activeElement).toBe(region);
+
+    ui.render(view("two", false));
+    send();
+    const composer = ui.host.querySelector<HTMLInputElement>('[aria-label="Composer"]')!;
+    composer.focus();
+    await settle();
+    expect(note().textContent).toBe("Answered");
+    expect(document.activeElement).toBe(composer);
+
+    // Answered on another device while this form holds the focus, then reopened without it.
+    ui.render(view("three", false));
+    ui.field("Project")!.focus();
+    ui.render(view("three", true));
+    expect(document.activeElement).toBe(note());
+    (document.activeElement as HTMLElement).blur();
+    ui.render(view("four", true));
+    expect(note().textContent).toBe("Answered");
+    expect(document.activeElement).toBe(document.body);
+  } finally { ui.unmount(); }
+});
+
+it("hands a late confirmation the focus only while the reader is still in the form", async () => {
+  const pending = [later<boolean>(), later<boolean>(), later<boolean>()];
+  const view = (at: number) => <AnswerReply.Provider value={() => ({ key: `late${at}`, conversation: "Example", answered: false, send: () => pending[at]!.promise })}>
+    {markdown("Form | Plan\nSource | Tasks\ntext | Project")}
+  </AnswerReply.Provider>;
+  const ui = mount(view(0));
+  const note = () => ui.host.querySelector<HTMLElement>('.answer-block > [role="status"]')!;
+  const send = async () => {
+    ui.type("Project", "North");
+    ui.button("Send reply")!.focus();
+    ui.press("Send reply");
+    await settle();
+    return ui.button("Send reply")!;
+  };
+  try {
+    const first = await send();
+    expect(document.activeElement).toBe(first);
+    pending[0]!.resolve(true);
+    await settle();
+    expect(note().textContent).toBe("Answered");
+    expect(document.activeElement).toBe(note());
+
+    // A click into empty space while the reply is on its way: nothing holds the focus, and nothing may pull it back.
+    ui.render(view(1));
+    (await send()).blur();
+    expect(document.activeElement).toBe(document.body);
+    pending[1]!.resolve(true);
+    await settle();
+    expect(note().textContent).toBe("Answered");
+    expect(document.activeElement).toBe(document.body);
+
+    // Not delivered: the form stays, and so does the focus on its button.
+    ui.render(view(2));
+    const button = await send();
+    pending[2]!.resolve(false);
+    await settle();
+    expect(ui.text()).toContain("Couldn’t send");
+    expect(document.activeElement).toBe(button);
+  } finally { ui.unmount(); }
+});
+
+it("asks for choices like for text, speaks a mistake up once and follows each correction", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+  const send = vi.fn(async () => true);
+  const ui = mount(<AnswerReply.Provider value={() => ({ key: "choices", conversation: "Example", answered: false, send })}>
+    {markdown("Form | Plan\nSource | Tasks\nsingle | Priority | Low | High\nmultiple | Teams | East | West\nmultiple | Days | Monday | Tuesday\ntext | Project")}
+  </AnswerReply.Provider>);
+  const choices = ["Priority", "Teams", "Days"];
+  const message = (label: string) => document.getElementById(group(ui.host, label).getAttribute("aria-describedby") ?? "")?.textContent;
+  const option = (label: string, at: number) => group(ui.host, label).querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[at]!;
+  const toggle = async (label: string, at: number) => { option(label, at).click(); await settle(); };
+  try {
+    // A choice says that it is required before anything is wrong, in the words of the text field next to it.
+    const label = (el: Element) => el.textContent!.replace(/^(Priority|Teams|Days|Project)/, "");
+    const text = label(ui.host.querySelector("label.astryx-field-label")!);
+    expect(text).toContain("Required");
+    expect(choices.map((name) => label(group(ui.host, name).querySelector(".astryx-field-label")!))).toEqual([text, text, text]);
+    expect(choices.map(message)).toEqual([undefined, undefined, undefined]);
+
+    ui.press("Send reply");
+    expect(choices.map(message)).toEqual([required, required, required]);
+    // Four questions show the same message. It is spoken once, and no second alert in the form repeats it.
+    await vi.waitFor(() => expect(spoken()).toBe(required));
+    expect(ui.host.querySelector('.answer-block [role="alert"]')).toBeNull();
+    expect(document.activeElement).toBe(ui.button("Choose an option"));
+
+    await toggle("Teams", 1);
+    expect(choices.map(message)).toEqual([required, undefined, required]);
+    await toggle("Teams", 1);
+    expect(message("Teams")).toBe(required);
+
+    ui.press("Choose an option");
+    await vi.waitFor(() => expect(ui.button("High")).toBeTruthy());
+    ui.press("High");
+    await settle();
+    expect(message("Priority")).toBeUndefined();
+    expect(ui.button("Priority: High")).toBeTruthy();
+    ui.press("Send reply");
+    expect(document.activeElement).toBe(option("Teams", 0));
+    expect(send).not.toHaveBeenCalled();
+
+    await toggle("Teams", 1);
+    await toggle("Teams", 0);
+    await toggle("Days", 1);
+    ui.type("Project", "North");
+    ui.press("Send reply");
+    await settle();
+    expect(send).toHaveBeenCalledExactlyOnceWith("Plan\nPriority: High\nTeams: West, East\nDays: Tuesday\nProject: North");
+  } finally { ui.unmount(); vi.unstubAllGlobals(); }
 });
