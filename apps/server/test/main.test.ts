@@ -10,7 +10,7 @@ import { health } from "../src/index.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 /** Die Startmeldung im Log mit dem Port, auf dem der Server wirklich lauscht. */
-const LISTENING = /"message":"based-server listening".*?"port":(\d+)/;
+const LISTENING = /"message":"based-server listening".*?"port":(\d+)\D/;
 
 function run(args: string[], env: Record<string, string> = {}) {
   const { BASED_TOKEN: _drop, ...rest } = process.env;
