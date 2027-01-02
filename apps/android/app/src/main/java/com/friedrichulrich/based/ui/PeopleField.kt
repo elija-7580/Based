@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -46,8 +48,6 @@ import com.friedrichulrich.based.Haptics
 import com.friedrichulrich.based.Shell
 import com.friedrichulrich.based.model.Choice
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /** Every word stands somewhere in the name, the address or what is said about the person. */
 internal fun Choice.suits(words: String): Boolean {
@@ -66,7 +66,7 @@ private class Calls(val typed: () -> String, val change: (String) -> Unit, val p
 @Composable
 fun PeopleField(
     shell: Shell, id: String, label: String, people: List<Choice>, typed: () -> String, change: (String) -> Unit, focus: FocusRequester, find: suspend (String) -> List<Choice>,
-    set: suspend (String, Boolean) -> Boolean, modifier: Modifier = Modifier, problem: String? = null, enabled: Boolean = true, calm: () -> Unit = {}, focused: (Boolean) -> Unit = {}, gate: Mutex = remember { Mutex() },
+    set: suspend (String, Boolean) -> Boolean, modifier: Modifier = Modifier, problem: String? = null, enabled: Boolean = true, calm: () -> Unit = {}, focused: (Boolean) -> Unit = {}, gate: PeopleGate = remember { PeopleGate() },
 ) {
     val scope = rememberCoroutineScope()
     var on by remember { mutableStateOf(false) }
@@ -76,8 +76,11 @@ fun PeopleField(
     // The line outlives this picture of the sheet, what it calls is always the newest.
     val calls by rememberUpdatedState(Calls(typed, change, people, problem != null, calm, set))
     val line = remember { PeopleLine({ calls.typed() }, { calls.change(it) }) }
+    DisposableEffect(line, gate) { gate.line = line; onDispose { line.sync(); if (gate.line === line) gate.line = null } }
+    // Undo and redo of a keyboard write into the field without asking `hears`.
+    LaunchedEffect(line) { snapshotFlow { line.state.text.toString() }.collect { line.sync() } }
     val manager = LocalFocusManager.current
-    LaunchedEffect(words) { line.follow(); found = words to if (words.isEmpty()) emptyList() else find(words) }
+    LaunchedEffect(words) { line.sync(); found = words to if (words.isEmpty()) emptyList() else find(words) }
     /** One after the other: a comma and the leaving of the field right after it mean the same address. */
     fun ask(due: PeopleLine.Due, person: String? = null) { scope.launch { gate.withLock {
         val fits = line.ask(due, person, { on }) { calls.set(it, true) } ?: return@withLock

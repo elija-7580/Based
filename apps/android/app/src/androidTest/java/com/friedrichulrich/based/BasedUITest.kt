@@ -986,6 +986,49 @@ class BasedUITest {
         }
     }
 
+    /** Undo on a keyboard takes the address out of the field, and then "Send" must not know of it any more. */
+    @Test fun addressUndo() {
+        launch(mail = true)
+        search("Mail")
+        check(find("Quarterly numbers are in", 15) != null, "The mails are missing")
+        create()
+        check(wait(id("people-to")) != null, "No field for the addresses")
+        pause(0.8)
+        val control = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+        fun words() = seen(id("people-to"))?.text.orEmpty().replace("\u200B", "")
+        // One press takes back a letter or the word, as the keyboard has handed them over.
+        fun undone(): Boolean { repeat(20) { if (words().isNotEmpty()) { device.pressKeyCode(KeyEvent.KEYCODE_Z, control); pause(0.1) } }; return words().isEmpty() }
+        fun shows() = until(4) { fresh(); if (device.findObject(By.textContains("anna@x.example")) != null) true else null } == true
+        quick("anna@x.example")
+        check(shows(), "The address is not in the field")
+        check(undone(), "Undo does not empty the field: “${words()}”")
+        photo("66g-address-undone")
+        press("compose-send", "Send")
+        check(!gone(id("compose-text"), 4), "The mail went to an address that nobody sees")
+        check(seen(By.textContains("anna@x.example")) == null, "The address that was taken back is there again")
+        photo("66h-nobody-to-send-to")
+        // Written once more it counts, also without a comma behind it.
+        press("people-to", "To")
+        quick("anna@x.example")
+        press("compose-send", "Send")
+        check(gone(id("compose-text"), 10), "The mail was not sent")
+        // The same field stands in a form.
+        row("Floor plan and room list")
+        row("More")
+        row("Redirect…")
+        check(wait(id("people-to")) != null, "No field for the addresses in the form")
+        pause(0.8)
+        press("people-to", "To")
+        quick("mia@example.com,")
+        check(wait(By.text("mia@example.com"), 5) != null, "The form lost an address")
+        quick("anna@x.example")
+        check(shows(), "The second address is not in the form")
+        check(undone() && seen(By.text("mia@example.com")) != null, "Undo does not take out just what is not finished")
+        photo("66i-form-undone")
+        press("form-save", "Redirect")
+        check(gone(id("people-to"), 10), "The form stays after it is done")
+    }
+
     /** What only a formatted mail has, and the account behind a mailbox. */
     @Test fun mailWriting() {
         launch(mail = true)

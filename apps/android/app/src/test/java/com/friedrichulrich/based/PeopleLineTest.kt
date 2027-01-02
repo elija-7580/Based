@@ -2,6 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 package com.friedrichulrich.based
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldState
+import com.friedrichulrich.based.ui.PeopleGate
 import com.friedrichulrich.based.ui.PeopleLine
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -11,8 +16,6 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
@@ -21,24 +24,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** A line of people while the bridge takes its time: no letter typed meanwhile gets lost (#682). */
+@OptIn(ExperimentalFoundationApi::class)
 class PeopleLineTest {
     private var known = ""
     private val people = ArrayList<String>()
     private val removed = ArrayList<String>()
-    private val gate = Mutex()
     /** The answers of the workspace, each when the test gives it. */
     private val answers = ArrayList<CompletableDeferred<Boolean>>()
     private val line = PeopleLine({ known }, { known = it })
+    private val sheet = PeopleGate().also { it.line = line }
     private var on = true
 
     /** What nobody answered doesn't hold the test up. */
     private fun test(body: suspend CoroutineScope.() -> Unit) = runBlocking<Unit> { withTimeout(20_000) { body(); coroutineContext.cancelChildren() } }
     private fun CoroutineScope.ask(due: PeopleLine.Due, person: String? = null): Job =
-        launch { gate.withLock { line.ask(due, person, { on }) { words -> CompletableDeferred<Boolean>().also(answers::add).await().also { if (it) people += words } } } }
+        launch { sheet.withLock { line.ask(due, person, { on }) { words -> CompletableDeferred<Boolean>().also(answers::add).await().also { if (it) people += words } } } }
     /** One letter after the other, as the keyboard sends them. */
     private fun CoroutineScope.type(words: String) = words.forEach { letter -> edit { append(letter.toString()) } }
-    private fun CoroutineScope.edit(change: androidx.compose.foundation.text.input.TextFieldBuffer.() -> Unit) =
-        line.state.edit { change(); line.wrote(this, { people.removeLastOrNull()?.let(removed::add) }) { ask(it) } }
+    /** As the keyboard writes: through the field itself, so that undo knows of it. Compose keeps this way for itself. */
+    private fun CoroutineScope.edit(change: TextFieldBuffer.() -> Unit) {
+        val hears = InputTransformation { line.wrote(this, { people.removeLastOrNull()?.let(removed::add) }) { ask(it) } }
+        val way = TextFieldState::class.java.methods.single { it.name.startsWith("editAsUser") && it.parameterCount == 4 }
+        val merges = way.parameterTypes[2].enumConstants.first { "$it" == "MergeIfPossible" }
+        way.invoke(line.state, hears, true, merges, change)
+    }
     private suspend fun answer(at: Int, fits: Boolean = true) { repeat(5) { yield() }; answers[at].complete(fits); repeat(5) { yield() } }
     private fun same(text: String) { assertEquals(text, line.text); assertEquals("The sheet knows something else", text, known) }
 
@@ -105,8 +114,63 @@ class PeopleLineTest {
     @Test fun whatTheSheetTakesOutDoesNotComeBack() = test {
         type("mira@a.example, jo")
         known = "jo"; type("n"); same("jon")
-        known = ""; line.follow(); same("")
-        known = "draft"; line.follow(); same("draft")
+        known = ""; line.sync(); same("")
+        known = "draft"; line.sync(); same("draft")
+    }
+
+    @Test fun undoAndRedoReachTheSheet() = test {
+        type("anna@x.example"); same("anna@x.example")
+        line.state.undoState.undo(); assertEquals("", line.text)
+        line.sync(); same("")
+        line.state.undoState.redo(); assertEquals("The field tells the sheet without losing what can be redone", "anna@x.example", line.text)
+        line.sync(); same("anna@x.example")
+    }
+
+    /** No picture was drawn between undo and "Send". */
+    @Test fun whatWasUndoneIsNotSent() = test {
+        type("anna@x.example"); line.state.undoState.undo()
+        var sent: String? = null
+        sheet.withLock { sent = known }
+        assertEquals("", sent); same("")
+        line.state.undoState.redo(); sheet.sync(); same("anna@x.example")
+    }
+
+    @Test fun typingRightAfterUndoCountsFromWhatOneSees() = test {
+        type("anna@x.example"); line.state.undoState.undo()
+        type("b"); same("b")
+    }
+
+    @Test fun undoDoesNotBringBackAnAddressThatHasArrived() = test {
+        type("mira@a.example,"); answer(0); same("")
+        line.state.undoState.undo(); line.sync(); same("")
+        assertEquals(listOf("mira@a.example"), people)
+    }
+
+    @Test fun undoWhileItIsBeingAskedFor() = test {
+        type("mira@a.example"); ask(line.due()); repeat(5) { yield() }
+        line.state.undoState.undo(); answer(0); same("")
+    }
+
+    /** At the speed of a hand, while the address before is still being checked. */
+    @Test fun aNameBehindAnAddressKeepsItsSpace() = test {
+        val bridge = launch { var next = 0; while (true) { if (next < answers.size) { delay(150); answers[next++].complete(true) } else delay(5) } }
+        for (letter in "mira@a.example,jonas ") { type("$letter"); delay(110) }
+        delay(700); same("jonas ")
+        for (letter in "weber") { type("$letter"); delay(110) }
+        delay(300); bridge.cancel()
+        same("jonas weber"); assertEquals(listOf("mira@a.example"), people); assertEquals(1, answers.size)
+    }
+
+    @Test fun whatIsNoAddressKeepsItsSpace() = test {
+        type("jonas "); ask(line.due()); repeat(5) { yield() }; answer(0, false); same("jonas ")
+        type("weber"); same("jonas weber")
+    }
+
+    /** The sheet has sent the words. Then the field loses the hand, before it was drawn anew. */
+    @Test fun whatWasSentIsNotAskedForAgain() = test {
+        type("anna@x.example"); known = ""
+        ask(line.due()); repeat(5) { yield() }
+        same(""); assertTrue(answers.isEmpty())
     }
 
     @Test fun onlyCommasAreNothingToAsk() = test {
