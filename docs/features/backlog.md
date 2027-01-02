@@ -4,7 +4,7 @@
 
 [Funktionskatalog](README.md) · [Prüfprotokoll](pflege.md) · [Heute offen auf GitHub](https://github.com/elija-7580/Based/issues?q=is%3Aissue%20is%3Aopen)
 
-[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **190 offen, 22 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
+[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **189 offen, 23 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
 
 ## Reihenfolge
 
@@ -47,7 +47,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 
 | Issue | Prüfpfad | Stand | Nächster Schritt oder Ergebnis |
 |---|---|---|---|
-| [#563](https://github.com/elija-7580/Based/issues/563) Web-Clipper: Webseiten mit einem Klick in Based speichern | [editor-bookmark.spec.ts](../../apps/web/e2e/editor-bookmark.spec.ts) | Zielablauf unbelegt | Auswahl, Titel und Quelladresse aus einem echten Browser weiterreichen. |
+| [#563](https://github.com/elija-7580/Based/issues/563) Web-Clipper: Webseiten mit einem Klick in Based speichern | [clipper.spec.ts](../../apps/web/e2e/clipper.spec.ts) | Teilstand | Erweiterung für Chrome vorhanden: Auswahl, Artikel oder ganze Seite in Eingang, Seite oder Datenbank, am 01.01. in Chromium gegen einen lokalen Server bestanden. Offen sind die echte Tastenkombination und die Zugriffsfrage des Browsers, ein Lauf in Safari (nur die Umwandlung ist geprüft) und die Veröffentlichung in den Stores. |
 | [#591](https://github.com/elija-7580/Based/issues/591) Bitten um Zugänge aus Hintergrundläufen im Eingang zeigen | [requests-list.test.ts](../../packages/brain/test/requests-list.test.ts) | Teilnachweis | Eine Hintergrundanfrage aus den Einstellungen in den Eingang übernehmen und auflösen. |
 | [#597](https://github.com/elija-7580/Based/issues/597) Agents: Anfragen direkt in der Zeile entscheiden | [home-assign-approve.spec.ts](../../apps/web/e2e/home-assign-approve.spec.ts) | Teilnachweis | Anfrage in Agents direkt entscheiden und Verschwinden in der Inbox bestätigen. |
 | [#658](https://github.com/elija-7580/Based/issues/658) Smart Inbox: Fotos, Scans und Notizen automatisch einordnen | [capture-filing.test.ts](../../apps/server/test/capture-filing.test.ts) | Teilnachweis | Foto, Scan und Text mit falscher Zuordnung einreichen und manuell berichtigen. |
@@ -122,10 +122,10 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 
 | Issue | Prüfpfad | Stand | Nächster Schritt oder Ergebnis |
 |---|---|---|---|
+| [#899](https://github.com/elija-7580/Based/issues/899) Notion-Import · Datenbankvorlagen mit Inhalt und Standardwerten übernehmen | [notion-templates.test.ts](../../packages/core/test/notion-templates.test.ts) | Geschlossen | Praxisnachweis offen · Mit einem echten Notion-Workspace prüfen: Vorlagen, Standard, Bericht und erneuter Import. |
 | [#622](https://github.com/elija-7580/Based/issues/622) Notion-Workspace vollständig übernehmen | [notion-hybrid.spec.ts](../../apps/web/e2e/notion-hybrid.spec.ts) | Praxisnachweis offen | Vollständigen Beispielimport mit Ansichten, Dateien und Relationen vergleichen. |
 | [#648](https://github.com/elija-7580/Based/issues/648) Seiten nach GitHub oder WordPress veröffentlichen | [sharing.md](../../docs/sharing.md) | Zielablauf unbelegt | Vorschau und bestätigte Veröffentlichung je Ziel getrennt planen. |
 | [#898](https://github.com/elija-7580/Based/issues/898) Notion-Import · Vorschau vor dem Schreiben und verlinkter Prüfbericht | [notion-hybrid.spec.ts](../../apps/web/e2e/notion-hybrid.spec.ts) | Zielablauf unbelegt | Vorschau, Abbruch und Abweichungslinks im Beispielimport prüfen. Teilaufgabe von #622. |
-| [#899](https://github.com/elija-7580/Based/issues/899) Notion-Import · Datenbankvorlagen mit Inhalt und Standardwerten übernehmen | [templates.spec.ts](../../apps/web/e2e/templates.spec.ts) | Zielablauf unbelegt | Lesbare Vorlagen übernehmen und beim Reimport lokale Änderungen schützen. Teilaufgabe von #622. |
 | [#900](https://github.com/elija-7580/Based/issues/900) Notion-Import · Offene Kommentare optional nachholen | [PageDiscussion.tsx](../../apps/web/src/components/PageDiscussion.tsx) | Zielablauf unbelegt | Offene Kommentare optional nachholen und Berechtigungen sowie Wiederaufnahme prüfen. Teilaufgabe von #622. |
 
 ## Aufgaben und GitHub

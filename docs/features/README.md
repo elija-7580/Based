@@ -38,6 +38,8 @@ Tickets · [#643](https://github.com/elija-7580/Based/issues/643) · [#656](http
 
 Schnellnotizen und Ideen aufnehmen. Persönlich relevante Einträge in For you sichten, unter Alle die übrigen Meldungen prüfen und zum Ursprung springen.
 
+Webseiten mit der Browser-Erweiterung sichern: Auswahl, Artikel oder ganze Seite in den Eingang, unter eine Seite oder als Datenbankzeile. Braucht einen Based-Server und ein MCP-Token mit wenigen Befehlen. In Chromium geprüft, in Safari nur umgewandelt, in keinem Store. Bilder bleiben Links, Text endet nach 200.000 Zeichen mit Hinweis. [Code](../../apps/clipper) · [Prüfung](../../apps/web/e2e/clipper.spec.ts) · [Ablegen und fremde Inhalte](../../apps/server/test/clipper.test.ts)
+
 Einstieg und Belege · [inbox](../../apps/web/src/inbox) · [inbox.spec.ts](../../apps/web/e2e/inbox.spec.ts) · [idea-window.spec.ts](../../apps/web/e2e/idea-window.spec.ts) · [idea-filing-entry.spec.ts](../../apps/web/e2e/idea-filing-entry.spec.ts) · [phone-capture.spec.ts](../../apps/web/e2e/phone-capture.spec.ts)
 
 Tickets · [#563](https://github.com/elija-7580/Based/issues/563) · [#591](https://github.com/elija-7580/Based/issues/591) · [#597](https://github.com/elija-7580/Based/issues/597) · [#658](https://github.com/elija-7580/Based/issues/658) · [#694](https://github.com/elija-7580/Based/issues/694) · [#792](https://github.com/elija-7580/Based/issues/792) · [#848](https://github.com/elija-7580/Based/issues/848)
@@ -112,7 +114,7 @@ Tickets · [#600](https://github.com/elija-7580/Based/issues/600) · [#655](http
 
 ## Datenaustausch
 
-Seiten importieren und exportieren, Notion-Daten aus Export und API übernehmen. Relationen und Anhänge beim Wechsel gesondert vergleichen.
+Seiten importieren und exportieren, Notion-Daten aus Export und API übernehmen. Datenbankvorlagen samt Standard kommen über die API mit, ohne Platzhalter und Wiederholung ([Test](../../packages/core/test/notion-templates.test.ts), noch ohne echten Export geprüft). Relationen und Anhänge beim Wechsel gesondert vergleichen.
 
 Einstieg und Belege · [interop](../../packages/core/src/interop) · [interop.spec.ts](../../apps/web/e2e/interop.spec.ts) · [notion-api.spec.ts](../../apps/web/e2e/notion-api.spec.ts) · [notion-hybrid.spec.ts](../../apps/web/e2e/notion-hybrid.spec.ts) · [notion-exit.spec.ts](../../apps/web/e2e/notion-exit.spec.ts)
 
