@@ -2,8 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { createServer, type Server } from "node:http";
 import type { LookupFunction } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
-import { auth, startApp } from "./helpers.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { auth, post, startApp } from "./helpers.js";
+
+vi.mock("node:crypto", async (original) => (await import("./scrypt-once.js")).scryptOnce(await original()));
 
 let servers: Server[] = [];
 let apps: { close(): Promise<void> }[] = [];
@@ -22,7 +24,9 @@ const testLookup: LookupFunction = (host, options, cb) => {
 const ICS = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nSUMMARY:Standup\r\nDTSTART:20261211T080000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 
 async function setup() {
+  const asked: string[] = [];
   const upstream = createServer((req, res) => {
+    asked.push(req.url ?? "");
     if (req.url === "/cal.ics") { res.writeHead(200, { "content-type": "text/calendar" }); res.end(ICS); }
     else if (req.url === "/login") { res.writeHead(200, { "content-type": "text/html" }); res.end("<html>Sign in</html>"); }
     else { res.writeHead(404); res.end(); }
@@ -32,11 +36,12 @@ async function setup() {
   const port = (upstream.address() as { port: number }).port;
   const app = await startApp({ calendar: { lookup: testLookup, allowHttp: true } });
   apps.push(app);
-  const call = async (url: unknown, headers: Record<string, string> = auth) => {
-    const r = await fetch(`${app.url}/local/calendar/fetch`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ url }) });
+  const send = async (body: unknown, headers: Record<string, string> = auth) => {
+    const r = await fetch(`${app.url}/local/calendar/fetch`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) });
     return { status: r.status, text: await r.text() };
   };
-  return { port, call };
+  const call = (url: unknown, headers?: Record<string, string>) => send({ url }, headers);
+  return { app, asked, port, call, send };
 }
 
 describe("POST /local/calendar/fetch", () => {
@@ -64,5 +69,46 @@ describe("POST /local/calendar/fetch", () => {
     apps.push(app);
     const r = await fetch(`${app.url}/local/calendar/fetch`, { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ url: "http://example.com/a.ics" }) });
     expect(r.status).toBe(400);
+  });
+});
+
+describe("POST /local/calendar/fetch mit gespeicherter Verbindung", () => {
+  const PASSWORD = "correct horse battery";
+  const bearer = (token: unknown) => ({ Authorization: `Bearer ${String(token)}` });
+  /** Ein am Server abgelegter Kalender „work“ und dieselbe Adresse zum freien Abruf. */
+  async function stored() {
+    const s = await setup(), url = `http://calendar.test:${s.port}/cal.ics`;
+    const saved = await fetch(`${s.app.url}/connections/v1/calendars/work`, { method: "PUT", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ name: "Work", url }) });
+    expect(saved.status).toBe(200);
+    return { ...s, url };
+  }
+
+  it("ohne weitere Konten holt jedes Gerät des Besitzers den Kalender über seine Kennung", async () => {
+    const { app, send } = await stored();
+    const phone = bearer((await post(`${app.url}/devices`, { name: "Phone" })).body!.token);
+    for (const headers of [auth, phone]) expect(await send({ id: "work" }, headers)).toEqual({ status: 200, text: ICS });
+    expect((await send({ id: "none" })).status).toBe(404);
+  });
+
+  it("gilt mit weiteren Konten für die Besitzeranmeldung, der Abruf mit Adresse wie bisher auch für Admins", async () => {
+    const { app, asked, url, send } = await stored();
+    await post(`${app.url}/account/v1/setup`, { login: "owner@example.org", password: PASSWORD });
+    const owner = bearer((await post(`${app.url}/account/v1/login`, { login: "owner@example.org", password: PASSWORD }, {})).body!.token);
+    const { code } = (await post(`${app.url}/members/v1/invites`, { login: "admin@example.org", role: "admin" })).body!;
+    const admin = bearer((await post(`${app.url}/members/v1/join`, { code, password: PASSWORD }, {})).body!.token);
+    const adminPhone = bearer((await post(`${app.url}/devices`, { name: "Phone" }, admin)).body!.token);
+
+    for (const headers of [admin, adminPhone]) {
+      // Auch eine unbekannte Kennung und eine mitgeschickte Adresse ändern die Antwort nicht.
+      for (const body of [{ id: "work" }, { id: "none" }, { id: "work", url }]) {
+        const r = await send(body, headers);
+        expect(r.status, JSON.stringify(body)).toBe(403);
+        expect(r.text).not.toContain("VCALENDAR");
+      }
+    }
+    expect(asked).toEqual([]);
+
+    for (const headers of [admin, adminPhone]) expect(await send({ url }, headers)).toEqual({ status: 200, text: ICS });
+    for (const headers of [auth, owner]) expect(await send({ id: "work" }, headers)).toEqual({ status: 200, text: ICS });
   });
 });
