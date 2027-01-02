@@ -136,6 +136,9 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     var search by mutableStateOf<SearchModel?>(null); private set
     var calendar by mutableStateOf<CalendarModel?>(null); private set
     var form by mutableStateOf<FormModel?>(null); private set
+    private val opening = Opening()
+    /** Grows with every form that opens, also with the same one once more. */
+    val formTurn: Int get() = opening.turn
     var compose by mutableStateOf<ComposeModel?>(null); private set
     var chat by mutableStateOf<ChatModel?>(null); private set
     /** The graph, and apart from it its pages with their places: those only come when they change. */
@@ -257,7 +260,7 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
             // By hand: a stroke has thousands of numbers, and none of them needs a type of its own.
             Part.objects -> return (value as? JsonObject)?.let { patch -> patch["page"].text?.let { board(it).take(patch) } } ?: empty
             // What can't be read changes nothing: a sheet keeps what it shows until the workspace takes it away.
-            Part.form -> form = read(value) ?: if (empty) null else return false
+            Part.form -> { form = read(value) ?: if (empty) null else return false; opening.see(form?.id) }
             Part.compose -> compose = read(value) ?: if (empty) null else return false
             Part.approval -> approval = read(value) ?: if (empty) null else return false
             Part.waiting -> waiting = read(value) ?: if (empty) null else return false
@@ -275,7 +278,7 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     }
 
     /** A page that loads again starts from nothing: no sheet may stay that nobody answers. */
-    fun reset() { approval = null; waiting = null; request = null; ask = null; form = null; compose = null; frame = null; dating = null; gone = emptyMap(); listAt = null; live?.peers = null; live = null }
+    fun reset() { approval = null; waiting = null; request = null; ask = null; form = null; opening.forget(); compose = null; frame = null; dating = null; gone = emptyMap(); listAt = null; live?.peers = null; live = null }
     /** The workspace itself was loaded again and doesn't know what it said before: a question of an agent would stay for good, and the
      *  numbers of the graph begin again. */
     fun restart() { reset(); asked = emptyMap(); graph = null; net = null }

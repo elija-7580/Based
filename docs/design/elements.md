@@ -757,6 +757,11 @@ Compose. Aufbau, Maße, Farben, Zeichen und Figuren sind die der iPhone-App. Abw
 - Whiteboards und Graph haben am Rand keinen Gummizug. Im Graph hält man eine Seite und zieht sie weiter, um sie beiseite zu legen; das gilt, solange der Graph offen ist.
 - Den QR-Code zum Verbinden liest das Web, der erste Start tritt so lange beiseite.
 - Beim Diktieren endet Android nach jedem Satz und fängt für Based gleich wieder an; nach zehn Sekunden Stille hört es auf, am iPhone nach dreißig.
+- An einem Feld in einem Blatt (`dictate`) steht dasselbe Mikrofon wie im Chat rechts unter dem Feld, der Fehler links daneben. Es holt keine Tastatur. Beim Zuhören sagt ein leeres Feld „Listening…“.
+  „Save“, „Send“ und Schließen beenden es. Was danach noch käme, gilt nicht mehr, auch wenn dasselbe Blatt neu geöffnet wird.
+- „Scan document“ (Art `attach` mit `scan`, `ui/FormScan.kt`) öffnet die Kamera-App für eine Seite und danach das Blatt „Scan“: die Seiten untereinander in voller Breite, „Page 1 of 2“ mit Menü
+  („Scan again“, „Remove page“), unten „Add page“ (`SoftButton`) und „Add PDF“ (`MainButton`), bei großer Schrift untereinander. Zurück und Wegwischen fragen „Discard scan?“.
+  Based schneidet nichts ab und sagt, dass der Text im PDF nicht durchsuchbar ist. Nach einem Fehler bleiben die Seiten.
 - Anmeldungen bei Google und anderen öffnen den Browser. Sobald man zurück ist, fragt Based nach, ob es geklappt hat.
 - Geprüft: `apps/android/app/src/androidTest`; was das Web beschreibt, prüfen dieselben Specs wie fürs iPhone. Farben: `Look.kt`, geprüft gegen `tokens.json`.
 

@@ -35,6 +35,13 @@ Was gezeichnet wird und wie es sich verhält, steht in `docs/design/elements.md`
 
 Wie auf dem iPhone kann man in Formularen ein Bild aufnehmen oder Fotos und Dateien auswählen. Dazu nutzt
 `FormAttach.kt` die Android-Systemdialoge, `FormAttach.swift` die Foto- und Dateiauswahl von iOS.
+
+Wo das Web es mit `dictate` oder `scan` verlangt, kann man in ein Feld diktieren und mehrere Seiten scannen
+(`ui/FormScan.kt`, `ScanPdf.kt`). Jede Seite nimmt die Kamera-App auf, das PDF schreibt Based selbst und ohne
+zusätzliche Bibliothek. Es enthält nur Bilder. Android hat ohne Google-Dienste keine eigene Texterkennung, und die
+geprüften Bibliotheken passen nicht zu Lizenz oder Paketquellen dieses Repos
+([Befund und Grenzen](../../docs/features/android-schnellnotiz-abnahme.md)).
+
 Die Systemoption zum Reduzieren von Bewegung lässt auf beiden Plattformen den automatischen Seitenwechsel
 ohne Animation ablaufen. Die Wischgeste selbst folgt dem Finger.
 

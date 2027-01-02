@@ -1,0 +1,85 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich -->
+
+# Scan und Diktat in der Android-Schnellnotiz · Geräteabnahme
+
+Anleitung vom 2. Januar 2027 für [#1026](https://github.com/elija-7580/Based/issues/1026). **Noch nicht durchgeführt.** Kein Schritt auf dieser Seite ist an einem echten Telefon belegt. Ergebnisse unten eintragen, mit Gerät, Android-Version und Commit.
+
+Mikrofon und „Scan document“ erscheinen erst, wenn das Web die Angaben `dictate` und `scan` schickt. Sie kommen mit Pull Request 1067. Die Abnahme braucht deshalb einen Build mit beiden Änderungen.
+
+## Vorbereitung
+
+- Ein Telefon mit Android 12 oder neuer und eines mit Android 9 bis 11, je mit einem leeren Test-Workspace. Keine echten Belege, keine privaten Konten.
+- Zwei Blätter drucken, Schrift etwa 20 Punkt. Blatt 1 mit „Papierwerk“, „Rechnung 7319“, „Datum 15.12.2026“. Blatt 2 mit „Lieferung 4817“.
+- Für D3 einen Testserver mit einem Testmodell verbinden.
+
+## A · Diktat in der Notiz
+
+| Nr. | Schritt | Erwartet | Ergebnis |
+| --- | --- | --- | --- |
+| A1 | Mikrofon unten halten, „Type an idea“. „Für Projekt Atlas“ tippen, das Mikrofon unter dem Feld antippen, „prüfen“ sprechen. | „Für Projekt Atlas prüfen“ im Feld. Nichts wird gesichert oder gesendet. | offen |
+| A2 | Mikrofon in Android ablehnen, bis es nicht mehr fragt, dann diktieren. | Ein Satz zum Mikrofon und „Open settings“. Tippen geht weiter. | offen |
+| A3 | Beim Diktat die App wechseln und zurückkommen. Danach beim Diktat einen Anruf annehmen und beenden. | Das Diktat ist beendet, das Gesprochene bis dahin steht im Feld. | offen |
+| A4 | Mitten im Satz die Notiz schließen und sofort eine neue öffnen. | In der neuen Notiz erscheinen keine Worte aus der alten. | offen |
+| A5 | Flugmodus an, diktieren. Einmal mit und einmal ohne geladenes Sprachpaket. | Mit Sprachpaket ab Android 12 steht der Text da. Sonst ein Satz, der den Grund nennt. Die Notiz bleibt. | offen |
+
+## B · Scannen und sichern
+
+| Nr. | Schritt | Erwartet | Ergebnis |
+| --- | --- | --- | --- |
+| B1 | „Add a photo or file“, „Scan document“. Beim ersten Mal die Kamera ablehnen. | Ein Satz zur Kamera und „Open settings“. Die Notiz bleibt offen und unverändert. | offen |
+| B2 | Kamera erlauben, Blatt 1 aufnehmen, „Add page“, Blatt 2 aufnehmen. | „Page 1 of 2“ und „Page 2 of 2“ in dieser Reihenfolge, aufrecht und bis zum Rand vollständig. 7319 und 4817 sind lesbar. | offen |
+| B3 | Im Menü von Seite 1 „Scan again“. Danach eine dritte Seite aufnehmen und mit „Remove page“ entfernen. | Die neue Aufnahme steht an erster Stelle, Blatt 2 bleibt dahinter. Zwei Seiten bleiben. | offen |
+| B4 | „Add PDF“, den Namen ändern. | Ein PDF mit zwei Seiten in der Notiz. Der Vorschlag ist der heutige Tag mit „Scan“. Das Web meldet, dass kein Text gefunden wurde. | offen |
+| B5 | Flugmodus an, Scan mit Notiz sichern, App beenden und neu öffnen. | Genau ein Eintrag in der Inbox mit PDF und Notiz. Das PDF öffnet sich. | offen |
+| B6 | In der Kamera abbrechen, einmal bei der ersten und einmal bei der zweiten Seite. | Zurück in der Notiz oder im Scan mit der ersten Seite, ohne Fehlermeldung. | offen |
+| B7 | Zwei Seiten aufnehmen, Zurück-Geste, „Keep“. Noch einmal, „Discard“. | Erst bleiben beide Seiten, dann ist der Scan weg. Die Notiz steht unverändert da. | offen |
+| B8 | „Take photo“, „Photos“ und „Files“ je einmal nutzen. | Foto, Auswahl und Datei kommen an wie bisher. | offen |
+
+## C · Wenig Speicher und Bedienhilfen
+
+| Nr. | Schritt | Erwartet | Ergebnis |
+| --- | --- | --- | --- |
+| C1 | In den Entwickleroptionen „Don’t keep activities“ einschalten, Notiz tippen, eine Seite scannen. | Die Aufnahme ist verworfen und landet in keiner Notiz. Der getippte Text steht beim nächsten Öffnen noch da. | offen |
+| C2 | Zehn Seiten hintereinander scannen und hinzufügen. | Alle zehn Seiten sind im PDF, die App bleibt bedienbar. | offen |
+| C3 | Mit TalkBack und 200 % Schrift einen Scan mit zwei Seiten erstellen und dabei einmal diktieren. | Jede Seite und jeder Knopf wird genannt, Fehler werden vorgelesen, kein Text ist abgeschnitten. | offen |
+
+## D · Nachricht an den Main Agent
+
+| Nr. | Schritt | Erwartet | Ergebnis |
+| --- | --- | --- | --- |
+| D1 | Einen Scan aus B4 sichern. | Keine Übergabe an den Main Agent, weil das PDF keinen Text enthält. Sichern geht. | offen |
+| D2 | Statt des Scans ein PDF mit Text über „Files“ anhängen, „Save and give to main agent…“, in „Message“ diktieren. | Die Worte stehen in der Nachricht. Gesendet ist noch nichts. | offen |
+| D3 | „Send“. | Genau eine Nachricht mit den diktierten Worten. | offen |
+
+## Was schon automatisch geprüft wird
+
+Alle Tests verwenden künstliche Seiten und Worte. Der Stand der Läufe steht am Pull Request, nicht hier.
+
+- [PDF, Reihenfolge, Ersetzen, Abbruch und verspätete Ergebnisse](../../apps/android/app/src/test/java/com/friedrichulrich/based/ScanTest.kt), [erneutes Öffnen derselben Notiz](../../apps/android/app/src/test/java/com/friedrichulrich/based/OpeningTest.kt), [Felder der Notiz](../../apps/android/app/src/test/java/com/friedrichulrich/based/FormTest.kt).
+- Im Emulator `noteScan` und `scanPdf` in [BasedUITest.kt](../../apps/android/app/src/androidTest/java/com/friedrichulrich/based/BasedUITest.kt). Start über den Workflow `android` mit `tests="noteScan scanPdf"`. Kamera, Mikrofon und das Formular des Webs sind dort ersetzt. Ob ein Scan wirklich in der Inbox ankommt, prüft dieser Test nicht.
+
+## Was das Telefon verlässt
+
+- **Scan:** nichts. Seiten und PDF liegen im Cache der App und werden nach dem Hinzufügen, beim Verwerfen und beim nächsten Start gelöscht, die Aufnahme der Kamera gleich nach dem Lesen. Beendet Android die App bei offener Kamera, kann diese eine Aufnahme im Cache liegen bleiben, bis Based später wieder eine Datei ablegt. Angaben der Kamera wie der Ort kommen nicht ins PDF. Ob die Kamera-App selbst eine Kopie behält, entscheidet sie. Erst das gesicherte PDF wird wie jeder Anhang synchronisiert.
+- **Diktat:** ab Android 12 zuerst die Erkennung auf dem Gerät. Fehlt sie oder das Sprachpaket, übernimmt der Erkenner des Systems. Er kann den Ton an seinen Anbieter senden und braucht dann eine Verbindung. Das ist derselbe Weg wie beim Mikrofon im Chat, neu ist nur das Feld.
+- **Rechte:** Kamera und Mikrofon werden erst beim Antippen angefragt. Ohne sie bleiben Tippen, „Photos“ und „Files“.
+
+## Warum das PDF keinen Text enthält
+
+Geprüft am 2. Januar 2027. Android bietet Apps ohne Google-Dienste keine öffentliche Texterkennung.
+
+| Möglichkeit | Befund |
+| --- | --- |
+| [ML Kit Document Scanner](https://developers.google.com/ml-kit/vision/doc-scanner/android) und ML Kit Text Recognition | Unter den [ML Kit Terms](https://developers.google.com/ml-kit/terms), nicht frei. Der Scanner lädt Teile über die Google Play-Dienste nach. Passt nicht zu `AGPL-3.0-or-later`. |
+| [Tesseract4Android](https://github.com/adaptech-cz/Tesseract4Android) | Apache-2.0 und damit vereinbar, aber nur über JitPack. Das Repo lässt nur Google und Maven Central zu. Dort liegt nur eine fremde, ungeprüfte Abspaltung. Dazu kämen etwa 5,6 MB Sprachdaten für Deutsch und Englisch. |
+
+Offen ist die Entscheidung, ob Tesseract aus geprüfter Quelle dazukommen darf, zum Beispiel selbst gebaut, und wie viel größer die App dadurch werden soll. Die Textschicht ließe sich danach in `ScanPdf.kt` ergänzen.
+
+## Bekannte Grenzen
+
+- Kein durchsuchbarer Text, kein Namensvorschlag aus dem Inhalt und keine Übergabe des Scans an den Main Agent.
+- Keine Kantenerkennung, kein Entzerren, kein Ausgleich von Schatten und kein Zuschneiden. Die Seite ist so gerade wie das Foto.
+- Jede Seite öffnet die Kamera-App neu.
+- Beendet Android die App, während die Kamera offen ist, sind die Seiten dieses Scans und die laufende Aufnahme weg. Das gilt jetzt auch für ein einzelnes Foto in einem Blatt: Es ließe sich nicht mehr sicher der richtigen Notiz zuordnen.
+- Über 80 Seiten oder 12 MB prüft das Web ein PDF nicht mehr auf Text und sagt das. Sichern geht trotzdem.

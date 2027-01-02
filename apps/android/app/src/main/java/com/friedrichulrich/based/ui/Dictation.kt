@@ -39,7 +39,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
@@ -232,7 +234,11 @@ class Dictation(private val context: Context, private val scope: CoroutineScope)
 
 /** Belongs to one field and ends with it, in the background, and when a recording takes the microphone. */
 @Composable
-fun rememberDictation(shell: Shell, line: ChatLine): Dictation {
+fun rememberDictation(shell: Shell, line: ChatLine): Dictation = rememberDictation(shell, line.text)
+
+/** `text` is what stands in the field now. */
+@Composable
+fun rememberDictation(shell: Shell, text: String): Dictation {
     val scope = rememberCoroutineScope()
     val dictation = remember { Dictation(shell.context, scope) }
     DisposableEffect(dictation) {
@@ -249,16 +255,21 @@ fun rememberDictation(shell: Shell, line: ChatLine): Dictation {
         app.registerActivityLifecycleCallbacks(watch)
         onDispose { app.unregisterActivityLifecycleCallbacks(watch); dictation.stop() }
     }
-    LaunchedEffect(line.text) { dictation.changed(line.text) }
+    LaunchedEffect(text) { dictation.changed(text) }
     LaunchedEffect(RecordingService.on) { if (RecordingService.on) dictation.stop() }
     return dictation
 }
 
 /** The microphone at a field one writes in. */
 @Composable
-fun DictateButton(shell: Shell, dictation: Dictation, line: ChatLine, enabled: Boolean, start: () -> Unit = {}, typed: (String, Int) -> Unit) {
+fun DictateButton(shell: Shell, dictation: Dictation, line: ChatLine, enabled: Boolean, start: () -> Unit = {}, typed: (String, Int) -> Unit) =
+    DictateButton(shell, dictation, { line.text to line.hand }, enabled, start) { text, hand -> line.dictate(text, hand, typed) }
+
+/** `now` is the text of the field and where the hand is, `put` gets both as they are after every word. */
+@Composable
+fun DictateButton(shell: Shell, dictation: Dictation, now: () -> Pair<String, Int>, enabled: Boolean, start: () -> Unit = {}, put: (String, Int) -> Unit) {
     val context = shell.context
-    val go = { start(); dictation.toggle(line.text, line.hand) { text, hand -> line.dictate(text, hand, typed) } }
+    val go = { start(); val (text, at) = now(); dictation.toggle(text, at, put) }
     val allowed = rememberLauncherForActivityResult(RequestPermission()) { if (it) go() else dictation.refused() }
     Box(Modifier.size(Finger).press(enabled) {
         shell.haptics.play(if (dictation.on) Haptics.Kind.Soft else Haptics.Kind.Medium)
@@ -275,9 +286,15 @@ fun DictateButton(shell: Shell, dictation: Dictation, line: ChatLine, enabled: B
 @Composable
 fun DictateFault(shell: Shell, dictation: Dictation) {
     val fault = dictation.fault ?: return
-    Column(Modifier.padding(horizontal = 6.dp).semantics { testTag = "dictate-fault" }) {
-        Words(fault, style = Type.foot, color = palette.danger)
-        if (dictation.locked) TextButton("Open settings", Modifier.offset((-8).dp), style = Type.foot.semi()) {
+    Refusal(shell, fault, dictation.locked, Modifier.padding(horizontal = 6.dp).semantics { testTag = "dictate-fault" })
+}
+
+/** What doesn't work, read out as it appears. `locked`: Android asks no more, so the way leads to its settings. */
+@Composable
+internal fun Refusal(shell: Shell, fault: String, locked: Boolean, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Words(fault, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Type.foot, palette.danger)
+        if (locked) TextButton("Open settings", Modifier.offset((-8).dp), style = Type.foot.semi()) {
             shell.haptics.play(Haptics.Kind.Soft)
             runCatching { shell.context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", shell.context.packageName, null))) }
         }

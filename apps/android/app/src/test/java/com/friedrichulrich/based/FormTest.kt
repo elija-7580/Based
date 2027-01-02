@@ -32,6 +32,12 @@ class FormTest {
         assertEquals(listOf("time", "pick", "qr", "later"), form.sections[0].items.map { it.kind })
     }
 
+    @Test fun aNoteSaysWhereOneMaySpeakAndScan() {
+        val items = Reader.decodeFromString<FormModel>("""{"id":"quick-note","title":"New note","sections":[{"id":"a","items":[{"kind":"text","id":"text","long":true,"dictate":true},
+            {"kind":"attach","id":"attach","label":"Add a photo or file","symbol":"paperclip","scan":"scan"},{"kind":"text","id":"name"},{"kind":"attach","id":"other","label":"Add a file"}]}]}""").sections[0].items
+        assertEquals(listOf(true, null, null, null), items.map { it.dictate }); assertEquals(listOf(null, "scan", null, null), items.map { it.scan })
+    }
+
     @Test fun aTimeIsReadOrNot() {
         assertEquals(570, minuteOf("09:30")); assertEquals(0, minuteOf("00:00")); assertEquals(1439, minuteOf("23:59:10"))
         listOf(null, "", "9", "24:00", "10:75", "ab:cd").forEach { assertNull(it, minuteOf(it)) }

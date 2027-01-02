@@ -2,24 +2,37 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 package com.friedrichulrich.based
 
+import android.app.Activity
+import android.app.Instrumentation
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Point
 import android.graphics.Rect
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.util.Log
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
+import com.friedrichulrich.based.model.Reader
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.regex.Pattern
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -27,6 +40,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestName
 import org.junit.runner.RunWith
+
+/** A sheet of paper in the pictures of the camera that stands in for a real one. */
+private const val WIDE = 900
+private const val HIGH = 1273
 
 /**
  * Taps through the installed app like a person: the same walks as on the iPhone (apps/mobile/ios/UITests), over the same
@@ -1289,6 +1306,111 @@ class BasedUITest {
         press("chat-send", "Send")
         check(wait(By.desc("Dictate")) != null, "It goes on listening after Send")
         photo("71i-chat-sent")
+    }
+
+    /**
+     * Speaking into a note and scanning two pages for it. The form comes from here and not from the workspace, which therefore
+     * doesn't take the PDF: nothing may be lost then. The camera is replaced, so this says nothing about a real one.
+     */
+    @Test fun noteScan() {
+        // Clearing the app took this away. What happens without it has to be looked at by hand.
+        device.executeShellCommand("pm grant ${context.packageName} android.permission.CAMERA")
+        launch(speech = "and file it under Atlas")
+        check(context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY), "This device has no camera, so it offers no scan")
+        inside { it.note() }
+        press("dictate", "the microphone")
+        check(find("Check the invoice and file it under Atlas", 10) != null, "The words are not in the note")
+        photo("126a-note-listening")
+        press("dictate", "the microphone")
+        check(wait(By.desc("Dictate")) != null, "It goes on listening")
+
+        val hands = InstrumentationRegistry.getInstrumentation()
+        val camera = Camera("Invoice 7319", "Delivery 4817", "Too late")
+        hands.addMonitor(camera)
+        try {
+            press("form-attach", "Add a photo or file")
+            photo("126b-note-attach")
+            check(find("Take photo") != null && find("Files") != null, "The ways there were before are gone")
+            row("Scan document")
+            check(find("Page 1 of 1", 10) != null, "The first page is missing")
+            press("scan-page", "Add page")
+            check(find("Page 2 of 2", 10) != null, "The second page is missing")
+            pause(1.0)
+            photo("126c-note-scan")
+            press("scan-add", "Add PDF")
+            check(find("couldn’t be added", 10) != null, "Nobody says that the PDF did not arrive")
+            check(find("Page 2 of 2") != null, "The pages are gone with the failure")
+            photo("126d-note-scan-failed")
+            back()
+            check(find("Discard scan?") != null, "The pages go without a question")
+            photo("126e-note-scan-discard")
+            row("Keep")
+            check(wait(id("scan-add")) != null, "The scan is gone although it was kept")
+            back()
+            row("Discard")
+            check(gone(id("scan-add")), "The scan stays open")
+            check(find("Check the invoice and file it under Atlas") != null, "The note is gone with the scan")
+
+            // The same note is closed and opened once more while the camera is still open.
+            camera.meanwhile = { shell().let { it.store.take("form", null); it.note() } }
+            press("form-attach", "Add a photo or file")
+            row("Scan document")
+            pause(3.0)
+            check(seen(id("scan-page")) == null, "A page reached a note it was not taken for")
+            check(wait(id("form-text")) != null && seen(By.textContains("Atlas")) == null, "The note opened once more still has the old words")
+            photo("126f-note-again")
+        } finally { hands.removeMonitor(camera) }
+    }
+
+    /** Android itself reads the PDF of a scan, every page with what was on it. */
+    @Test fun scanPdf() {
+        val folder = File(context.cacheDir, "scan-test").apply { mkdirs() }
+        val pages = listOf("Invoice 7319", "Delivery 4817").mapIndexed { at, words ->
+            val file = File(folder, "$at.jpg")
+            file.outputStream().use { paper(words).compress(Bitmap.CompressFormat.JPEG, 80, it) }
+            ScanPage(file, WIDE, HIGH)
+        }
+        val pdf = File(folder, "scan.pdf")
+        pdf.outputStream().use { ScanPdf.write(pages, it) }
+        PdfRenderer(ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY)).use { reader ->
+            check(reader.pageCount == 2, "The PDF has ${reader.pageCount} pages instead of 2")
+            for (at in 0 until reader.pageCount) reader.openPage(at).use { page ->
+                val shown = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+                page.render(shown, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                val dark = (0 until shown.width).sumOf { x -> (0 until shown.height).count { y -> Color.red(shown.getPixel(x, y)) < 100 } }
+                check(page.width < page.height && dark > 200, "Page ${at + 1} is ${page.width} x ${page.height} with $dark dark points")
+            }
+        }
+    }
+
+    /** What no finger reaches, on the thread it belongs to. */
+    private fun inside(act: (Shell) -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync { act(shell()) }
+    private fun shell(): Shell {
+        val app = ActivityLifecycleMonitorRegistry.getInstance().run { getActivitiesInStage(Stage.RESUMED) + getActivitiesInStage(Stage.PAUSED) }.filterIsInstance<MainActivity>().first()
+        return MainActivity::class.java.getDeclaredField("shell").apply { isAccessible = true }.get(app) as Shell
+    }
+    /** The quick note as the workspace describes it, with a microphone and a scan. */
+    private fun Shell.note() {
+        store.take("form", Reader.parseToJsonElement("""
+            {"id":"quick-note","title":"New note","seat":"test","save":{"label":"Save"},"sections":[{"id":"note","items":[
+              {"id":"text","kind":"text","label":"Note","placeholder":"Type an idea","long":true,"value":"Check the invoice","dictate":true},
+              {"id":"attach","kind":"attach","label":"Add a photo or file","symbol":"paperclip","scan":"scan"}]}]}
+        """))
+    }
+    private fun paper(words: String): Bitmap = Bitmap.createBitmap(WIDE, HIGH, Bitmap.Config.ARGB_8888).apply {
+        Canvas(this).run { drawColor(Color.WHITE); drawText(words, 90f, 220f, Paint().apply { color = Color.BLACK; textSize = 96f }) }
+    }
+    /** Stands in for the camera app: one sheet of paper after the other. `meanwhile` happens while it is open. */
+    private inner class Camera(private vararg val sheets: String) : Instrumentation.ActivityMonitor() {
+        var meanwhile: () -> Unit = {}
+        private var at = 0
+        override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+            if (intent.action != MediaStore.ACTION_IMAGE_CAPTURE) return null
+            @Suppress("DEPRECATION") val to = intent.getParcelableExtra<Uri>(MediaStore.EXTRA_OUTPUT) ?: return null
+            context.contentResolver.openOutputStream(to)?.use { paper(sheets[at++]).compress(Bitmap.CompressFormat.JPEG, 80, it) }
+            meanwhile()
+            return Instrumentation.ActivityResult(Activity.RESULT_OK, Intent())
+        }
     }
 
     @Test fun panel() {

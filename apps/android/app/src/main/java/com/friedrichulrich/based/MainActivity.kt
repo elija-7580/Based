@@ -59,6 +59,7 @@ import com.friedrichulrich.based.ui.StageView
 import com.friedrichulrich.based.ui.isWide
 import com.friedrichulrich.based.ui.roomAbove
 import com.friedrichulrich.based.ui.roomBelow
+import com.friedrichulrich.based.ui.scanFolder
 import androidx.compose.ui.unit.dp
 import java.io.File
 import java.io.InputStream
@@ -175,6 +176,8 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         haptics = Haptics(applicationContext)
         shell = Shell(this, scope, haptics, bridge)
+        // The pages of a scan that was never taken over. No form stands here yet that could still want them.
+        scope.launch(Dispatchers.IO) { scanFolder(applicationContext).deleteRecursively() }
         shell.changed = { paint(); settle() }
         root = FrameLayout(this)
         stage = ComposeView(this).apply { id = R.id.stage; setContent { StageView(shell) } }
