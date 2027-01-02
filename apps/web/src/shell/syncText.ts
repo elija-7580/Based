@@ -17,6 +17,21 @@ export const SYNC_LABEL: Record<SyncState, string> = {
   memory: "Not saved",
 };
 
+/** Läuft ein Server-Update dieser App (desktop/serverUpdate.ts)? Wert: „Zeit|alter Commit|neuer Commit|sein Datum|Schritt|…“. */
+export const SERVER_UPDATE_KEY = "based.serverUpdate";
+export const SERVER_UPDATE_MAX_MS = 3_600_000;
+/** Schritt, solange der neue Stand noch übertragen wird: Am Server hat sich nichts geändert, und die App muss offen bleiben. */
+export const SERVER_UPDATE_SENDING = "sending";
+type Shown = Pick<StatusInfo, "state" | "detail">;
+
+/** Der Server startet wegen des Updates neu: keine Antwort (oder 5xx vom Webserver davor) ist dann kein Fehler. */
+export function serverRestarting(status: Shown): boolean {
+  if (status.state !== "offline" && !/^HTTP 5/.test(status.state === "error" ? status.detail ?? "" : "")) return false;
+  const mark = (globalThis.localStorage?.getItem(SERVER_UPDATE_KEY) ?? "").split("|");
+  return mark[4] !== SERVER_UPDATE_SENDING && Date.now() - Number(mark[0]) < SERVER_UPDATE_MAX_MS;
+}
+export const syncLabel = (status: Shown): string => (serverRestarting(status) ? "Server updating" : SYNC_LABEL[status.state]);
+
 export const TOKEN_REFUSED = "The server doesn’t accept this device’s token.";
 export const NO_BASED_SERVER = "There is no Based server at this address.";
 
@@ -30,6 +45,7 @@ export function syncProblem(status: Pick<StatusInfo, "state" | "detail">): strin
     if (waiting) return waiting === "1" ? "1 change isn’t on the server yet." : `${waiting} changes aren’t on the server yet.`;
     return detail.includes("some changes from the server can't be read yet") ? "Some changes from the server can’t be read yet. Updating Based may help." : undefined;
   }
+  if (serverRestarting(status)) return "Your changes are sent when it’s back.";
   const http = /^HTTP (\d{3})\b/.exec(detail)?.[1];
   if (http === "401" || http === "403") return TOKEN_REFUSED;
   if (http === "404") return NO_BASED_SERVER;
@@ -42,7 +58,7 @@ export function syncProblem(status: Pick<StatusInfo, "state" | "detail">): strin
 
 export function syncText(status: Pick<StatusInfo, "state" | "detail">): string {
   const problem = syncProblem(status);
-  return problem ? `${SYNC_LABEL[status.state]} · ${problem}` : SYNC_LABEL[status.state];
+  return problem ? `${syncLabel(status)} · ${problem}` : syncLabel(status);
 }
 
 /** Was am Fuß der Leiste steht, weil etwas nicht stimmt oder Arbeit verloren gehen kann. Leer, solange alles normal läuft. */
@@ -51,7 +67,7 @@ export function syncConcern(status: Pick<StatusInfo, "state" | "sync" | "unsent"
   // Beim Gast liegt nie etwas auf dem Gerät. Ohne Leitung wäre Geschriebenes mit dem Fenster weg, und iOS fragt beim
   // Schließen nicht nach: dann steht es hier.
   if (guest && status.unsent && (status.sync === "offline" || status.sync === "error")) return "Not sent yet";
-  if (state === "offline" || state === "error" || state === "readonly" || (state === "memory" && !guest)) return SYNC_LABEL[state];
+  if (state === "offline" || state === "error" || state === "readonly" || (state === "memory" && !guest)) return syncLabel(status);
   if (guest) return undefined;
   if (state === "synced" && syncProblem(status)) return "Sync incomplete";
   if (status.storageWarnings?.length) return "Storage warning";
