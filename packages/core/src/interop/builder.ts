@@ -2,6 +2,7 @@
 // Transaktion (`commitImport`). Port von Swift Interop/ImportBuilder.swift und NotionImport.swift (`ImportReport`).
 // Records behalten ihre Quell-IDs: ein zweiter Import derselben Seite aktualisiert sie an Ort und Stelle; was in Based
 // seitdem geändert oder hinzugefügt wurde, bleibt (Reimport-Schutz, BSD-32).
+import type { ImportPlace, ImportPlaces } from "./import-places.js";
 import { DEFAULT_MAX_ASSET_BYTES, formatBytes } from "./asset-size.js";
 import type { Block, BlockProps, Database, DatabaseView, PropertyValue, RichText } from "../model/records.js";
 import { keyBetween, keysBetween } from "../sortkeys.js";
@@ -18,6 +19,8 @@ export interface ImportReport {
   rows: number;
   assets: number;
   warnings: string[];
+  /** Ziele zu Zeilen aus `warnings` (#898). */
+  places?: ImportPlaces;
   rootIDs: string[];
   /** BSD-32 (Reimport): in Based geänderte Blöcke, die so bleiben. */
   keptLocalChanges: number;
@@ -135,6 +138,13 @@ export const makeRecordID = () => globalThis.crypto.randomUUID().toLowerCase();
 
 const swiftNow = () => (Date.now() - 978_307_200_000) / 1000;
 
+/** Platzhalter-Dateien, auf die ein Block zeigt. */
+function pendingIDs(b: Block): string[] {
+  const icon = b.props?.icon as { asset?: AssetRef } | string | undefined, cover = b.props?.cover as { asset?: { _0: AssetRef } } | undefined;
+  const files = Object.values(b.values ?? {}).flatMap((v) => (v as { files?: { _0: FileValue[] } }).files?._0 ?? []);
+  return [b.props?.asset?.id, typeof icon === "object" ? icon.asset?.id : undefined, cover?.asset?._0.id, ...files.map((f) => f.asset?.id)].flatMap((id) => id ?? []);
+}
+
 function isEmptyRichText(t: RichText | undefined): boolean {
   return t === undefined || (typeof t === "string" ? t.length === 0 : t.every((r) => !r.t));
 }
@@ -194,6 +204,7 @@ export interface ImportBuilderWire {
   present?: string[];
   partialRows?: [string, PartialRows][];
   sourceGroups?: SourceGroup[];
+  places?: ImportPlaces;
 }
 
 /** Datenbank mit mehreren Quellen: Block der Seite und ihre Quellen (ID, Name, Datenbank), die gezeigte zuerst. */
@@ -230,6 +241,8 @@ export class ImportBuilder {
   private readonly lastKey = new Map<string, string>();
   /** Platzhalter-Asset-ID → Datei, die `resolveAssets` in den Asset-Speicher kopiert. */
   readonly pendingAssets = new Map<string, Pending>();
+  /** Ziele zu Zeilen aus `warnings` und `notes`. */
+  readonly places = new Map<string, ImportPlace[]>();
   private readonly assetByPath = new Map<string, AssetRef>();
   storedAssets = 0;
   createdBy: string | null;
@@ -356,10 +369,13 @@ export class ImportBuilder {
     return ref;
   }
 
+  /** Zu einer Zeile des Berichts ein Ziel merken. */
+  point(text: string, ...to: ImportPlace[]) { this.places.set(text, [...(this.places.get(text) ?? []), ...to]); }
+
   /** Kopiert die Dateien in den Asset-Speicher und ersetzt alle Platzhalter. Ohne Speicher entfallen die Verweise. */
   resolveAssets(sink: AssetSink | undefined): number {
     if (this.pendingAssets.size === 0) return 0;
-    const map = new Map<string, AssetRef>();
+    const map = new Map<string, AssetRef>(), failed = new Map<string, string>();
     if (sink) {
       for (const [id, f] of this.pendingAssets) {
         try {
@@ -370,13 +386,16 @@ export class ImportBuilder {
           if (ref === undefined) throw new Error("unreadable");
           map.set(id, ref);
         } catch (e) {
-          this.warnings.push(e instanceof AssetRejected ? e.message : `Couldn't copy file ${f.name}`);
+          const text = e instanceof AssetRejected ? e.message : `Couldn't copy file ${f.name}`;
+          this.warnings.push(text);
+          failed.set(id, text);
         }
       }
     }
     const fix = (a: AssetRef | undefined) => (a === undefined || !a.id.startsWith("pending-") ? a : map.get(a.id));
     for (const b of this.blocks) {
       const p = b.props;
+      if (failed.size > 0) for (const id of pendingIDs(b)) { const text = failed.get(id); if (text !== undefined) this.point(text, { kind: "block", id: b.id, title: "" }); }
       if (p) {
         if (p.asset && p.asset.id.startsWith("pending-")) {
           const r = fix(p.asset);
@@ -422,6 +441,7 @@ export class ImportBuilder {
       blocks: this.blocks, databases: this.databases, views: this.views, roots: this.roots, complete: [...this.complete],
       warnings: this.warnings, notes: this.notes, pendingAssets: [...this.pendingAssets].map(([id, f]): [string, Pending] => [id, { name: f.name, mime: f.mime, data: f.data ?? f.load?.() ?? new Uint8Array(0) }]), storedAssets: this.storedAssets, createdBy: this.createdBy,
       present: [...this.present], partialRows: [...this.partialRows], sourceGroups: this.sourceGroups,
+      ...(this.places.size > 0 ? { places: Object.fromEntries(this.places) } : {}),
     };
   }
 
@@ -440,6 +460,7 @@ export class ImportBuilder {
     for (const id of w.present ?? []) b.present.add(id);
     for (const [id, kind] of w.partialRows ?? []) b.partialRows.set(id, kind);
     b.sourceGroups.push(...(w.sourceGroups ?? []));
+    for (const [text, to] of Object.entries(w.places ?? {})) b.places.set(text, to);
     return b;
   }
 
@@ -455,6 +476,7 @@ export class ImportBuilder {
     r.databases = this.databases.length;
     r.warnings = [...this.notes, ...this.warnings];
     r.rootIDs = [...this.roots];
+    if (this.places.size > 0) r.places = Object.fromEntries(this.places);
     return r;
   }
 }
@@ -559,6 +581,9 @@ function isUnchangedImport(store: WorkspaceStore, id: string): boolean {
   return true;
 }
 
+/** So viele Ziele nennt eine Zeile des Berichts höchstens. */
+const MAX_REPORT_PLACES = 50;
+
 /**
  * Schreibt einen `ImportBuilder` in einer rückgängig machbaren Transaktion. Vorhandene Records (gleiche ID) werden an
  * Ort und Stelle aktualisiert; Veraltetes wird entfernt, veraltete Seiten und Zeilen kommen in den Papierkorb. Neue
@@ -571,7 +596,9 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
   const report = builder.report();
   const roots = new Set(builder.roots);
   const importedIDs = new Set(builder.blocks.map((b) => b.id));
-  let reimported = 0, keptLocal = 0, keptAdded = 0, keptUnlisted = 0;
+  let reimported = 0;
+  /** Was bleibt, wie es in Based steht: Ziele der Hinweise im Bericht. */
+  const keptLocal: string[] = [], keptAdded: string[] = [], keptUnlisted: string[] = [];
   const joined = joinedCopies(store, builder);
   let keptChanges: KeptCount | undefined, keptAdditions: KeptCount | undefined;
   store.transact(name, (tx) => {
@@ -593,7 +620,7 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
       if (existing) reimported += 1;
       // BSD-32: seit dem letzten Import in Based geändert → die lokale Fassung gewinnt.
       if (existing && existing.trashedAt === undefined && blockChanged(existing)) {
-        keptLocal += 1;
+        keptLocal.push(b.id);
         databases.keepContainer(b.id);
         const source = (b as Record<string, unknown>)[IMPORT_SOURCE_KEY];
         if (source !== undefined) tx.update(b.id, (x) => { (x as Record<string, unknown>)[IMPORT_SOURCE_KEY] = source; });
@@ -633,15 +660,15 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
           if (c.props?.isTemplate === true) continue;
           if (isPageLike(c) || p.startsWith("d:")) {
             // Seiten und Zeilen nur in den Papierkorb – außer sie kamen nie aus einem Import.
-            if (!wasImported(store, cid)) { keptAdded += 1; continue; }
+            if (!wasImported(store, cid)) { keptAdded.push(cid); continue; }
             // Der Export kennt nicht alle Zeilen: dass eine fehlt, heißt nicht, dass es sie nicht mehr gibt.
             const partial = p.startsWith("d:") ? builder.partialRows.get(p.slice(2)) : undefined;
-            if (partial === "any" || (partial === "csv" && isDerivedID(cid))) { keptUnlisted += 1; continue; }
+            if (partial === "any" || (partial === "csv" && isDerivedID(cid))) { keptUnlisted.push(cid); continue; }
             // In Based geändert, auch nur im Inhalt: bleibt stehen und zählt im Bericht.
-            if (!isUnchangedImport(store, cid)) { keptLocal += 1; continue; }
+            if (!isUnchangedImport(store, cid)) { keptLocal.push(cid); continue; }
             tx.update(cid, (x) => { x.trashedAt = now; });
           } else if (!isUnchangedImport(store, cid)) {
-            if (wasImported(store, cid)) keptLocal += 1; else keptAdded += 1;
+            (wasImported(store, cid) ? keptLocal : keptAdded).push(cid);
           } else {
             removeSubtreeKeepingPages(store, cid, now, tx);
           }
@@ -658,14 +685,20 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
     keptAdditions = databases.added;
   });
   report.rootIDs = [...builder.roots];
-  report.keptLocalChanges = keptLocal + (keptChanges ? keptTotal(keptChanges) : 0);
-  report.keptLocalAdditions = keptAdded + (keptAdditions ? keptTotal(keptAdditions) : 0);
+  report.keptLocalChanges = keptLocal.length + (keptChanges ? keptTotal(keptChanges) : 0);
+  report.keptLocalAdditions = keptAdded.length + (keptAdditions ? keptTotal(keptAdditions) : 0);
+  const tell = (ids: readonly string[], text: (n: number) => string, kind: ImportPlace["kind"] = "block") => {
+    if (ids.length === 0) return;
+    const line = text(ids.length);
+    report.warnings.unshift(line);
+    report.places = { ...report.places, [line]: ids.slice(0, MAX_REPORT_PLACES).map((id) => ({ kind, id, title: "" })) };
+  };
   if (keptAdditions && keptTotal(keptAdditions) > 0) report.warnings.unshift(`Kept ${keptText(keptAdditions)} that ${keptTotal(keptAdditions) === 1 ? "is" : "are"} only in Based (not in the source).`);
   if (keptChanges && keptTotal(keptChanges) > 0) report.warnings.unshift(`Kept the Based version of ${keptText(keptChanges)} (different from the source).`);
-  if (keptAdded > 0) report.warnings.unshift(`Kept ${keptAdded} block${keptAdded === 1 ? "" : "s"} added in Based (not in the source).`);
-  if (keptLocal > 0) report.warnings.unshift(`Kept ${keptLocal} block${keptLocal === 1 ? "" : "s"} changed in Based since the last import (not overwritten).`);
-  if (joined.length > 0) report.warnings.unshift(joinedText(joined));
-  if (keptUnlisted > 0) report.warnings.unshift(`Kept ${keptUnlisted} row${keptUnlisted === 1 ? "" : "s"} from an earlier import that this export doesn't list completely.`);
-  if (reimported > 0) report.warnings.unshift(`Updated ${reimported - keptLocal} existing blocks from an earlier import.`);
+  tell(keptAdded, (n) => `Kept ${n} block${n === 1 ? "" : "s"} added in Based (not in the source).`);
+  tell(keptLocal, (n) => `Kept ${n} block${n === 1 ? "" : "s"} changed in Based since the last import (not overwritten).`);
+  tell(joined.map((x) => x.original.id), () => joinedText(joined), "database");
+  tell(keptUnlisted, (n) => `Kept ${n} row${n === 1 ? "" : "s"} from an earlier import that this export doesn't list completely.`);
+  if (reimported > 0) report.warnings.unshift(`Updated ${reimported - keptLocal.length} existing blocks from an earlier import.`);
   return report;
 }

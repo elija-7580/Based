@@ -12,6 +12,7 @@ declare const self: DedicatedWorkerGlobalScope;
 
 const waiting = new Map<number, { resolve: (r: NotionResponse) => void; reject: (e: Error) => void }>();
 let nextID = 1;
+let answer: ((ok: boolean) => void) | undefined;
 
 /** HTTP über den Hauptthread. */
 const proxy: NotionTransport = {
@@ -35,8 +36,9 @@ self.addEventListener("message", (e: MessageEvent<NotionWorkerRequest>) => {
     else w.resolve({ status: m.status ?? 0, headers: m.headers ?? {}, body: m.body ?? new Uint8Array(0) });
     return;
   }
+  if (m.type === "confirm") { answer?.(true); answer = undefined; return; }
   const post = (ev: NotionWorkerEvent, transfer: Transferable[] = []) => self.postMessage(ev, transfer);
-  const imp = new NotionWorkspaceImport(m.token, proxy, { options: m.options, ...(m.baseURL ? { client: { baseURL: m.baseURL, ...(m.requestsPerSecond !== undefined ? { requestsPerSecond: m.requestsPerSecond } : {}) } } : {}) });
+  const imp = new NotionWorkspaceImport(m.token, proxy, { options: m.options, confirm: (preview) => new Promise((resolve) => { answer = resolve; post({ type: "preview", preview }); }), ...(m.baseURL ? { client: { baseURL: m.baseURL, ...(m.requestsPerSecond !== undefined ? { requestsPerSecond: m.requestsPerSecond } : {}) } } : {}) });
   let last = -1, lastMessage = "";
   imp.onProgress = (fraction, message) => {
     if (fraction - last < 0.005 && message === lastMessage) return;
@@ -62,9 +64,10 @@ self.addEventListener("message", (e: MessageEvent<NotionWorkerRequest>) => {
       payload.notion = preparedImportToWire({ builder, markdown: undefined, notes: [] });
     }
     const warnings = builder.report().warnings;
+    const pageIDs = builder.blocks.filter((b) => b.type === "page" && b.props?.isTemplate !== true).map((b) => b.id);
     // BSD-665: verpackt übertragen (kein Klonen der Records im Hauptthread).
     const packed = packImportPayload(payload);
-    post({ type: "done", payload: packed.payload, report: imp.diagnosticReport(m.targets, undefined, warnings) }, packed.transfer);
+    post({ type: "done", payload: packed.payload, report: imp.diagnosticReport(m.targets, undefined, warnings), pageIDs }, packed.transfer);
   })().catch((err: unknown) => {
     post({ type: "error", message: err instanceof Error ? err.message : String(err), report: imp.diagnosticReport(m.targets, err, []) });
   });

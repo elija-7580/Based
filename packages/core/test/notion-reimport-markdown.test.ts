@@ -4,7 +4,8 @@
 // GitHub #622: „Markdown & CSV“-Export über einen Bestand, den Based vorher anders gelesen hat. Alles erfunden.
 import { zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { addTemplate, duplicateRow, ImportFiles, importNotionItems, MemoryAssetSink, MemoryPersistence, plainText, WorkspaceStore, type PropertyValue } from "../src/index.js";
+import { addTemplate, commitImport, duplicateRow, ImportBuilder, ImportFiles, importNotionItems, makeBlock, MemoryAssetSink, MemoryPersistence, plainText, resolveImportPlaces, WorkspaceStore, type Database, type PropertyValue } from "../src/index.js";
+import { adoptExisting } from "../src/interop/reimport-adopt.js";
 import { CHANGES, earlierImport, hex, kids, PAGE, reachable, row, titles, uuid } from "./fixtures/earlier-import.js";
 
 const ROOT = "Export-0a1b2c3d-1111-4222-8333-444455556666";
@@ -228,4 +229,24 @@ it("eine Vorlage mit dem Titel einer Zeile bleibt Vorlage", () => {
   load({ ...tree, ...described("Name,Bed\nFern,North\nIvy,South\nMoss,South\nReed,South\n") }, s);
   expect(s.blocks.get(template)!.props?.isTemplate).toBe(true);
   expect(titles(s, "d:" + db).filter((t) => t === "Moss")).toHaveLength(2);
+});
+
+it("die Hinweise im Bericht führen zu dem, was in Based geändert blieb", () => {
+  const { s } = load(tree), db = [...s.databases.keys()][0]!;
+  setValue(s, row(s, db, "Ivy").id, s.databases.get(db)!.properties[1]!.id, "Mine");
+  CHANGES.find((c) => c.name === "eigene Zeile")!.apply({ store: s, db, block: s.databases.get(db)!.blockID, bed: "" });
+  const { r } = load(tree, s), open = (start: string) => resolveImportPlaces(s, r.places?.[r.warnings.find((w) => w.startsWith(start))!] ?? []).map((p) => [p.title, p.open]);
+  expect(open("Kept 1 block changed")).toEqual([["Ivy", row(s, db, "Ivy").id]]);
+  expect(open("Kept 1 block added")).toEqual([["Own", "own-row"]]);
+});
+
+it("Sprungziele des Imports ziehen mit um, wenn die Datenbank ihre Kennung in Based behält", () => {
+  const e = earlierImport("markdown", ROWS), b = new ImportBuilder({ now: () => 2000 }), next = uuid(70), column = uuid(71);
+  b.add(makeBlock({ id: PAGE, type: "databasePage", parent: "w", props: { databaseID: next } }, 2000), true);
+  b.addDatabase({ id: next, blockID: PAGE, title: "Plants", createdAt: 2000, updatedAt: 2000, stamp: { counter: 0, millis: 0, node: "" }, properties: [{ id: "title", name: "Name", type: "title" }, { id: column, name: "Bed", type: "text" }] } as unknown as Database);
+  b.append("page", "d:" + next, { id: uuid(3), text: "Fern" });
+  b.notes.push("A hint");
+  b.point("A hint", { kind: "column", id: column, databaseID: next, title: "Bed" });
+  const r = commitImport(e.store, adoptExisting(e.store, b));
+  expect(resolveImportPlaces(e.store, r.places!["A hint"]!)).toEqual([{ kind: "column", title: "Plants / Bed", open: e.block }]);
 });
