@@ -53,6 +53,13 @@ export interface BlockBase {
   before?: boolean;
 }
 
+/**
+ * Ein eigener Stand, von dem offen ist, ob er je beim Server ankam, und vor dem kein gemeinsamer bekannt ist (`at: 0`).
+ * Ausgangsstand ist er nur für eine fremde Fassung, zu der der Server ihn in `had` nennt. Ohne diesen Beleg sähe ein
+ * älterer Stand dort aus wie eine Änderung, die die eigene zurücknimmt; dann gilt der spätere Stand ganz.
+ */
+export const needsProof = (b: BlockBase): boolean => b.open === true && b.at === 0 && b.record.data.stamp !== undefined;
+
 /** Arten, deren Änderungen zusammengeführt werden (`mergeConcurrentRecord`). */
 const MERGED_KINDS = new Set<string>(["block", "property", "database", "workspace"]);
 /** Kennung der Ausgangsstände: bei Blöcken die Block-ID, sonst der ganze Schlüssel. `undefined`: Diese Art führt niemand zusammen. */
@@ -102,6 +109,11 @@ const LIVE_KEPT = 200;
 const BASE_MAX_WRITE = 2000;
 /** Wie `SERVER_KEY` und `PUSHED_KEY` in client.ts. */
 const BOUND_SERVER_KEY = "sync.v2.server";
+/**
+ * Es ging schon etwas hinaus, bevor die Datei an eine Adresse gebunden war (die Auskunft des Servers fiel aus): Was ab
+ * jetzt geändert wird, kann ein anderes Gerät schon haben.
+ */
+export const FIRST_PUSH_KEY = "sync.v2.firstPush";
 /** Steht, solange nach einem Serverwechsel noch nicht alles hinausging (`PUSH_ALL_KEY` in client.ts). */
 const START_OVER_KEY = "sync.v2.pushAll";
 const PUSH_CURSOR_KEY = "sync.v2.pushed";
@@ -611,7 +623,8 @@ export class SqlitePersistence implements Persistence {
       }
       return;
     }
-    if (upserts.length > BASE_MAX_WRITE || this.meta(BOUND_SERVER_KEY) === undefined) return;
+    const bound = this.meta(BOUND_SERVER_KEY) !== undefined;
+    if (upserts.length > BASE_MAX_WRITE || (!bound && this.meta(FIRST_PUSH_KEY) === undefined)) return;
     const pushed = this.metaInt(PUSH_CURSOR_KEY);
     // Der Server hat diese Stände vielleicht noch nicht: Sein älterer sähe aus wie eine Änderung daran
     const startOver = this.metaInt(START_OVER_KEY) > 0;
@@ -621,6 +634,7 @@ export class SqlitePersistence implements Persistence {
       const row = first(this.db, "SELECT data FROM records WHERE kind = ? AND id = ?", [r.kind, r.data.id]);
       const text = asText(row?.data);
       if (text === undefined) {
+        if (!bound) continue;
         // Neu, niemand sonst hat ihn: Der erste hinausgeschickte Stand wird der Ausgangsstand
         setMeta(this.db, BASE_PREFIX + id, "[]");
         ids.add(id);
@@ -628,7 +642,10 @@ export class SqlitePersistence implements Persistence {
       }
       if (startOver) continue;
       const e = this.change(keyOf(r.kind, r.data.id));
-      if (e?.local && e.seq > pushed) continue; // hier entstanden und noch nicht beim Server
+      // Hier entstanden und noch nicht bestätigt: Kam der Stand trotzdem an (die Antwort steht aus oder ging verloren), haben
+      // ihn vielleicht schon andere, und der nächste Push überschriebe deren Änderung ungesehen (`needsProof`)
+      const unconfirmed = e?.local === true && e.seq > pushed;
+      if (unconfirmed ? r.kind !== "block" : !bound) continue;
       let before: unknown;
       try {
         before = JSON.parse(text);
@@ -637,7 +654,7 @@ export class SqlitePersistence implements Persistence {
       }
       // Aus dem Y.Doc abgeleitet: Den Stempel hat dieses Gerät vergeben, er benennt keinen Stand des Servers
       if (e?.derived && before && typeof before === "object") delete (before as { stamp?: unknown }).stamp;
-      setMeta(this.db, BASE_PREFIX + id, JSON.stringify([{ at: 0, data: before }]));
+      setMeta(this.db, BASE_PREFIX + id, JSON.stringify([{ at: 0, data: before, ...(unconfirmed ? { open: true } : {}) }]));
       ids.add(id);
     }
   }
