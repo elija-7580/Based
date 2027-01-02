@@ -1,0 +1,638 @@
+--------- beginning of main
+01-02 02:34:20.937 D/PersistedStoragePackageUninstalledReceiver(  885): Received android.intent.action.PACKAGE_DATA_CLEARED for com.friedrichulrich.based.next.debug for u0
+01-02 02:34:20.938 W/ProvidersCache( 2781): Failed to load some roots from com.android.externalstorage.documents
+01-02 02:34:20.938 W/ProvidersCache( 2781): android.os.DeadObjectException: Transaction failed on small parcel; remote process probably died, but this could also be caused by running out of binder buffer space
+01-02 02:34:20.938 W/ProvidersCache( 2781): 	at android.os.BinderProxy.transactNative(Native Method)
+01-02 02:34:20.938 W/ProvidersCache( 2781): 	at android.os.BinderProxy.transact(BinderProxy.java:584)
+01-02 02:34:20.938 W/ProvidersCache( 2781): 	at android.content.ContentProviderProxy.query(ContentProviderNative.java:493)
+01-02 02:34:20.938 W/ProvidersCache( 2781): 	at android.content.ContentProviderClient.query(ContentProviderClient.java:196)
+01-02 02:34:20.938 W/ProvidersCache( 2781): 	at android.content.ContentProviderClient.query(ContentProviderClient.java:178)
+01-02 02:34:20.938 W/ProvidersCache( 2781): 	at android.content.ContentProviderClient.query(ContentProviderClient.java:168)
+01-02 02:34:20.938 W/ProvidersCache( 2781): 	at com.android.documentsui.roots.ProvidersCache.loadRootsForAuthority(ProvidersCache.java:365)
+01-02 02:34:20.938 W/ProvidersCache( 2781): 	at com.android.documentsui.roots.ProvidersCache.-$$Nest$mloadRootsForAuthority(ProvidersCache.java:0)
+01-02 02:34:20.938 W/ProvidersCache( 2781): 	at com.android.documentsui.roots.ProvidersCache$MultiProviderUpdateTask.handleDocumentsProvider(ProvidersCache.java:646)
+01-02 02:34:20.938 W/ProvidersCache( 2781): 	at com.android.documentsui.roots.ProvidersCache$MultiProviderUpdateTask.startSingleProviderUpdateTask(ProvidersCache.java:622)
+01-02 02:34:20.938 W/ProvidersCache( 2781): 	at com.android.documentsui.roots.ProvidersCache$MultiProviderUpdateTask.lambda$doInBackground$0(ProvidersCache.java:568)
+01-02 02:34:20.938 W/ProvidersCache( 2781): 	at com.android.documentsui.roots.ProvidersCache$MultiProviderUpdateTask.$r8$lambda$JoZYG_i4kbsZkEOv7jFikTYLS9c(ProvidersCache.java:0)
+01-02 02:34:20.938 W/ProvidersCache( 2781): 	at com.android.documentsui.roots.ProvidersCache$MultiProviderUpdateTask$$ExternalSyntheticLambda0.run(R8$$SyntheticClass:0)
+01-02 02:34:20.938 W/ProvidersCache( 2781): 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+01-02 02:34:20.938 W/ProvidersCache( 2781): 	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+01-02 02:34:20.938 W/ProvidersCache( 2781): 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+01-02 02:34:20.938 W/ProvidersCache( 2781): 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+01-02 02:34:20.938 W/ProvidersCache( 2781): 	at java.lang.Thread.run(Thread.java:1012)
+01-02 02:34:20.938 I/Zygote  (  411): Process 7999 exited due to signal 9 (Killed)
+--------- beginning of system
+01-02 02:34:20.938 V/ActivityManager(  577): Got obituary of 7999:com.android.externalstorage
+01-02 02:34:20.939 I/Icing   ( 5871): doRemovePackageData com.friedrichulrich.based.next.debug
+01-02 02:34:20.941 I/libprocessgroup(  577): Successfully killed process cgroup uid 10088 pid 7999 in 5ms
+01-02 02:34:20.994 D/AndroidRuntime( 9040): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 02:34:20.996 I/AndroidRuntime( 9040): Using default boot image
+01-02 02:34:20.996 I/AndroidRuntime( 9040): Leaving lock profiling enabled
+01-02 02:34:20.998 I/app_process( 9040): Using CollectorTypeCMC GC.
+01-02 02:34:21.037 D/nativeloader( 9040): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+01-02 02:34:21.043 D/app_process( 9040): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+01-02 02:34:21.043 D/app_process( 9040): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+01-02 02:34:21.046 W/app_process( 9040): Unexpected CPU variant for x86: x86_64.
+01-02 02:34:21.046 W/app_process( 9040): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+01-02 02:34:21.055 W/libc    ( 9040): Access denied finding property "ro.product.name_for_attestation"
+01-02 02:34:21.055 W/libc    ( 9040): Access denied finding property "ro.product.brand_for_attestation"
+01-02 02:34:21.055 W/libc    ( 9040): Access denied finding property "ro.product.model_for_attestation"
+01-02 02:34:21.056 D/AndroidRuntime( 9040): Calling main entry com.android.commands.am.Am
+01-02 02:34:21.057 D/UiAutomationConnection( 9040): Created on user UserHandle{0}
+01-02 02:34:21.058 I/ActivityManager(  577): Force stopping com.friedrichulrich.based.next.debug appid=10191 user=0: start instr
+01-02 02:34:21.054 W/main    ( 9040): type=1400 audit(0.0:152): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=85 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+01-02 02:34:21.060 D/CompatibilityChangeReporter(  577): Compat change id reported: 135634846; UID 10191; state: DISABLED
+01-02 02:34:21.061 D/CompatibilityChangeReporter(  577): Compat change id reported: 265195908; UID 10191; state: ENABLED
+01-02 02:34:21.061 D/CompatibilityChangeReporter(  577): Compat change id reported: 143937733; UID 10191; state: ENABLED
+01-02 02:34:21.054 W/main    ( 9040): type=1400 audit(0.0:153): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=85 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+01-02 02:34:21.065 D/Zygote  (  411): Forked child process 9055
+01-02 02:34:21.065 I/ActivityManager(  577): Start proc 9055:com.friedrichulrich.based.next.debug/u0a191 for added application com.friedrichulrich.based.next.debug
+01-02 02:34:21.054 W/main    ( 9040): type=1400 audit(0.0:154): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=85 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+01-02 02:34:21.088 I/ased.next.debug( 9055): Late-enabling -Xcheck:jni
+01-02 02:34:21.097 I/ased.next.debug( 9055): Using CollectorTypeCMC GC.
+01-02 02:34:21.097 W/ased.next.debug( 9055): Unexpected CPU variant for x86: x86_64.
+01-02 02:34:21.097 W/ased.next.debug( 9055): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+01-02 02:34:21.114 I/adbd    ( 2028): jdwp connection from 9055
+01-02 02:34:21.118 D/CompatibilityChangeReporter(  577): Compat change id reported: 168419799; UID 10191; state: DISABLED
+01-02 02:34:21.118 D/CompatibilityChangeReporter(  577): Compat change id reported: 273564678; UID 10191; state: DISABLED
+01-02 02:34:21.121 D/CompatibilityChangeReporter( 9055): Compat change id reported: 171979766; UID 10191; state: ENABLED
+01-02 02:34:21.121 D/CompatibilityChangeReporter( 9055): Compat change id reported: 242716250; UID 10191; state: ENABLED
+01-02 02:34:21.123 D/CompatibilityChangeReporter(  577): Compat change id reported: 170503758; UID 10191; state: ENABLED
+01-02 02:34:21.124 W/ActivityThread( 9055): Package uses different ABI(s) than its instrumentation: package[com.friedrichulrich.based.next.debug]: x86_64, null instrumentation[com.friedrichulrich.based.next.debug.test]: null, null
+01-02 02:34:21.127 W/ziparchive( 9055): Unable to open '/data/app/~~h3e9YaYIA1r18B_1D_2Fvg==/com.friedrichulrich.based.next.debug.test-sNxpELrY5e5V99Czh5bEiA==/base.dm': No such file or directory
+01-02 02:34:21.127 W/ziparchive( 9055): Unable to open '/data/app/~~h3e9YaYIA1r18B_1D_2Fvg==/com.friedrichulrich.based.next.debug.test-sNxpELrY5e5V99Czh5bEiA==/base.dm': No such file or directory
+01-02 02:34:21.130 W/ziparchive( 9055): Unable to open '/data/app/~~Xoxb08I5oSJas6yTEhwYow==/com.friedrichulrich.based.next.debug--MY3FZxT2p1y41kCnUsmyg==/base.dm': No such file or directory
+01-02 02:34:21.130 W/ziparchive( 9055): Unable to open '/data/app/~~Xoxb08I5oSJas6yTEhwYow==/com.friedrichulrich.based.next.debug--MY3FZxT2p1y41kCnUsmyg==/base.dm': No such file or directory
+01-02 02:34:21.215 D/nativeloader( 9055): Configuring clns-6 for other apk /system/framework/android.test.runner.jar:/system/framework/android.test.mock.jar:/system/framework/android.test.base.jar:/data/app/~~h3e9YaYIA1r18B_1D_2Fvg==/com.friedrichulrich.based.next.debug.test-sNxpELrY5e5V99Czh5bEiA==/base.apk:/data/app/~~Xoxb08I5oSJas6yTEhwYow==/com.friedrichulrich.based.next.debug--MY3FZxT2p1y41kCnUsmyg==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~h3e9YaYIA1r18B_1D_2Fvg==/com.friedrichulrich.based.next.debug.test-sNxpELrY5e5V99Czh5bEiA==/lib/x86_64:/data/app/~~Xoxb08I5oSJas6yTEhwYow==/com.friedrichulrich.based.next.debug--MY3FZxT2p1y41kCnUsmyg==/lib/x86_64:/data/app/~~h3e9YaYIA1r18B_1D_2Fvg==/com.friedrichulrich.based.next.debug.test-sNxpELrY5e5V99Czh5bEiA==/base.apk!/lib/x86_64:/data/app/~~Xoxb08I5oSJas6yTEhwYow==/com.friedrichulrich.based.next.debug--MY3FZxT2p1y41kCnUsmyg==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.friedrichulrich.based.next.debug
+01-02 02:34:21.215 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{5135f14 com.android.cts.priv.ctsshim/10181} BLOCKED
+01-02 02:34:21.215 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b134a91 com.google.android.youtube/10137} BLOCKED
+01-02 02:34:21.215 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{5c2c9a8 com.android.internal.display.cutout.emulation.corner/10055} BLOCKED
+01-02 02:34:21.215 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{d513cc1 com.android.internal.display.cutout.emulation.double/10037} BLOCKED
+01-02 02:34:21.215 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2a81db2 com.google.android.onetimeinitializer/10122} BLOCKED
+01-02 02:34:21.215 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{44d1103 com.google.android.ext.shared/10106} BLOCKED
+01-02 02:34:21.215 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{44ed854 com.android.internal.systemui.navbar.gestural_wide_back/10067} BLOCKED
+01-02 02:34:21.215 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b515880 com.android.virtualmachine.res/10190} BLOCKED
+01-02 02:34:21.215 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{37d58f2 com.android.managedprovisioning.auto_generated_rro_product__/10014} BLOCKED
+01-02 02:34:21.215 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{aa4cb43 com.android.carrierconfig.auto_generated_rro_vendor__/10079} BLOCKED
+01-02 02:34:21.215 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{6eb25c0 com.android.systemui.emulation.pixel_3_xl/10005} BLOCKED
+01-02 02:34:21.215 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a1fc2f9 com.android.systemui.emulation.pixel_4_xl/10039} BLOCKED
+01-02 02:34:21.215 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{284123e com.android.systemui.emulation.pixel_fold/10073} BLOCKED
+01-02 02:34:21.215 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9bed89f com.android.simappdialog.auto_generated_rro_product__/10064} BLOCKED
+01-02 02:34:21.215 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{d99deb9 com.android.htmlviewer/10111} BLOCKED
+01-02 02:34:21.215 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{87662fe com.google.android.health.connect.backuprestore/10171} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7ab144a com.android.systemui.auto_generated_rro_product__/10004} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{4f394dd com.google.android.apps.messaging/10123} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b05ba5f com.google.android.soundpicker/10144} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{e01d831 com.google.android.marvin.talkbackoverlay/10077} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{4b37cac com.google.android.configupdater/10129} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{fad3c97 com.android.internal.emulation.pixel_3a_xl/10072} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{902fe84 com.android.internal.emulation.pixel_6_pro/10061} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{deac66d com.android.internal.emulation.pixel_7_pro/10044} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ab9e2a2 com.android.internal.emulation.pixel_8_pro/10021} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f7f0b33 com.android.internal.emulation.pixel_3a/10030} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{af37ef0 com.android.internal.emulation.pixel_4a/10066} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7fa5c69 com.android.internal.emulation.pixel_6a/10051} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ff786ee com.android.internal.emulation.pixel_7a/10038} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{195278f com.google.android.overlay.googlewebview/10046} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{970ad75 com.google.android.hotspot2.osulogin/10187} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{751b10a com.android.simappdialog/10102} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f5923fa com.android.internal.display.cutout.emulation.hole/10035} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f46adab com.android.internal.display.cutout.emulation.tall/10042} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7443c08 com.android.internal.systemui.navbar.threebutton/10050} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9759d7b com.android.camera2/10148} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{80585c6 com.android.systemui.auto_generated_rro_vendor__/10080} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{531b798 com.google.android.deskclock/10152} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3e510b4 com.android.internal.systemui.navbar.twobutton/10015} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3ababf1 com.google.android.gm/10156} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2c43852 com.android.internal.systemui.navbar.gestural_extra_wide_back/10071} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{8212723 com.android.systemui.emulation.pixel_3/10045} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{81c8420 com.android.systemui.emulation.pixel_4/10027} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{52631d9 com.android.systemui.emulation.pixel_5/10018} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b49879e com.android.systemui.emulation.pixel_6/10034} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7d5127f com.android.systemui.emulation.pixel_7/10059} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{e95c24c com.android.systemui.emulation.pixel_8/10029} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9bf1295 com.android.nfc.auto_generated_rro_product__/10068} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{be1d3d6 com.android.printspooler/10100} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b2579b com.android.emergency.auto_generated_rro_product__/10007} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f82b738 com.google.android.connectivity.resources.goldfish.overlay/10075} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b369657 com.android.dreams.basic/10109} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{420ec76 com.google.android.networkstack.tethering.emulator/10001} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{354d277 com.android.providers.settings.auto_generated_rro_product__/10013} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{656b544 com.google.android.as.oss/10120} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{58fff4d com.android.traceur.auto_generated_rro_product__/10043} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{4be162d com.google.android.devicelockcontroller/10183} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{37f5762 com.google.android.dialer/10131} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{de93550 com.android.internal.emulation.pixel_3/10062} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{66a4349 com.android.internal.emulation.pixel_4/10057} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f35144e com.android.internal.emulation.pixel_5/10026} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{81d996f com.android.internal.emulation.pixel_6/10008} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{434567c com.android.internal.emulation.pixel_7/10006} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c8acb05 com.android.internal.emulation.pixel_8/10002} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{1a440f3 com.google.android.captiveportallogin/10116} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{dabe1b0 com.android.musicfx/10098} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f12e829 com.google.android.apps.docs/10150} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ffa98de com.google.android.apps.maps/10142} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{67f87ae com.google.android.markup/10135} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{8fb5f26 com.android.providers.settings.auto_generated_rro_vendor__/10076} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{e37f94f com.google.android.rkpdapp/10178} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{65b375e com.google.android.contacts/10139} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2c55bd com.android.server.telecom.auto_generated_rro_product__/10048} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{22e47b2 com.google.android.overlay.googleconfig/10022} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{6c8dde5 com.android.chrome/10143} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{29c9280 com.android.bips.auto_generated_rro_product__/10009} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b4070ba com.google.android.apps.customization.pixel/10134} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{6a4db6b com.google.android.tag/10086} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3cdbc5f com.google.android.overlay.permissioncontroller/10023} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ece36c8 com.google.android.partnersetup/10117} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{92e7361 com.google.android.apps.wallpaper.nexus/10141} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{df4de86 com.google.android.apps.nexuslauncher/10166} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3bbbf7b com.android.theme.font.notoserifsource/10012} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{eb3c347 com.google.android.safetycenter.resources/10172} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ee39df1 com.android.internal.display.cutout.emulation.waterfall/10069} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a6fddd6 com.android.internal.systemui.navbar.transparent/10056} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7f3f774 com.google.android.connectivity.resources/10180} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{49ccf44 com.android.providers.contacts.auto_generated_rro_product__/10033} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ffde49d com.google.android.feedback/10157} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9305d12 com.google.android.printservice.recommendation/10105} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3df4ce3 com.google.android.apps.photos/10140} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a5c0a1b com.google.android.calendar/10154} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a1316e0 com.google.android.documentsui/10096} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7171a29 com.android.systemui.emulation.pixel_3a_xl/10020} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{384d1ae com.android.systemui.emulation.pixel_6_pro/10010} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2047b4f com.android.systemui.emulation.pixel_7_pro/10054} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{794c2dc com.android.systemui.emulation.pixel_8_pro/10019} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{fde2fe5 com.android.carrierconfig.auto_generated_rro_product__/10070} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c592d99 com.android.providers.partnerbookmarks/10107} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b33385e com.android.wallpaper.livepicker/10094} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{d1930c8 com.android.providers.telephony.auto_generated_rro_product__/10011} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{346e561 com.android.phone.auto_generated_rro_vendor__/10081} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{6afd43f com.android.imsserviceentitlement/10125} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{342c10c com.google.android.healthconnect.controller/10170} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{8f49174 com.android.internal.emulation.pixel_2_xl/10040} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{82b769d com.android.internal.emulation.pixel_3_xl/10024} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3138712 com.android.internal.emulation.pixel_4_xl/10058} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c642ee3 com.android.internal.emulation.pixel_fold/10000} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{5860a55 com.android.bookmarkprovider/10103} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ecddf99 com.google.android.overlay.pixelconfigcommon/10052} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{11f025e com.android.systemui.accessibility.accessibilitymenu.auto_generated_rro_product__/10060} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{fa0d63f com.android.systemui.emulation.pixel_3a/10041} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c7c9b0c com.android.systemui.emulation.pixel_4a/10031} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f93dc55 com.android.systemui.emulation.pixel_6a/10032} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{dd4e66a com.android.systemui.emulation.pixel_7a/10074} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2a32db2 com.google.android.settings.intelligence/10124} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{e72478a com.google.android.projection.gearhead/10126} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{dd7755b com.google.android.uwb.resources/10174} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{730b1fb com.android.cts.ctsshim/10182} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9e0e1f8 com.google.android.wifi.resources/10186} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{769f6d1 com.google.android.wifi.dialog/10188} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7f7f536 com.google.android.apps.wallpaper/10169} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f0e0c37 com.google.android.odad/10127} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c7c410d com.android.settings.auto_generated_rro_product__/10049} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9c7d8c2 com.android.internal.systemui.navbar.gestural/10025} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a3e25a4 com.google.android.apps.youtube.music/10155} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{cc62f0d com.android.bluetoothmidiservice/10112} BLOCKED
+01-02 02:34:21.216 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b38e109 com.android.storagemanager.auto_generated_rro_product__/10063} BLOCKED
+01-02 02:34:21.217 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3c62ec2 com.google.android.cellbroadcastreceiver/10179} BLOCKED
+01-02 02:34:21.217 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f41cd2f com.android.phone.auto_generated_rro_product__/10036} BLOCKED
+01-02 02:34:21.217 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ce2df3c android.auto_generated_rro_product__/10028} BLOCKED
+01-02 02:34:21.217 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{10584c5 com.android.internal.systemui.navbar.gestural_narrow_back/10065} BLOCKED
+01-02 02:34:21.217 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9ad34d3 com.google.android.inputmethod.latin/10136} BLOCKED
+01-02 02:34:21.217 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{fa80d4b android.auto_generated_rro_vendor__/10078} BLOCKED
+01-02 02:34:21.217 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{309f810 com.google.android.apps.restore/10121} BLOCKED
+01-02 02:34:21.220 V/GraphicsEnvironment( 9055): Currently set values for:
+01-02 02:34:21.220 V/GraphicsEnvironment( 9055):   angle_gl_driver_selection_pkgs=[]
+01-02 02:34:21.220 V/GraphicsEnvironment( 9055):   angle_gl_driver_selection_values=[]
+01-02 02:34:21.221 V/GraphicsEnvironment( 9055): ANGLE GameManagerService for com.friedrichulrich.based.next.debug: false
+01-02 02:34:21.221 V/GraphicsEnvironment( 9055): com.friedrichulrich.based.next.debug is not listed in per-application setting
+01-02 02:34:21.221 V/GraphicsEnvironment( 9055): Neither updatable production driver nor prerelease driver is supported.
+01-02 02:34:21.222 D/ApplicationLoaders( 9055): Returning zygote-cached class loader: /system/framework/android.test.base.jar
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{5135f14 com.android.cts.priv.ctsshim/10181} BLOCKED
+01-02 02:34:21.223 D/nativeloader( 9055): Configuring clns-7 for other apk /system/framework/android.test.mock.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~h3e9YaYIA1r18B_1D_2Fvg==/com.friedrichulrich.based.next.debug.test-sNxpELrY5e5V99Czh5bEiA==/lib/x86_64:/data/app/~~Xoxb08I5oSJas6yTEhwYow==/com.friedrichulrich.based.next.debug--MY3FZxT2p1y41kCnUsmyg==/lib/x86_64, permitted_path=/data:/mnt/expand
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b134a91 com.google.android.youtube/10137} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{5c2c9a8 com.android.internal.display.cutout.emulation.corner/10055} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{d513cc1 com.android.internal.display.cutout.emulation.double/10037} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2a81db2 com.google.android.onetimeinitializer/10122} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{44d1103 com.google.android.ext.shared/10106} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{44ed854 com.android.internal.systemui.navbar.gestural_wide_back/10067} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b515880 com.android.virtualmachine.res/10190} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{37d58f2 com.android.managedprovisioning.auto_generated_rro_product__/10014} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{aa4cb43 com.android.carrierconfig.auto_generated_rro_vendor__/10079} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{6eb25c0 com.android.systemui.emulation.pixel_3_xl/10005} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a1fc2f9 com.android.systemui.emulation.pixel_4_xl/10039} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{284123e com.android.systemui.emulation.pixel_fold/10073} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9bed89f com.android.simappdialog.auto_generated_rro_product__/10064} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{d99deb9 com.android.htmlviewer/10111} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{87662fe com.google.android.health.connect.backuprestore/10171} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7ab144a com.android.systemui.auto_generated_rro_product__/10004} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{4f394dd com.google.android.apps.messaging/10123} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b05ba5f com.google.android.soundpicker/10144} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{e01d831 com.google.android.marvin.talkbackoverlay/10077} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{4b37cac com.google.android.configupdater/10129} BLOCKED
+01-02 02:34:21.223 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{fad3c97 com.android.internal.emulation.pixel_3a_xl/10072} BLOCKED
+01-02 02:34:21.223 D/ApplicationLoaders( 9055): Returning zygote-cached class loader: /system/framework/android.test.base.jar
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{902fe84 com.android.internal.emulation.pixel_6_pro/10061} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{deac66d com.android.internal.emulation.pixel_7_pro/10044} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ab9e2a2 com.android.internal.emulation.pixel_8_pro/10021} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f7f0b33 com.android.internal.emulation.pixel_3a/10030} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{af37ef0 com.android.internal.emulation.pixel_4a/10066} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7fa5c69 com.android.internal.emulation.pixel_6a/10051} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ff786ee com.android.internal.emulation.pixel_7a/10038} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{195278f com.google.android.overlay.googlewebview/10046} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{970ad75 com.google.android.hotspot2.osulogin/10187} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{751b10a com.android.simappdialog/10102} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f5923fa com.android.internal.display.cutout.emulation.hole/10035} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f46adab com.android.internal.display.cutout.emulation.tall/10042} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7443c08 com.android.internal.systemui.navbar.threebutton/10050} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9759d7b com.android.camera2/10148} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{80585c6 com.android.systemui.auto_generated_rro_vendor__/10080} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{531b798 com.google.android.deskclock/10152} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3e510b4 com.android.internal.systemui.navbar.twobutton/10015} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3ababf1 com.google.android.gm/10156} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2c43852 com.android.internal.systemui.navbar.gestural_extra_wide_back/10071} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{8212723 com.android.systemui.emulation.pixel_3/10045} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{81c8420 com.android.systemui.emulation.pixel_4/10027} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{52631d9 com.android.systemui.emulation.pixel_5/10018} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b49879e com.android.systemui.emulation.pixel_6/10034} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7d5127f com.android.systemui.emulation.pixel_7/10059} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{e95c24c com.android.systemui.emulation.pixel_8/10029} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9bf1295 com.android.nfc.auto_generated_rro_product__/10068} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{be1d3d6 com.android.printspooler/10100} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b2579b com.android.emergency.auto_generated_rro_product__/10007} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f82b738 com.google.android.connectivity.resources.goldfish.overlay/10075} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b369657 com.android.dreams.basic/10109} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{420ec76 com.google.android.networkstack.tethering.emulator/10001} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{354d277 com.android.providers.settings.auto_generated_rro_product__/10013} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{656b544 com.google.android.as.oss/10120} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{58fff4d com.android.traceur.auto_generated_rro_product__/10043} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{4be162d com.google.android.devicelockcontroller/10183} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{37f5762 com.google.android.dialer/10131} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{de93550 com.android.internal.emulation.pixel_3/10062} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{66a4349 com.android.internal.emulation.pixel_4/10057} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f35144e com.android.internal.emulation.pixel_5/10026} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{81d996f com.android.internal.emulation.pixel_6/10008} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{434567c com.android.internal.emulation.pixel_7/10006} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c8acb05 com.android.internal.emulation.pixel_8/10002} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{1a440f3 com.google.android.captiveportallogin/10116} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{dabe1b0 com.android.musicfx/10098} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f12e829 com.google.android.apps.docs/10150} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ffa98de com.google.android.apps.maps/10142} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{67f87ae com.google.android.markup/10135} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{8fb5f26 com.android.providers.settings.auto_generated_rro_vendor__/10076} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{e37f94f com.google.android.rkpdapp/10178} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{65b375e com.google.android.contacts/10139} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2c55bd com.android.server.telecom.auto_generated_rro_product__/10048} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{22e47b2 com.google.android.overlay.googleconfig/10022} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{6c8dde5 com.android.chrome/10143} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{29c9280 com.android.bips.auto_generated_rro_product__/10009} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b4070ba com.google.android.apps.customization.pixel/10134} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{6a4db6b com.google.android.tag/10086} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3cdbc5f com.google.android.overlay.permissioncontroller/10023} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ece36c8 com.google.android.partnersetup/10117} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{92e7361 com.google.android.apps.wallpaper.nexus/10141} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{df4de86 com.google.android.apps.nexuslauncher/10166} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3bbbf7b com.android.theme.font.notoserifsource/10012} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{eb3c347 com.google.android.safetycenter.resources/10172} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ee39df1 com.android.internal.display.cutout.emulation.waterfall/10069} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a6fddd6 com.android.internal.systemui.navbar.transparent/10056} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7f3f774 com.google.android.connectivity.resources/10180} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{49ccf44 com.android.providers.contacts.auto_generated_rro_product__/10033} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ffde49d com.google.android.feedback/10157} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9305d12 com.google.android.printservice.recommendation/10105} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3df4ce3 com.google.android.apps.photos/10140} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a5c0a1b com.google.android.calendar/10154} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a1316e0 com.google.android.documentsui/10096} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7171a29 com.android.systemui.emulation.pixel_3a_xl/10020} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{384d1ae com.android.systemui.emulation.pixel_6_pro/10010} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2047b4f com.android.systemui.emulation.pixel_7_pro/10054} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{794c2dc com.android.systemui.emulation.pixel_8_pro/10019} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{fde2fe5 com.android.carrierconfig.auto_generated_rro_product__/10070} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c592d99 com.android.providers.partnerbookmarks/10107} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b33385e com.android.wallpaper.livepicker/10094} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{d1930c8 com.android.providers.telephony.auto_generated_rro_product__/10011} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{346e561 com.android.phone.auto_generated_rro_vendor__/10081} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{6afd43f com.android.imsserviceentitlement/10125} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{342c10c com.google.android.healthconnect.controller/10170} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{8f49174 com.android.internal.emulation.pixel_2_xl/10040} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{82b769d com.android.internal.emulation.pixel_3_xl/10024} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3138712 com.android.internal.emulation.pixel_4_xl/10058} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c642ee3 com.android.internal.emulation.pixel_fold/10000} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{5860a55 com.android.bookmarkprovider/10103} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ecddf99 com.google.android.overlay.pixelconfigcommon/10052} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{11f025e com.android.systemui.accessibility.accessibilitymenu.auto_generated_rro_product__/10060} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{fa0d63f com.android.systemui.emulation.pixel_3a/10041} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c7c9b0c com.android.systemui.emulation.pixel_4a/10031} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f93dc55 com.android.systemui.emulation.pixel_6a/10032} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{dd4e66a com.android.systemui.emulation.pixel_7a/10074} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2a32db2 com.google.android.settings.intelligence/10124} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{e72478a com.google.android.projection.gearhead/10126} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{dd7755b com.google.android.uwb.resources/10174} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{730b1fb com.android.cts.ctsshim/10182} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9e0e1f8 com.google.android.wifi.resources/10186} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{769f6d1 com.google.android.wifi.dialog/10188} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7f7f536 com.google.android.apps.wallpaper/10169} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f0e0c37 com.google.android.odad/10127} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c7c410d com.android.settings.auto_generated_rro_product__/10049} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9c7d8c2 com.android.internal.systemui.navbar.gestural/10025} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a3e25a4 com.google.android.apps.youtube.music/10155} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{cc62f0d com.android.bluetoothmidiservice/10112} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b38e109 com.android.storagemanager.auto_generated_rro_product__/10063} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3c62ec2 com.google.android.cellbroadcastreceiver/10179} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f41cd2f com.android.phone.auto_generated_rro_product__/10036} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ce2df3c android.auto_generated_rro_product__/10028} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{10584c5 com.android.internal.systemui.navbar.gestural_narrow_back/10065} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9ad34d3 com.google.android.inputmethod.latin/10136} BLOCKED
+01-02 02:34:21.224 D/nativeloader( 9055): Configuring clns-8 for other apk /system/framework/android.test.runner.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~h3e9YaYIA1r18B_1D_2Fvg==/com.friedrichulrich.based.next.debug.test-sNxpELrY5e5V99Czh5bEiA==/lib/x86_64:/data/app/~~Xoxb08I5oSJas6yTEhwYow==/com.friedrichulrich.based.next.debug--MY3FZxT2p1y41kCnUsmyg==/lib/x86_64, permitted_path=/data:/mnt/expand
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{fa80d4b android.auto_generated_rro_vendor__/10078} BLOCKED
+01-02 02:34:21.224 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{309f810 com.google.android.apps.restore/10121} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{5135f14 com.android.cts.priv.ctsshim/10181} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b134a91 com.google.android.youtube/10137} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{5c2c9a8 com.android.internal.display.cutout.emulation.corner/10055} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{d513cc1 com.android.internal.display.cutout.emulation.double/10037} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2a81db2 com.google.android.onetimeinitializer/10122} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{44d1103 com.google.android.ext.shared/10106} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{44ed854 com.android.internal.systemui.navbar.gestural_wide_back/10067} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b515880 com.android.virtualmachine.res/10190} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{37d58f2 com.android.managedprovisioning.auto_generated_rro_product__/10014} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{aa4cb43 com.android.carrierconfig.auto_generated_rro_vendor__/10079} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{6eb25c0 com.android.systemui.emulation.pixel_3_xl/10005} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a1fc2f9 com.android.systemui.emulation.pixel_4_xl/10039} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{284123e com.android.systemui.emulation.pixel_fold/10073} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9bed89f com.android.simappdialog.auto_generated_rro_product__/10064} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{d99deb9 com.android.htmlviewer/10111} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{87662fe com.google.android.health.connect.backuprestore/10171} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7ab144a com.android.systemui.auto_generated_rro_product__/10004} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{4f394dd com.google.android.apps.messaging/10123} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b05ba5f com.google.android.soundpicker/10144} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{e01d831 com.google.android.marvin.talkbackoverlay/10077} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{4b37cac com.google.android.configupdater/10129} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{fad3c97 com.android.internal.emulation.pixel_3a_xl/10072} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{902fe84 com.android.internal.emulation.pixel_6_pro/10061} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{deac66d com.android.internal.emulation.pixel_7_pro/10044} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ab9e2a2 com.android.internal.emulation.pixel_8_pro/10021} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f7f0b33 com.android.internal.emulation.pixel_3a/10030} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{af37ef0 com.android.internal.emulation.pixel_4a/10066} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7fa5c69 com.android.internal.emulation.pixel_6a/10051} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ff786ee com.android.internal.emulation.pixel_7a/10038} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{195278f com.google.android.overlay.googlewebview/10046} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{970ad75 com.google.android.hotspot2.osulogin/10187} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{751b10a com.android.simappdialog/10102} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f5923fa com.android.internal.display.cutout.emulation.hole/10035} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f46adab com.android.internal.display.cutout.emulation.tall/10042} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7443c08 com.android.internal.systemui.navbar.threebutton/10050} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9759d7b com.android.camera2/10148} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{80585c6 com.android.systemui.auto_generated_rro_vendor__/10080} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{531b798 com.google.android.deskclock/10152} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3e510b4 com.android.internal.systemui.navbar.twobutton/10015} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3ababf1 com.google.android.gm/10156} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2c43852 com.android.internal.systemui.navbar.gestural_extra_wide_back/10071} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{8212723 com.android.systemui.emulation.pixel_3/10045} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{81c8420 com.android.systemui.emulation.pixel_4/10027} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{52631d9 com.android.systemui.emulation.pixel_5/10018} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b49879e com.android.systemui.emulation.pixel_6/10034} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7d5127f com.android.systemui.emulation.pixel_7/10059} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{e95c24c com.android.systemui.emulation.pixel_8/10029} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9bf1295 com.android.nfc.auto_generated_rro_product__/10068} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{be1d3d6 com.android.printspooler/10100} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b2579b com.android.emergency.auto_generated_rro_product__/10007} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f82b738 com.google.android.connectivity.resources.goldfish.overlay/10075} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b369657 com.android.dreams.basic/10109} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{420ec76 com.google.android.networkstack.tethering.emulator/10001} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{354d277 com.android.providers.settings.auto_generated_rro_product__/10013} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{656b544 com.google.android.as.oss/10120} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{58fff4d com.android.traceur.auto_generated_rro_product__/10043} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{4be162d com.google.android.devicelockcontroller/10183} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{37f5762 com.google.android.dialer/10131} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{de93550 com.android.internal.emulation.pixel_3/10062} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{66a4349 com.android.internal.emulation.pixel_4/10057} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f35144e com.android.internal.emulation.pixel_5/10026} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{81d996f com.android.internal.emulation.pixel_6/10008} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{434567c com.android.internal.emulation.pixel_7/10006} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c8acb05 com.android.internal.emulation.pixel_8/10002} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{1a440f3 com.google.android.captiveportallogin/10116} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{dabe1b0 com.android.musicfx/10098} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f12e829 com.google.android.apps.docs/10150} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ffa98de com.google.android.apps.maps/10142} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{67f87ae com.google.android.markup/10135} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{8fb5f26 com.android.providers.settings.auto_generated_rro_vendor__/10076} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{e37f94f com.google.android.rkpdapp/10178} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{65b375e com.google.android.contacts/10139} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2c55bd com.android.server.telecom.auto_generated_rro_product__/10048} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{22e47b2 com.google.android.overlay.googleconfig/10022} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{6c8dde5 com.android.chrome/10143} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{29c9280 com.android.bips.auto_generated_rro_product__/10009} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b4070ba com.google.android.apps.customization.pixel/10134} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{6a4db6b com.google.android.tag/10086} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3cdbc5f com.google.android.overlay.permissioncontroller/10023} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ece36c8 com.google.android.partnersetup/10117} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{92e7361 com.google.android.apps.wallpaper.nexus/10141} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{df4de86 com.google.android.apps.nexuslauncher/10166} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3bbbf7b com.android.theme.font.notoserifsource/10012} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{eb3c347 com.google.android.safetycenter.resources/10172} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ee39df1 com.android.internal.display.cutout.emulation.waterfall/10069} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a6fddd6 com.android.internal.systemui.navbar.transparent/10056} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7f3f774 com.google.android.connectivity.resources/10180} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{49ccf44 com.android.providers.contacts.auto_generated_rro_product__/10033} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ffde49d com.google.android.feedback/10157} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9305d12 com.google.android.printservice.recommendation/10105} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3df4ce3 com.google.android.apps.photos/10140} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a5c0a1b com.google.android.calendar/10154} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a1316e0 com.google.android.documentsui/10096} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7171a29 com.android.systemui.emulation.pixel_3a_xl/10020} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{384d1ae com.android.systemui.emulation.pixel_6_pro/10010} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2047b4f com.android.systemui.emulation.pixel_7_pro/10054} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{794c2dc com.android.systemui.emulation.pixel_8_pro/10019} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{fde2fe5 com.android.carrierconfig.auto_generated_rro_product__/10070} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c592d99 com.android.providers.partnerbookmarks/10107} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b33385e com.android.wallpaper.livepicker/10094} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{d1930c8 com.android.providers.telephony.auto_generated_rro_product__/10011} BLOCKED
+01-02 02:34:21.225 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{346e561 com.android.phone.auto_generated_rro_vendor__/10081} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{6afd43f com.android.imsserviceentitlement/10125} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{342c10c com.google.android.healthconnect.controller/10170} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{8f49174 com.android.internal.emulation.pixel_2_xl/10040} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{82b769d com.android.internal.emulation.pixel_3_xl/10024} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3138712 com.android.internal.emulation.pixel_4_xl/10058} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c642ee3 com.android.internal.emulation.pixel_fold/10000} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{5860a55 com.android.bookmarkprovider/10103} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ecddf99 com.google.android.overlay.pixelconfigcommon/10052} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{11f025e com.android.systemui.accessibility.accessibilitymenu.auto_generated_rro_product__/10060} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{fa0d63f com.android.systemui.emulation.pixel_3a/10041} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c7c9b0c com.android.systemui.emulation.pixel_4a/10031} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f93dc55 com.android.systemui.emulation.pixel_6a/10032} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{dd4e66a com.android.systemui.emulation.pixel_7a/10074} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2a32db2 com.google.android.settings.intelligence/10124} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{e72478a com.google.android.projection.gearhead/10126} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{dd7755b com.google.android.uwb.resources/10174} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{730b1fb com.android.cts.ctsshim/10182} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9e0e1f8 com.google.android.wifi.resources/10186} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{769f6d1 com.google.android.wifi.dialog/10188} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7f7f536 com.google.android.apps.wallpaper/10169} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f0e0c37 com.google.android.odad/10127} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c7c410d com.android.settings.auto_generated_rro_product__/10049} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9c7d8c2 com.android.internal.systemui.navbar.gestural/10025} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a3e25a4 com.google.android.apps.youtube.music/10155} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{cc62f0d com.android.bluetoothmidiservice/10112} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b38e109 com.android.storagemanager.auto_generated_rro_product__/10063} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3c62ec2 com.google.android.cellbroadcastreceiver/10179} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f41cd2f com.android.phone.auto_generated_rro_product__/10036} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ce2df3c android.auto_generated_rro_product__/10028} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{10584c5 com.android.internal.systemui.navbar.gestural_narrow_back/10065} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9ad34d3 com.google.android.inputmethod.latin/10136} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{fa80d4b android.auto_generated_rro_vendor__/10078} BLOCKED
+01-02 02:34:21.226 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{309f810 com.google.android.apps.restore/10121} BLOCKED
+01-02 02:34:21.226 W/ziparchive( 9055): Unable to open '/data/app/~~h3e9YaYIA1r18B_1D_2Fvg==/com.friedrichulrich.based.next.debug.test-sNxpELrY5e5V99Czh5bEiA==/base.dm': No such file or directory
+01-02 02:34:21.226 W/ziparchive( 9055): Unable to open '/data/app/~~h3e9YaYIA1r18B_1D_2Fvg==/com.friedrichulrich.based.next.debug.test-sNxpELrY5e5V99Czh5bEiA==/base.dm': No such file or directory
+01-02 02:34:21.229 W/ziparchive( 9055): Unable to open '/data/app/~~Xoxb08I5oSJas6yTEhwYow==/com.friedrichulrich.based.next.debug--MY3FZxT2p1y41kCnUsmyg==/base.dm': No such file or directory
+01-02 02:34:21.229 W/ziparchive( 9055): Unable to open '/data/app/~~Xoxb08I5oSJas6yTEhwYow==/com.friedrichulrich.based.next.debug--MY3FZxT2p1y41kCnUsmyg==/base.dm': No such file or directory
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{5135f14 com.android.cts.priv.ctsshim/10181} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b134a91 com.google.android.youtube/10137} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{5c2c9a8 com.android.internal.display.cutout.emulation.corner/10055} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{d513cc1 com.android.internal.display.cutout.emulation.double/10037} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2a81db2 com.google.android.onetimeinitializer/10122} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{44d1103 com.google.android.ext.shared/10106} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{44ed854 com.android.internal.systemui.navbar.gestural_wide_back/10067} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b515880 com.android.virtualmachine.res/10190} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{37d58f2 com.android.managedprovisioning.auto_generated_rro_product__/10014} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{aa4cb43 com.android.carrierconfig.auto_generated_rro_vendor__/10079} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{6eb25c0 com.android.systemui.emulation.pixel_3_xl/10005} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a1fc2f9 com.android.systemui.emulation.pixel_4_xl/10039} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{284123e com.android.systemui.emulation.pixel_fold/10073} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9bed89f com.android.simappdialog.auto_generated_rro_product__/10064} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{d99deb9 com.android.htmlviewer/10111} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{87662fe com.google.android.health.connect.backuprestore/10171} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7ab144a com.android.systemui.auto_generated_rro_product__/10004} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{4f394dd com.google.android.apps.messaging/10123} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b05ba5f com.google.android.soundpicker/10144} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{e01d831 com.google.android.marvin.talkbackoverlay/10077} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{4b37cac com.google.android.configupdater/10129} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{fad3c97 com.android.internal.emulation.pixel_3a_xl/10072} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{902fe84 com.android.internal.emulation.pixel_6_pro/10061} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{deac66d com.android.internal.emulation.pixel_7_pro/10044} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ab9e2a2 com.android.internal.emulation.pixel_8_pro/10021} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f7f0b33 com.android.internal.emulation.pixel_3a/10030} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{af37ef0 com.android.internal.emulation.pixel_4a/10066} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7fa5c69 com.android.internal.emulation.pixel_6a/10051} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ff786ee com.android.internal.emulation.pixel_7a/10038} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{195278f com.google.android.overlay.googlewebview/10046} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{970ad75 com.google.android.hotspot2.osulogin/10187} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{751b10a com.android.simappdialog/10102} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f5923fa com.android.internal.display.cutout.emulation.hole/10035} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f46adab com.android.internal.display.cutout.emulation.tall/10042} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7443c08 com.android.internal.systemui.navbar.threebutton/10050} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9759d7b com.android.camera2/10148} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{80585c6 com.android.systemui.auto_generated_rro_vendor__/10080} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{531b798 com.google.android.deskclock/10152} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3e510b4 com.android.internal.systemui.navbar.twobutton/10015} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3ababf1 com.google.android.gm/10156} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2c43852 com.android.internal.systemui.navbar.gestural_extra_wide_back/10071} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{8212723 com.android.systemui.emulation.pixel_3/10045} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{81c8420 com.android.systemui.emulation.pixel_4/10027} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{52631d9 com.android.systemui.emulation.pixel_5/10018} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b49879e com.android.systemui.emulation.pixel_6/10034} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7d5127f com.android.systemui.emulation.pixel_7/10059} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{e95c24c com.android.systemui.emulation.pixel_8/10029} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9bf1295 com.android.nfc.auto_generated_rro_product__/10068} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{be1d3d6 com.android.printspooler/10100} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b2579b com.android.emergency.auto_generated_rro_product__/10007} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f82b738 com.google.android.connectivity.resources.goldfish.overlay/10075} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b369657 com.android.dreams.basic/10109} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{420ec76 com.google.android.networkstack.tethering.emulator/10001} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{354d277 com.android.providers.settings.auto_generated_rro_product__/10013} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{656b544 com.google.android.as.oss/10120} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{58fff4d com.android.traceur.auto_generated_rro_product__/10043} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{4be162d com.google.android.devicelockcontroller/10183} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{37f5762 com.google.android.dialer/10131} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{de93550 com.android.internal.emulation.pixel_3/10062} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{66a4349 com.android.internal.emulation.pixel_4/10057} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f35144e com.android.internal.emulation.pixel_5/10026} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{81d996f com.android.internal.emulation.pixel_6/10008} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{434567c com.android.internal.emulation.pixel_7/10006} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c8acb05 com.android.internal.emulation.pixel_8/10002} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{1a440f3 com.google.android.captiveportallogin/10116} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{dabe1b0 com.android.musicfx/10098} BLOCKED
+01-02 02:34:21.311 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f12e829 com.google.android.apps.docs/10150} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ffa98de com.google.android.apps.maps/10142} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{67f87ae com.google.android.markup/10135} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{8fb5f26 com.android.providers.settings.auto_generated_rro_vendor__/10076} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{e37f94f com.google.android.rkpdapp/10178} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{65b375e com.google.android.contacts/10139} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2c55bd com.android.server.telecom.auto_generated_rro_product__/10048} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{22e47b2 com.google.android.overlay.googleconfig/10022} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{6c8dde5 com.android.chrome/10143} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{29c9280 com.android.bips.auto_generated_rro_product__/10009} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b4070ba com.google.android.apps.customization.pixel/10134} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{6a4db6b com.google.android.tag/10086} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3cdbc5f com.google.android.overlay.permissioncontroller/10023} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ece36c8 com.google.android.partnersetup/10117} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{92e7361 com.google.android.apps.wallpaper.nexus/10141} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{df4de86 com.google.android.apps.nexuslauncher/10166} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3bbbf7b com.android.theme.font.notoserifsource/10012} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{eb3c347 com.google.android.safetycenter.resources/10172} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ee39df1 com.android.internal.display.cutout.emulation.waterfall/10069} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a6fddd6 com.android.internal.systemui.navbar.transparent/10056} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7f3f774 com.google.android.connectivity.resources/10180} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{49ccf44 com.android.providers.contacts.auto_generated_rro_product__/10033} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ffde49d com.google.android.feedback/10157} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9305d12 com.google.android.printservice.recommendation/10105} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3df4ce3 com.google.android.apps.photos/10140} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a5c0a1b com.google.android.calendar/10154} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a1316e0 com.google.android.documentsui/10096} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7171a29 com.android.systemui.emulation.pixel_3a_xl/10020} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{384d1ae com.android.systemui.emulation.pixel_6_pro/10010} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2047b4f com.android.systemui.emulation.pixel_7_pro/10054} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{794c2dc com.android.systemui.emulation.pixel_8_pro/10019} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{fde2fe5 com.android.carrierconfig.auto_generated_rro_product__/10070} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c592d99 com.android.providers.partnerbookmarks/10107} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b33385e com.android.wallpaper.livepicker/10094} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{d1930c8 com.android.providers.telephony.auto_generated_rro_product__/10011} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{346e561 com.android.phone.auto_generated_rro_vendor__/10081} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{6afd43f com.android.imsserviceentitlement/10125} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{342c10c com.google.android.healthconnect.controller/10170} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{8f49174 com.android.internal.emulation.pixel_2_xl/10040} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{82b769d com.android.internal.emulation.pixel_3_xl/10024} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3138712 com.android.internal.emulation.pixel_4_xl/10058} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c642ee3 com.android.internal.emulation.pixel_fold/10000} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{5860a55 com.android.bookmarkprovider/10103} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ecddf99 com.google.android.overlay.pixelconfigcommon/10052} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{11f025e com.android.systemui.accessibility.accessibilitymenu.auto_generated_rro_product__/10060} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{fa0d63f com.android.systemui.emulation.pixel_3a/10041} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c7c9b0c com.android.systemui.emulation.pixel_4a/10031} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f93dc55 com.android.systemui.emulation.pixel_6a/10032} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{dd4e66a com.android.systemui.emulation.pixel_7a/10074} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{2a32db2 com.google.android.settings.intelligence/10124} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{e72478a com.google.android.projection.gearhead/10126} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{dd7755b com.google.android.uwb.resources/10174} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{730b1fb com.android.cts.ctsshim/10182} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9e0e1f8 com.google.android.wifi.resources/10186} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{769f6d1 com.google.android.wifi.dialog/10188} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{7f7f536 com.google.android.apps.wallpaper/10169} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f0e0c37 com.google.android.odad/10127} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{c7c410d com.android.settings.auto_generated_rro_product__/10049} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9c7d8c2 com.android.internal.systemui.navbar.gestural/10025} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{a3e25a4 com.google.android.apps.youtube.music/10155} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{cc62f0d com.android.bluetoothmidiservice/10112} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{b38e109 com.android.storagemanager.auto_generated_rro_product__/10063} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{3c62ec2 com.google.android.cellbroadcastreceiver/10179} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{f41cd2f com.android.phone.auto_generated_rro_product__/10036} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{ce2df3c android.auto_generated_rro_product__/10028} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{10584c5 com.android.internal.systemui.navbar.gestural_narrow_back/10065} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{9ad34d3 com.google.android.inputmethod.latin/10136} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{fa80d4b android.auto_generated_rro_vendor__/10078} BLOCKED
+01-02 02:34:21.312 I/AppsFilter(  577): interaction: PackageSetting{2ffe852 com.friedrichulrich.based.next.debug/10191} -> PackageSetting{309f810 com.google.android.apps.restore/10121} BLOCKED
+01-02 02:34:21.315 I/AndroidJUnitRunner( 9055): newApplication android.app.Application
+01-02 02:34:21.323 I/AndroidJUnitRunner( 9055): onCreate Bundle[mParcelledData.dataSize=160]
+01-02 02:34:21.324 D/AndroidJUnitRunner( 9055): Use the raw file system for managing file I/O.
+01-02 02:34:21.328 V/TestEventClient( 9055): No service name argument was given (testDiscoveryService, testRunEventService or orchestratorService)
+01-02 02:34:21.328 D/AndroidJUnitRunner( 9055): onStart is called.
+01-02 02:34:21.328 I/ActivityManager(  577): Flag disabled. Ignoring finishAttachApplication from uid: 10191. pid: 9055
+01-02 02:34:21.330 D/CompatibilityChangeReporter(  577): Compat change id reported: 161145287; UID 10191; state: ENABLED
+01-02 02:34:21.330 I/InstrConnection( 9055): Could not send broadcast or register receiver (isolatedProcess?)
+01-02 02:34:21.343 I/TestRunner( 9055): run started: 1 tests
+01-02 02:34:21.344 I/TestRunner( 9055): run finished: 0 tests, 0 failed, 0 ignored
+01-02 02:34:21.345 I/ActivityManager(  577): Force stopping com.friedrichulrich.based.next.debug appid=10191 user=0: finished inst
+01-02 02:34:21.347 I/app_process( 9040): System.exit called, status: 0
+01-02 02:34:21.347 I/AndroidRuntime( 9040): VM exiting with result code 0.
+01-02 02:34:21.348 E/ActivityManager(  577): Unable to freeze binder for 9055: -11
+01-02 02:34:21.348 I/ActivityManager(  577): Killing 9055:com.friedrichulrich.based.next.debug/u0a191 (adj 0): stop com.friedrichulrich.based.next.debug due to finished inst
+01-02 02:34:21.350 D/DisplayManagerService(  577): Drop pending events for gone uid 10191
+01-02 02:34:21.357 V/ActivityManager(  577): Got obituary of 9055:com.friedrichulrich.based.next.debug
+01-02 02:34:21.357 I/Zygote  (  411): Process 9055 exited due to signal 9 (Killed)
