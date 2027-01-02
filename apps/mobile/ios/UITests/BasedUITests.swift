@@ -232,6 +232,163 @@ final class BasedUITests: XCTestCase {
         photo("00-tour-end")
     }
 
+    private static let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+
+    /// The first start with the largest text. Made for the smallest phone, where the words need most of the room.
+    func testAFirstStartLargest() throws {
+        app = XCUIApplication()
+        app.launchArguments = Self.largest
+        app.launch()
+        let begin = app.buttons["Start on this device"].firstMatch
+        XCTAssertTrue(begin.waitForExistence(timeout: 90), "The first question did not come")
+        pause(1.5)
+        photo("00-largest-start")
+        app.swipeUp(velocity: .slow)
+        pause(0.8)
+        photo("00-largest-start-below")
+        press(begin, "Start on this device")
+        for step in 1...4 {
+            let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Continue")).firstMatch
+            guard next.waitForExistence(timeout: 8) else { break }
+            pause(0.8)
+            photo("00-largest-tour-\(step)")
+            app.swipeUp(velocity: .slow)
+            pause(0.8)
+            photo("00-largest-tour-\(step)-below")
+            press(next, "Continue")
+        }
+        photo("00-largest-tour-end")
+    }
+
+    /// The largest text on the smallest phone: what was cut off or hidden there (#681).
+    func testLargest() throws {
+        try XCTSkipIf(XCUIScreen.main.screenshot().image.size.height > 700, "Only on an iPhone SE: a taller screen shows more of the menu")
+        try launch(arguments: Self.largest)
+        photo("120-largest-home")
+        press(app.buttons["native-create"].firstMatch, "the button for something new")
+        pause(1)
+        photo("121-largest-new")
+        func entry(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch }
+        // The menu is as high as four entries. The quick note is in sight, and the entry at the upper edge is cut: there is more.
+        let bar = app.buttons["native-create"].firstMatch.frame, top = app.windows.firstMatch.frame.minY + 139
+        XCTAssertTrue(entry("Quick note").isHittable && entry("Quick note").frame.minY > top, "Quick note lies out of sight: \(entry("Quick note").frame)")
+        XCTAssertLessThan(entry("New event").frame.minY, top, "Nothing says that the menu goes on")
+        XCTAssertGreaterThan(entry("New event").frame.maxY, top + 40)
+        XCTAssertLessThanOrEqual(entry("New page").frame.minY, bar.maxY)
+        app.swipeDown(velocity: .slow)
+        pause(0.8)
+        photo("121-largest-new-above")
+        press(entry("New project"), "New project, above the others")
+        pause(1)
+        photo("121-largest-project")
+        try launch(arguments: Self.largest)
+        tab("Search")
+        app.typeText("Calendar")
+        pause(1.5)
+        row("Calendar")
+        let view = app.descendants(matching: .any)["calendar-view"].firstMatch
+        XCTAssertTrue(view.waitForExistence(timeout: 15), "The calendar is not drawn by SwiftUI")
+        pause(1)
+        photo("122-largest-calendar")
+        let options = app.descendants(matching: .any)["calendar-options"].firstMatch
+        XCTAssertEqual(options.label, "View options")
+        XCTAssertGreaterThanOrEqual(min(options.frame.width, options.frame.height), 44, "Too small for a finger: \(options.frame)")
+        otherMonth()
+        photo("122-largest-month")
+        XCTAssertLessThanOrEqual(month.frame.maxY, options.frame.minY + 1, "The month shares its line with the signs")
+    }
+
+    /// The name of the month over the calendar: with its year, unless it is this year.
+    private var month: XCUIElement {
+        let names = DateFormatter().monthSymbols ?? []
+        return app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "(\(names.joined(separator: "|")))( \\d{4})?")).firstMatch
+    }
+
+    /// Goes back to a December in the month view: a long name, with its year beside it, and "Today" too.
+    private func otherMonth() {
+        press(app.descendants(matching: .any)["calendar-view"].firstMatch, "the view")
+        press(app.buttons["Month"].firstMatch, "Month")
+        pause(1)
+        for _ in 0..<12 {
+            press(app.buttons["Previous Month"].firstMatch, "Previous Month")
+            pause(1)
+            if month.label.hasPrefix("December ") { return }
+        }
+        XCTFail("No December within a year: \(month.label)")
+    }
+
+    /// The month with its year beside "Today" and the signs, on any phone in the usual size (#681).
+    func testCalendarLongMonth() throws {
+        try launch()
+        tab("Search")
+        app.typeText("Calendar")
+        pause(1.5)
+        row("Calendar")
+        XCTAssertTrue(app.descendants(matching: .any)["calendar-view"].firstMatch.waitForExistence(timeout: 15), "The calendar is not drawn by SwiftUI")
+        otherMonth()
+        photo("125-long-month")
+        XCTAssertTrue(month.label.hasPrefix("December 2"), "The month is not named in full for VoiceOver: \(month.label)")
+        // What is drawn must fit, at most a fifth smaller: cut off it would be narrower than its words.
+        let words = month.identifier == "name-short" ? month.label.replacingOccurrences(of: "December", with: "Dec") : month.label
+        let style = UIFont.preferredFont(forTextStyle: .title1)
+        let whole = (words as NSString).size(withAttributes: [.font: UIFont.boldSystemFont(ofSize: style.pointSize)]).width
+        XCTAssertGreaterThanOrEqual(month.frame.width, whole * 0.79, "The month is cut off")
+    }
+
+    /// Holds the finger on a text and chooses "Paste" there, as a person does.
+    private func paste(_ words: String, into element: XCUIElement, line: UInt = #line) {
+        UIPasteboard.general.string = words
+        let item = app.menuItems["Paste"].firstMatch, other = app.buttons["Paste"].firstMatch
+        for _ in 0..<3 {
+            element.press(forDuration: 1.2)
+            if item.waitForExistence(timeout: 3) { item.tap(); pause(1); return }
+            if other.exists { other.tap(); pause(1); return }
+        }
+        XCTFail("No Paste in the menu", line: line)
+    }
+
+    /// Text from elsewhere in a page: lines become one title, and blocks in the text (#681).
+    func testPaste() throws {
+        try launch()
+        press(app.buttons["native-create"].firstMatch, "the button for something new")
+        press(app.buttons["New page"].firstMatch, "New page")
+        let title = app.textViews["page-title"].firstMatch, text = app.textViews["page-text"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 15), "The page is not drawn by iOS")
+        // The keyboard of a new simulator explains itself first.
+        if app.buttons["Continue"].firstMatch.waitForExistence(timeout: 2) { app.buttons["Continue"].firstMatch.tap(); pause(1) }
+        paste("Trip to\r\nthe sea", into: title)
+        XCTAssertEqual(title.value as? String, "Trip to the sea", "The title keeps its breaks")
+        title.typeText("\n")
+        pause(1)
+        paste("Pack the tent\nBook the ferry", into: text)
+        photo("123-pasted")
+        let value = text.value as? String ?? ""
+        XCTAssertTrue(value.contains("Pack the tent") && value.contains("Book the ferry"), "The text did not arrive: \(value)")
+    }
+
+    /// The same on a wide iPad, where the workspace draws the page.
+    func testPadPaste() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Only on an iPad")
+        try launch(pad: true)
+        press(app.webViews.buttons["Create"].firstMatch, "the button for something new")
+        pause(1)
+        photo("124-pad-new")
+        press(app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'New page'")).firstMatch, "New page")
+        let title = app.webViews.textViews["Page title"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 15), "The page does not open")
+        pause(1.5)
+        paste("Trip to\r\nthe sea", into: title)
+        photo("124-pad-title")
+        // Inside a heading WebKit gives its level as the value. The words stand in the text.
+        XCTAssertTrue(title.staticTexts["Trip to the sea"].firstMatch.waitForExistence(timeout: 5), "The title keeps its breaks")
+        app.typeText("\n")
+        pause(1)
+        let body = app.webViews.textViews.matching(NSPredicate(format: "label != 'Page title'")).firstMatch
+        paste("Pack the tent\nBook the ferry", into: body)
+        photo("124-pad-pasted")
+        XCTAssertTrue(app.webViews.staticTexts["Pack the tent"].exists && app.webViews.staticTexts["Book the ferry"].exists, "The text did not arrive")
+    }
+
     /// Areas without a screen of their own: agents, projects, connections and the settings, reached from the workspace sign.
     func testPanel() throws {
         try launch()

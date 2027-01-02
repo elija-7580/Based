@@ -346,7 +346,8 @@ final class PageHeader: UIView, UITextViewDelegate {
         renamed?(text)
     }
     func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-        guard text.contains("\n") else { return true }
+        // Not only "\n": lines from Windows end in "\r\n", which Swift counts as one other character.
+        guard text.contains(where: \.isNewline) else { return true }
         let whole = view.text as NSString
         if text == "\n" {
             guard ready?() != false else { return false }
