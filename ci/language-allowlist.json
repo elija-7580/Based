@@ -178,6 +178,12 @@
         "fertig"
       ]
     },
+    "packages/core/src/interop/row-titles.ts": {
+      "reason": "Zeilen und Datenbanken ohne Titel in deutschen Notion-Exporten erkennen",
+      "texts": [
+        "ohne titel"
+      ]
+    },
     "packages/database-ui/src/context.tsx": {
       "reason": "Interner Programmierfehler; packages/database-ui ist gerade in anderer Arbeit",
       "texts": [
