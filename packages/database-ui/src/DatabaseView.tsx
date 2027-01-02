@@ -442,7 +442,7 @@ function Title() {
           // vollen Seite), sonst steht der Fokus in der Tabelle.
           const root = e.currentTarget.closest(".dbui-root");
           const add = root?.querySelector("[data-row-id]") ? null : root?.querySelector<HTMLElement>(".dbui-new-row");
-          const grid = root?.querySelector<HTMLElement>("[role=grid]");
+          const grid = root?.querySelector<HTMLElement>("[role$=grid]");
           if (add) add.click();
           else if (grid) grid.focus({ preventScroll: true });
           else e.currentTarget.blur();

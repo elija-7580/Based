@@ -152,6 +152,7 @@ test("Whiteboard tool keys match the shortcut sheet and the tool badges", async 
   const mod = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform) || /Mac OS X|iPhone|iPad/.test(navigator.userAgent) ? "Meta" : "Control");
   await page.keyboard.down(mod);
   await expect(board.locator('[data-testid="board-tool-pen"] [data-key-target="whiteboard.pen"]')).toHaveText("P");
+  await expect(board.locator('[data-testid="board-tool-page"] [data-key-target="whiteboard.page"]')).toHaveText("@");
   await page.keyboard.up(mod);
   const tools = ["select", "hand", "pen", "highlighter", "eraser", "lasso", "text", "note", "shape", "connector", "frame"];
   await page.keyboard.press("ControlOrMeta+Shift+/");

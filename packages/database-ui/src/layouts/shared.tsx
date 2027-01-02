@@ -11,6 +11,7 @@ import { CellView } from "../cells/CellView.js";
 import { ClearSearch, OwnFilters, RowNoun, useDB } from "../context.js";
 import { conditionOf, scoped } from "../logic/filters.js";
 import { pickOption, rowCommands, stopWaiting } from "../logic/rowCommands.js";
+import { cellOf, laneProperty } from "../logic/lanes.js";
 import { rowTitle } from "../logic/rowTitle.js";
 import { Icon, MenuItem, MenuSeparator, OptionPill, Popover, type Anchor } from "../ui.js";
 
@@ -89,10 +90,12 @@ export function sortedNote(store: WorkspaceStore, db: Database, view: DatabaseVi
 /** Neue Zeile anlegen; gibt die ID zurück. */
 export function useAddRow(view: DatabaseView, lane?: { propertyID: string; id: string }) {
   const { store, db, scope, engine } = useDB();
-  return (groupID: string | null, option?: { before: string } | { after: string } | { title: string; position?: { before: string } | { after: string } | "start" }) => {
+  return (groupID: string | null, option?: { before: string } | { after: string } | { title: string; position?: { before: string } | { after: string } | "start" }, extra?: Record<string, PropertyValue>) => {
     if (hasAppRows(store, db)) return undefined;
     const shown = scoped(view, scope);
-    const id = addRow(store, db.id, { values: newRowValues(db, shown, groupProperty(db, view), groupID, lane),
+    // Untergruppe einer Tabelle: Ihre Kennung nennt Gruppe und Untergruppe.
+    const cell = groupID === null ? undefined : cellOf(groupID), by = cell && laneProperty(db, view);
+    const id = addRow(store, db.id, { values: { ...newRowValues(db, shown, groupProperty(db, view), cell?.group ?? groupID, cell && by ? { propertyID: by.id, id: cell.lane } : lane), ...extra },
       ...(option && ("title" in option ? option : { position: option })) });
     if (id) engine.keep(shown, id);
     return id;
@@ -154,7 +157,7 @@ const WAITS_SHOWN = 4;
 // Elija 15.12.2026 (Bedienung): Rechtsklick auf eine Zeile öffnet überall dieses Menü (auch in der Tabelle). Wie in
 // Linear und Notion setzt man dort Status, Priorität und andere Auswahl-Felder direkt, ohne die Zelle zu treffen –
 // Unterseite im selben Menü (Pfeil, „Back“), höchstens vier Felder, die Reihenfolge der Datenbank.
-export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; onClose: () => void }) {
+export function RowMenu({ row, anchor, onClose, onAddSubItem }: { row: Block; anchor: Anchor; onClose: () => void; /** Tabelle mit Unterzeilen: eine unter dieser anlegen. */ onAddSubItem?: (() => void) | undefined }) {
   const { store, db, onOpenPage, locked, rowActions } = useDB();
   const shared = rowActions?.menu?.(row.id) ?? [];
   const [sub, setSub] = useState<string | undefined>(undefined);
@@ -219,6 +222,7 @@ export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; 
       {shared.map((a) => <MenuItem key={a.label} onClick={() => { onClose(); a.run(); }}>{a.label}</MenuItem>)}
       {!locked && (
         <>
+          {onAddSubItem && <MenuItem icon={<Icon name="plus" />} testID="row-add-sub-item" onClick={() => { onClose(); onAddSubItem(); }}>Add sub-item</MenuItem>}
           {!hasAppRows(store, db) && <>
             <MenuItem icon={<Icon name="copy" />} onClick={() => { withRowContents(store, [row.id], () => duplicateRow(store, row.id)); onClose(); }}>Duplicate</MenuItem>
             <MenuSeparator />
@@ -231,18 +235,19 @@ export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; 
 }
 
 /** Kopf einer Gruppe (Tabelle, Liste, Galerie): Auf/Zu, Name (Status mit Kreis), Anzahl, „+“ für eine Zeile in dieser Gruppe. */
-export function GroupHeader({ group, prop, collapsed, onToggle, onAdd, drop }: { group: RowGroup; prop: PropertySchema | undefined; collapsed: boolean; onToggle: () => void; onAdd?: (() => void) | undefined; drop?: string | undefined }) {
+export function GroupHeader({ group, prop, within, collapsed, onToggle, onAdd, drop, level }: { group: RowGroup; prop: PropertySchema | undefined; /** Untergruppe: die Gruppe darüber. */ within?: RowGroup | undefined; collapsed: boolean; onToggle: () => void; onAdd?: (() => void) | undefined; drop?: string | undefined; /** Ebene im Baumraster (Tabelle mit Unterzeilen oder Untergruppen). */ level?: number | undefined }) {
   const { store, onOpenPage } = useDB();
-  const isOption = prop && ["select", "status", "multiSelect"].includes(prop.type) && group.id !== "";
+  const isOption = prop && ["select", "status", "multiSelect"].includes(prop.type) && (cellOf(group.id)?.lane ?? group.id) !== "";
+  const name = within ? `${group.title} in ${within.title}` : group.title;
   // Gruppe = eine verknüpfte Seite (z. B. PARA-Projekt): Icon der Seite und Name als Link, wie Notion.
   const page = group.pageID ? store.blocks.get(group.pageID) : undefined;
   const icon = page?.props?.icon;
   const emoji = typeof icon === "string" ? icon : (icon as { emoji?: string } | undefined)?.emoji;
   return (
-    <div className="dbui-group-head" role="row" aria-expanded={!collapsed} data-group-head={group.id} data-drop={drop}>
+    <div className="dbui-group-head" role="row" aria-level={level} aria-expanded={!collapsed} data-group-head={group.id} data-level={within ? 1 : undefined} data-drop={drop}>
       {/* BSD-444: Inhalt in einer Zelle (display: contents), damit role=row nur Zellen enthält */}
       <div className="dbui-contents" role="gridcell">
-      <button type="button" className="dbui-icon-btn dbui-group-toggle" aria-label={`${collapsed ? "Expand" : "Collapse"} ${group.title}`} onClick={onToggle}>
+      <button type="button" className="dbui-icon-btn dbui-group-toggle" aria-label={`${collapsed ? "Expand" : "Collapse"} ${name}`} onClick={onToggle}>
         <Icon name={collapsed ? "chevronRight" : "chevronDown"} size={14} />
       </button>
       {isOption ? <OptionPill name={group.title} color={group.color} of={prop} />
@@ -253,7 +258,7 @@ export function GroupHeader({ group, prop, collapsed, onToggle, onAdd, drop }: {
           </span>
         ) : <span className="dbui-group-title">{group.title}</span>}
       <span className="dbui-count">{group.rows.length}</span>
-      {onAdd && <span className="dbui-group-add"><BasedIconButton label={`New in ${group.title}`} size="sm" icon={<Icon name="plus" size={14} />} onClick={onAdd} /></span>}
+      {onAdd && <span className="dbui-group-add"><BasedIconButton label={`New in ${name}`} size="sm" icon={<Icon name="plus" size={14} />} onClick={onAdd} /></span>}
       </div>
     </div>
   );

@@ -6,11 +6,14 @@ import { CodingSessions, DEFAULT_AGENTS } from "@based/brain";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { AgentHosts } from "../src/agent-hosts.js";
 import { silentLogger } from "../src/log.js";
 import { RuntimeAccounts } from "../src/runtime-accounts.js";
 import { T3Code } from "../src/t3-code.js";
+import { commandsDone } from "./host-commands.js";
+
+vi.mock("../src/host-command.js", async (original) => (await import("./host-commands.js")).trackCommands(original));
 
 const FAKE = `#!${process.execPath}\n` + readFileSync(new URL("fake-t3.cjs", import.meta.url), "utf8");
 
@@ -67,5 +70,5 @@ test("T3 Code: Projekte in freigegebenen Ordnern, Start, Rückfrage, weiterschre
     // Ein neues Projekt legt der Start an.
     expect(await hosts.act("t3", { ...begin, folder: join(root, "notes"), worktree: false })).toMatchObject({ folder: join(root, "notes") });
     expect(calls().filter((c) => c.args[1] === "start").at(-1)!.args).toEqual(expect.arrayContaining([join(root, "notes"), "--local"]));
-  } finally { hosts.dispose(); await new Promise((r) => setTimeout(r, 100)); rmSync(home, { recursive: true, force: true, maxRetries: 5 }); }
+  } finally { hosts.dispose(); await commandsDone(); rmSync(home, { recursive: true, force: true, maxRetries: 5 }); }
 });
