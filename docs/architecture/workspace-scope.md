@@ -31,19 +31,33 @@ Kontext. Sie verleihen keine Rechte. Ältere Clients ohne Header unterliegen wei
 Die Prüfung verhindert versehentliche Verwechslungen auf den unterstützten Pfaden. Sie schützt nicht vor einem
 manipulierten Server. Die erste Zuordnung einer alten Datei ohne Kennung lässt sich nicht nachträglich beweisen.
 
-## Läufe gehören den Konten, die sie bestimmt haben
+## Wer einen Lauf auslöst und wer mitgeschrieben hat
 
-Der Server merkt sich lokal, welche Konten außer dem Besitzer an einem Lauf mitbestimmt haben (`server_run_access`).
-Dazu zählen Anlegen, Wiederholen, Zustimmen und jede Änderung am Auftrag oder an der Routine. Verschieben des nächsten
-Termins, Pausieren und Rang zählen nicht. Aufgaben mit einem Agenten, Aufträge an den Hauptagenten und Pläne geben ihre
-Herkunft an den späteren Lauf weiter (`server_work_author`). Was ein Lauf selbst anlegt, erbt sie ebenfalls. Nichts
-davon steht im Workspace, und ein Update schreibt keine Records um.
+Der Server hält lokal zwei Dinge auseinander. Nichts davon steht im Workspace, und ein Update schreibt keine Records um.
+
+- **Auslöser** (`server_run_access`): Konten außer dem Besitzer, die den Lauf angelegt, wiederholt, ihm zugestimmt oder
+  seinen Auftrag oder seine Routine geändert haben. Verschieben des nächsten Termins, Pausieren und Rang zählen nicht.
+  Ein Lauf beginnt nur, solange jeder Auslöser Admin ist. Beginnt der Server selbst mit einer Aufgabe oder einem Auftrag,
+  gilt das Konto als Auslöser, das die Arbeit zuletzt angestoßen hat (`server_work_trigger`).
+- **Herkunft** (`server_run_source`): Konten, deren Text in der Aufgabe, im Auftrag oder im Plan steht, auch wenn der
+  Besitzer den Lauf auslöst. Sie hält keinen Lauf auf, nimmt ihm aber die persönlichen Verbindungen.
+
+Was ein Lauf selbst anlegt, erbt beides. Die Herkunft eines Textes endet, wenn der Besitzer ihn ganz ersetzt hat. Nach
+einer Teiländerung bleibt sie. Dafür speichert der Server Prüfsummen kurzer Wortfolgen, keinen Text
+(`server_work_source`). Gleiche Wortfolgen im neuen Text zählen vorsichtshalber weiter als fremd.
+
+Ein wartender Lauf, den niemand mit dem nötigen Recht ausgelöst hat, endet als „Cancelled“ mit dem Grund im Ergebnis.
 
 Mail, Kalenderkonten, verbundene Dienste, kDrive, Zugänge, Browser, freigegebene Ordner und Geräte sind Anmeldungen
-des Besitzers. Ein Lauf bekommt sie nur, wenn allein der Besitzer ihn bestimmt hat. Das gilt für API-Schlüssel und
-Abo gleich, und der Server prüft es vor jedem Werkzeugaufruf neu. Nur der Besitzer kann eine Aktion mit ihnen
-erlauben. Seine App führt Läufe anderer Konten nicht aus. Websuche, GitHub und Based Calendar gehören dem Workspace
-und bleiben. Ohne weitere Konten ändert sich nichts. [Tests](../../apps/server/test/run-connections.test.ts)
+des Besitzers. Ein Lauf bekommt sie nur, wenn für ihn weder ein anderer Auslöser noch eine andere Herkunft festgehalten
+ist. Das ist eine Zuordnung zu Konten, kein Nachweis, dass allein der Besitzer das Verhalten bestimmt: Anweisungen eines
+Agenten steuern jeden seiner Läufe mit. Dafür gelten die Regeln und Rückfragen des Agenten.
+
+Das gilt für API-Schlüssel und Abo gleich, und der Server prüft es vor jedem Werkzeugaufruf neu. Nur der Besitzer kann
+eine Aktion mit diesen Verbindungen erlauben. Seine App führt Läufe anderer Auslöser nicht aus. Läufe mit fremder
+Herkunft führt sie ohne persönliche Verbindungen aus; eine ältere App, die das nicht kann, bekommt sie nicht. Websuche,
+GitHub und Based Calendar gehören dem Workspace und bleiben. Ohne weitere Konten, Gäste und Links ändert sich nichts.
+[Verbindungen](../../apps/server/test/run-connections.test.ts) · [Auslöser und Herkunft](../../apps/server/test/run-provenance.test.ts)
 
 Arbeitet ein solcher Lauf über ein Abo, startet Claude Code ohne eigene Befehle, Dateiwerkzeuge, Verbindungen und
 Projektordner. Es bleiben die Werkzeuge von Based. Für Codex und andere Programme lässt sich das nicht sicher
@@ -55,8 +69,11 @@ Besitzer sie neu an. Eine ausdrückliche Delegation einzelner Verbindungen gibt 
 
 ## Geprüfte Zugriffsmatrix
 
-Der [Routentest](../../apps/server/test/access-matrix.test.ts) ruft jede Serverroute mit jeder Art von Zugang auf. Eine
-neue Route fällt auf, bis ihre Freigabe entschieden ist. Der [Inhaltstest](../../apps/server/test/scope-isolation.test.ts)
+Der [Routentest](../../apps/server/test/access-matrix.test.ts) ruft die Besitzer-Routen seines Testservers mit jeder Art
+von Zugang auf, auch `/coding` und `/backups`. Öffentliche und geteilte Routen hält er als Liste fest, damit eine neue
+auffällt. Für `/collab` und das Terminal prüft er die Anmeldung am WebSocket. Nicht erfasst sind Routen, die erst mit
+weiteren Optionen entstehen: Sandbox, Ordner-Sync, Transkription, Modellserver, Geräte und lokale Brücke. Gleiches gilt
+für CardDAV mit eigener Anmeldung. Der [Inhaltstest](../../apps/server/test/scope-isolation.test.ts)
 prüft zwei Organisationen mit gleichnamigen Seiten, zwei Mitgliedern, Gast und Link.
 
 | Zugang | Inhalte | Verwaltung, Läufe, Suche, Export, MCP | Verbindungen des Besitzers |
@@ -64,7 +81,8 @@ prüft zwei Organisationen mit gleichnamigen Seiten, zwei Mitgliedern, Gast und 
 | Besitzer | alles | ja | ja |
 | Admin | alles | ja, ohne Konto des Besitzers und andere Admins | nein |
 | Mitglied, Gast, Link | freigegebene Seiten nach Rolle | nein | nein |
-| Verbundene App | über MCP nach ihren Befehlen | nur MCP | nein |
+| Verbundene App des Besitzers | über MCP nach ihren Befehlen | nur MCP | über MCP nach ihren Befehlen, etwa Mail |
+| Verbundene App eines anderen Kontos | über MCP nach ihren Befehlen | nur MCP | nein |
 
 Löschmarken im Sync tragen nur Art und Kennung. Sie räumen Geräte nach einem Entzug auf.
 

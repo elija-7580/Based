@@ -10,7 +10,7 @@ import { ProjectPlacement, type DeviceProbe } from "./device-placement.js";
 import { randomUUID } from "node:crypto";
 import { workspaceEvents } from "@based/brain/calendar";
 import { isToolRequest, readBriefing, AGENT_TYPE, PLAN_TYPE, PROJECT_TYPE, AgentBrain, onAgentDevice, TaskRowAgents, RunRows, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFacts, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, pagePathCandidates, calendarFires, nextCalendarFire, toMs, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
-import { isTaskTracker, parseKey, type WorkspaceStore } from "@based/core";
+import { isTaskTracker, parseKey, type StoreChange, type WorkspaceStore } from "@based/core";
 import { RoutineQuota, type RoutineUsage } from "./routine-quota.js";
 import { configuredReplays } from "./replay.js";
 import { BackgroundProjects } from "./background.js";
@@ -34,6 +34,8 @@ export interface SchedulerOptions {
   /** Aktuell aufgelöstes Ziel und aktuelle Berechtigung der zustimmenden Person. */
   effectInput?: (name: string, input: unknown) => unknown;
   runAllowed?: (id: string) => boolean;
+  /** Runs what the server does on its own after a change, so that it does not count as a request by whoever made it. */
+  unasked?: (work: () => void) => void;
   /** May the one who agreed allow this tool for this run? */
   approverValid?: (runID: string, tool: string) => boolean;
   /** Nobody but the owner had a say in this run or routine. Others never see mail that arrives. */
@@ -96,6 +98,9 @@ const EVENTS_PER_TURN = 10;
 
 /** So lange wartet das Beenden auf Projektaufträge; ein Modell, das den Abbruch nicht beachtet, hält es nicht auf. */
 const PROJECT_STOP_MS = 2_000;
+
+/** Why a run ended before it began. Names nobody: everyone who sees the run can read it. */
+export const RUN_NOT_ALLOWED = "Not started. The account that asked for this cannot run agents here. The owner can ask for it in a new run.";
 
 export class Scheduler {
   private readonly owner: string;
@@ -181,6 +186,17 @@ export class Scheduler {
     }
   }
 
+  /** A run nobody may start would wait forever without a word. */
+  private closeBlockedRuns() {
+    if (!this.opts.runAllowed || this.store.isReadOnly) return;
+    for (const { id, data } of this.agents.runs()) {
+      if (data.status !== "queued" || data.external || isToolRequest(data) || this.opts.runAllowed(id)) continue;
+      try {
+        this.agents.updateRun(id, { requireOpen: true, status: "cancelled", result: RUN_NOT_ALLOWED, lease: null, approval: null, resume: null });
+      } catch { this.opts.log?.warning("scheduler: could not close a blocked run"); }
+    }
+  }
+
   private ownedSchedules() {
     return this.agents.schedules().filter(({ id, data }) => this.opts.runAllowed?.(id) !== false && onAgentDevice(data, this.opts.deviceID, this.opts.pinnedOnly));
   }
@@ -215,7 +231,7 @@ export class Scheduler {
     this.routines.prime();
     this.watchCalendars(true);
     const tasks = this.tasks;
-    this.unobserve = this.store.observe((c) => {
+    const react = (c: StoreChange) => {
       if (c.keys.some((key) => key.startsWith("block:") && this.store.blocks.get(key.slice(6))?.type === SCHEDULE_TYPE)) {
         this.routines.prime();
         this.watchCalendars();
@@ -238,7 +254,9 @@ export class Scheduler {
         const run = this.agents.run(id);
         if (run && run.data.status !== "running" && !run.data.external && run.data.kind !== "main") this.wakeRunner();
       }
-    });
+    };
+    const unasked = this.opts.unasked ?? ((work: () => void) => work());
+    this.unobserve = this.store.observe(c => unasked(() => react(c)));
     if (tasks && !this.store.isReadOnly) {
       // Replay only the assignment and delivery gaps once, including a crash between the two commits.
       const grants = new Set([this.agents.main(), ...this.agents.agents().map(a => a.data)].flatMap(a =>
@@ -300,6 +318,7 @@ export class Scheduler {
       this.wake = undefined;
       if (!this.shutdown.signal.aborted && !this.store.isReadOnly) {
         this.placement?.refresh();
+        this.closeBlockedRuns();
         void this.runner?.tick(false).catch(() => this.opts.log?.warning("scheduler: queue failed"));
       }
     });
@@ -393,6 +412,7 @@ export class Scheduler {
   async cycle(): Promise<number> {
     if (this.shutdown.signal.aborted) return 0;
     const fired = this.tick();
+    this.closeBlockedRuns();
     const projects = this.cycleProjects();
     if (this.runner && !this.store.isReadOnly) {
       await this.adoptHome();
