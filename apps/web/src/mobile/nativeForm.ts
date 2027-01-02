@@ -15,7 +15,8 @@ import { nativeScreens, useNativePart, type NativeChoice, type NativeRow } from 
 interface Base { id: string; label: string; symbol?: string; detail?: string; disabled?: true }
 export type NativeItem = Base & (
   | { kind: "text"; value: string; placeholder?: string; keys?: "url" | "number" | "email" | "secret" | /** Formel oder Code: nichts wird verbessert. */ "code"; /** Mehrere Zeilen. */ long?: true; /** Bei `secret`: Im Web steht schon etwas, das nicht mitkommt. */ filled?: true; /** Bekommt beim Öffnen die Tastatur. */ focus?: true; /** Der Name steht über dem Feld, weil der Platzhalter etwas anderes sagt. */ named?: true;
-      /** Was iOS aus dem Schlüsselbund anbieten darf. */ fills?: "username" | "password" | "name"; /** Was mit dem Wert nicht stimmt, in Rot darunter. */ problem?: string }
+      /** Was iOS aus dem Schlüsselbund anbieten darf. */ fills?: "username" | "password" | "name"; /** Was mit dem Wert nicht stimmt, in Rot darunter. */ problem?: string;
+      /** Mit Mikrofon am Feld: Diktat wie im Gespräch. Der Server dafür meldet sich über `dictate`. */ dictate?: true }
   /** Text mit Formatierung (MailField.swift); meldet `lines`. `rev` wechselt nur, wenn das Web die Zeilen selbst ändert. */
   | { kind: "rich"; lines: MailLine[]; rev: number; placeholder?: string }
   /** HTML zum Ansehen, ohne Skripte. Die Hülle holt es über `document`, sobald `rev` wechselt. */
@@ -35,8 +36,8 @@ export type NativeItem = Base & (
   /** Nur zu lesen; `link`: Ein Tipp meldet sich mit `press`. */
   | { kind: "info"; value?: string; link?: true; /** Der Tipp führt auf eine weitere Seite des Blatts: Name und Wert stehen da, am Ende der Pfeil. */ more?: true }
   | { kind: "button"; role?: "primary" | "danger"; /** Die geltende Wahl trägt ein Häkchen. */ on?: true; /** Führt woandershin: Angefangenes (`dirty`) geht erst nach der Rückfrage. */ leaves?: true }
-  /** Foto, Kamera oder Datei wählen; sie kommt in Stücken über `take`. */
-  | { kind: "attach" });
+  /** Foto, Kamera oder Datei wählen; sie kommt in Stücken über `take`. `scan`: Papier lässt sich scannen, das PDF kommt unter dieser Kennung. */
+  | { kind: "attach"; scan?: string });
 export interface NativeForm {
   /** Wechselt es, ist es ein anderes Formular: Angefangenes in den Feldern gilt dann nicht mehr. */
   id: string; title: string;
@@ -60,6 +61,7 @@ export interface NativeFormHandlers {
   /** Die Hand hat ein Feld verlassen. */ leave?: (id: string) => void;
   /** Ein Stück einer Datei aus einem Feld `attach`; `say`: Das geht nicht, und warum. */
   take?: (id: string, name: string, type: string, size: number, at: number, data: string) => Promise<{ say?: string; done?: true }>;
+  /** Diktat über den eigenen Server (nativeDictation.ts). Ohne Antwort erkennt das Gerät selbst. */ dictate?: (action: string, id: string) => unknown;
   save?: (id?: string) => unknown; close: () => void; /** `close` fragt bei Angefangenem selbst. */ asks?: true; /** Merkt sich Angefangenes selbst auf dem Gerät. */ keeps?: true; /** Was im Suchfeld (`search`) steht. */ search?: (words: string) => void;
 }
 
@@ -117,6 +119,7 @@ export function useNativeForm(form: NativeForm | undefined, on: NativeFormHandle
     // `true`: angekommen. Ohne das behält die Hülle die Zeilen und schickt sie wieder.
     lines: (id: string, lines: unknown) => { if (!on.lines) return false; flushSync(() => on.lines?.(id, tidyLines(lines))); return true; }, link: (typed: string) => linkFrom(typed) ?? null, document: (id: string) => on.document?.(id) ?? null,
     take: async (id: string, name: string, type: string, size: number, at: number, data: string) => (await on.take?.(id, name, type, size, at, data)) ?? null,
+    dictate: async (action: string, id: string) => (await on.dictate?.(action, id)) ?? null,
     leave: (id: string) => { on.leave?.(id); }, save: (id?: string) => { void on.save?.(id); }, close: () => { void leave(() => now.current.on.close()); }, search: (words: string) => { on.search?.(words); },
   });
 }

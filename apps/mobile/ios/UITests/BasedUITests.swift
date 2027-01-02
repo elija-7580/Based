@@ -31,7 +31,7 @@ final class BasedUITests: XCTestCase {
     /// `mail`: with a mail server that only lives in the app. `asks`: with a conversation in which an agent asks for permission.
     /// `models`: with a server whose Claude subscription is signed in, also only inside the app.
     /// `pad`: on an iPad, with nothing but a table.
-    private func launch(mail: Bool = false, asks: Bool = false, models: Bool = false, peers: Bool = false, pad: Bool = false, slow: Int? = nil, speech: String? = nil, arguments: [String] = []) throws {
+    private func launch(mail: Bool = false, asks: Bool = false, models: Bool = false, peers: Bool = false, pad: Bool = false, slow: Int? = nil, speech: String? = nil, scan: String? = nil, arguments: [String] = []) throws {
         app = XCUIApplication()
         app.launchArguments = arguments
         let seed = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "seed", withExtension: "js"))
@@ -39,6 +39,7 @@ final class BasedUITests: XCTestCase {
         let accounts = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "models", withExtension: "js"))
         app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (models ? String(contentsOf: accounts, encoding: .utf8) + "\n" : "") + (asks ? "window.basedAsks = true;\n" : "") + (peers ? "window.basedPeers = true;\n" : "") + (pad ? "window.basedPad = true;\n" : "") + (slow.map { "window.basedSlowDays = \($0);\n" } ?? "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
         app.launchEnvironment["BASED_SPEECH"] = speech
+        app.launchEnvironment["BASED_SCAN"] = scan
         app.launch()
         XCTAssertTrue(app.images["Examples ready"].waitForExistence(timeout: 120), "The examples did not load")
         if !pad { XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 8), "No places at the top") }
@@ -2793,6 +2794,74 @@ final class BasedUITests: XCTestCase {
                 XCTAssertTrue(play.waitForExistence(timeout: 20), "After its end the recording can't be played again")
             }
         }
+    }
+
+    /// Two pages of paper become one PDF in a quick note, with a name from their text, and words spoken into the note.
+    /// The simulator has neither camera nor ear: the app is told what stands on the paper and what was said.
+    func testScanNote() throws {
+        try launch(speech: "check this for the Atlas project", scan: "Papierwerk\nRechnung 7319\nDatum 15.12.2026|Lieferung 4817")
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        let holds = { (field: XCUIElement, words: String, seconds: TimeInterval) in
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", words), object: field)], timeout: seconds), .completed, "Not in the field: \(field.value ?? "")")
+        }
+        let note = any("form-text"), name = any("form-name")
+        let type = {
+            self.app.buttons["native-speak"].firstMatch.press(forDuration: 1)
+            self.press(self.app.buttons["Type an idea"].firstMatch, "Type an idea")
+            XCTAssertTrue(note.waitForExistence(timeout: 8), "No sheet for the note")
+        }
+        type()
+        photo("124-scan-note")
+        press(any("form-attach"), "Add a photo or file")
+        XCTAssertTrue(option("Scan document").exists, "The menu offers no scan")
+        photo("124b-scan-menu")
+        press(option("Scan document"), "Scan document")
+        // Reading the words of a page takes a slow machine a while.
+        XCTAssertTrue(name.waitForExistence(timeout: 90), "No PDF in the note")
+        holds(name, "2026-12-15 Papierwerk Rechnung 7319", 30)
+        XCTAssertTrue(app.staticTexts["Text found on all 2 pages"].waitForExistence(timeout: 10), "Nothing says whether the text can be read")
+        photo("124c-scan-named")
+
+        // Speaking writes into the note and saves nothing by itself.
+        press(any("dictate"), "the microphone")
+        XCTAssertTrue(app.buttons["Stop dictating"].firstMatch.waitForExistence(timeout: 5), "It does not listen")
+        holds(note, "check this for the Atlas project", 10)
+        photo("124d-scan-dictated")
+        press(app.buttons["Stop dictating"].firstMatch, "the microphone")
+        XCTAssertTrue(app.buttons["Dictate"].firstMatch.waitForExistence(timeout: 5), "It goes on listening")
+        XCTAssertFalse(app.staticTexts["Saved on this device"].exists, "Speaking saved the note")
+
+        // Closed and opened again, file, name and words are still there.
+        press(app.navigationBars.buttons["Close"].firstMatch, "Close")
+        XCTAssertTrue(note.waitForNonExistence(timeout: 8), "The sheet stays")
+        type()
+        holds(name, "2026-12-15 Papierwerk Rechnung 7319", 15)
+        holds(note, "check this for the Atlas project", 5)
+        press(any("form-save"), "Save")
+        XCTAssertTrue(app.staticTexts["Saved on this device"].waitForExistence(timeout: 20), "The scan was not saved")
+        photo("124e-scan-saved")
+        press(app.navigationBars.buttons["Done"].firstMatch, "Done")
+        tab("Inbox")
+        photo("124f-scan-inbox")
+    }
+
+    /// Going through the requests one by one only moves on: nothing is allowed, denied or hidden by it.
+    func testReviewDecisions() throws {
+        try launch()
+        tab("Inbox")
+        let requests = ["Send the issue to 240 readers", "Book the studio for 14 January"]
+        for request in requests { XCTAssertTrue(find(request).exists, "Missing before: \(request)") }
+        let place = { (number: Int) in self.app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "\(number) of ")).firstMatch }
+        press(app.buttons["Review one by one"].firstMatch, "Review one by one")
+        XCTAssertTrue(place(1).waitForExistence(timeout: 5), "The review does not begin with the first request")
+        photo("04d-review-first")
+        press(app.buttons["Skip"].firstMatch, "Skip")
+        XCTAssertTrue(place(2).waitForExistence(timeout: 5), "Skip does not move on")
+        photo("04e-review-second")
+        press(app.buttons["Previous"].firstMatch, "Previous")
+        XCTAssertTrue(place(1).waitForExistence(timeout: 5), "Previous does not go back")
+        press(app.buttons["Back to list"].firstMatch, "Back to list")
+        for request in requests { XCTAssertTrue(find(request).waitForExistence(timeout: 5), "Gone after looking: \(request)") }
     }
 
     /// A whiteboard: seen whole, drawn on with a finger, pushed with two, an object chosen, coloured, written in and moved.

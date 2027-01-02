@@ -50,3 +50,36 @@ it("warnt, solange das Angefangene nicht auf dem Gerät liegt", () => {
   expect(ids({ text: "Milk" })).not.toContain("unkept");
   expect(items({ text: "Milk", unkept: true }).find((i) => i.id === "unkept")).toMatchObject({ kind: "words", tone: "danger" });
 });
+
+const pdf = new File(["%PDF"], "2026-12-20 Scan.pdf", { type: "application/pdf" });
+const read = { state: "read" as const, pages: ["Rechnung 7319", "Lieferung 4817"], empty: [] };
+const handover = { name: "Beleg.pdf", message: "", edited: false, text: "Rechnung 7319", model: "anthropic/one", reading: false, sending: false };
+
+it("bietet das Scannen nur an, solange keine Datei dazugehört", () => {
+  expect(items({}).find((i) => i.id === "attach")).toMatchObject({ kind: "attach", scan: "scan" });
+  expect(ids({ file: pdf })).not.toContain("attach");
+});
+
+it("zeigt zu einem PDF Namen, Textprüfung und nur mit Text den Weg zum Main Agent", () => {
+  expect(ids({ file: pdf, check: read, gives: true })).toEqual(["text", "name", "check", "give", "remove", "record"]);
+  expect(items({ file: pdf, check: read }).find((i) => i.id === "name")).toMatchObject({ value: "2026-12-20 Scan" });
+  expect(ids({ file: pdf, check: read }), "ohne Main Agent").not.toContain("give");
+  expect(ids({ file: pdf, check: { state: "reading" }, gives: true })).not.toContain("give");
+  expect(ids({ file: pdf, check: { ...read, pages: ["", ""], empty: [1, 2] }, gives: true })).not.toContain("give");
+  expect(form({ file: pdf, check: { state: "reading" } }).save, "das Sichern wartet nicht auf die Prüfung").toEqual({ label: "Save" });
+});
+
+it("lässt diktieren, solange keine Aufnahme läuft", () => {
+  expect(items({}).find((i) => i.id === "text")).toMatchObject({ dictate: true });
+  expect(items({ busyVoice: true }).find((i) => i.id === "text")).not.toHaveProperty("dictate");
+});
+
+it("sendet erst, wenn der Text dasteht, und nennt, was nicht gezeigt wird", () => {
+  expect(form({ panel: "handover", handover: { ...handover, text: undefined, reading: true } }).save).toEqual({ label: "Send", disabled: true });
+  expect(form({ panel: "handover", handover })).toMatchObject({ id: "quick-note-handover", save: { label: "Send" } });
+  expect(form({ panel: "handover", handover }).dirty).toBeUndefined();
+  expect(form({ panel: "handover", handover: { ...handover, edited: true } }).dirty).toBe(true);
+  const long = items({ panel: "handover", handover: { ...handover, text: "x".repeat(5_200) } });
+  expect(long.find((i) => i.id === "text")?.label).toHaveLength(4_001);
+  expect(long.find((i) => i.id === "rest")?.label).toBe("1,200 more characters are sent as well.");
+});

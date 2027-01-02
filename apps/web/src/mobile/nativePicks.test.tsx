@@ -87,3 +87,17 @@ it("ein Knopf, der woandershin führt, fragt bei Angefangenem zuerst (S8-003)", 
   await tap("all");
   expect(press).toHaveBeenCalledTimes(3);
 });
+
+it("das Mikrofon am Feld fragt das Blatt nach dem Server; ohne Antwort erkennt das Gerät selbst (#1026)", async () => {
+  const dictate = vi.fn((action: string) => action === "prepare" ? "this device" : undefined);
+  const form: NativeForm = { id: "note", title: "Note", sections: [{ id: "note", items: [{ kind: "text", id: "text", label: "Note", value: "", long: true, dictate: true }] }] };
+  function Form({ hears }: { hears: boolean }) { useNativeForm(form, { close, ...(hears ? { dictate } : {}) }); return null; }
+  flushSync(() => root.render(<Form hears={false} />));
+  await vi.waitFor(() => expect(sent?.id).toBe("note"));
+  expect(sent!.sections[0]!.items[0]).toMatchObject({ dictate: true });
+  expect(await shell.basedScreens.act("form", "dictate", "prepare", "d1")).toBeNull();
+  flushSync(() => root.render(<Form hears />));
+  expect(await shell.basedScreens.act("form", "dictate", "prepare", "d1")).toBe("this device");
+  expect(await shell.basedScreens.act("form", "dictate", "cancel", "d1")).toBeNull();
+  expect(dictate.mock.calls).toEqual([["prepare", "d1"], ["cancel", "d1"]]);
+});

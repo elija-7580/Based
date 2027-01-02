@@ -12,23 +12,28 @@ import { toggleVoiceNote } from "../inbox/VoiceNote.js";
 import { saveCapture } from "../inbox/capture.js";
 import { FilePieces } from "../mobile/filePieces.js";
 import { useNativeForm } from "../mobile/nativeForm.js";
+import { useNativeDictation } from "../mobile/nativeDictation.js";
 import { mirrorRecording } from "../mobile/nativeRecording.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import { forgetVoice, recoverVoice, stageVoice } from "./recovery.js";
 import { setFilingQueue } from "./filingQueue.js";
 import { filing, waiting } from "./filing.js";
 import { dropFile, keepFile, keptFile, noteDraft } from "./noteDraft.js";
-import { copied, noteForm, SAVED } from "./noteForm.js";
+import { copied, noteForm, SAVED, SCAN } from "./noteForm.js";
 import { useNotePlayer } from "./notePlayer.js";
 import { emptyNoteBack } from "./noteBack.js";
 import { QUICK_NOTE } from "./phoneEvents.js";
+import { checkLine, hasText, isPdf } from "./scanCheck.js";
+import { useScanHandover } from "./scanHandover.js";
+import { pdfName } from "./scanName.js";
+import { usePdfNote } from "./usePdfNote.js";
 import { recordNote } from "./voiceNote.js";
 import type { StoreClient } from "../worker/client.js";
 
 type Recording = NonNullable<Awaited<ReturnType<typeof recordNote>>>;
 type Notes = Parameters<typeof unreadCount>[0];
 type Note = Parameters<typeof saveCapture>[1];
-type Panel = "text" | "saving" | "discard" | "retry" | "error" | "saved" | "queue";
+type Panel = "text" | "saving" | "discard" | "retry" | "error" | "saved" | "queue" | "handover";
 // A voice note never opens a dialog while it works (Elija, 24.12.2026: „das Recording blockt alles“). It lives in a
 // capsule above the bar; Based stays usable. Only a note that could not be saved asks for attention.
 type Voice = "starting" | "recording" | "saving" | "failed";
@@ -184,7 +189,25 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const draft = useRef<Note | undefined>(undefined);
   const saving = useRef(false);
   /** Die gewählte Datei der Notiz, die gerade gesichert wurde: Sie ist keine Aufnahme, auch wenn das Feld schon leer ist. */
-  const own = useRef<File | undefined>(undefined);
+  const own = useRef<File | undefined>(undefined), ownMark = useRef<string | undefined>(undefined);
+  // Ein neuer Name ist wie ein neuer Text: Die Notiz bekommt eine eigene Kennung, die Datei behält ihre Marke.
+  const rename = (typed: string) => {
+    const name = pdfName(typed);
+    if (!picked || !name || name === picked.name) return undefined;
+    const file = new File([picked], name, { type: picked.type, lastModified: picked.lastModified });
+    setPicked(file);
+    write(textDraft(text), true);
+    return file;
+  };
+  const keepNamed = (file: File) => {
+    if (saving.current) return;
+    void keepFile(file, mark.current).catch(() => false).then((kept) => setUnkept((is) => (is.file === !kept ? is : { ...is, file: !kept })));
+  };
+  /** Beim Sichern wird das Feld leer. Was im PDF steht, gilt für das Blatt „gespeichert“ weiter. */
+  const ours = !picked && draft.current?.file && draft.current.file === own.current ? own.current : undefined;
+  const pdf = usePdfNote({ file: picked ?? ours, mark: picked ? mark.current : ownMark.current, open: panel === "text", at: note.at, rename, keep: keepNamed });
+  const handover = useScanHandover(client);
+  const [given, setGiven] = useState<string>();
   const permission = useRef<AbortController | undefined>(undefined);
   // A manual dismissal cancels filing on the server too. Keep failed and pending transfers.
   const notes = notifications.filter(n => n.data.kind === "capture" && n.data.captureID && n.data.state !== "done");
@@ -213,16 +236,18 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     return () => { cancelled = true; };
   }, [client, writable, panel, voice, client?.getState().ready]);
 
-  const save = useCallback(async (item: Note) => {
-    if (!client || saving.current) return;
+  /** `true`: Sie steht in der Inbox. */
+  const save = useCallback(async (item: Note): Promise<boolean> => {
+    if (!client || saving.current) return false;
     draft.current = item;
     // Das Blatt kann schon offen gewesen sein. Was geschrieben ist, bleibt auf dem Gerät.
-    if (!writable) { setError("This workspace is read-only right now. Your note stays on this device."); show("retry"); return; }
+    if (!writable) { setError("This workspace is read-only right now. Your note stays on this device."); show("retry"); return false; }
     saving.current = true;
+    pdf.settle();
     show("saving");
     // Only recordings go into the slot of recovery.ts. A chosen file lies on the device already (noteDraft.ts).
     const chosen = item.file && item.file === picked;
-    if (chosen) own.current = item.file;
+    if (chosen) { own.current = item.file; ownMark.current = mark.current; }
     // Whatever goes wrong here must end in "retry": while "saving" stands, the sheet can't be closed.
     const staged = item.file && await (chosen ? keepFile(item.file, mark.current) : stageVoice(item)).catch(() => false);
     try {
@@ -244,11 +269,13 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       if (native || item.file) show("saved");
       else { close(); setFiled("Note"); }
       feel("success");
+      return true;
     } catch (e) {
       const reason = e instanceof Error ? e.message : "Couldn’t save this note.";
       setError(item.file && !staged ? reason + " Only in memory. Download before leaving." : reason);
       show("retry");
       feel("error");
+      return false;
     } finally { saving.current = false; }
   }, [client, unsent, picked, writable]);
 
@@ -362,12 +389,30 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   };
+  /** Erst sichern, dann zeigen, was ankommt. Gesendet wird hier noch nichts. */
+  const give = async () => {
+    if (panel === "text" && (fetching || !picked || !await save({ ...note, file: picked }))) return;
+    const item = draft.current;
+    if (!item?.file || !hasText(pdf.check)) return;
+    handover.open(item.file, item.text?.trim() ?? "", pdf.check.empty.length ? checkLine(pdf.check).label : undefined);
+    show("handover");
+  };
+  const send = async () => {
+    const id = draft.current?.id;
+    if (!await handover.send()) { feel("error"); return; }
+    setGiven(id);
+    show("saved");
+    handover.drop();
+    feel("success");
+  };
   const submit = () => {
+    if (panel === "handover") { void send(); return; }
     if (panel === "text" && !fetching && (text.trim() || picked)) void save(picked ? { ...note, file: picked } : note);
   };
   const close = () => {
     // A file still on its way belongs to the note that closes here, not to the next one.
     pieces.drop();
+    pdf.done();
     draft.current = undefined;
     show(undefined);
   };
@@ -387,6 +432,8 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const leave = () => {
     if (panel === "saving") return;
     if (panel === "discard") { show("retry"); return; }
+    // Die Datei liegt schon in der Inbox. Nur die Nachricht dazu ist weg.
+    if (panel === "handover") { if (!handover.view?.sending) { handover.drop(); show("saved"); } return; }
     player.stop();
     const item = draft.current;
     if (panel === "retry" && item?.file && item.file !== picked) { kept.current = { item, reason: error }; setVoice("failed"); }
@@ -395,7 +442,8 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const press = async (id: string) => {
     const of = id.slice(id.indexOf(":") + 1);
     switch (id.split(":")[0]) {
-      case "remove": await attach(undefined); return;
+      case "remove": pdf.settle(); await attach(undefined); return;
+      case "give": await give(); return;
       // What is typed stays as a draft and is there again after the recording.
       case "record": close(); void start(); return;
       case "retry": if (draft.current) void save(draft.current); return;
@@ -409,15 +457,27 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     }
   };
   const spoken = !!draft.current?.file && draft.current.file !== picked && draft.current.file !== own.current;
+  const dictate = useNativeDictation(panel ?? "", native && writable && !voice && (panel === "text" || panel === "handover"));
   useNativeForm(native && client && panel ? noteForm({
     panel, text, file: picked, fetching, unkept: unkept.text || unkept.file, busyVoice: !!voice, voice: spoken, persistent: !!status?.persistent, temporary, error, both: !!draft.current?.file && !!draft.current.text?.trim(), queueTitle, truncated, saved, sound: !!draft.current?.file?.type.startsWith("audio/"),
     queue: panel === "queue" ? [...pending, ...notes.filter(n => !waiting(n.data))] : [], playing: player.now,
+    check: pdf.check, typedName: pdf.typed, suggested: pdf.suggested, gives: writable && !!client.getState().agents, given: !!given && given === draft.current?.id, handover: handover.view,
   }) : undefined, {
-    keeps: true, set: (id, value) => { if (id === "text") edit(String(value)); }, save: submit, close: leave, press,
-    take: async (_, name, type, size, at, data) => {
+    keeps: true, save: submit, close: leave, press, dictate,
+    set: (id, value) => {
+      if (id === "text") edit(String(value));
+      else if (id === "name") pdf.type(String(value));
+      else if (id === "message") handover.edit(String(value));
+    },
+    leave: (id) => { if (id === "name") pdf.done(); },
+    take: async (id, name, type, size, at, data) => {
       const file = pieces.take("note", name, type, size, at, data);
       if (!(file instanceof File)) return file;
-      await attach(file);
+      pdf.settle();
+      const ready = attach(file);
+      // `attach` hat die Marke schon gesetzt. Nur ein Scan bekommt seinen Namen aus dem Text.
+      if (id === SCAN && isPdf(file)) pdf.scanned(mark.current);
+      await ready;
       return { done: true };
     },
   });

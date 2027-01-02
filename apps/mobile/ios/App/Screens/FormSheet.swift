@@ -34,6 +34,10 @@ struct FormModel: Decodable, Equatable {
         let lines: [MailLine]?; let rev: Int?
         /// An `info` that leads to another page of the sheet: name and value stay, a chevron ends the row.
         let more: Bool?
+        /// An `attach` that also takes paper: the name under which the PDF of a scan arrives.
+        let scan: String?
+        /// A text with a microphone below it.
+        let dictate: Bool?
     }
     let id: String; let title: String; let lead: Lead?; let sections: [Part]
     let save: Save?; let close: String?; let busy: Bool?; let error: String?; let half: Bool?; let dirty: Bool?; let search: Search?; let tabs: Tabs?
@@ -639,7 +643,17 @@ private struct FormText: View {
         switch item.keys { case "url": .URL; case "email": .emailAddress; case "number": .numbersAndPunctuation; case "code": .asciiCapable; default: .default }
     }
 
+    private var busy: Bool { item.disabled == true || part == .form && store.form?.busy == true }
+
     var body: some View {
+        // The microphone stands outside the field: a tap on it must not bring the keyboard.
+        VStack(alignment: .leading, spacing: 0) {
+            written
+            if item.dictate == true { FormDictation(store: store, part: part, enabled: !busy, text: $text, writing: focus.wrappedValue == item.id) }
+        }
+    }
+
+    @ViewBuilder private var written: some View {
         if inPlace {
             // What is wrong with the value stands below. The field keeps its place, or the keyboard would leave with it.
             VStack(alignment: .leading, spacing: 4) {
