@@ -508,8 +508,10 @@ export class StoreHost {
         case "apartTake": this.apart?.bound(msg); reply(this.apart?.take(msg.keys) ?? []); break;
         case "apartDone": this.apart?.done(msg.keys); reply(true); break;
         case "liveTextSent":
-          this.ws?.persistence.sentLive(msg.texts, msg.confirmed);
-          reply(true);
+          msg.at = Date.now();
+          // Der Reihe nach: Wartet der Text davor noch auf Platz, gäbe es hier nichts, worauf sich das bezieht.
+          if (this.held.length || !this.noteSent(msg)) this.held.push(msg);
+          else reply(true);
           break;
         case "liveTextWaiting":
           if (msg.waiting) this.liveTextTabs.add(msg.tab);
@@ -583,6 +585,8 @@ export class StoreHost {
     }
     const ws = this.ws;
     if (!ws || !this.sync) return false;
+    // Platte voll: Was hier getippt wurde, wartet noch und steht in keinem Change-Log.
+    if (ws.store.isReadOnly || this.held.length > 0) return true;
     // Serverstand unklar (weg, anderer Server, aus einer Sicherung) oder der ganze Stand geht erst noch hinaus: der
     // Text des Servers kann älter sein als der hiesige.
     if (this.sync.serverChange || this.syncState === "offline" || this.syncState === "error" || ws.persistence.metaInt(PUSH_ALL_KEY) > 0) return true;
@@ -739,7 +743,7 @@ export class StoreHost {
     if (this.assets.status().failed > 0) this.assets.dropFailed(assetIDsInStore(store));
     this.startHistory();
     this.writes = recoverWrites(store, (readOnly) => {
-      const waiting = this.held.length > 0;
+      const waiting = this.held.some((m) => m.type === "applyLocal");
       const all = readOnly || this.saveHeld();
       this.postStatus();
       const full = diskFull(store.writeFailure?.message);
@@ -2022,7 +2026,7 @@ export class StoreHost {
    * Der getippte Text zählt damit weiter als ungespeichert (Nachfrage beim Schließen, Sicherung im Journal) und wird
    * nachgeholt, sobald Schreiben wieder geht. Reihenfolge bleibt erhalten.
    */
-  private held: Extract<RequestMessage, { type: "applyLocal" }>[] = [];
+  private held: Extract<RequestMessage, { type: "applyLocal" | "liveTextSent" }>[] = [];
 
   /**
    * Nur der Text widerspricht sich, weil gerade etwas von einem anderen Gerät kam oder das Fenster über Yjs schreibt:
@@ -2063,6 +2067,13 @@ export class StoreHost {
     const sides = withoutRow(this.store, rowID), keys = new Set(sides.map(recordKey));
     const others = (rs: readonly WireRecord[] = []) => rs.filter((r) => !keys.has(recordKey(r)));
     return { ...msg, upserts: [...others(msg.upserts), ...sides], expected: [...others(msg.expected), ...sides.map((r) => this.store.record(recordKey(r))!)] };
+  }
+
+  /** `false`: Die Datei nimmt gerade nichts an, es wartet mit den Änderungen (`held`). */
+  private noteSent(msg: Extract<RequestMessage, { type: "liveTextSent" }>): boolean {
+    if (this.ws?.store.isReadOnly) return false;
+    this.ws?.persistence.sentLive(msg.texts, msg.confirmed, msg.at);
+    return true;
   }
 
   /** `false`: nicht gespeichert, weil die Datei kein Schreiben annimmt. Der Store ist dann unverändert. */
@@ -2193,7 +2204,7 @@ export class StoreHost {
       const msg = this.held[0]!;
       let answer: Event;
       try {
-        if (!this.edit(msg)) return all;
+        if (!(msg.type === "liveTextSent" ? this.noteSent(msg) : this.edit(msg))) return all;
         answer = { type: "reply", id: msg.id, ok: true, result: true };
       } catch (e) {
         answer = { type: "reply", id: msg.id, ok: false, error: plainError(e) };

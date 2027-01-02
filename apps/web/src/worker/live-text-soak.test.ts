@@ -5,7 +5,7 @@
 // fällt ständig aus (auch zwischen Anfrage und Antwort), Seiten werden geschlossen und wieder geöffnet. Danach steht
 // überall dasselbe, und jedes getippte Zeichen genau einmal. Jedes Tippen ist ein eigenes Schriftzeichen, damit sich
 // Verlust und Verdopplung einzeln zählen lassen. Das erste Gerät hat die Seite dabei auch in zwei Fenstern offen.
-// Kurz in jedem Lauf; lang mit BASED_SOAK_SECONDS=300 (und BASED_SOAK_SEED für einen anderen Ablauf).
+// Zwischendurch ist die Platte des Servers oder eines Geräts voll. Kurz in jedem Lauf; lang mit BASED_SOAK_SECONDS=300 (und BASED_SOAK_SEED für einen anderen Ablauf).
 // Geräte wie in der App: Store-Worker (StoreHost) mit Sync, dazu die Seite als Replik im Fenster mit dem Y.Doc.
 import { connect as dial, createServer, type AddressInfo, type Socket } from "node:net";
 import { createPage, plainText, type Block, type RecordKeyString, type WorkspaceStore } from "@based/core";
@@ -31,6 +31,8 @@ const AGENTS = Number(process.env.BASED_SOAK_AGENTS ?? 0.1);
 const CUTS = Number(process.env.BASED_SOAK_CUTS ?? 0.04);
 /** Wie oft die Platte des Servers für eine Weile voll ist (er nimmt nichts an und muss das sagen). */
 const FULL = Number(process.env.BASED_SOAK_FULL ?? 0.01);
+/** Wie oft die Platte eines Geräts für eine Weile voll ist (Getipptes wartet im Worker und kommt danach in die Datei). */
+const DEVICE_FULL = Number(process.env.BASED_SOAK_DEVICE_FULL ?? 0.01);
 /** Zwei der drei Geräte kommen über eine Freigabe (`1`), keines (`0`), ohne Angabe beides nacheinander. */
 const GUESTS = process.env.BASED_SOAK_GUESTS === undefined ? [false, true] : [process.env.BASED_SOAK_GUESTS === "1"];
 /** Mit einem zweiten Fenster (`1`), ohne (`0`); ohne Angabe ohne, und ohne Eingeladene noch einmal mit. */
@@ -46,7 +48,7 @@ afterEach(async () => {
   cleanup = [];
 });
 
-/** Datenbank des Servers auf einer Platte, die voll sein kann. Ein abgeschossener Server (`gone`) schreibt nichts mehr. */
+/** Datenbank auf einer Platte, die voll sein kann. Ein abgeschossener Server (`gone`) schreibt nichts mehr. */
 function onDisk(db: ReturnType<typeof openNodeDatabase>, disk: { full: boolean }, by: { gone: boolean }) {
   return new Proxy(db, { get: (t, k) => {
     if (k === "close") return () => undefined;
@@ -125,7 +127,7 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
 
   let next = 0x4e00;
   const typed = new Map<string, string>(), removed = new Set<string>();
-  let cuts = 0, opened = 0, fulls = 0, kills = 0, restart: Promise<void> | undefined;
+  let cuts = 0, opened = 0, fulls = 0, ownFulls = 0, kills = 0, restart: Promise<void> | undefined;
   const fillDisk = () => {
     const which = rnd(), hit = disks.filter((_, i) => which < 0.6 || (which < 0.8) === (i === 0));
     fulls++;
@@ -143,12 +145,12 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
 
   const token = (invited: boolean) => (invited ? app.share.createLink("access", page, "edit", { kind: "owner" }).secret! : TOKEN);
   const device = async (name: string, live: boolean, token: string, windows = 1) => {
-    const net = await network(() => port);
+    const net = await network(() => port), disk = { full: false };
     let worker!: WorkspaceStore;
     const toHost = new Set<(e: { data: RequestMessage }) => void>(), toClient = new Set<(e: { data: Event }) => void>();
     const host = new StoreHost({
       post: (e) => { const copy = structuredClone(e); setTimeout(() => toClient.forEach((f) => f({ data: copy }))); },
-      open: async () => { const ws = openWorkspace(openNodeDatabase(), { node: name }); worker = ws.store; follow(worker, name + "/worker"); return { ...ws, persistent: true }; },
+      open: async () => { const ws = openWorkspace(onDisk(openNodeDatabase(), disk, { gone: false }), { node: name }); worker = ws.store; follow(worker, name + "/worker"); return { ...ws, persistent: true }; },
       syncTiming: { intervalMs: 5000, waitTimeoutSeconds: 5, pushDelayMs: 300, ...(FIRST && { firstMissing: 0 }) },
       migrateDelayMs: 600_000,
     });
@@ -229,7 +231,10 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
         if (at === store) handle?.presence?.setLocalStateField("cursor", { block: id, from: chars.length, to: chars.length });
       };
       cleanup.push(() => { closePage(); clearTimeout(repeat); client.dispose(); host.stop(); });
-      return { agent: () => type(worker), name, sync: () => client.syncNow().catch(() => undefined), worker, net, openPage, closePage, type, text: () => LINES.map((id) => plainText(store.blocks.get(id)?.text)) };
+      // Ein voller Store weist Agenten ab: Ihr Zeichen gäbe es nirgends
+      const agent = () => { if (!disk.full && !worker.isReadOnly) type(worker); };
+      const fill = () => { ownFulls++; disk.full = true; void pause(200 + rnd() * 2500).then(() => { disk.full = false; }); };
+      return { agent, fill, name, sync: () => client.syncNow().catch(() => undefined), worker, net, openPage, closePage, type, text: () => LINES.map((id) => plainText(store.blocks.get(id)?.text)) };
     }
   };
   const devices = [...await device("AAAA0001", true, TOKEN, two ? 2 : 1), ...await device("BBBB0002", true, token(guests)), ...await device("CCCC0003", false, token(guests))];
@@ -242,6 +247,7 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
       const dice = rnd();
       if (dice < CUTS) { d.net.cut(); cuts++; void pause(100 + rnd() * 2500).then(d.net.restore); }
       else if (dice > 1 - FULL && !restart) fillDisk();
+      else if (dice > 1 - FULL - DEVICE_FULL && dice <= 1 - FULL) d.fill();
       else if (dice < CUTS + 0.03) { d.closePage(); void pause(rnd() * 1500).then(() => { if (Date.now() < end) d.openPage(); }); }
       else if (next < 0x9f00) { if (rnd() < AGENTS) d.agent(); else d.type(); }
       // Schübe mit Pausen dazwischen: nur in einer Pause geht Echtzeit-Text auf (wer tippt, behält seinen Stand).
@@ -271,7 +277,7 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
   // Ein anderswo gelöschtes Wort, das zwei Geräte gerade ändern, holen beide zurück (wie im Modelltest)
   const doubled = twice.filter((c) => !removed.has(c));
   if (doubled.length) process.stderr.write(`live-text-soak: seed ${SEED}, guests ${guests}, windows ${two ? 2 : 1}, first duplicates ${JSON.stringify(doubled.slice(0, 10).map((c) => ({ c, typed: typed.get(c), first: firstDouble.get(c) })))}\n`);
-  process.stderr.write(process.env.BASED_SOAK_SECONDS ? `live-text-soak: seed ${SEED}${guests ? " with guests" : ""}${two ? " with a second window" : ""}, ${typed.size} typed, ${removed.size} removed, ${cuts} cuts, ${fulls} full disks, ${kills} restarts on one, ${opened} live opens, ${ahead} pages ahead, ${lost.length} lost, ${doubled.length} doubled, ${twice.length - doubled.length} deleted and back twice\n` : "");
+  process.stderr.write(process.env.BASED_SOAK_SECONDS ? `live-text-soak: seed ${SEED}${guests ? " with guests" : ""}${two ? " with a second window" : ""}, ${typed.size} typed, ${removed.size} removed, ${cuts} cuts, ${fulls} full disks, ${ownFulls} on devices, ${kills} restarts on one, ${opened} live opens, ${ahead} pages ahead, ${lost.length} lost, ${doubled.length} doubled, ${twice.length - doubled.length} deleted and back twice\n` : "");
   if (FIRST) expect(ahead).toBeGreaterThan(0);
   expect({ lost, doubled }).toEqual({ lost: [], doubled: [] });
   expect(app.sync.store.record("block:line1" as RecordKeyString)).toBeDefined();

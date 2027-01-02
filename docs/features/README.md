@@ -38,6 +38,8 @@ Tickets · [#643](https://github.com/elija-7580/Based/issues/643) · [#656](http
 
 Schnellnotizen und Ideen aufnehmen. Persönlich relevante Einträge in For you sichten, unter Alle die übrigen Meldungen prüfen und zum Ursprung springen.
 
+Webseiten mit der Browser-Erweiterung sichern: Auswahl, Artikel oder ganze Seite in den Eingang, unter eine Seite oder als Datenbankzeile. Braucht einen Based-Server und ein MCP-Token mit wenigen Befehlen. In Chromium geprüft, in Safari nur umgewandelt, in keinem Store. Bilder bleiben Links, Text endet nach 200.000 Zeichen mit Hinweis. [Code](../../apps/clipper) · [Prüfung](../../apps/web/e2e/clipper.spec.ts) · [Ablegen und fremde Inhalte](../../apps/server/test/clipper.test.ts)
+
 Einstieg und Belege · [inbox](../../apps/web/src/inbox) · [inbox.spec.ts](../../apps/web/e2e/inbox.spec.ts) · [idea-window.spec.ts](../../apps/web/e2e/idea-window.spec.ts) · [idea-filing-entry.spec.ts](../../apps/web/e2e/idea-filing-entry.spec.ts) · [phone-capture.spec.ts](../../apps/web/e2e/phone-capture.spec.ts)
 
 Tickets · [#563](https://github.com/elija-7580/Based/issues/563) · [#591](https://github.com/elija-7580/Based/issues/591) · [#597](https://github.com/elija-7580/Based/issues/597) · [#658](https://github.com/elija-7580/Based/issues/658) · [#694](https://github.com/elija-7580/Based/issues/694) · [#792](https://github.com/elija-7580/Based/issues/792) · [#848](https://github.com/elija-7580/Based/issues/848)
@@ -45,6 +47,8 @@ Tickets · [#563](https://github.com/elija-7580/Based/issues/563) · [#591](http
 ## Seiten
 
 Blöcke schreiben, verschieben und verlinken, Tabellen, Code, Diagramme, Formeln und Medien einbetten. Ältere Seitenstände wiederherstellen.
+
+Eine einfache Tabelle wird über das Blockmenü mit „Turn into database“ an derselben Stelle zur Datenbank: die erste Spalte ist der Titel der Zeile, jede weitere eine Textspalte mit Formatierung, Links und Erwähnungen. Leere Zellen und Zeilen bleiben, doppelte und fehlende Spaltennamen werden eindeutig. Ein Undo holt die Tabelle zurück. Spaltentypen werden nicht erraten. Links und Erwähnungen aus der ersten Spalte stehen im Inhalt der Zeile, weil ein Titel nur Text zeigt. Geprüft im Browser, auf Mac und Telefon nicht am Gerät. [Code](../../packages/core/src/editor/commands/table-database.ts) · [Prüfung](../../packages/core/test/table-to-database.test.ts)
 
 Einstieg und Belege · [blocks](../../packages/editor/src/blocks) · [block-editor.spec.ts](../../apps/web/e2e/block-editor.spec.ts) · [block-drag.spec.ts](../../apps/web/e2e/block-drag.spec.ts) · [simple-table.spec.ts](../../apps/web/e2e/simple-table.spec.ts) · [history-katex.spec.ts](../../apps/web/e2e/history-katex.spec.ts) · [page-cover.spec.ts](../../apps/web/e2e/page-cover.spec.ts) · [editor-mermaid.spec.ts](../../apps/web/e2e/editor-mermaid.spec.ts)
 
@@ -112,11 +116,11 @@ Tickets · [#600](https://github.com/elija-7580/Based/issues/600) · [#655](http
 
 ## Datenaustausch
 
-Seiten importieren und exportieren, Notion-Daten aus Export und API übernehmen. Relationen und Anhänge beim Wechsel gesondert vergleichen.
+Seiten importieren und exportieren, Notion-Daten aus Export und API übernehmen. Datenbankvorlagen samt Standard kommen über die API mit, ohne Platzhalter und Wiederholung ([Test](../../packages/core/test/notion-templates.test.ts), noch ohne echten Export geprüft). Relationen und Anhänge beim Wechsel gesondert vergleichen.
 
 Einstieg und Belege · [interop](../../packages/core/src/interop) · [interop.spec.ts](../../apps/web/e2e/interop.spec.ts) · [notion-api.spec.ts](../../apps/web/e2e/notion-api.spec.ts) · [notion-hybrid.spec.ts](../../apps/web/e2e/notion-hybrid.spec.ts) · [notion-exit.spec.ts](../../apps/web/e2e/notion-exit.spec.ts)
 
-Tickets · [#622](https://github.com/elija-7580/Based/issues/622) · [#648](https://github.com/elija-7580/Based/issues/648)
+Tickets · [#899](https://github.com/elija-7580/Based/issues/899) · [#622](https://github.com/elija-7580/Based/issues/622) · [#648](https://github.com/elija-7580/Based/issues/648)
 
 ## Aufgaben und GitHub
 
@@ -172,7 +176,7 @@ Tickets · [#675](https://github.com/elija-7580/Based/issues/675) · [#685](http
 
 Die [Vorarbeit für Sprachanrufe](../voice-call.md) enthält nur einen getesteten Gesprächsablauf. Es gibt keinen Anrufknopf und keine Anbindung an Mikrofon oder Wiedergabe. [Ablauftest](../../apps/web/src/chat/call.test.ts)
 
-Aufnahme starten, transkribieren und zusammenfassen. Notizen und Folgeaufgaben prüfen. Diktat im Chat kann lokal oder über den Server laufen.
+Aufnahme starten, transkribieren und zusammenfassen. Notizen und Folgeaufgaben prüfen. Diktat im Chat kann lokal oder über den Server laufen. Es lässt sich auch beim ersten Besuch gleich nach dem Laden starten (Beleg: [mac-access.spec.ts](../../apps/web/e2e/mac-access.spec.ts) mit nachgestellter Mac-Hülle und [sharedDictation.test.tsx](../../apps/web/src/components/sharedDictation.test.tsx), echte Mac- und iPhone-App nicht geprüft).
 
 Einstieg und Belege · [meeting](../../apps/web/src/meeting) · [meeting.spec.ts](../../apps/web/e2e/meeting.spec.ts) · [meeting-follow-up.spec.ts](../../apps/web/e2e/meeting-follow-up.spec.ts) · [calls.spec.ts](../../apps/web/e2e/calls.spec.ts) · [voice.spec.ts](../../apps/web/e2e/voice.spec.ts)
 
@@ -201,6 +205,8 @@ Entwicklungsbranch · In der Web-App können Eigentümer auf einem für Google e
 Entwicklungsbranch · Der Webclient bricht laufende Anfragen an gemeinsam verwaltete Verbindungen beim Wechsel der Serveradresse oder des Zugangs ab. Selbst nach einem Wechsel zurück verwirft er verspätete Antworten. Geprüft wurden Kalender, Drive, kDrive und Notion-Vorschläge mit simulierten Antworten. [Code](../../apps/web/src/connections/shared.ts) · [Prüfung](../../apps/web/src/connections/account-switch.test.ts)
 
 Dienste verbinden, Berechtigungen prüfen, eigene Anbieter einrichten und freigegebene Konten verwenden. Verfügbarkeit hängt vom Dienst ab.
+
+Entwicklungsbranch · Im Web bleiben **Connect Google** und **Add calendar** stehen, während ein Formular oder eine Rückfrage offen ist. Die Liste darunter verschiebt sich beim Öffnen und Schließen nicht. Der Fokus geht ins geöffnete Formular, auch wenn dessen Felder erst nach einer Prüfung der Anmeldung erscheinen. Belege: [connections.spec.ts](../../apps/web/e2e/connections.spec.ts) und [review-library.spec.ts](../../apps/web/e2e/review-library.spec.ts) in Chromium und WebKit, [secondReview.test.tsx](../../apps/web/src/connections/secondReview.test.tsx), native Apps nicht geprüft.
 
 Einstieg und Belege · [connections](../../apps/web/src/connections) · [connections.spec.ts](../../apps/web/e2e/connections.spec.ts) · [own-services.spec.ts](../../apps/web/e2e/own-services.spec.ts) · [common-services.spec.ts](../../apps/web/e2e/common-services.spec.ts) · [shared-accounts.spec.ts](../../apps/web/e2e/shared-accounts.spec.ts)
 
@@ -323,6 +329,8 @@ Tickets · [#590](https://github.com/elija-7580/Based/issues/590) · [#853](http
 Der optionale [schnelle Erstabgleich](../sync-protocol.md) bleibt auf dem Server standardmäßig aus. Bei aktivierter Option werden zwischenzeitlich geänderte lokale Daten beim Eintreffen einer vorgezogenen Antwort berücksichtigt. [Server- und Clienttests](../../apps/server/test/first-pull.test.ts)
 
 Entwicklungsbranch · Bei einer unerwarteten Identität an derselben Serveradresse hält der Sync lokale Änderungen zurück. Ein Wechsel zwischen vollständigen Teamprofilen bleibt offen. [Code](../../packages/sync/src/client.ts) · [Prüfung](../../packages/sync/test/recovery.test.ts)
+
+Ist die Platte des Geräts voll, bleibt Getipptes auch bei gemeinsam offenen Seiten erhalten und wird gespeichert, sobald Platz ist. Wird die App vorher hart beendet, kann es fehlen. [Code](../../apps/web/src/worker/host.ts) · [Dauertest](../../apps/web/src/worker/live-text-soak.test.ts) · [Einzelfälle](../../apps/web/src/worker/store-safety.test.ts)
 
 Lokal arbeiten, Geräte koppeln, Änderungen und Anhänge abgleichen. Nach Unterbrechungen erneut verbinden und Sicherungen wiederherstellen.
 
