@@ -254,6 +254,17 @@ describe("Gleichnamige Datenbanken: der Inhalt entscheidet", () => {
       expect(plainText(s.blocks.get(HOME)!.text)).toBe("Werk neu");
     });
 
+    it("dieselben Zeilen stehen unter anderem Namen auf einer anderen Seite: die bisherige bleibt, der Bericht nennt es", () => {
+      const { s, db } = inPage(["Milch", "Brot", "Eier"]);
+      const moved = { ...page("Nur Text"), [`Haus ${hex(8)}.md`]: `# Haus\n\n[Einkauf](Haus/Einkauf%20${hex(5)}_all.csv)\n`, [`Haus/Einkauf ${hex(5)}_all.csv`]: "Name,Bed\nMilch,x\nBrot,x\nKäse,x\n" };
+      for (let n = 0; n < 2; n++) {
+        const { r } = load(moved, s);
+        expect([contents(s), trashed(s), orphans(s)]).toEqual([["Brot+Eier+Milch", "Brot+Käse+Milch"], 0, 0]);
+        expect(reachable(s).databases).toContain(db(2));
+        if (n === 0) expect(r.warnings.some((w) => w.startsWith("1 database was added as new"))).toBe(true);
+      }
+    });
+
     it("in Notion entfernt: sie kommt mit ihren Zeilen in den Papierkorb und bleibt wiederherstellbar", () => {
       const { s, db, block } = inPage(["Milch", "Brot"]);
       load(page("Nur Text"), s);

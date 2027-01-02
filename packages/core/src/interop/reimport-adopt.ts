@@ -64,6 +64,11 @@ function sharedColumns(a: Database, b: Database): number | undefined {
   return n * 2 >= fewer ? n : undefined;
 }
 
+function sameColumns(a: Database, b: Database): boolean {
+  const x = columnNames(a), y = columnNames(b);
+  return x.size === y.size && [...x].every((name) => y.has(name));
+}
+
 /** Aus einem Import stammende Datenbank samt Block. */
 function importedDatabase(store: WorkspaceStore, id: string | undefined): { db: Database; block: Block } | undefined {
   const db = id === undefined ? undefined : store.databases.get(id), block = db && store.blocks.get(db.blockID);
@@ -131,7 +136,7 @@ function withParents(store: WorkspaceStore, id: string): string[] {
   return [...out];
 }
 
-interface Matches { old: Map<string, Database>; /** nur am Inhalt erkannt */ byContent: number; /** gleichnamige da, aber keine eindeutig */ unsure: string[]; /** Blöcke, die deshalb stehen bleiben */ kept: string[] }
+interface Matches { old: Map<string, Database>; /** nur am Inhalt erkannt */ byContent: number; /** ähnliche da, aber keine eindeutig */ unsure: string[]; /** Blöcke, die deshalb stehen bleiben */ kept: string[] }
 
 /**
  * Datenbank des Imports → die, als die sie schon in Based steht. Name, Spalten und Reihenfolge allein genügen nie: ohne
@@ -161,7 +166,9 @@ function matchDatabases(store: WorkspaceStore, w: ImportBuilderWire): Matches {
       const n = sharedColumns(next, old) === undefined ? 0 : sharedContent(store, own, old.id, content.get(old.id)!);
       if (n > 0) scores.push({ next, old, n });
     }
-    if (near.size > 0) candidates.set(next.id, near);
+    // Gleiche Spalten und Zeilen unter anderem Namen an anderer Stelle: umbenannt oder eine Kopie. Das genügt nur, um sie zu behalten.
+    const alike = free.filter((d) => !near.has(d) && sameColumns(next, d) && sharedContent(store, own, d.id, content.get(d.id)!) > 0);
+    if (near.size + alike.length > 0) candidates.set(next.id, new Set([...near, ...alike]));
   }
   const best = (list: typeof scores) => { const top = Math.max(...list.map((x) => x.n)), first = list.filter((x) => x.n === top); return first.length === 1 ? first[0] : undefined; };
   const forNext = new Map([...groupBy(scores, (x) => x.next.id)].map(([id, l]) => [id, best(l)])), forOld = new Map([...groupBy(scores, (x) => x.old.id)].map(([id, l]) => [id, best(l)]));
@@ -217,7 +224,7 @@ interface Move { ids: Map<string, string>; /** Block einer Datenbank → sein ne
 const count = (n: number) => `${n} database${n === 1 ? "" : "s"}`;
 const matchLines = ({ byContent, unsure }: Matches): string[] => [
   ...(byContent > 0 ? [`Recognized ${count(byContent)} by ${byContent === 1 ? "its" : "their"} rows.`] : []),
-  ...(unsure.length > 0 ? [`${count(unsure.length)} ${unsure.length === 1 ? "was" : "were"} added as new: Based has databases with the same name or place, but the rows don’t show which one it is. Those were kept.`] : []),
+  ...(unsure.length > 0 ? [`${count(unsure.length)} ${unsure.length === 1 ? "was" : "were"} added as new: Based has databases with the same name, place or rows, but nothing shows for certain which one it is. Those were kept.`] : []),
 ];
 
 /** Schreibt Datenbanken, ihre Blöcke und Ansichten auf den Bestand um. */
