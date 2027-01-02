@@ -229,7 +229,7 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
     // wären Pfeile und Leertaste danach tot, und Enter öffnete wieder das Menü statt der Zeile.
     const from = document.activeElement;
     const caller = anchor instanceof HTMLElement && anchor.matches(".dbui-row-handle, .dbui-card-menu") && from instanceof HTMLElement
-      && from.matches("[role=grid], .dbui-card-open, .dbui-list-title") ? from : null;
+      && from.matches("[role$=grid], .dbui-card-open, .dbui-list-title") ? from : null;
     // BSD-238: Fokus ins Popover (Feld, sonst erster Menüeintrag), beim Schließen zurück an den Auslöser.
     const auto = focusTarget(el);
     // Beim ersten Rendern ist das Popover oft noch unsichtbar, den Fokus gibt dann das Platzieren (oben). Hier nicht versuchen:

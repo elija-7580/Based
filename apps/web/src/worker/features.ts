@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 // Was der Store-Worker erst nach dem ersten Bild braucht: Agenten, Chat, Brain, Kunden, Anrufe, Kalender, Aufgaben,
-// Drive, lokale Modelle und die selteneren Befehle. Ein eigener Chunk, den der Host direkt nach seiner Antwort auf
+// Drive, lokale Modelle, der Suchindex und die selteneren Befehle. Ein eigener Chunk, den der Host direkt nach seiner Antwort auf
 // `init` holt (host.ts `loadFeatures`); vorher muss der Worker nur die Datei öffnen und Seiten zeigen können.
 // Exporte und Importe liegen noch einmal getrennt (interop.ts) und laden erst, wenn jemand sie benutzt.
 //
@@ -23,6 +23,7 @@ export {
   gallerySnapshot,
   hybridPending,
   insertBoardPageCards,
+  libraryItems,
   linkUnlinkedMention,
   meetingTitleFor,
   pageGraphSteps,
@@ -31,7 +32,9 @@ export {
   savedSnapshot,
   savedTemplates,
   savePageTemplate,
+  SearchIndex,
   templateEntryCount,
+  unlinkedMentions,
   voiceNotePlace,
   voiceNoteTitleFor,
 } from "@based/core";

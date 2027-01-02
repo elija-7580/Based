@@ -6,7 +6,9 @@ export const REGIONS = [
   { id: "sidebar", root: "nav.sidebar", prefer: ["[role=treeitem][aria-selected=true]", ".tree-row[role=treeitem]", ".nav-row[aria-current=page]", ".nav-row"] },
   { id: "header", root: ".panel .topbar", prefer: [] },
   // BSD-407 Teil 3: im Block-Editor das erste Textfeld, im alten Editor das Dokument
-  { id: "page", root: ".panel", prefer: ["[data-testid=block-editor] [data-editable-id][contenteditable=true]", "[role=grid]"], skip: ".topbar" },
+  { id: "page", root: ".panel", prefer: ["[data-testid=block-editor] [data-editable-id][contenteditable=true]", "[role$=grid]"], skip: ".topbar" },
+  // BSD-268: ein Fenster, das beim Schreiben erscheint und selbst keinen Fokus nimmt
+  { id: "note", root: "[data-beside-text]", prefer: [] },
 ] as const;
 
 export type RegionID = (typeof REGIONS)[number]["id"];
@@ -30,7 +32,7 @@ function target(doc: Document, id: RegionID): HTMLElement | undefined {
   const r = REGIONS.find((x) => x.id === id)!;
   // Zwei Seiten nebeneinander: Kopfzeile und Seite der aktiven Hälfte, nie die der anderen.
   const active = id === "sidebar" ? null : doc.querySelector<HTMLElement>(".panel[data-active]");
-  const root = active ? (id === "page" ? active : active.querySelector<HTMLElement>(".topbar")) : doc.querySelector<HTMLElement>(r.root);
+  const root = active ? (id === "page" ? active : active.querySelector<HTMLElement>(id === "note" ? r.root : ".topbar")) : doc.querySelector<HTMLElement>(r.root);
   if (!root || !visible(root)) return undefined;
   const skip = "skip" in r ? root.querySelector(r.skip) : null;
   for (const sel of r.prefer) {
@@ -48,6 +50,7 @@ function currentRegion(doc: Document): RegionID | undefined {
   if (!a || a === doc.body) return undefined;
   if (a.closest("nav.sidebar")) return "sidebar";
   if (a.closest(".topbar")) return "header";
+  if (a.closest("[data-beside-text]")) return "note";
   if (a.closest(".panel")) return "page";
   return undefined;
 }

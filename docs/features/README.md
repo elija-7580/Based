@@ -50,6 +50,8 @@ Blöcke schreiben, verschieben und verlinken, Tabellen, Code, Diagramme, Formeln
 
 Eine einfache Tabelle wird über das Blockmenü mit „Turn into database“ an derselben Stelle zur Datenbank: die erste Spalte ist der Titel der Zeile, jede weitere eine Textspalte mit Formatierung, Links und Erwähnungen. Leere Zellen und Zeilen bleiben, doppelte und fehlende Spaltennamen werden eindeutig. Ein Undo holt die Tabelle zurück. Spaltentypen werden nicht erraten. Links und Erwähnungen aus der ersten Spalte stehen im Inhalt der Zeile, weil ein Titel nur Text zeigt. Geprüft im Browser, auf Mac und Telefon nicht am Gerät. [Code](../../packages/core/src/editor/commands/table-database.ts) · [Prüfung](../../packages/core/test/table-to-database.test.ts)
 
+Antwortet die Seitensuche hinter „@“ oder „[[“ nicht, sagt es das Menü und bietet „Retry“ an, mit Maus, Pfeiltasten und Enter, auch in Tabellenzellen. Datum, Personen und andere Dinge bleiben wählbar, „New page“ fehlt so lange, damit keine Seite doppelt entsteht. Scheitert auch der neue Versuch, rät der Hinweis, Offenes zu sichern und Based neu zu laden. Im Browser geprüft, am Telefon nur die Zeile „Tap to try again“ im Unit-Test. [Code](../../packages/editor/src/blocks/mentions.ts) · [Prüfung](../../apps/web/e2e/object-mention.spec.ts) · [Telefon](../../apps/web/src/mobile/pageText.test.ts)
+
 Einstieg und Belege · [blocks](../../packages/editor/src/blocks) · [block-editor.spec.ts](../../apps/web/e2e/block-editor.spec.ts) · [block-drag.spec.ts](../../apps/web/e2e/block-drag.spec.ts) · [simple-table.spec.ts](../../apps/web/e2e/simple-table.spec.ts) · [history-katex.spec.ts](../../apps/web/e2e/history-katex.spec.ts) · [page-cover.spec.ts](../../apps/web/e2e/page-cover.spec.ts) · [editor-mermaid.spec.ts](../../apps/web/e2e/editor-mermaid.spec.ts)
 
 Tickets · [#642](https://github.com/elija-7580/Based/issues/642) · [#657](https://github.com/elija-7580/Based/issues/657) · [#677](https://github.com/elija-7580/Based/issues/677)
@@ -67,10 +69,16 @@ Tickets · [#603](https://github.com/elija-7580/Based/issues/603) · [#665](http
 ## Datenbanken
 
 Einträge, Eigenschaften, Relationen und Rollups bearbeiten. Ansichten sortieren, filtern, gruppieren und in Seiten einbetten.
+Unterzeilen einer Tabelle stehen eingerückt unter ihrer Oberzeile (Schalter „Show sub-items“, „Add sub-item“ im Zeilenmenü, ⌥→ und ⌥←).
+Eine gruppierte Tabelle teilt ihre Gruppen mit „Sub-group by“ weiter auf, ein Board mit „Swimlanes“.
+Was eingeklappt ist, fällt aus der Auswahl. Ober- und Unterzeile zusammen kopiert ergeben ein eigenes Paar.
+Unterzeilen und Untergruppen gelten für Tabellen am Rechner und im Web, im Browser am Telefon erst mit „Show as table“. Board, Liste und Galerie zeigen dieselben Zeilen flach,
+ebenso die iPhone-App, auch mit „Show as table“. Die Schalter fehlen dort.
+Schalten zwei Geräte gleichzeitig ein, entsteht ein Spaltenpaar. Nimmt eines es danach zurück, fehlt es auch dem anderen; kannte nur eines ein früher gelöschtes Paar, können zwei entstehen (#959).
 
-Einstieg und Belege · [database-ui](../../packages/database-ui) · [database-views.spec.ts](../../apps/web/e2e/database-views.spec.ts) · [database-relations.spec.ts](../../apps/web/e2e/database-relations.spec.ts) · [database-inline.spec.ts](../../apps/web/e2e/database-inline.spec.ts) · [database-columns.spec.ts](../../apps/web/e2e/database-columns.spec.ts) · [database-order.spec.ts](../../apps/web/e2e/database-order.spec.ts) · [property-records.spec.ts](../../apps/web/e2e/property-records.spec.ts)
+Einstieg und Belege · [database-ui](../../packages/database-ui) · [database-views.spec.ts](../../apps/web/e2e/database-views.spec.ts) · [database-relations.spec.ts](../../apps/web/e2e/database-relations.spec.ts) · [sub-items.spec.ts](../../apps/web/e2e/sub-items.spec.ts) · [sub-groups.spec.ts](../../apps/web/e2e/sub-groups.spec.ts) · [database-inline.spec.ts](../../apps/web/e2e/database-inline.spec.ts) · [database-columns.spec.ts](../../apps/web/e2e/database-columns.spec.ts) · [database-order.spec.ts](../../apps/web/e2e/database-order.spec.ts) · [property-records.spec.ts](../../apps/web/e2e/property-records.spec.ts)
 
-Tickets · [#644](https://github.com/elija-7580/Based/issues/644) · [#645](https://github.com/elija-7580/Based/issues/645) · [#666](https://github.com/elija-7580/Based/issues/666)
+Tickets · [#644](https://github.com/elija-7580/Based/issues/644) · [#645](https://github.com/elija-7580/Based/issues/645) · [#666](https://github.com/elija-7580/Based/issues/666) · [#980](https://github.com/elija-7580/Based/issues/980) · [#959](https://github.com/elija-7580/Based/issues/959) · [#902](https://github.com/elija-7580/Based/issues/902)
 
 ## Formulare und Vorlagen
 
@@ -94,17 +102,29 @@ Entwicklungsbranch · In der Websuche einen von sechs Inhaltstypen auswählen un
 
 Inhalte über Suche, Typen und Verweise finden, Objekte erwähnen und aus Treffern öffnen. Semantische Suche ergänzt Texttreffer.
 
+Scheitert die Suche in Quick Find, steht der Grund über den Treffern, mit „Retry“. Hilft auch das nicht, rät der Hinweis, Offenes zu sichern und Based dann neu zu laden. Einen Knopf dafür gibt es nicht, weil er ungesicherte Eingaben mitnähme. [Code](../../apps/web/src/components/LoadProblem.tsx) · [Prüfung](../../apps/web/e2e/find.spec.ts)
+
 Einstieg und Belege · [search](../../packages/core/src/search) · [find.spec.ts](../../apps/web/e2e/find.spec.ts) · [semantic-search.spec.ts](../../apps/web/e2e/semantic-search.spec.ts) · [library-types.spec.ts](../../apps/web/e2e/library-types.spec.ts) · [library-matching.spec.ts](../../apps/web/e2e/library-matching.spec.ts) · [object-mention.spec.ts](../../apps/web/e2e/object-mention.spec.ts)
 
-Tickets · [#631](https://github.com/elija-7580/Based/issues/631) · [#632](https://github.com/elija-7580/Based/issues/632) · [#789](https://github.com/elija-7580/Based/issues/789)
+Tickets · [#631](https://github.com/elija-7580/Based/issues/631) · [#632](https://github.com/elija-7580/Based/issues/632) · [#789](https://github.com/elija-7580/Based/issues/789) · [#979](https://github.com/elija-7580/Based/issues/979)
 
 ## Graph und Whiteboard
 
 Verknüpfungen als Graph untersuchen. Elemente auf einer freien Fläche anordnen, verbinden und als Board bearbeiten.
 
-Einstieg und Belege · [whiteboard](../../packages/core/src/whiteboard) · [graph](../../packages/core/src/graph) · [graph-layout.spec.ts](../../apps/web/e2e/graph-layout.spec.ts) · [graph-overview.spec.ts](../../apps/web/e2e/graph-overview.spec.ts) · [board.spec.ts](../../apps/web/e2e/board.spec.ts) · [board-markdown.spec.ts](../../apps/web/e2e/board-markdown.spec.ts)
+Zeichnungen aus Excalidraw (.excalidraw) und JSON Canvas (.canvas) über Import in Web und Mac als Board übernehmen, einzeln, im Ordner oder im Obsidian-Vault. Eingebettete Bilder kommen mit, Einbettungen von Webseiten nicht.
 
-Tickets · [#652](https://github.com/elija-7580/Based/issues/652) · [#654](https://github.com/elija-7580/Based/issues/654)
+Einstieg und Belege · [whiteboard](../../packages/core/src/whiteboard) · [graph](../../packages/core/src/graph) · [graph-layout.spec.ts](../../apps/web/e2e/graph-layout.spec.ts) · [graph-overview.spec.ts](../../apps/web/e2e/graph-overview.spec.ts) · [board.spec.ts](../../apps/web/e2e/board.spec.ts) · [board-markdown.spec.ts](../../apps/web/e2e/board-markdown.spec.ts) · [board-file-import.test.ts](../../packages/core/test/board-file-import.test.ts) · [interop.spec.ts](../../apps/web/e2e/interop.spec.ts)
+
+Tickets · [#652](https://github.com/elija-7580/Based/issues/652) · [#654](https://github.com/elija-7580/Based/issues/654) · [#987](https://github.com/elija-7580/Based/issues/987)
+
+Entwicklungsbranch · `/drawing` legt ein Board mitten in die Seite, „Open as board“ am Kopf des Blocks öffnet es groß. Auf dem Board geht Tab zuerst über die Frames, ⌘↵ zeigt sie als Folien. [Code](../../packages/editor/src/whiteboard/controller.ts) · [Prüfung](../../apps/web/e2e/board.spec.ts)
+
+Entwicklungsbranch · Was mit dem Lasso umkreist ist, bekommt ein Menü: „Clean up shapes“ macht aus wackligen Strichen saubere Formen, „Turn into page“ legt den Inhalt samt Verbindungen auf eine eigene Seite (Verbindungen nach außen hängen danach an ihrer Karte; ⌘Z räumt die Seite wieder weg, außer jemand hat inzwischen etwas daran getan; ist sie endgültig gelöscht, lässt ⇧⌘Z das Board, wie es ist, und sagt es), „Link a page“ verbindet eine Seite damit, „Ask“ nimmt den Text in den Chat mit und sagt dort, wenn er gekürzt ist oder Handschrift fehlt. Dieselben Einträge stehen im Rechtsklick-Menü, auf iPhone und Android ohne „Ask“. Was gerade nicht geht, fehlt. [Code](../../packages/editor/src/whiteboard/LassoMenu.tsx) · [Prüfung](../../packages/editor/test/whiteboard-lasso.test.ts)
+
+Entwicklungsbranch · „Read handwriting“ im selben Menü liest Stiftstriche mit einem verbundenen Modell, das Bilder versteht. Vorher steht da, welches Modell das Bild bekommt; gesendet wird erst mit „Read“, und nur die gewählten Striche. „Convert to text“ tauscht die Tinte gegen Text, ⌘Z holt sie zurück. Hat sich die Zeichnung inzwischen geändert, bleibt das Fenster mit dem Text stehen und bietet „Copy text“. Abos und Agentenprogramme sind ausgenommen, weil ihre Sitzungen eigene Werkzeuge haben. Wie gut ein Modell liest, misst [measure.mjs](../../scripts/handwriting/measure.mjs); ein Ergebnis mit echter Handschrift fehlt noch. [Code](../../packages/editor/src/handwriting/reader.ts) · [Prüfung](../../packages/editor/test/handwriting.test.ts) · [Modellwahl](../../apps/web/src/chat/pictureTurn.test.ts)
+
+Entwicklungsbranch · „Write with a pen“ (Einstellungen → Home & pages, Standard aus, je Gerät) macht aus Stiftschrift in einer Seite beim Absetzen Text. Vor dem ersten Bild steht da, welches Modell es bekommt; ein anderes Modell, eine andere Adresse oder ein Wechsel vom eigenen Gerät nach außen fragt neu. Bei einem Based-Server steht dort, dass er das Modell stellt und das Ziel bestimmt; einen Wechsel dahinter sieht die App nicht. Einer Umleitung folgt Based mit Bildern nie. Das Fenster nimmt beim Tippen keinen Fokus, F6 führt hinein. Danach geht nach jeder Pause ein Bild des Geschriebenen hinaus. Gut Gelesenes steht gleich im Block, `[?]`, Fehler und leere Antworten lassen die Tinte stehen. „Stop“, Esc und ein Zeitlimit beenden das Lesen. Ist die Seite gesperrt, im Papierkorb oder nur lesbar, wird nichts gesendet und nichts eingesetzt; danach steht die Tinte wieder da. Bilder und Links aus der Antwort werden nur als Text eingesetzt. Tinte, die noch kein Text ist, bleibt auf dem Gerät (höchstens 30 Tage, begrenzt viel, nicht synchronisiert) und steht beim Zurückkommen wieder da, auch wenn die verlassene Seite gerade noch las; beim Verlassen der Seite wird schon Gelesenes mit `[?]` eingesetzt. Sie verschwindet mit der Seite, einem neuen Workspace und beim Trennen vom Server. „Discard“ lässt sich zurücknehmen. ⌘Z nimmt den Text zurück, nicht aber die Tinte. Gilt im Web-Editor und damit auch in der iPad-App, nicht auf den nativen Seiten von iPhone und Android. Mit echtem Pencil noch nicht geprüft. [Code](../../packages/editor/src/handwriting/penWriting.ts) · [Prüfung](../../packages/editor/test/pen-writing.test.ts) · [Ablage auf dem Gerät](../../apps/web/src/shell/penInk.test.ts) · [Ablauf im Browser](../../apps/web/e2e/pen-writing.spec.ts)
 
 ## Dateien und Drive
 
@@ -116,17 +136,19 @@ Tickets · [#600](https://github.com/elija-7580/Based/issues/600) · [#655](http
 
 ## Datenaustausch
 
-Seiten importieren und exportieren, Notion-Daten aus Export und API übernehmen. Datenbankvorlagen samt Standard kommen über die API mit, ohne Platzhalter und Wiederholung ([Test](../../packages/core/test/notion-templates.test.ts), noch ohne echten Export geprüft). Relationen und Anhänge beim Wechsel gesondert vergleichen.
+Seiten importieren und exportieren, Notion-Daten aus Export und API übernehmen. Datenbankvorlagen samt Standard kommen über die API mit, ohne Platzhalter und Wiederholung ([Test](../../packages/core/test/notion-templates.test.ts), noch ohne echten Export geprüft). Offene Kommentare kommen auf Wunsch in einer eigenen, fortsetzbaren Phase nach ([Test](../../packages/brain/test/notion-comments.test.ts), ebenfalls noch ohne echten Workspace geprüft). Vor dem Schreiben zeigt eine Vorschau Umfang, Ziel und bekannte Abweichungen, der Bericht danach verlinkt die betroffenen Stellen ([Test](../../apps/web/e2e/notion-preview.spec.ts) in Chromium und WebKit, Desktop-App und echter Workspace offen). Ein abgebrochenes oder gescheitertes „Update from Notion“ lässt den letzten fertigen Stand stehen ([Test](../../packages/core/test/notion-preview.test.ts)). Relationen und Anhänge beim Wechsel gesondert vergleichen.
 
 Einstieg und Belege · [interop](../../packages/core/src/interop) · [interop.spec.ts](../../apps/web/e2e/interop.spec.ts) · [notion-api.spec.ts](../../apps/web/e2e/notion-api.spec.ts) · [notion-hybrid.spec.ts](../../apps/web/e2e/notion-hybrid.spec.ts) · [notion-exit.spec.ts](../../apps/web/e2e/notion-exit.spec.ts)
 
-Tickets · [#899](https://github.com/elija-7580/Based/issues/899) · [#622](https://github.com/elija-7580/Based/issues/622) · [#648](https://github.com/elija-7580/Based/issues/648)
+Tickets · [#899](https://github.com/elija-7580/Based/issues/899) · [#900](https://github.com/elija-7580/Based/issues/900) · [#898](https://github.com/elija-7580/Based/issues/898) · [#622](https://github.com/elija-7580/Based/issues/622) · [#648](https://github.com/elija-7580/Based/issues/648) · [#964](https://github.com/elija-7580/Based/issues/964) · [#966](https://github.com/elija-7580/Based/issues/966) · [#988](https://github.com/elija-7580/Based/issues/988) · [#1017](https://github.com/elija-7580/Based/issues/1017)
 
 ## Aufgaben und GitHub
 
 Entwicklungsbranch · 100 gespiegelte Test-Issues ergeben zwei eigene Zuweisungen und eine manuelle Übernahme. Neuzuordnung, Schließen, Wiederöffnung und Briefing behalten die korrekte persönliche Auswahl. [Code](../../apps/web/src/tasks/personalIssues.ts) · [Prüfung](../../apps/server/test/github-assignment-sync.test.ts)
 
 In der Projektaktivität unter Check pull requests together das Repository und zwei bis 16 PR-Nummern in der gewünschten Reihenfolge eingeben. Load commits zeigt Basis, Commit-IDs und Einzelstatus. Erst Check combination startet die gemeinsame Prüfung in einer temporären Kopie. Konflikte nennen den betroffenen PR und die Dateien. Eine geänderte Auswahl oder Basis macht den Stand ungültig. Es gibt keinen Push oder Merge der geprüften Änderungen. [Test](../../apps/server/test/pull-combination.test.ts)
+
+Eine neue Aufgabe, die leer verlassen wird, verschwindet wieder. Sie bleibt, sobald etwas auf sie zeigt, auch auf einer Seite, die gerade nicht offen ist. [Code](../../packages/database-ui/src/logic/draftRow.ts) · [Prüfung](../../apps/web/src/worker/draft-task.test.ts)
 
 Aufgaben zuweisen, wiederholen und nach Projekt planen. GitHub-Issues spiegeln, persönliche Aufgaben übernehmen, Status und Abhängigkeiten bearbeiten.
 
@@ -218,13 +240,15 @@ Entwicklungsbranch · Ein fehlgeschlagener Dateiersatz erhält das Original. Tes
 
 Entwicklungsbranch · Vom Desktop-Chat über Home und Zurück zur Leseposition wechseln. Strukturierte Vergleiche lassen sich sortieren. In Haupt- und Projektchat lassen sich Formularantworten vor dem Versand prüfen. [Formulartest](../../apps/web/src/chat/formReply.test.tsx) [Code](../../apps/web/src/chat/AnswerBlock.tsx) · [Prüfung](../../apps/web/e2e/chat-continuity.spec.ts)
 
+Mit ⌘J oder Strg+J und mit „AI chat“ in der Kopfzeile öffnet sich im Web das Chat-Panel. Das gilt auch direkt nach dem Start, solange der Chat-Code noch lädt. ⌘⇧J wirkt erst danach. [Code](../../apps/web/src/chat/ChatDockLoading.tsx) · [Prüfung](../../apps/web/e2e/chat-early.spec.ts) in Chromium und WebKit, native Apps nicht geprüft.
+
 Vor einem ChatGPT- oder Claude-Abo-Chat prüft der Webclient die offenen Änderungen der referenzierten Seite. Das gilt auch für markierten Text und eingefügte Seitenlinks. Bereits abgeglichene Seiten benötigen keinen zusätzlichen Push. Bei offenen Änderungen stößt der Client den Abgleich an und prüft erneut. Nach spätestens 3,5 Sekunden bricht er bei Unklarheit mit einem Hinweis ab. Die Kennung bleibt maßgeblich. Der lokale Worker wartet auf open_link und die Chatregeln prüfen auch den Lesezugriff auf das Ziel. [Test](../../apps/web/src/chat/pageRead.test.ts)
 
 Gespräche fortsetzen, Seiten erwähnen, Bilder einfügen, Dokumenttext anhängen, Antworten und Artefakte öffnen. Entwürfe bleiben beim Empfänger.
 
 Einstieg und Belege · [chat](../../apps/web/src/chat) · [chat-continuity.spec.ts](../../apps/web/e2e/chat-continuity.spec.ts) · [chat-context.spec.ts](../../apps/web/e2e/chat-context.spec.ts) · [composer-draft.spec.ts](../../apps/web/e2e/composer-draft.spec.ts) · [compose-mention.spec.ts](../../apps/web/e2e/compose-mention.spec.ts) · [chat-artifacts.spec.ts](../../apps/web/e2e/chat-artifacts.spec.ts)
 
-Tickets · [#679](https://github.com/elija-7580/Based/issues/679) · [#684](https://github.com/elija-7580/Based/issues/684) · [#690](https://github.com/elija-7580/Based/issues/690) · [#691](https://github.com/elija-7580/Based/issues/691) · [#703](https://github.com/elija-7580/Based/issues/703) · [#704](https://github.com/elija-7580/Based/issues/704) · [#708](https://github.com/elija-7580/Based/issues/708) · [#716](https://github.com/elija-7580/Based/issues/716) · [#811](https://github.com/elija-7580/Based/issues/811) · [#820](https://github.com/elija-7580/Based/issues/820) · [#826](https://github.com/elija-7580/Based/issues/826) · [#841](https://github.com/elija-7580/Based/issues/841)
+Tickets · [#679](https://github.com/elija-7580/Based/issues/679) · [#684](https://github.com/elija-7580/Based/issues/684) · [#690](https://github.com/elija-7580/Based/issues/690) · [#691](https://github.com/elija-7580/Based/issues/691) · [#703](https://github.com/elija-7580/Based/issues/703) · [#704](https://github.com/elija-7580/Based/issues/704) · [#708](https://github.com/elija-7580/Based/issues/708) · [#716](https://github.com/elija-7580/Based/issues/716) · [#811](https://github.com/elija-7580/Based/issues/811) · [#820](https://github.com/elija-7580/Based/issues/820) · [#826](https://github.com/elija-7580/Based/issues/826) · [#841](https://github.com/elija-7580/Based/issues/841) · [#938](https://github.com/elija-7580/Based/issues/938) · [#996](https://github.com/elija-7580/Based/issues/996)
 
 ## Briefing
 
@@ -242,7 +266,7 @@ Modelle und Konten wählen, lokale Modelle nutzen, Erinnerungen aus Gesprächen 
 
 Einstieg und Belege · [memory](../../packages/brain/src/memory) · [model-picker.spec.ts](../../apps/web/e2e/model-picker.spec.ts) · [agent-memory.spec.ts](../../apps/web/e2e/agent-memory.spec.ts) · [run-memories.spec.ts](../../apps/web/e2e/run-memories.spec.ts) · [semantic-search.spec.ts](../../apps/web/e2e/semantic-search.spec.ts)
 
-Tickets · [#580](https://github.com/elija-7580/Based/issues/580) · [#635](https://github.com/elija-7580/Based/issues/635) · [#636](https://github.com/elija-7580/Based/issues/636) · [#638](https://github.com/elija-7580/Based/issues/638) · [#651](https://github.com/elija-7580/Based/issues/651) · [#676](https://github.com/elija-7580/Based/issues/676) · [#794](https://github.com/elija-7580/Based/issues/794) · [#844](https://github.com/elija-7580/Based/issues/844) · [#849](https://github.com/elija-7580/Based/issues/849) · [#888](https://github.com/elija-7580/Based/issues/888)
+Tickets · [#580](https://github.com/elija-7580/Based/issues/580) · [#635](https://github.com/elija-7580/Based/issues/635) · [#636](https://github.com/elija-7580/Based/issues/636) · [#638](https://github.com/elija-7580/Based/issues/638) · [#651](https://github.com/elija-7580/Based/issues/651) · [#676](https://github.com/elija-7580/Based/issues/676) · [#794](https://github.com/elija-7580/Based/issues/794) · [#844](https://github.com/elija-7580/Based/issues/844) · [#849](https://github.com/elija-7580/Based/issues/849) · [#888](https://github.com/elija-7580/Based/issues/888) · [#939](https://github.com/elija-7580/Based/issues/939)
 
 ## Agenten und Teams
 
@@ -252,9 +276,11 @@ Agenten und Skills konfigurieren, Spezialisten in Squads zusammenarbeiten lassen
 
 Einstieg und Belege · [agents](../../packages/brain/src/agents) · [test](../../packages/brain/test) · [team.spec.ts](../../apps/web/e2e/team.spec.ts) · [squad-map.spec.ts](../../apps/web/e2e/squad-map.spec.ts) · [chain-agents.spec.ts](../../apps/web/e2e/chain-agents.spec.ts) · [chat-requests.spec.ts](../../apps/web/e2e/chat-requests.spec.ts) · [team-skills.spec.ts](../../apps/web/e2e/team-skills.spec.ts)
 
-Tickets · [#641](https://github.com/elija-7580/Based/issues/641) · [#662](https://github.com/elija-7580/Based/issues/662) · [#693](https://github.com/elija-7580/Based/issues/693) · [#698](https://github.com/elija-7580/Based/issues/698) · [#706](https://github.com/elija-7580/Based/issues/706) · [#790](https://github.com/elija-7580/Based/issues/790) · [#836](https://github.com/elija-7580/Based/issues/836) · [#882](https://github.com/elija-7580/Based/issues/882)
+Tickets · [#641](https://github.com/elija-7580/Based/issues/641) · [#662](https://github.com/elija-7580/Based/issues/662) · [#693](https://github.com/elija-7580/Based/issues/693) · [#698](https://github.com/elija-7580/Based/issues/698) · [#706](https://github.com/elija-7580/Based/issues/706) · [#790](https://github.com/elija-7580/Based/issues/790) · [#836](https://github.com/elija-7580/Based/issues/836) · [#882](https://github.com/elija-7580/Based/issues/882) · [#917](https://github.com/elija-7580/Based/issues/917)
 
 ## Pläne und Routinen
+
+Ein Prüflauf kann erfolgreich enden und trotzdem Nacharbeit verlangen. Der [Plangraph](../../packages/brain/src/agents/graph.ts) prüft beim Start von Folgeschritten den Laufstatus. Die [manuellen Nachweise](../../apps/web/src/team/AcceptanceChecks.tsx) gelten im Web nur im geöffneten Tab. [Tests der Nachweise](../../apps/web/src/team/AcceptanceChecks.test.tsx) · [Tests der Rückgabe](../../packages/brain/test/agents-delegation.test.ts)
 
 Entwicklungsbranch · Planvorschau, Zielprojekt, fehlende Skills, Zyklen, Versionswechsel während eines Laufs und feste Routinenbindung sind geprüft. Deaktivierte Fassungen verhindern neue Starts und lassen alte Pläne bestehen. [Code](../../apps/web/src/team/ProjectWorkflows.tsx) · [Prüfung](../../packages/brain/test/workflows.test.ts)
 
@@ -262,7 +288,7 @@ Schritte planen, Abläufe wiederverwenden, Läufe zeitgesteuert ausführen und E
 
 Einstieg und Belege · [scheduler.ts](../../apps/server/src/scheduler.ts) · [plans.spec.ts](../../apps/web/e2e/plans.spec.ts) · [plan-steps.spec.ts](../../apps/web/e2e/plan-steps.spec.ts) · [routines.spec.ts](../../apps/web/e2e/routines.spec.ts) · [routine-result-page.spec.ts](../../apps/web/e2e/routine-result-page.spec.ts) · [server-runs.spec.ts](../../apps/web/e2e/server-runs.spec.ts)
 
-Tickets · [#585](https://github.com/elija-7580/Based/issues/585) · [#661](https://github.com/elija-7580/Based/issues/661) · [#667](https://github.com/elija-7580/Based/issues/667) · [#793](https://github.com/elija-7580/Based/issues/793) · [#795](https://github.com/elija-7580/Based/issues/795) · [#845](https://github.com/elija-7580/Based/issues/845)
+Tickets · [#585](https://github.com/elija-7580/Based/issues/585) · [#661](https://github.com/elija-7580/Based/issues/661) · [#667](https://github.com/elija-7580/Based/issues/667) · [#793](https://github.com/elija-7580/Based/issues/793) · [#795](https://github.com/elija-7580/Based/issues/795) · [#845](https://github.com/elija-7580/Based/issues/845) · [#918](https://github.com/elija-7580/Based/issues/918) · [#919](https://github.com/elija-7580/Based/issues/919)
 
 ## Freigaben und Werkzeuge
 
@@ -326,6 +352,8 @@ Tickets · [#590](https://github.com/elija-7580/Based/issues/590) · [#853](http
 
 Der optionale [schnelle Erstabgleich](../sync-protocol.md) bleibt auf dem Server standardmäßig aus. Bei aktivierter Option werden zwischenzeitlich geänderte lokale Daten beim Eintreffen einer vorgezogenen Antwort berücksichtigt. [Server- und Clienttests](../../apps/server/test/first-pull.test.ts)
 
+Kommt ein großer Abgleich in mehreren Teilen an, zeigt eine Seite, deren Text noch aussteht, „Opening…“ oder ohne Verbindung „This page isn’t on this device yet“. Sie sieht nicht leer aus. Das gilt auf jedem Server. Eine leere Seite, die schon auf dem Gerät war, bleibt dabei beschreibbar, auch wenn sie gerade offen ist oder umbenannt wird. Neue eigene Seiten, Unterseiten, Zeilen, Kopien und umgewandelte Absätze sind währenddessen sofort beschreibbar. [Code](../../apps/web/src/shell/MissingPage.tsx) · [Abgleich](../../apps/server/test/first-pull.test.ts) · [Meldung an die Fenster](../../apps/web/src/worker/text-waiting.test.ts) · [Browser](../../apps/web/e2e/first-load.spec.ts) · [Vorher](../design/screens/archive/first-load/offline-1280x820-light.png) · [Nachher](../design/screens/first-load/offline-1280x820-light.png)
+
 Entwicklungsbranch · Bei einer unerwarteten Identität an derselben Serveradresse hält der Sync lokale Änderungen zurück. Ein Wechsel zwischen vollständigen Teamprofilen bleibt offen. [Code](../../packages/sync/src/client.ts) · [Prüfung](../../packages/sync/test/recovery.test.ts)
 
 Ist die Platte des Geräts voll, bleibt Getipptes auch bei gemeinsam offenen Seiten erhalten und wird gespeichert, sobald Platz ist. Wird die App vorher hart beendet, kann es fehlen. [Code](../../apps/web/src/worker/host.ts) · [Dauertest](../../apps/web/src/worker/live-text-soak.test.ts) · [Einzelfälle](../../apps/web/src/worker/store-safety.test.ts)
@@ -334,7 +362,7 @@ Lokal arbeiten, Geräte koppeln, Änderungen und Anhänge abgleichen. Nach Unter
 
 Einstieg und Belege · [src](../../packages/sync/src) · [two-devices.spec.ts](../../apps/web/e2e/two-devices.spec.ts) · [storage-loss.spec.ts](../../apps/web/e2e/storage-loss.spec.ts) · [second-tab.spec.ts](../../apps/web/e2e/second-tab.spec.ts) · [backups.spec.ts](../../apps/web/e2e/backups.spec.ts) · [bad-connection.spec.ts](../../apps/web/e2e/bad-connection.spec.ts)
 
-Tickets · [#578](https://github.com/elija-7580/Based/issues/578) · [#602](https://github.com/elija-7580/Based/issues/602) · [#604](https://github.com/elija-7580/Based/issues/604) · [#670](https://github.com/elija-7580/Based/issues/670) · [#672](https://github.com/elija-7580/Based/issues/672) · [#781](https://github.com/elija-7580/Based/issues/781)
+Tickets · [#578](https://github.com/elija-7580/Based/issues/578) · [#602](https://github.com/elija-7580/Based/issues/602) · [#604](https://github.com/elija-7580/Based/issues/604) · [#670](https://github.com/elija-7580/Based/issues/670) · [#672](https://github.com/elija-7580/Based/issues/672) · [#781](https://github.com/elija-7580/Based/issues/781) · [#978](https://github.com/elija-7580/Based/issues/978) · [#958](https://github.com/elija-7580/Based/issues/958) · [#976](https://github.com/elija-7580/Based/issues/976) · [#984](https://github.com/elija-7580/Based/issues/984) · [#985](https://github.com/elija-7580/Based/issues/985) · [#993](https://github.com/elija-7580/Based/issues/993) · [#994](https://github.com/elija-7580/Based/issues/994) · [#998](https://github.com/elija-7580/Based/issues/998) · [#999](https://github.com/elija-7580/Based/issues/999) · [#1008](https://github.com/elija-7580/Based/issues/1008) · [#1011](https://github.com/elija-7580/Based/issues/1011)
 
 ## Mac und CLI
 
@@ -350,15 +378,23 @@ Workspace verbinden, mobil blättern und schreiben, Tabellen und Chats bedienen,
 
 Einstieg und Belege · [ios](../../apps/mobile/ios) · [UITests](../../apps/mobile/ios/UITests) · [Tests](../../apps/mobile/ios/Tests) · [ipad-touch.spec.ts](../../apps/web/e2e/ipad-touch.spec.ts) · [phone-native-drafts.spec.ts](../../apps/web/e2e/phone-native-drafts.spec.ts) · [phone-native-table.spec.ts](../../apps/web/e2e/phone-native-table.spec.ts) · [phone-joining.spec.ts](../../apps/web/e2e/phone-joining.spec.ts)
 
-Tickets · [#609](https://github.com/elija-7580/Based/issues/609) · [#610](https://github.com/elija-7580/Based/issues/610) · [#611](https://github.com/elija-7580/Based/issues/611) · [#612](https://github.com/elija-7580/Based/issues/612) · [#618](https://github.com/elija-7580/Based/issues/618) · [#620](https://github.com/elija-7580/Based/issues/620) · [#680](https://github.com/elija-7580/Based/issues/680) · [#681](https://github.com/elija-7580/Based/issues/681)
+Tickets · [#609](https://github.com/elija-7580/Based/issues/609) · [#610](https://github.com/elija-7580/Based/issues/610) · [#611](https://github.com/elija-7580/Based/issues/611) · [#612](https://github.com/elija-7580/Based/issues/612) · [#618](https://github.com/elija-7580/Based/issues/618) · [#620](https://github.com/elija-7580/Based/issues/620) · [#680](https://github.com/elija-7580/Based/issues/680) · [#681](https://github.com/elija-7580/Based/issues/681) · [#983](https://github.com/elija-7580/Based/issues/983) · [#995](https://github.com/elija-7580/Based/issues/995)
 
 ## Android
 
 Seiten, Datenbanken, Kalender und Chat mobil verwenden, Sprache erfassen. Native Nachweise stehen in androidTest und test, Telefon-Webtests prüfen nur den Webpfad.
 
+Eine Datenbank über ihren Titel oder „Rename…“ im Seitenmenü umbenennen, auch in der iPhone-App über das Menü. Ein Name, der inzwischen woanders geändert wurde, wird nicht überschrieben. „/table“ legt auf dem Telefon eine Datenbank an, die als Tabelle offen steht. Belege · `database` in [BasedUITest.kt](../../apps/android/app/src/androidTest/java/com/friedrichulrich/based/BasedUITest.kt), [NativeName.test.tsx](../../apps/web/src/mobile/NativeName.test.tsx), [pageText.test.ts](../../apps/web/src/mobile/pageText.test.ts)
+
 Einstieg und Belege · [src](../../apps/android/app/src) · [androidTest](../../apps/android/app/src/androidTest) · [test](../../apps/android/app/src/test) · [phone-writing.spec.ts](../../apps/web/e2e/phone-writing.spec.ts) · [phone-voice-server.spec.ts](../../apps/web/e2e/phone-voice-server.spec.ts)
 
-Tickets · [#613](https://github.com/elija-7580/Based/issues/613) · [#619](https://github.com/elija-7580/Based/issues/619) · [#626](https://github.com/elija-7580/Based/issues/626) · [#682](https://github.com/elija-7580/Based/issues/682)
+Mit 200 % Schrift und Vorleser bedienen. Ziele ab 48 dp, ein Wochenbeginn in Kalender und Datumsauswahl. Gemessen sind Home mit 200 % Schrift, eine Datenbank, das Blatt für ein Datum (auch 360 dp breit) und das Menü eines Kommentars; die übrigen Ansichten nicht. Belege · `looks`, `narrow`, `row` und `views` in BasedUITest.kt, [DaysTest.kt](../../apps/android/app/src/test/java/com/friedrichulrich/based/DaysTest.kt), [nativeBars.test.ts](../../apps/web/src/mobile/nativeBars.test.ts). TalkBack am Gerät offen.
+
+Rückfragen ohne Rückweg heißen „Delete forever“ und sind kein blauer Knopf, bei großer Schrift steht „Deny“ darüber. Beim Präsentieren zeigt das Whiteboard nur den Rahmen, auch für den Vorleser. Vorlagen haben dasselbe Zeichen wie am iPhone. Belege · `requests`, `board` und `looks` in BasedUITest.kt, [ApprovalTest.kt](../../apps/android/app/src/test/java/com/friedrichulrich/based/ApprovalTest.kt), [BoardGraphTest.kt](../../apps/android/app/src/test/java/com/friedrichulrich/based/BoardGraphTest.kt).
+
+In Adresszeilen (Mail, Formulare) weitertippen, während die vorige Adresse noch geprüft wird: Kein Buchstabe geht verloren. Rückgängig und Wiederholen an der Tastatur gelten auch für das, was gesendet wird. Belege · [PeopleLineTest.kt](../../apps/android/app/src/test/java/com/friedrichulrich/based/PeopleLineTest.kt), `addresses` und `addressUndo` in BasedUITest.kt. Mit Gboard und Samsung-Tastatur am Gerät offen.
+
+Tickets · [#613](https://github.com/elija-7580/Based/issues/613) · [#619](https://github.com/elija-7580/Based/issues/619) · [#626](https://github.com/elija-7580/Based/issues/626) · [#682](https://github.com/elija-7580/Based/issues/682) · [#997](https://github.com/elija-7580/Based/issues/997) · [#1002](https://github.com/elija-7580/Based/issues/1002)
 
 ## Watch und Widgets
 
@@ -372,7 +408,7 @@ Tickets · [#621](https://github.com/elija-7580/Based/issues/621) · [#646](http
 
 Einstellungen suchen, Sprache und Darstellung anpassen, Tastatur und reduzierte Bewegung verwenden. Größen und Kontrast je Plattform prüfen.
 
-Einstieg und Belege · [Settings.tsx](../../apps/web/src/screens/Settings.tsx) · [ui](../../packages/ui) · [design-tokens](../../packages/design-tokens) · [settings-search.spec.ts](../../apps/web/e2e/settings-search.spec.ts) · [settings-region.spec.ts](../../apps/web/e2e/settings-region.spec.ts) · [keyboard.spec.ts](../../apps/web/e2e/keyboard.spec.ts) · [a11y.spec.ts](../../apps/web/e2e/a11y.spec.ts) · [motion.spec.ts](../../apps/web/e2e/motion.spec.ts) · [theme.spec.ts](../../apps/web/e2e/theme.spec.ts)
+Einstieg und Belege · [Settings.tsx](../../apps/web/src/screens/Settings.tsx) · [ui](../../packages/ui) · [design-tokens](../../packages/design-tokens) · [settings-search.spec.ts](../../apps/web/e2e/settings-search.spec.ts) · [settings-region.spec.ts](../../apps/web/e2e/settings-region.spec.ts) · [keyboard.spec.ts](../../apps/web/e2e/keyboard.spec.ts) · [a11y.spec.ts](../../apps/web/e2e/a11y.spec.ts) · [motion.spec.ts](../../apps/web/e2e/motion.spec.ts) · [theme.spec.ts](../../apps/web/e2e/theme.spec.ts) · [native-feel.spec.ts](../../apps/web/e2e/native-feel.spec.ts)
 
 Tickets · [#596](https://github.com/elija-7580/Based/issues/596) · [#605](https://github.com/elija-7580/Based/issues/605) · [#653](https://github.com/elija-7580/Based/issues/653) · [#850](https://github.com/elija-7580/Based/issues/850) · [#859](https://github.com/elija-7580/Based/issues/859) · [#895](https://github.com/elija-7580/Based/issues/895)
 
@@ -382,11 +418,13 @@ Server selbst betreiben, Beta-Daten laden, Diagnoseberichte auswerten und große
 
 Einstieg und Belege · [app.ts](../../apps/server/src/app.ts) · [startup-perf.spec.ts](../../apps/web/e2e/startup-perf.spec.ts) · [database-perf.spec.ts](../../apps/web/e2e/database-perf.spec.ts) · [beta-data.spec.ts](../../apps/web/e2e/beta-data.spec.ts) · [crash-report.spec.ts](../../apps/web/e2e/crash-report.spec.ts)
 
-Tickets · [#607](https://github.com/elija-7580/Based/issues/607) · [#623](https://github.com/elija-7580/Based/issues/623) · [#627](https://github.com/elija-7580/Based/issues/627) · [#628](https://github.com/elija-7580/Based/issues/628) · [#647](https://github.com/elija-7580/Based/issues/647) · [#668](https://github.com/elija-7580/Based/issues/668) · [#671](https://github.com/elija-7580/Based/issues/671) · [#673](https://github.com/elija-7580/Based/issues/673) · [#678](https://github.com/elija-7580/Based/issues/678)
+Tickets · [#607](https://github.com/elija-7580/Based/issues/607) · [#623](https://github.com/elija-7580/Based/issues/623) · [#627](https://github.com/elija-7580/Based/issues/627) · [#628](https://github.com/elija-7580/Based/issues/628) · [#647](https://github.com/elija-7580/Based/issues/647) · [#668](https://github.com/elija-7580/Based/issues/668) · [#671](https://github.com/elija-7580/Based/issues/671) · [#673](https://github.com/elija-7580/Based/issues/673) · [#678](https://github.com/elija-7580/Based/issues/678) · [#901](https://github.com/elija-7580/Based/issues/901) · [#1013](https://github.com/elija-7580/Based/issues/1013) · [#1016](https://github.com/elija-7580/Based/issues/1016)
 
 ## Website
 
 Produktseiten, Dokumentation und Warteliste veröffentlichen. Die öffentliche Website ist von privaten Workspaces getrennt.
+
+Auf der [Preisseite](../../apps/website/src/next/pages/more.mjs) lassen sich drei Beispielkombinationen oder einzelne Abos auswählen und die Sitzplätze je Tool anpassen. Der [Rechner](../../apps/website/src/next/client/site.mjs) zeigt monatliche und jährliche Listenpreise vor Steuern, ohne Server- und KI-Kosten. Nur auf der Website mit JavaScript. [Browsertest](../../apps/web/e2e/website-pricing.spec.ts)
 
 Einstieg und Belege · [src](../../apps/website/src) · [site.test.mjs](../../apps/website/test/site.test.mjs)
 

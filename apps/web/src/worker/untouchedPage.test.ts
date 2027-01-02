@@ -3,7 +3,7 @@
 //
 // Weggeräumt wird nur, woran wirklich niemand etwas getan hat; alles andere bleibt liegen.
 import { postPageComment } from "@based/brain";
-import { keyBetween, type Block, type WorkspaceStore } from "@based/core";
+import { boardObjectToBlock, keyBetween, parseWBObject, type Block, type BoardPageStep, type WBObject, type WorkspaceStore } from "@based/core";
 import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it } from "vitest";
@@ -83,5 +83,79 @@ describe("trashUntouched", () => {
     const id = w.database();
     expect(w.clear(id)).toBe(false);
     expect(w.trashed(id)).toBe(false);
+  });
+});
+
+describe("boardPage: die Seite aus „Turn into page“", () => {
+  const step = (w: Awaited<ReturnType<typeof setup>>, id: string, what: BoardPageStep) => w.host.command({ op: "boardPage", id, step: what }) as string;
+  async function made() {
+    const w = await setup(), id = w.page();
+    child(w.store, "b:" + id, { text: "Two days" });
+    return { w, id, line: w.store.children("b:" + id)[0]!, stamp: step(w, id, { do: "stamp" }) };
+  }
+  it("räumt sie weg und holt sie zurück, ohne Undo-Schritt", async () => {
+    const { w, id, stamp } = await made();
+    w.host.command({ op: "rename", id: w.page(), title: "Other" });
+    const away = step(w, id, { do: "trash", stamp });
+    expect(w.trashed(id)).toBe(true);
+    const back = step(w, id, { do: "restore", stamp: away });
+    expect(w.trashed(id)).toBe(false);
+    step(w, id, { do: "trash", stamp: back });
+    expect(w.trashed(id)).toBe(true);
+    expect(w.host.command({ op: "undo" })).toBe("Rename");
+  });
+  const later = () => new Promise((r) => setTimeout(r, 5));
+  it("zählt Verbindungen an ihrer Karte nicht als Erwähnung, eine zweite Karte schon", async () => {
+    const { w, id, stamp } = await made();
+    const board = w.host.command({ op: "createPage", title: "Board" }) as string, card = "wbp-" + id;
+    const put = (data: Record<string, unknown>, all: WBObject[] = []) => {
+      const obj = parseWBObject(data)!;
+      w.store.transact("t", (tx) => tx.put({ kind: "block", data: boardObjectToBlock(obj, board, w.store.now(), undefined, new Map([...all, obj].map((o) => [o.id, o]))) }));
+      return obj;
+    };
+    const at = { x: 0, y: 0, w: 100, h: 80 };
+    const own = put({ id: card, kind: "page", ref: id, z: "a0", ...at }), road = put({ id: "road", kind: "page", ref: "ROADMAP", z: "a1", ...at }), other = put({ id: "other", kind: "note", z: "a2", ...at });
+    const all = [own, road, other];
+    put({ id: "k", kind: "connector", from: { id: card }, to: { id: "other" }, z: "b0" }, all);
+    put({ id: "m", kind: "connector", from: { id: card }, to: { id: "road" }, z: "b1" }, all);
+    put({ id: "n", kind: "connector", from: { id: "road" }, to: { id: card }, z: "b2" }, all);
+    expect(w.store.blocks.get("m")!.props).toMatchObject({ linkSource: id, linkTarget: "ROADMAP" });
+    expect(step(w, id, { do: "stamp" })).toBe(stamp);
+    put({ id: "again", kind: "page", ref: id, z: "a3", ...at });
+    expect(step(w, id, { do: "trash", stamp })).toBe("kept");
+    expect(w.trashed(id)).toBe(false);
+  });
+  it("holt jemand sie selbst zurück und schreibt darin, gilt sie nach ⇧⌘Z nicht als unberührt", async () => {
+    for (const touch of ["restored", "in trash"]) {
+      const { w, id, line, stamp } = await made();
+      const away = step(w, id, { do: "trash", stamp });
+      await later();
+      if (touch === "restored") w.host.command({ op: "restore", ids: [id] });
+      w.store.transact("t", (tx) => tx.update(line, (b) => { b.text = "Three days"; }));
+      const back = step(w, id, { do: "restore", stamp: away });
+      expect(back).toBe("kept");
+      expect(step(w, id, { do: "trash", stamp: back })).toBe("kept");
+      expect(w.trashed(id)).toBe(false);
+    }
+  });
+  it("meldet „gone“, wenn sie endgültig gelöscht ist", async () => {
+    const { w, id, stamp } = await made();
+    const away = step(w, id, { do: "trash", stamp });
+    await w.host.command({ op: "deleteForever", ids: [id] });
+    expect(step(w, id, { do: "restore", stamp: away })).toBe("gone");
+  });
+  it("lässt sie stehen, sobald jemand etwas darin geschrieben hat, auch eine Ebene tiefer", async () => {
+    for (const touch of [
+      (m: Awaited<ReturnType<typeof made>>) => m.w.store.transact("t", (tx) => tx.update(m.line, (b) => { b.text = "Three days"; })),
+      (m: Awaited<ReturnType<typeof made>>) => child(m.w.store, "b:" + m.line),
+      (m: Awaited<ReturnType<typeof made>>) => m.w.host.command({ op: "rename", id: m.id, title: "Plan" }),
+      (m: Awaited<ReturnType<typeof made>>) => { expect(postPageComment(m.w.store, m.id, { author: "owner", name: "Owner" }, "Look here")).toBeTruthy(); },
+    ]) {
+      const m = await made();
+      await new Promise((r) => setTimeout(r, 5));
+      touch(m);
+      expect(step(m.w, m.id, { do: "trash", stamp: m.stamp })).toBe("kept");
+      expect(m.w.trashed(m.id)).toBe(false);
+    }
   });
 });

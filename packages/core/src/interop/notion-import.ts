@@ -21,6 +21,7 @@ import { STATUS_NEGATED, cleanTitle, NotionHTMLImporter, parseNotionNumber } fro
 import { toRichText } from "./runs.js";
 import { extractZip, ImportCancelled, isExportPart, isZip, type ZipLimits } from "./zip.js";
 import { markdownFileName } from "./markdown-export.js";
+import { isBoardFileName, isExcalidrawMarkdown } from "./board-import.js";
 import { findObsidianVault, ObsidianImporter, splitFrontmatter } from "./obsidian-import.js";
 import { EnexImporter } from "./enex-import.js";
 import { importOPML } from "./opml.js";
@@ -93,6 +94,8 @@ function viewCSV(f: string): { stem: string; view: string } | undefined {
   const m = extname(f).toLowerCase() === "csv" ? /^(.*\s[0-9a-f]{32})_(.+)$/i.exec(basename(stripExtension(f))) : null;
   return m && m[2]!.toLowerCase() !== "all" ? { stem: m[1]!, view: m[2]! } : undefined;
 }
+/** BSD-269: was neben Zeichnungen einen eigenen Importer hat; ohne solche Dateien ist ein Ordner mit Zeichnungen wie ein Vault zu lesen. */
+const OTHER_IMPORTS = new Set(["html", "htm", "csv", "txt", "markdown", "json", "jsonl", "enex", "opml", "docx"]);
 const swiftNow = () => (Date.now() - 978_307_200_000) / 1000;
 const isDir = (files: ImportFiles, p: string) => files.isDirectory(p) && !files.isFile(p);
 const containsExt = (files: ImportFiles, dir: string, exts: string[]) => files.walk(dir).some((f) => exts.includes(extname(f).toLowerCase()));
@@ -114,6 +117,27 @@ export function prepareImport(sources: ImportSource[], opts: NotionImportOptions
     else md.push({ files: converted.files, path: "" });
     return true;
   };
+  // BSD-269: Zeichnungen (.excalidraw, .canvas) ohne Vault – einzeln gewählt oder neben Dateien, die ein anderer Importer liest.
+  const boards: { files: ImportFiles; vault: string; paths: string[] }[] = [];
+  const takeBoards = (files: ImportFiles, vault: string, paths: string[]) => {
+    if (paths.length === 0) return;
+    const last = boards.at(-1);
+    if (last && last.files === files && last.vault === vault) last.paths.push(...paths);
+    else boards.push({ files, vault, paths });
+  };
+  /** Ein Ordner oder ZIP ohne Vault: nur Notizen und Zeichnungen → wie ein Vault lesen (`true`), sonst die Zeichnungen einzeln. */
+  const takeBoardTree = (files: ImportFiles, root: string, title: string | undefined): boolean => {
+    const all = files.walk(root).filter((f) => !f.split("/").some((s) => s.startsWith(".")));
+    const found = all.filter(isBoardFileName);
+    // In einem Notion-Export sind sie Anhänge ihrer Seite.
+    if (found.length === 0 || all.some((f) => notionIDInName(cleanTitleSource(f)) !== undefined)) return false;
+    if (!all.some((f) => OTHER_IMPORTS.has(extname(f).toLowerCase()))) {
+      vaults.push({ files, vault: root, title, label: "Folder" });
+      return true;
+    }
+    takeBoards(files, root, found);
+    return false;
+  };
   // BSD-260: Evernote-Notizbücher (.enex), Gliederungen (.opml) und Word-Dokumente (.docx), auch in ZIPs und Ordnern.
   const enex: { files: ImportFiles; path: string }[] = [];
   // BSD-260 Teil 7: JSON/JSONL – Seiten-JSON als Seite, Tabellen als CSV-Datenbank.
@@ -124,6 +148,7 @@ export function prepareImport(sources: ImportSource[], opts: NotionImportOptions
   /** Ein Dateibaum (entpacktes ZIP) einordnen: Notizbücher, Vault, HTML-Export, Markdown/CSV. */
   const classifyTree = (files: ImportFiles, name: string) => {
     if (takeForeign(files, "", name)) return;
+    if (findObsidianVault(files, "") === undefined && takeBoardTree(files, "", name)) return;
     const notebooks = enexIn(files, "");
     if (notebooks.length > 0 && !containsExt(files, "", ["md", "csv", "html", "htm"])) {
       for (const f of notebooks) enex.push({ files, path: f });
@@ -182,6 +207,10 @@ export function prepareImport(sources: ImportSource[], opts: NotionImportOptions
       enex.push({ files: src.files, path: p });
     } else if (exists && isDir(src.files, p) && takeForeign(src.files, p, basename(p))) {
       // übersetzt (s. takeForeign)
+    } else if (exists && src.files.isFile(p) && (isBoardFileName(p) || (ext === "md" && isExcalidrawMarkdown(p, (src.files.readText(p) ?? "").slice(0, 600))))) {
+      takeBoards(src.files, dirname(p), [p]);
+    } else if (exists && isDir(src.files, p) && findObsidianVault(src.files, p) === undefined && takeBoardTree(src.files, p, undefined)) {
+      // als Ordner mit Notizen und Zeichnungen gelesen (s. takeBoardTree)
     } else if (exists && isDir(src.files, p) && enexIn(src.files, p).length > 0 && !containsExt(src.files, p, ["md", "csv", "html", "htm"])) {
       for (const f of enexIn(src.files, p)) enex.push({ files: src.files, path: f });
     } else if (exists && isDir(src.files, p) && findObsidianVault(src.files, p) !== undefined) {
@@ -218,10 +247,11 @@ export function prepareImport(sources: ImportSource[], opts: NotionImportOptions
     if (notionHTML) for (const f of all) if (extname(f).toLowerCase() === "csv" && notionIDInName(cleanTitleSource(f)) !== undefined) t.files.remove(f);
     if (containsExt(t.files, t.path, ["md", "csv"])) md.push(t);
   }
-  if (md.length > 0) out.markdown = new MarkdownNotionImporter(opts).run(md);
+  if (md.length > 0) out.markdown = new MarkdownNotionImporter(opts, boards).run(md);
   const extra: (() => { records: WireRecord[]; rootKeys: string[]; report: ImportReport })[] = [];
   const common = { assets: opts.assets, now: opts.now, userID: opts.userID, isCancelled: opts.isCancelled };
   for (const v of vaults) extra.push(() => new ObsidianImporter(v.files, v.vault, { ...common, label: v.label, titles: v.titles }).run(v.title, out.markdown?.rootKeys.at(-1)));
+  for (const b of boards) extra.push(() => new ObsidianImporter(b.files, b.vault, common).runBoards(b.paths, out.markdown?.rootKeys.at(-1)));
   for (const j of jsonPages) extra.push(() => j.run({ now: opts.now, userID: opts.userID, afterKey: out.markdown?.rootKeys.at(-1) }));
   for (const e of enex) {
     extra.push(() => {
@@ -373,7 +403,8 @@ class MarkdownNotionImporter {
   private linkedTo = new Map<string, string>();
   private linkedViews = 0;
 
-  constructor(private readonly opts: NotionImportOptions) {
+  /** `boards`: Zeichnungen, die schon als Boards gelesen werden (BSD-269). */
+  constructor(private readonly opts: NotionImportOptions, private readonly boards: readonly { files: ImportFiles; paths: readonly string[] }[] = []) {
     this.now = opts.now ?? swiftNow;
     this.userID = opts.userID === undefined ? "me" : opts.userID;
   }
@@ -421,7 +452,7 @@ class MarkdownNotionImporter {
       this.dbIDs = new Map();
       this.dbBlocks = new Map();
       this.byNotionID = new Map();
-      this.consumed = new Set();
+      this.consumed = new Set(this.boards.filter((b) => b.files === src.files).flatMap((b) => b.paths));
       const root = normalizePath(src.path);
       this.notionExport = isDir(this.files, root) && this.files.walk(root).some((f) => ["md", "csv"].includes(extname(f).toLowerCase()) && isNotionName(basename(stripExtension(f))));
       this.suffixIndex = undefined;

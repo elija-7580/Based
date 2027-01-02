@@ -73,7 +73,13 @@ export async function recordNote(signal: AbortSignal, finished: (file: File, sec
     track?.addEventListener?.("ended", () => stop());
     recorder.addEventListener("stop", () => { quiet(); deliver(); }, { once: true });
     recorder.addEventListener("error", () => { quiet(); release(); }, { once: true });
-    recorder.start(1000);
+    try { recorder.start(1000); }
+    catch (error) {
+      // It never ran: no "stop" will come to take these back.
+      quiet();
+      void journal.discard();
+      throw error;
+    }
     return { stop, elapsed, paused, unkept: () => unkept };
   } catch (error) {
     release();

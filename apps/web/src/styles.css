@@ -101,6 +101,13 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]) {
   & > .sidebar.view-peek .sidebar-view { top: calc(var(--space-3) + var(--safe-top)); }
   & > .sidebar.peek { top: calc(var(--titlebar-row) + var(--safe-top)); }
 }
+/* Was dort von oben bis unten über dem Arbeitsbereich liegt: die Zeile am Rand und jedes andere Seitenblatt. Kopf und
+   Schließen stehen unter der Uhr. Schiebt iOS für die Tastatur die Seite hoch, nehmen sie und der Chat den Teil ein, den man
+   sieht (followOverlays in phone/usePhoneLayout.ts). */
+html:not([data-shell="desktop"], [data-phone]) {
+  & dialog.astryx-drawer { top: var(--view-pan, 0px); bottom: auto; height: var(--view-height, 100dvh); padding-top: var(--safe-top); }
+  & .chat-dock { top: var(--view-pan, 0px); bottom: auto; height: var(--view-height, 100%); box-sizing: border-box; }
+}
 .sidebar {
   flex: none; width: var(--sidebar-current, var(--shell-sidebar)); display: flex; flex-direction: row;
   position: relative; height: 100%; overflow: hidden;
@@ -572,11 +579,20 @@ html:not([data-phone]) {
 .dialog-option:hover:not(:disabled) { background: var(--surface-raised); }
 .dialog-option[aria-checked="true"] { background: var(--selected); }
 .dialog-error { color: var(--danger); }
+.dialog-report li + li { margin-top: var(--space-2); }
 .dialog-report ul { margin: var(--space-1) 0 0; padding-left: var(--space-5); max-height: 30vh; overflow-y: auto; }
 /* BSD-632: Vorschau des Bildschirmfotos im Dialog „Report a problem“ – Fläche statt Rahmen, ganz sichtbar, nicht markierbar. */
 .report-shot { display: block; width: 100%; max-height: 20vh; object-fit: contain; padding: var(--space-1); box-sizing: border-box; background: var(--surface-raised); border-radius: var(--radius-md); user-select: none; -webkit-user-select: none; }
 /* In niedrigen Fenstern (unter 720 px, z. B. 900 × 600) ginge sonst der Dialog über den Rand – dort ohne Vorschau, das Häkchen bleibt. */
 @media (max-height: 45rem) { .report-shot { display: none; } }
+/* Importvorschau und -bericht (#898): Angaben untereinander, Ziele hinter ihrer Zeile. */
+.import-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: 0; }
+.import-facts > div { display: contents; }
+.import-facts dt { color: var(--muted); white-space: nowrap; }
+.import-facts dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.import-places { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
+.import-places a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 0.2em; }
+.import-places a:hover { text-decoration-color: currentColor; }
 .progress { height: var(--space-2); border-radius: var(--radius-pill); background: var(--surface-raised); overflow: hidden; }
 .progress > span { display: block; height: 100%; background: var(--ink-2); border-radius: inherit; transition: width var(--duration-fast) var(--ease-out); }
 .qf-item mark { background: var(--marker); color: inherit; border-radius: var(--radius-xs); }
@@ -993,7 +1009,7 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .to
 .notion-ok { margin: 0; color: var(--ink); }
 .screen-loading { flex: 1; min-height: var(--space-8); }
 /* Dauert es (erster Start auf langsamer Leitung), steht statt einer leeren Fläche dasselbe Wort wie auf einer Seite da. */
-.screen-loading:empty::after { content: "Opening…"; display: block; padding: var(--space-8) var(--space-4); text-align: center; color: var(--muted); font-size: var(--type-description-size); animation: fade-in var(--duration-fast) var(--ease-out) calc(var(--duration-fast) * 16) both; }
+:is(.screen-loading, .part-loading):empty::after { content: "Opening…"; display: block; padding: var(--space-8) var(--space-4); text-align: center; color: var(--muted); font-size: var(--type-description-size); animation: fade-in var(--duration-fast) var(--ease-out) calc(var(--duration-fast) * 16) both; }
 
 /* Native-App-Hygiene: Bedienoberfläche ist standardmäßig nicht markierbar (body { user-select: none; cursor: default }).
    Echte Inhalte, Leseflächen, Code, Protokolle, Fehlermeldungen und Eingabefelder sind gezielt markier- und kopierbar. */
@@ -1069,8 +1085,8 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .to
 .hybrid-zip { align-items: center; }
 .hybrid-zip-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink); }
 .hybrid-zip-name[data-empty] { color: var(--muted); }
-.hybrid-note { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--surface-raised); }
-.hybrid-note > p { margin: 0; flex: 1; min-width: 0; }
+.hybrid-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--surface-raised); }
+.hybrid-note > p { margin: 0; flex: 1 1 18em; min-width: 0; }
 .hybrid-note strong { color: var(--ink); font-weight: var(--type-meta-weight); }
 .hybrid-note .btn { flex: none; }
 .hybrid-run { display: flex; flex-direction: column; gap: var(--space-3); }
@@ -1265,6 +1281,7 @@ html:not([data-phone]) .rail-label { max-width: var(--rail-width); font-size: va
 .quick-find .qf-more-slot { display: flex; flex: none; align-items: center; }
 .quick-find .qf-more-anchor { inline-size: var(--control-md); block-size: var(--space-1); }
 .quick-find > [role=status] { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-4); }
+.quick-find > [role=status] > * { flex: none; }
 .qf[data-desktop] { --qf-row: calc(var(--control-lg) + var(--space-1)); max-height: 76vh; }
 .quick-find[data-desktop] .qf-field { padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5); flex: none; }
 .quick-find[data-desktop] .qf-list { min-height: 0; max-height: calc(6 * var(--qf-row) + var(--space-3)); overscroll-behavior: contain; }
@@ -1337,6 +1354,15 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
 .view-error { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); min-height: calc(var(--space-8) * 4); padding: var(--space-6); text-align: center; }
 .view-error.is-start { box-sizing: border-box; min-height: 100dvh; }
 .view-error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
+/* Teile neben der Ansicht (Dialog, Leiste am Telefon) melden sich gestapelt in `.shell-cards` (shell/beside.ts): am Rechner
+   Karten über dem Knopf zum Hauptagenten und links vom Chat (`--chat-space`, ChatDock.tsx), am Telefon niedrige Zeilen. */
+.shell-cards { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-3); }
+.shell-cards > .view-error { flex: none; align-self: stretch; min-height: 0; padding: var(--space-4); }
+.shell-cards > .part-loading:empty::after { padding: var(--space-2) var(--space-4); }
+.shell:not([data-phone]) > .shell-cards { --card: min(22rem, calc(100vw - 2 * var(--space-5))); position: fixed; z-index: 1000; bottom: calc(var(--control-md) + var(--space-6));
+  inset-inline-end: min(calc(var(--chat-space, 0px) + var(--space-5)), calc(100vw - var(--card) - var(--space-5))); }
+.shell:not([data-phone]) > .shell-cards > .view-error { box-sizing: border-box; width: var(--card); }
+.shell:not([data-phone]) > .shell-cards > .view-error, .shell:not([data-phone]) > .shell-cards > .part-loading:empty::after { background: var(--surface-card); border-radius: var(--radius-xl); box-shadow: var(--shadow-float); }
 
 /* Logo eines KI-Anbieters vor dem Namen eines Modells (connections/ConnectionIcon.tsx) */
 .model-logo { display: inline-block; flex: none; vertical-align: text-bottom; }

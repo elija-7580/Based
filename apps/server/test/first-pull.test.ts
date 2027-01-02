@@ -215,6 +215,173 @@ describe("Erster Abgleich: zuerst Gliederung und offene Seite", () => {
     expect(b.store.blocks.has("child-text")).toBe(true);
   }, 20_000);
 
+  it("auch ohne vorgezogene Gliederung ist eine Seite unterwegs, solange ihr Text erst mit einem späteren Teil kommt", async () => {
+    const app = await startApp();
+    apps.push(app);
+    const store = app.sync.store;
+    const put = (records: WireRecord[]) => store.transact("Seed", (tx) => { for (const r of records) tx.put(r); }, { undoable: false });
+    put([block("late", "page", "w", "a0"), block("old", "page", "w", "a1")]);
+    for (let i = 0; i < 12_000; i += 4000) put(Array.from({ length: 4000 }, (_, n) => block(`fill-${i + n}`, "text", "b:old", "a" + String(i + n).padStart(6, "0"))));
+    put([block("late-text", "text", "b:late")]);
+    let cut = true, told = 0;
+    const file = openNodeDatabase();
+    const opts: Partial<SyncClientOptions> = {
+      onArriving: () => { told++; },
+      fetch: (input, init) => (cut && String(input).includes("after=10000") ? Promise.reject(new TypeError("fetch failed")) : fetch(input, init)),
+    };
+    const a = device(app.url, opts, file);
+    const mine = createPage(a.store, { title: "Mine" });
+    await expect(a.client.syncOnce()).rejects.toThrow();
+    expect(told).toBe(1);
+    expect(["late", "old", mine].filter((id) => a.client.textArriving(id))).toEqual(["late"]);
+    // Auch nach einem Neustart, bis der Rest da ist
+    const b = device(app.url, opts, file);
+    expect(b.client.textArriving("late")).toBe(true);
+    cut = false;
+    await b.client.syncOnce();
+    expect([b.client.arriving, b.client.textArriving("late"), b.store.blocks.has("late-text")]).toEqual([undefined, false, true]);
+    // Ein kleiner Abgleich kommt auf einmal: nichts steht aus
+    told = 0;
+    put([block("small", "page", "w", "a2")]);
+    await b.client.syncOnce();
+    expect([b.store.blocks.has("small"), told]).toEqual([true, 0]);
+  }, 20_000);
+
+  it("eine leere Seite, die schon hier war, wartet auf nichts, auch wenn sie während des Abgleichs umbenannt wird", async () => {
+    const app = await startApp();
+    apps.push(app);
+    const store = app.sync.store;
+    const put = (records: WireRecord[]) => store.transact("Seed", (tx) => { for (const r of records) tx.put(r); }, { undoable: false });
+    put(["known", "elsewhere"].map((id, i) => block(id, "page", "w", "a" + i)));
+    let cut = false;
+    const file = openNodeDatabase();
+    const opts: Partial<SyncClientOptions> = { fetch: (input, init) => (cut && /after=1\d{4}\b/.test(String(input)) ? Promise.reject(new TypeError("fetch failed")) : fetch(input, init)) };
+    const a = device(app.url, opts, file);
+    await a.client.syncOnce();
+    const mine = createPage(a.store, { title: "Mine" });
+    // Eine andere Seite kommt neu dazu, die eine von hier benennt ein anderes Gerät um
+    put([block("late", "page", "w", "a5"), { kind: "block", data: { ...block("elsewhere", "page", "w", "a1").data, text: "Renamed there" } } as WireRecord]);
+    for (let i = 0; i < 12_000; i += 4000) put(Array.from({ length: 4000 }, (_, n) => block(`fill-${i + n}`, "text", "b:late", "a" + String(i + n).padStart(6, "0"))));
+    store.transact("Empty", (tx) => { for (let i = 0; i < 12_000; i++) tx.put(block(`fill-${i}`, "text", "b:other", "a" + String(i).padStart(6, "0"))); }, { undoable: false });
+    cut = true;
+    await expect(a.client.syncOnce()).rejects.toThrow();
+    expect(a.client.arriving).toBeDefined();
+    const pages = ["known", "elsewhere", mine, "late"], waiting = (d: typeof a) => pages.filter((id) => d.client.textArriving(id));
+    expect(waiting(a)).toEqual(["late"]);
+    for (const id of ["known", mine, "late"]) a.store.transact("Rename", (tx) => tx.update(id, (x) => { x.text = "Renamed"; }));
+    expect(waiting(a)).toEqual(["late"]);
+    expect(waiting(device(app.url, opts, file))).toEqual(["late"]);
+  }, 20_000);
+
+  it("auch nach dem Löschen der neuesten Blöcke gilt eine neue Seite als unterwegs (Import gelöscht und neu importiert)", async () => {
+    const app = await startApp();
+    apps.push(app);
+    const store = app.sync.store;
+    const put = (records: WireRecord[]) => store.transact("Seed", (tx) => { for (const r of records) tx.put(r); }, { undoable: false });
+    const lines = (name: string, parent: string) => Array.from({ length: 6000 }, (_, n) => block(`${name}-${n}`, "text", "b:" + parent, "a" + String(n).padStart(6, "0")));
+    put([block("old", "page", "w", "a0"), block("blank", "page", "w", "a1")]);
+    put(lines("first", "old"));
+    let cut = false;
+    const file = openNodeDatabase();
+    const opts: Partial<SyncClientOptions> = { fetch: (input, init) => (cut && Number(new URL(String(input)).searchParams.get("after")) >= 16_000 ? Promise.reject(new TypeError("fetch failed")) : fetch(input, init)) };
+    const a = device(app.url, opts, file);
+    await a.client.syncOnce();
+    store.transact("Gone", (tx) => { for (let n = 5999; n >= 0; n--) tx.remove(`block:first-${n}`); }, { undoable: false });
+    put([block("late", "page", "w", "a2")]);
+    put(lines("again", "old"));
+    put([block("late-text", "text", "b:late")]);
+    cut = true;
+    await expect(a.client.syncOnce()).rejects.toThrow();
+    a.store.transact("Rename", (tx) => tx.update("blank", (x) => { x.text = "Renamed"; }));
+    for (const d of [a, device(app.url, opts, file)]) expect([d.store.blocks.has("late"), d.store.blocks.has("late-text"), d.client.textArriving("late"), d.client.textArriving("blank")]).toEqual([true, false, true, false]);
+    cut = false;
+    await a.client.syncOnce();
+    expect([a.client.arriving, a.store.blocks.has("late-text")]).toEqual([undefined, true]);
+  }, 20_000);
+
+  /** Ein Gerät mit `known` und `note` holt danach 12 000 Blöcke und die Seite `late`; die Leitung bricht nach zwei Teilen. */
+  async function halfway() {
+    const app = await startApp();
+    apps.push(app);
+    const store = app.sync.store;
+    const put = (records: WireRecord[]) => store.transact("Seed", (tx) => { for (const r of records) tx.put(r); }, { undoable: false });
+    const { databaseID } = createDatabase(store, { parent: "w", title: "Tasks", sampleRows: 0 });
+    put([block("known", "page", "w", "a0"), block("note", "text", "b:known")]);
+    const line = { cut: false }, file = openNodeDatabase();
+    const opts: Partial<SyncClientOptions> = { fetch: (input, init) => (line.cut && Number(new URL(String(input)).searchParams.get("after")) >= 10_000 ? Promise.reject(new TypeError("fetch failed")) : fetch(input, init)) };
+    const a = device(app.url, opts, file);
+    await a.client.syncOnce();
+    put([block("late", "page", "w", "a5"), block("whole", "page", "w", "a6"), block("whole-text", "text", "b:whole")]);
+    for (let i = 0; i < 12_000; i += 4000) put(Array.from({ length: 4000 }, (_, n) => block(`fill-${i + n}`, "text", "b:known", "a" + String(i + n).padStart(6, "0"))));
+    put([block("late-text", "text", "b:late")]);
+    line.cut = true;
+    await expect(a.client.syncOnce()).rejects.toThrow();
+    return { a, line, databaseID, restart: () => device(app.url, opts, file), finish: async (d: typeof a) => { line.cut = false; await d.client.syncOnce(); } };
+  }
+  const local = (d: ReturnType<typeof device>, record: WireRecord) => d.store.transact("Mine", (tx) => tx.put(record));
+  const keysLeft = (d: ReturnType<typeof device>) => d.file.all("SELECT key FROM meta WHERE CAST(key AS TEXT) LIKE 'sync.v2.arriv%'").map((r) => String(r.key));
+
+  it.each([
+    ["„Turn into page“", "note", (d: ReturnType<typeof device>) => d.store.transact("Turn into page", (tx) => tx.update("note", (b) => { b.type = "page"; }))],
+    ["Import einer leeren Seite mit altem Datum", "imported", (d: ReturnType<typeof device>) => local(d, block("imported", "page", "w", "b0"))],
+    ["Import einer leeren Zeile mit altem Datum", "imported-row", (d: ReturnType<typeof device>, db: string) => local(d, block("imported-row", "page", `d:${db}`))],
+    ["eine hier geleerte Seite, deren Text schon da war", "whole", (d: ReturnType<typeof device>) => d.store.transact("Empty", (tx) => tx.remove("block:whole-text"))],
+    ["eine angekommene Seite, hier endgültig gelöscht und neu importiert", "late", (d: ReturnType<typeof device>) => { deleteForever(d.store, ["late"]); local(d, block("late", "page", "w", "b1")); }],
+  ] as const)("%s während des Abgleichs: eine eigene leere Seite, kein fehlender Text, auch nach einem Neustart", async (_, id, act) => {
+    const { a, restart, finish, databaseID } = await halfway();
+    expect(a.client.textArriving("late")).toBe(true);
+    act(a, databaseID);
+    expect([a.store.blocks.get(id)?.type, a.client.textArriving(id)]).toEqual(["page", false]);
+    const b = restart();
+    expect([b.client.textArriving(id), b.client.textArriving("late")]).toEqual([false, id !== "late"]);
+    await finish(b);
+    expect([b.client.arriving, b.store.blocks.has("late-text"), keysLeft(b)]).toEqual([undefined, true, []]);
+  }, 20_000);
+
+  it("bricht das Schreiben eines Teils ab, steht weder die Seite noch ihre Kennung in der Datei", async () => {
+    const { a, restart } = await halfway();
+    const steps = (d: typeof a) => keysLeft(d).filter((k) => k.startsWith("sync.v2.arrived.")).length, before = steps(a);
+    expect(before).toBeGreaterThan(0);
+    const arrivals = (a.client as unknown as { arrivals: { applying(r: WireRecord[], apply: () => void): void } }).arrivals;
+    const more = [block("crash", "page", "w", "c0")], run = a.file.run.bind(a.file);
+    a.file.run = (sql: string, params?: Parameters<typeof run>[1]) => { if (sql.includes("INTO changes")) throw new Error("crash"); return run(sql, params); };
+    try { arrivals.applying(more, () => a.store.applyRemote(more)); } catch { /* der Store meldet es auch selbst */ }
+    a.file.run = run;
+    const b = restart();
+    expect([b.store.blocks.has("crash"), b.client.textArriving("crash"), steps(b)]).toEqual([false, false, before]);
+    // Ohne Abbruch beides
+    const again = (b.client as unknown as { arrivals: typeof arrivals }).arrivals;
+    again.applying(more, () => b.store.applyRemote(more));
+    const c = restart();
+    expect([c.store.blocks.has("crash"), c.client.textArriving("crash"), steps(c)]).toEqual([true, true, before + 1]);
+  }, 20_000);
+
+  it("eine ältere Version hat den Abgleich beendet oder begonnen: nichts Altes gilt weiter, und nichts bleibt liegen", async () => {
+    const { a, restart, finish } = await halfway();
+    // Sie kennt nur den einen Wert. Beendet:
+    a.persistence.setMeta("sync.v2.arriving", undefined);
+    const b = restart();
+    expect([b.client.arriving, b.client.textArriving("late"), keysLeft(b).length > 0]).toEqual([undefined, false, true]);
+    // Und einen neuen begonnen: Die Liste des alten gilt nicht
+    b.persistence.setMeta("sync.v2.arriving", JSON.stringify({ seq: 1, at: 1 }));
+    const c = restart();
+    expect([c.client.arriving, c.client.textArriving("late")]).toEqual([0, false]);
+    await finish(c);
+    expect([c.client.arriving, c.store.blocks.has("late-text"), keysLeft(c)]).toEqual([undefined, true, []]);
+    // Nur beendet, und danach kommt nichts mehr: Die nächste Runde räumt trotzdem auf
+    c.persistence.setMeta("sync.v2.arrived.7", JSON.stringify({ of: "old", wait: ["late"] }));
+    await c.client.syncOnce();
+    expect(keysLeft(c)).toEqual([]);
+  }, 20_000);
+
+  it("mehrere Workspaces: Was in einem aussteht, betrifft den anderen nicht", async () => {
+    const one = await halfway(), two = await halfway();
+    await two.finish(two.a);
+    local(two.a, block("blank", "page", "w", "c1"));
+    expect([one.a.client.textArriving("late"), two.a.client.textArriving("late"), two.a.client.textArriving("blank"), two.a.client.arriving]).toEqual([true, false, false, undefined]);
+    expect([one.restart().client.textArriving("late"), two.restart().client.textArriving("late"), keysLeft(two.a)]).toEqual([true, false, []]);
+  }, 30_000);
+
   it("eine Seite, die der Server ganz geschickt hat, ist wirklich leer", async () => {
     const { app, put } = await start(14_000);
     put([block("empty", "page", "w", "a2")]);

@@ -236,6 +236,28 @@ test("Import eines Google-Docs-HTML-Exports (ZIP): Fett aus Klassen-CSS, Link oh
   await expect(content.getByRole("link", { name: "details" })).toHaveAttribute("href", "https://example.org/plan");
 });
 
+test("Import einer einzelnen .excalidraw-Datei: ein Board mit Form, Verbindung und Bild (BSD-269)", async ({ page }) => {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
+  await page.getByRole("button", { name: "Import…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Import" });
+  await expect(dialog.getByTestId("import-sources")).toContainText("Excalidraw, JSON Canvas");
+  await expect(dialog.getByLabel("Choose files to import")).toHaveAttribute("accept", /\.excalidraw,\.canvas/);
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const drawing = JSON.stringify({ type: "excalidraw", version: 2, elements: [
+    { id: "a", type: "rectangle", x: 0, y: 0, width: 200, height: 100, backgroundColor: "#a5d8ff" },
+    { id: "b", type: "ellipse", x: 320, y: 0, width: 160, height: 100 },
+    { id: "c", type: "arrow", x: 200, y: 50, width: 120, height: 0, points: [[0, 0], [120, 0]], startBinding: { elementId: "a" }, endBinding: { elementId: "b" } },
+    { id: "d", type: "image", x: 0, y: 160, width: 160, height: 120, fileId: "pic" },
+  ], files: { pic: { id: "pic", mimeType: "image/png", dataURL: `data:image/png;base64,${png}` } } });
+  await dialog.getByLabel("Choose files to import").setInputFiles({ name: "Launch flow.excalidraw", mimeType: "application/json", buffer: Buffer.from(drawing) });
+  await expect(dialog.getByTestId("import-summary")).toHaveText("Imported 1 page, 1 attached file.");
+  await dialog.getByRole("button", { name: "Open", exact: true }).click();
+  const board = page.getByTestId("board");
+  await expect(board).toHaveAttribute("data-objects", "4");
+  await expect(page.getByRole("treeitem", { name: "Launch flow" })).toBeVisible();
+});
+
 test("Import eines Evernote-Notizbuchs (.enex) als Datenbank (BSD-260)", async ({ page }) => {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();

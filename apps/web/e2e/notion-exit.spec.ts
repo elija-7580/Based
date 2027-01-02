@@ -67,6 +67,7 @@ test("ZIP und API liefern die verknüpfte Summe an den lokalen Based-Server", as
     await dialog.getByLabel("Integration token").fill("ntn_test_token");
     await dialog.getByTestId("hybrid-zip").setInputFiles(zipFile(world));
     await dialog.getByRole("button", { name: "Import with export" }).click();
+    await page.getByTestId("notion-preview").getByRole("button", { name: "Start import" }).click({ timeout: 60_000 });
     await expect(page.getByTestId("hybrid-summary")).toContainText("Imported 6 pages, 4 rows, 2 databases.", { timeout: 60000 });
     const report = page.getByTestId("hybrid-report");
     await expect(report).toContainText("Formula imported as values only");

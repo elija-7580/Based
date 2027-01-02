@@ -5,13 +5,14 @@ import { LoadProblem } from "../components/LoadProblem.js";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { cliSessionsByProject, codingErrorMessage, HOST_NAMES, type AgentStatus, type CliSession, type CodingSessionView, type DoctorTool, type HostID, type HostView, type InboxItem, type TranscriptItem } from "@based/brain";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { sidePart } from "../shell/part.js";
 import { ChatMessages } from "../chat/ChatMessages.js";
 import { PERMISSIONS } from "../chat/AiSettingsSection.js";
 import { Composer } from "./Composer.js";
 import { when } from "../home/hooks.js";
 // BSD-314: xterm.js erst laden, wenn das Terminal aufgeht (nicht im Start-Bundle).
-const TerminalView = lazy(() => import("./TerminalView.js").then((m) => ({ default: m.TerminalView })));
+const TerminalView = sidePart("Terminal", () => import("./TerminalView.js").then((m) => m.TerminalView), <span className="t-desc">Loading terminal…</span>);
 import { codingModelFor, useCodingConnection, type CodingConnection } from "./connection.js";
 import type { CodingModel } from "./model.js";
 import "./coding.css";
@@ -335,7 +336,8 @@ function OpenSession({ model, current, onUpdate, client, onNavigate }: { model: 
           options={PERMISSIONS.map((p) => ({ id: p.mode, label: p.name }))} onChange={(v) => v && void model.setMode(v)} />
         <SwitchAgent onUpdate={onUpdate} key={current.id} model={model} from={current.id} cwd={current.cwd} />
       </div>
-      {view==="changes" ? <Changes key={current.id} session={current} model={model}/> : view === "terminal" ? <Suspense fallback={<span className="t-desc">Loading terminal…</span>}><TerminalView key={current.id} model={model} sessionId={current.id} /></Suspense> : <Console items={s.items} running={running} />}
+      {/* Eigene Schlüssel: Mit dem des Eingabefelds darunter baute React die vorige Ansicht nicht ab, samt Verbindung. */}
+      {view==="changes" ? <Changes key={"changes:" + current.id} session={current} model={model}/> : view === "terminal" ? <TerminalView key={"terminal:" + current.id} model={model} sessionId={current.id} /> : <Console items={s.items} running={running} />}
       <Composer key={current.id} model={model} session={current} />
     </div>
   );

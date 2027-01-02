@@ -1,5 +1,6 @@
 import { astryxCss } from "./scripts/astryx-css.js";
 import { astryxTheme } from "./scripts/astryx-theme.js";
+import { retryStyles } from "./scripts/retry-styles.js";
 import { slimTokens } from "./scripts/slim-tokens.js";
 import { tapFirst } from "./scripts/tap-first.js";
 import { thirdPartyLicenses } from "./scripts/third-party-licenses.js";
@@ -21,7 +22,7 @@ const commit = (() => {
 })();
 
 export default defineConfig({
-  plugins: [react(), astryxCss(), astryxTheme(), slimTokens(), thirdPartyLicenses(), webAppShell()],
+  plugins: [react(), astryxCss(), astryxTheme(), slimTokens(), retryStyles(), thirdPartyLicenses(), webAppShell()],
   // Meldungen der Astryx-Bausteine: eigene kleine Umsetzung statt Parser und Formatierer von FormatJS (src/icuMessage.ts).
   resolve: { alias: [{ find: /^intl-messageformat$/, replacement: fileURLToPath(new URL("./src/icuMessage.ts", import.meta.url)) }] },
   define: {
@@ -42,6 +43,9 @@ export default defineConfig({
   css: { postcss: { plugins: [tapFirst() as never] } },
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
+  // Teile unter 2 kB legt Rollup mit Nachbarn zusammen, soweit das keine Nebenwirkungen verschiebt: Jede kleine Datei
+  // reiht sich beim Start vor den Store-Worker ein (HTTP/1.1, sechs Verbindungen) und hält ihn auf.
+  build: { rollupOptions: { output: { experimentalMinChunkSize: 2000 } } },
   // BSD-153: Store-Worker als ES-Modul (SQLite-WASM lädt sein .wasm relativ zum Modul).
   worker: { format: "es", plugins: () => [separateWorkerEntry()] },
   optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },

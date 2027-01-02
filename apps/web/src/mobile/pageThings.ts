@@ -16,6 +16,7 @@ import { diagramSource, mathSource, painted, type Drawn } from "./nativePaint.js
 import type { NativeAction, NativeLead } from "./nativeScreens.js";
 import { PageMeetings, type NativeMeeting } from "./pageMeeting.js";
 import type { NativeThing } from "./pageText.js";
+import { visibleHtml } from "../shell/visibleHtml.js";
 
 export interface NativeCardRow { id: string; title: string; detail?: string; /** Ebene im Inhaltsverzeichnis. */ depth?: number; lead?: NativeLead; /** Rechts: die Stelle in der Aufnahme. */ end?: string; /** Farbe eines Sprechers. */ color?: string; /** Hier wird abgespielt. */ on?: true; /** Noch nicht endgültig. */ soft?: true }
 /** Wie iOS die Karte zeichnet. Titel, zweite Zeile und Zeichen stehen im `NativeThing`. */
@@ -95,8 +96,8 @@ const web = (url: string) => (/^[a-z][a-z0-9+.-]*:/i.test(url) ? url : "https://
 
 /** `<title>` oder die erste Überschrift einer HTML-Datei. */
 export function htmlTitle(html: string): string | undefined {
-  const code = html.replace(/<!--[\s\S]*?-->/g, "");
-  const found = /<title[^>]*>([^<]+)<\/title>/i.exec(code)?.[1] ?? /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/i.exec(code)?.[1]?.replace(/<[^>]+>/g, "");
+  const code = visibleHtml(html);
+  const found = /<title\b[^>]*>([^<]+)<\/title\s*>/i.exec(code)?.[1] ?? /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/i.exec(code)?.[1]?.replace(/<[^>]+>/g, "");
   // Als HTML gelesen, in einem Dokument ohne Skripte und ohne Netz: „&lt;“ und „&uuml;“ sind Zeichen.
   const text = (found?.includes("&") ? new DOMParser().parseFromString(found, "text/html").documentElement.textContent : found)?.replace(/\s+/g, " ").trim();
   return text ? text.slice(0, 120) : undefined;

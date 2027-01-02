@@ -10,7 +10,7 @@ import { BoardImageCache } from "../src/whiteboard/images.js";
 import { boardTaskAt, boardTextHeight, fitting, layoutMarkdown } from "../src/whiteboard/markdown.js";
 import { drawBoardObjects, wrapText, type BoardTheme } from "../src/whiteboard/render.js";
 import { BoardSession } from "../src/whiteboard/session.js";
-import { saveBoardFile } from "../src/whiteboard/surface.js";
+import { fitLayers, saveBoardFile } from "../src/whiteboard/surface.js";
 import { BoardTextCache } from "../src/whiteboard/texts.js";
 
 const note = (id: string, x = 0, y = 0, more: Partial<WBShape> = {}): WBObject => ({ id, kind: "note", z: "a" + id, x, y, w: 100, h: 80, rot: 0, ...more }) as WBObject;
@@ -420,5 +420,12 @@ describe("Vorschauen", () => {
     const said = vi.fn(), o = { ...note("f"), kind: "file", ref: "r", style: { name: "Plan.pdf" } } as WBShape;
     saveBoardFile(o, async () => { throw new Error("offline"); }, said);
     await vi.waitFor(() => expect(said).toHaveBeenCalledWith(expect.stringContaining("Plan.pdf")));
+  });
+
+  it("zeichnet die ganze Fläche, auch wenn nur die Zwischenebene neu ist", () => {
+    const canvas = { width: 800, height: 400 }, layer = { width: 300, height: 150 };
+    expect(fitLayers([canvas, layer], 800, 400)).toBe(true);
+    expect(layer).toEqual({ width: 800, height: 400 });
+    expect(fitLayers([canvas, layer], 800, 400)).toBe(false);
   });
 });

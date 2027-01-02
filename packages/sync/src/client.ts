@@ -31,6 +31,7 @@ import {
   WorkspaceStore,
   ZERO_STAMP,
 } from "@based/core";
+import { ArrivingPages } from "./arriving.js";
 import { GONE_KEY, GoneOnServer, type GoneItem } from "./gone-on-server.js";
 import { RequestLimits, withDeadline } from "./deadline.js";
 import { baseID, baseKey, FIRST_PUSH_KEY, needsProof, type BlockBase, type ChangeEntry, type SqlitePersistence } from "./persistence.js";
@@ -441,14 +442,6 @@ const BASE_KEEP_MS = 24 * 3600_000;
 /** IDs der Blöcke ohne Elternteil, die auf einen vollständigen Stand warten, statt in den Papierkorb zu kommen (JSON). */
 const ORPHANS_WAITING_KEY = "sync.v2.orphansWaiting";
 /**
- * JSON `{ seq, at }`, solange ein Abgleich läuft, bei dem die Gliederung vor dem Rest kam (auch über Abbruch und Neustart):
- * Stand des eigenen Change-Logs und Uhrzeit, als er begann. Eine Seite von danach hat ihren Text vielleicht noch nicht.
- */
-const ARRIVING_KEY = "sync.v2.arriving";
-/** `createdAt` zählt Sekunden seit 2001. */
-const SWIFT_EPOCH = 978307200;
-
-/**
  * Zeilen, deren Relationen zusammengeführt wurden (JSON, Zeile → [Zeitpunkt, wie oft angeglichen]). Die Gegenseite kommt
  * vielleicht erst mit einem späteren Push des anderen Geräts: So lange wird nach jeder Runde noch einmal verglichen.
  */
@@ -660,6 +653,7 @@ export class SyncClient {
   private skippedTriedAt: number | undefined;
   /** Ein Serverwechsel wartet auf die Zustimmung des Nutzers; bis dahin sendet und holt diese Sitzung nichts. */
   serverChange: ServerChange | undefined;
+  private readonly arrivals: ArrivingPages;
 
   constructor(
     readonly store: WorkspaceStore,
@@ -672,6 +666,7 @@ export class SyncClient {
     this.limits = new RequestLimits(opts.requestLimitMs);
     this.deviceClock = store.clock.wallClock;
     this.gone = new GoneOnServer(store, persistence);
+    this.arrivals = new ArrivingPages(store, persistence);
   }
 
   /** Hier geändert, am Server vor über 90 Tagen gelöscht: wartet auf die Entscheidung des Nutzers. */
@@ -802,7 +797,7 @@ export class SyncClient {
         // So weit im Verlauf des Servers war dieses Gerät schon, auch wenn der Cursor weit davor steht: Läuft der Server
         // später mit einer Sicherung von vorher, fällt es auf.
         this.persistence.setMetas(this.seenHistory(reply.boot, reply.seq));
-        this.store.applyRemote(records, []);
+        this.arrivals.applying(records, () => this.store.applyRemote(records, []), page);
         if (page !== undefined && records.some((r) => r.kind === "block" && r.data.id === page)) {
           this.complete.add(page);
           this.opts.onArriving?.();
@@ -868,23 +863,17 @@ export class SyncClient {
    * nichts aussteht.
    */
   get arriving(): number | undefined {
-    return this.persistence.meta(ARRIVING_KEY) === undefined ? undefined : this.complete.size;
+    return this.arrivals.active ? this.complete.size : undefined;
   }
 
-  /** Die Seite kam mit der Gliederung, und von ihrem Text ist hier noch nichts. Eine leere Seite ist etwas anderes. */
+  /** Ab jetzt kommen Seiten an, deren Text noch aussteht. Gilt bis zum Ende des Abgleichs, auch über einen Neustart. */
+  private textOutstanding(): void {
+    if (this.arrivals.begin()) this.opts.onArriving?.();
+  }
+
+  /** Die Seite kam in diesem Abgleich neu an, und von ihrem Text ist hier noch nichts. Eine leere Seite ist etwas anderes. */
   textArriving(page: string): boolean {
-    const raw = this.persistence.meta(ARRIVING_KEY), b = this.store.blocks.get(page);
-    if (raw === undefined || !b || this.complete.has(page) || this.store.children("b:" + page).length > 0) return false;
-    let began: { seq?: unknown; at?: unknown } | null;
-    try {
-      began = JSON.parse(raw) as typeof began;
-    } catch {
-      return false;
-    }
-    const entry = this.persistence.change(keyOf("block", page));
-    // Schon vorher hier, oder seither auf diesem Gerät angelegt (nicht nur umbenannt)
-    if (!entry || typeof began?.seq !== "number" || typeof began.at !== "number" || entry.seq <= began.seq) return false;
-    return !(entry.local && (b.createdAt + SWIFT_EPOCH) * 1000 >= began.at);
+    return this.store.blocks.has(page) && !this.complete.has(page) && this.arrivals.waits(page) && this.store.children("b:" + page).length === 0;
   }
 
   /** Seiten, die der Server in dieser Sitzung ganz geschickt hat. */
@@ -1414,8 +1403,8 @@ export class SyncClient {
     let ahead: { from: number; page: Promise<PullReply> } | undefined;
     /** Von dieser Runde gemeldete Löschungen, solange Seiten vorgezogen werden (`earlyPages`). */
     const deletedHere = new Set<RecordKeyString>();
-    /** Eine Seite ab `from` holen, prüfen und anwenden. Schreibt keinen Cursor. */
-    const readPage = async (from: number, prefetch = false) => {
+    /** Eine Seite ab `from` holen, prüfen und anwenden. Schreibt keinen Cursor. `catchingUp`: Auf sie folgt der Rest der Runde. */
+    const readPage = async (from: number, prefetch = false, catchingUp = false) => {
       const early = ahead?.from === from ? ahead.page : undefined;
       ahead = undefined;
       const page = await (early ?? fetchPage(from));
@@ -1473,12 +1462,14 @@ export class SyncClient {
         removed = removed.filter((k) => !hold(k, deletions.stamps.get(k)));
       }
       if (records.length > 0 || removed.length > 0) {
+        // Vor dem Anwenden: Die Titel stehen oft in diesem Teil, der Text erst in einem späteren.
+        if (catchingUp && page.more) this.textOutstanding();
         // Auch was zusammengeführt wurde, ist angekommen (und geht mit der nächsten Runde wieder hinaus)
         result.received += records.length + removed.length;
         const here = records;
         records = this.mergeIncoming(records, page);
         // Angekommenes wird als nicht-lokal geloggt und deshalb nie zurückgepusht.
-        this.store.applyRemote(records, removed, deletions.stamps);
+        this.arrivals.applying(records, () => this.store.applyRemote(records, removed, deletions.stamps));
         if (this.gone.size > 0) this.backOnServer(here);
         for (const c of orphanCandidates(this.store, here, removed)) candidates.push(c);
       }
@@ -1492,10 +1483,7 @@ export class SyncClient {
     let started: Promise<unknown> | undefined, cursorSaved = () => {};
     if (muchMissing) {
       if (!this.catchUp()) this.persistence.setMeta(CATCH_UP_KEY, JSON.stringify({ since: this.store.clock.now(), purged: [] }));
-      if (this.persistence.meta(ARRIVING_KEY) === undefined) {
-        this.persistence.setMeta(ARRIVING_KEY, JSON.stringify({ seq: this.persistence.maxSeq(), at: Date.now() }));
-        this.opts.onArriving?.();
-      }
+      this.textOutstanding();
       // Angewendet wird erst mit einem Cursor über 0: Nur dann merkt ein abgebrochener erster Abgleich später, dass der
       // Server inzwischen Löschungen entfernt hat (`oldestSeq`), und räumt auf. Dafür genügt ein Eintrag.
       const saved = new Promise<void>((done) => { cursorSaved = done; });
@@ -1520,7 +1508,7 @@ export class SyncClient {
     let missed = false;
     for (;;) {
       const from = after;
-      const p = await readPage(from, started === undefined);
+      const p = await readPage(from, started === undefined, true);
       if (fullPull) {
         for (const k of p.present) seen.add(k);
         for (const k of p.missing) unreadable.add(k);
@@ -1546,8 +1534,7 @@ export class SyncClient {
         await waitForEarly();
       }
     }
-    if (this.persistence.meta(ARRIVING_KEY) !== undefined) {
-      this.persistence.setMeta(ARRIVING_KEY, undefined);
+    if (this.arrivals.end()) {
       this.complete.clear();
       this.opts.onArriving?.();
     }

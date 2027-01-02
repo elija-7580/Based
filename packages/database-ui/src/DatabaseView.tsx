@@ -28,6 +28,7 @@ import { systemDraws, SystemView, type SystemPlace } from "./layouts/SystemViews
 import { useQuery, ViewBody } from "./ViewBody.js";
 import { useScrollEdges } from "./scrollEdges.js";
 import { useControlFocus } from "./controlFocus.js";
+import { phoneTable } from "./phoneTable.js";
 
 /** Was die Hülle eines Peeks (Drawer/Dialog der Shell) braucht. Gerendert wird im DBContext der Datenbank. */
 export interface PeekRenderProps {
@@ -127,13 +128,6 @@ export interface DatabaseViewProps {
 
 /** Breite in px, ab der ein Board mit `narrowList` seine Spalten zeigt (vier lesbare Karten). */
 const NARROW_BOARD = 720;
-
-/** Je Gerät und Ansicht: „Show as table“ am Handy. Die gemeinsame Ansicht bleibt, wie sie ist. */
-const phoneTable = {
-  key: (viewID: string) => "based.phoneTable." + viewID,
-  get(viewID: string) { try { return localStorage.getItem(this.key(viewID)) === "1"; } catch { return false; } },
-  set(viewID: string, on: boolean) { try { if (on) localStorage.setItem(this.key(viewID), "1"); else localStorage.removeItem(this.key(viewID)); } catch { /* nur für diese Sitzung */ } },
-};
 
 /** Passt das Board nicht (`narrowList`), steht es als Liste da: Zeichen und Standardname sagen das auch (Astra, 26.12.2026, Befund 56). */
 const tabIcon = (v: View, listed: boolean) => VIEW_ICONS[listed && v.type === "board" ? "list" : v.type] ?? "table";
@@ -440,7 +434,7 @@ function Title() {
           // vollen Seite), sonst steht der Fokus in der Tabelle.
           const root = e.currentTarget.closest(".dbui-root");
           const add = root?.querySelector("[data-row-id]") ? null : root?.querySelector<HTMLElement>(".dbui-new-row");
-          const grid = root?.querySelector<HTMLElement>("[role=grid]");
+          const grid = root?.querySelector<HTMLElement>("[role$=grid]");
           if (add) add.click();
           else if (grid) grid.focus({ preventScroll: true });
           else e.currentTarget.blur();
