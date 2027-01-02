@@ -22,11 +22,12 @@ const livePage = (store: WorkspaceStore, id: string): Block | undefined => {
   return b?.type === "page" && b.props?.isTemplate !== true && !isTrashed(store, id) ? b : undefined;
 };
 
-/** Seiten mit eigener Diskussion. Ohne `ids`: alle, die der Hybridimport angelegt hat. */
-export function commentPages(store: WorkspaceStore, ids?: readonly string[]): { pageIDs: string[]; rows: number } {
+/** Seiten mit eigener Diskussion; `missing`: gelöscht oder nicht in diesem Workspace (Zeilen zählen nicht, sie werden nie gefragt). Ohne `ids`: alle, die der Hybridimport angelegt hat. */
+export function commentPages(store: WorkspaceStore, ids?: readonly string[]): { pageIDs: string[]; rows: number; missing: string[] } {
   const from = ids ?? [...store.skeletonBlocks()].filter((b) => b.type === "page" && (b as unknown as Record<string, unknown>)[HYBRID_PARENT_KEY] !== undefined).map((b) => b.id);
+  const missing = [...new Set(from)].filter((id) => { const b = store.blocks.get(id); return b === undefined || (!isRow(b) && isTrashed(store, id)); });
   const pages = [...new Set(from)].flatMap((id) => livePage(store, id) ?? []);
-  return { pageIDs: pages.filter((b) => !isRow(b)).map((b) => b.id), rows: pages.filter(isRow).length };
+  return { pageIDs: pages.filter((b) => !isRow(b)).map((b) => b.id), rows: pages.filter(isRow).length, missing };
 }
 
 /** Blöcke einer Seite ohne ihre Unterseiten. */

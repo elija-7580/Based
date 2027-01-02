@@ -114,3 +114,28 @@ it("voller Speicher: der Lauf sagt es, und „Continue“ kennt den Stand in die
   expect(m.getStatus()).toMatchObject({ k: "paused", unsaved: true });
   expect(m.savedState()).toEqual(now);
 });
+
+it("alter Stand, der sich nicht zuordnen lässt: nur ein Workspace mit Importiertem braucht einen vollen Import", async () => {
+  const s = storage();
+  s.map.set("based:notion-hybrid:v1", JSON.stringify(saved));
+  s.map.set("w2-based.device", '"b"');
+  const client = (pageIDs: string[]) => ({ agents: async () => ({ pageIDs, rows: 0 }) }) as unknown as StoreClient;
+  for (const slot of [1, 2] as const) {
+    expect(await new HybridImportManager(() => s.kv as never, slot).needsFullImport(client(["a"]))).toBe(true);
+    expect(await new HybridImportManager(() => s.kv as never, slot).needsFullImport(client([]))).toBe(false);
+  }
+  s.map.set(HYBRID_STATE_KEY, JSON.stringify(saved));
+  expect(await new HybridImportManager(() => s.kv as never, 1).needsFullImport(client(["a"]))).toBe(false);
+  s.map.delete("w2-based.device");
+  s.map.delete(HYBRID_STATE_KEY);
+  expect(await new HybridImportManager(() => s.kv as never, 1).needsFullImport(client(["a"]))).toBe(false); // übernommen
+});
+
+it("Abgleich abgebrochen: Der Dialog erfährt es; ein abgelehnter voller Import braucht keine Meldung", () => {
+  const stop = (mode: string) => { const w = waiting(saved); w.event({ type: "done", diagnostic: "", report: { remaining: 0, waitingForZip: 0, cancelled: true, state: { version: 1, phase: "structure", mode } } }); return w.m; };
+  expect(stop("full").getStatus().updateStopped).toBeUndefined();
+  const m = stop("delta");
+  expect(m.getStatus()).toMatchObject({ k: "idle", updateStopped: true });
+  m.seen();
+  expect(m.getStatus().updateStopped).toBeUndefined();
+});

@@ -120,3 +120,22 @@ it("voller Speicher: Ein angehaltener Import sagt, dass er einen Neustart nicht 
   expect(document.querySelector("[data-testid=hybrid-paused]")?.textContent).toMatch(/no room on this device/);
   await show({ k: "idle" });
 });
+
+it("abgebrochener Abgleich: eine Meldung, und „Update from Notion“ bleibt, auch bei einem früher hängen gebliebenen Stand", async () => {
+  const state = vi.spyOn(hybridImport, "savedState").mockReturnValue({ version: 1, phase: "structure", watermark: "2026-12-01T00:00:00.000Z" } as never);
+  await show({ k: "idle", updateStopped: true });
+  const note = document.querySelector("[data-testid=hybrid-update]");
+  expect(note?.textContent).toContain("Update stopped. Nothing was changed.");
+  expect(note?.textContent).toContain("Update from Notion");
+  state.mockRestore();
+  await show({ k: "idle" });
+});
+
+it("Stand nicht zuzuordnen: der Dialog sagt, dass ein voller Import nötig ist", async () => {
+  const ask = vi.spyOn(hybridImport, "needsFullImport").mockResolvedValue(true);
+  await show({ k: "done" });
+  await show({ k: "idle" });
+  expect(document.querySelector("[data-testid=hybrid-again]")?.textContent).toMatch(/full import.*Update from Notion/);
+  expect(document.querySelector("[data-testid=hybrid-update]")).toBeNull();
+  ask.mockRestore();
+});

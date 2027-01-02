@@ -3,6 +3,8 @@
 //
 // #898: Vorschau vor dem Schreiben und Bericht mit Zielen, für den API- und den Hybridimport. Dieselbe Fixture-Welt wie
 // beim Hybridimport (test/fixtures/hybrid-world.ts).
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import {
   HybridNotionImport, ImportCancelled, MemoryHybridState, MemoryPersistence, NotionClient, NotionWorkspaceImport, WorkspaceStore, hybridReportLines, openNotionExport, resolveImportPlaces, storeHybridTarget,
@@ -160,7 +162,7 @@ it.each(["api", "hybrid"] as const)("gekürzte Listen von Notion: die Zahlen sin
     return { ...r, body: new TextEncoder().encode(JSON.stringify({ ...(JSON.parse(new TextDecoder().decode(r.body)) as object), request_status: { type: "incomplete", incomplete_reason: "query_result_limit_reached" } })) };
   } }) }));
   await t[path](true);
-  expect(t.seen[0]!.atLeast).toBe(true);
+  expect(t.seen[0]).toMatchObject({ atLeast: true, capped: true, subpages: false, files: true });
 });
 
 it("Hybrid: Konkretes steht vor allgemeinen Hinweisen, in Vorschau und Bericht", async () => {
@@ -170,4 +172,53 @@ it("Hybrid: Konkretes steht vor allgemeinen Hinweisen, in Vorschau und Bericht",
     expect(own).toBeGreaterThanOrEqual(0);
     expect(own).toBeLessThan(general);
   }
+});
+
+/** Räumt den Speicher wirklich auf, ohne eigenen Startschalter für die Tests. */
+function collector(): () => Promise<void> {
+  setFlagsFromString("--expose-gc");
+  const gc = runInNewContext("gc") as () => void;
+  return async () => { for (let i = 0; i < 3; i++) { await new Promise((r) => setTimeout(r)); gc(); } };
+}
+
+it("Hybrid: vor dem Neulesen sind die Dateien der alten Struktur frei", async () => {
+  const w = smallWorld(), send = w.transport(), collect = collector(), first: WeakRef<ArrayBufferLike>[] = [];
+  w.pages.get(IDS.HOME)!.icon = { type: "file", file: { url: "https://files.notion.test/icon.png" } };
+  let confirmed = false, held: number | undefined;
+  const transport = () => ({ send: async (...a: Parameters<typeof send.send>) => {
+    if (a[1].startsWith("https://files.notion.test/")) {
+      const body = new Uint8Array(1 << 20).fill(7);
+      if (!confirmed) first.push(new WeakRef(body.buffer));
+      else { await collect(); held = first.filter((r) => r.deref() !== undefined).length; }
+      return { status: 200, headers: {}, body };
+    }
+    return send.send(...a);
+  } });
+  const t = setup(Object.assign(Object.create(w) as World, { transport }));
+  await t.hybrid(() => { confirmed = true; w.pages.get(IDS.HOME)!.edited = "2026-11-05T09:59:00.000Z"; return true; });
+  expect(first.length).toBeGreaterThan(0);
+  expect(held).toBe(0);
+});
+
+describe("„Update from Notion“ kommt nicht durch", () => {
+  const after = async () => {
+    const w = smallWorld(), t = setup(w);
+    await t.hybrid(true);
+    return { w, t, before: structuredClone(t.state.state) };
+  };
+  it("gescheitert: der fertige Stand und seine Zeitmarke bleiben, und der nächste Abgleich geht", async () => {
+    const { w, t, before } = await after();
+    expect(before?.phase).toBe("done");
+    w.broken.add("*");
+    await expect(t.hybrid(true, "delta")).rejects.toThrow();
+    expect(t.state.state).toEqual(before);
+    w.broken.clear();
+    expect((await t.hybrid(true, "delta")).state).toMatchObject({ phase: "done", mode: "delta" });
+  });
+  it("abgebrochen: ebenso", async () => {
+    const { w, t, before } = await after();
+    const r = await new HybridNotionImport(new NotionClient("secret_x", w.transport(), nap), undefined, storeHybridTarget(t.store, t.state), undefined, { isCancelled: () => true }).run("delta");
+    expect(r.cancelled).toBe(true);
+    expect(t.state.state).toEqual(before);
+  });
 });

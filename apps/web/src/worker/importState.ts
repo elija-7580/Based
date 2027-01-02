@@ -45,6 +45,14 @@ export class ImportStateSlot {
     } catch { /* nichts zu tun */ }
   }
 
+  /** Es gibt einen Stand aus der ersten Fassung, der sich keinem Workspace zuordnen lässt. */
+  get unclaimed(): boolean {
+    try {
+      const kv = this.storage();
+      return kv !== undefined && this.read() === undefined && kv.getItem(this.oldKey) !== null;
+    } catch { return false; }
+  }
+
   /** Jeder geöffnete Workspace hinterlegt seine Gerätekennung: daran ist ein zweiter zu erkennen. */
   private ownsOld(kv: ImportStateStorage) {
     return this.slot === 1 && !slots.some((s) => s !== 1 && kv.getItem(workspaceKey("based.device", s)) !== null);

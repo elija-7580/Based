@@ -107,8 +107,9 @@ export class NotionCommentsManager {
     const store = <T,>(call: Parameters<typeof commentsAction>[0]) => s.client.agents<T>(commentsAction(call));
     const target: NotionCommentsTarget = {
       pages: async (ids) => {
-        const found = await store<{ pageIDs: string[]; rows: number }>({ k: "pages", ...(ids ? { ids } : {}) });
-        return { ...found, pageIDs: [...new Set([...(open?.todo ?? []), ...found.pageIDs])] };
+        const found = await store<{ pageIDs: string[]; rows: number; missing?: string[] }>({ k: "pages", ...(ids ? { ids } : {}) });
+        const gone = new Set(found.missing);
+        return { ...found, pageIDs: [...new Set([...(open?.todo ?? []), ...found.pageIDs])].filter((id) => !gone.has(id)) };
       },
       page: (id, withBlocks) => store({ k: "page", id, withBlocks }),
       write: (pageID, comments) => store({ k: "write", pageID, comments }),

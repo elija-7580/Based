@@ -42,8 +42,9 @@ export class NotionWorkspaceImport {
     const { confirm } = this.opts;
     const source = confirm ? await watchSource(this.client, () => (this.opts.clock?.() ?? new Date()).getTime()) : undefined;
     let stale = false;
-    const ask = async (snap: NotionSnapshot, atLeast: boolean) => {
-      if (!(await confirm!(previewOfSnapshot(snap, targets.length > 0 ? "links" : "everything", atLeast, limitsOf(snap))))) throw new ImportCancelled();
+    const ask = async (snap: NotionSnapshot, subpages: boolean) => {
+      const scope = { subpages, capped: this.client.capped.size > 0, files: this.options.downloadFiles };
+      if (!(await confirm!(previewOfSnapshot(snap, targets.length > 0 ? "links" : "everything", scope, limitsOf(snap))))) throw new ImportCancelled();
       const known = targets.length > 0 ? new Set([...snap.pages.keys(), ...snap.databases.keys(), ...snap.dataSources.keys()]) : undefined;
       stale = await source!.changed(known);
       if (stale) throw new SourceChanged();

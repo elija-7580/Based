@@ -187,7 +187,7 @@ export class NotionCrawler {
   constructor(private readonly client: NotionClient, private readonly options: NotionImportOptions = defaultNotionImportOptions()) {}
 
   /** Holt die Ziele (leer = alles, was mit der Integration geteilt ist). */
-  async crawl(targets: readonly string[], preview?: (snap: NotionSnapshot, atLeast: boolean) => Promise<void>): Promise<NotionSnapshot> {
+  async crawl(targets: readonly string[], preview?: (snap: NotionSnapshot, subpages: boolean) => Promise<void>): Promise<NotionSnapshot> {
     if (preview) this.held = [];
     this.enqueue({ k: "users" });
     if (targets.length === 0) this.enqueue({ k: "search" });
@@ -197,7 +197,7 @@ export class NotionCrawler {
       const held = this.held;
       this.held = undefined;
       // Erst der Inhalt zeigt Unterseiten, die niemand genannt hat.
-      await preview(this.snap, (targets.length > 0 && this.options.subpages && held.some((j) => j.k === "children")) || this.client.capped.size > 0);
+      await preview(this.snap, targets.length > 0 && this.options.subpages && held.some((j) => j.k === "children"));
       for (const j of held) this.queueUp(j);
       await this.drain();
     }
