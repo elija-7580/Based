@@ -22,18 +22,18 @@ Daemon will be stopped at the end of the build
 > Task :app:mergeReleaseJniLibFolders
 > Task :app:mergeReleaseNativeLibs
 > Task :app:buildKotlinToolingMetadata
-> Task :app:processDebugManifestForPackage
 
 > Task :app:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so. Run with --info option to learn more.
 
 > Task :app:extractReleaseNativeSymbolTables FROM-CACHE
+> Task :app:processDebugManifestForPackage
+> Task :app:checkReleaseDuplicateClasses
 > Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
 > Task :app:generateReleaseBuildConfig
 > Task :app:generateReleaseResValues FROM-CACHE
 > Task :app:checkReleaseAarMetadata
 > Task :app:mapReleaseSourceSetPaths
-> Task :app:checkReleaseDuplicateClasses
 > Task :app:generateReleaseResources FROM-CACHE
 > Task :app:mergeReleaseResources FROM-CACHE
 > Task :app:packageReleaseResources FROM-CACHE
@@ -49,8 +49,8 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:mergeReleaseStartupProfile
 > Task :app:webIsBuilt
 > Task :app:processDebugResources
-> Task :app:processReleaseResources
 > Task :app:bundleWeb
+> Task :app:processReleaseResources
 > Task :app:mergeReleaseShaders
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets
@@ -70,7 +70,7 @@ e: file:///home/runner/work/Based/Based/apps/android/app/src/main/java/com/fried
 
 > Task :app:compileReleaseKotlin FAILED
 e: file:///home/runner/work/Based/Based/apps/android/app/src/main/java/com/friedrichulrich/based/Bridge.kt:42:98 Returns are prohibited for functions with an expression body. Use block body '{...}'.
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798849332925.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798849515404.json
 
 FAILURE: Build completed with 2 failures.
 
@@ -102,5 +102,5 @@ Execution failed for task ':app:compileReleaseKotlin'.
 > Get more help at https://help.gradle.org.
 ==============================================================================
 
-BUILD FAILED in 58s
+BUILD FAILED in 47s
 53 actionable tasks: 37 executed, 16 from cache
