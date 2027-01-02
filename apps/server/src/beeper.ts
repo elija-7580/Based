@@ -82,6 +82,8 @@ export function registerBeeper(
     try {
       return { status: 200, json: { device: hostname(), ...await run(kept, input) }, headers: PRIVATE };
     } catch (e) {
+      // A rejected token ends access for every kept chat, not only for the one asked about.
+      kept.failed(e);
       return failure(e);
     }
   }, { bodyLimit: 262144 });

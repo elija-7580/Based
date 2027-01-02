@@ -99,7 +99,7 @@ test("nothing is kept or read until the owner chooses a chat, and no one else ca
   expect(existsSync(keepFile)).toBe(false);
   expect(existsSync(keepFile + ".key")).toBe(false);
   expect((await h.call({ do: "list" }, "kept", "bdo_member")).status).toBe(403);
-  for (const bad of [{ do: "send" }, { do: "keep", chat }, { do: "refresh", accountID: "work", chatID: ".." }, { do: "drop", chatID: "!offer" }, { do: "save", ...ref, messages: [] }]) {
+  for (const bad of [{ do: "send" }, { do: "keep", chat }, { do: "keep", chat: { ...chat, id: ".." }, userID: "me", cursor: null }, { do: "refresh", accountID: "work", chatID: ".." }, { do: "drop", chatID: "!offer" }, { do: "save", ...ref, messages: [] }]) {
     expect((await h.call(bad)).status).toBe(400);
   }
   expect((await h.call({ do: "refresh", ...ref })).status).toBe(404);
@@ -193,6 +193,18 @@ test.each(["revoked", "token removed"] as const)("%s: everything read through it
   expect(after.problem).toContain("removed from the host");
   expect(existsSync(keepFile)).toBe(false);
   expect(lines.join()).not.toMatch(/offer|Sam|marker/i);
+});
+
+test("a token rejected while choosing another chat also removes the kept ones", async () => {
+  const h = await host();
+  await keep(h);
+  mode = "revoked";
+  const other = { ...chat, id: "!family", accountID: "private" };
+  expect((await h.call({ do: "keep", chat: other, userID: "me", cursor: null })).status).toBe(502);
+  const after = await list(h);
+  expect(after.threads).toEqual([]);
+  expect(after.problem).toContain("removed from the host");
+  expect(existsSync(keepFile)).toBe(false);
 });
 
 test("another person on the same account never sees the previous chats", async () => {

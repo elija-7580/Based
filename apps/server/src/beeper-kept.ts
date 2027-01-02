@@ -9,7 +9,7 @@ import { hostname } from "node:os";
 import { applyPatch, importPage, packThread, refreshRange, threadKey, unpackThread,
   type Chat, type KeptList, type KeptPatch, type KeptThread, type Message, type Page, type Thread } from "@based/brain/messenger";
 import { z } from "zod";
-import { BeeperError, chatShape, Denied, Gone, id, messageShape, timestamp, type Query, type readBeeper } from "./beeper-read.js";
+import { BeeperError, chatID, chatShape, Denied, Gone, id, messageShape, timestamp, type Query, type readBeeper } from "./beeper-read.js";
 import type { Logger } from "./log.js";
 import { MailVault } from "./mail/store.js";
 
@@ -37,7 +37,7 @@ const stored = z.object({ v: z.literal(1), threads: z.array(z.object({
 
 /** What the client already shows when the owner keeps a chat. The host reads the same range itself. */
 export const keepRequest = z.object({
-  chat: chatShape, userID: id, cursor: id.nullable(), oldest: z.object({ id, timestamp }).strict().optional(), localAccess: z.boolean().optional(),
+  chat: chatShape.extend({ id: chatID }), userID: id, cursor: id.nullable(), oldest: z.object({ id, timestamp }).strict().optional(), localAccess: z.boolean().optional(),
 });
 export type KeepRequest = z.infer<typeof keepRequest>;
 
