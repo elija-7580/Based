@@ -1,0 +1,300 @@
+    t =   101.72s     Find the Button (First Match)
+    t =   101.96s     Check for interrupting elements affecting "rectangle.grid.1x2" Button
+    t =   102.10s     Synthesize event
+    t =   102.43s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   105.45s Waiting 8.0s for "Group" NavigationBar to exist
+    t =   106.48s     Checking `Expect predicate `existsNoRetry == 1` for object "Group" NavigationBar`
+    t =   106.48s         Checking existence of `"Group" NavigationBar`
+    t =   107.76s Tap Button (First Match)
+    t =   107.76s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   107.76s     Find the Button (First Match)
+    t =   107.99s     Check for interrupting elements affecting "Done" Button
+    t =   108.20s     Synthesize event
+    t =   108.53s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   109.59s Waiting 8.0s for "Group" NavigationBar to not exist
+    t =   110.60s     Checking `Expect predicate `existsNoRetry == 0` for object "Group" NavigationBar`
+    t =   110.60s         Checking existence of `"Group" NavigationBar`
+    t =   111.14s Waiting 8.0s for "View options" Button to exist
+    t =   112.16s     Checking `Expect predicate `existsNoRetry == 1` for object "View options" Button`
+    t =   112.16s         Checking existence of `"View options" Button`
+    t =   112.84s Tap "View options" Button
+    t =   112.85s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   112.85s     Find the "View options" Button
+    t =   113.28s     Check for interrupting elements affecting "list-options" Button
+    t =   113.39s     Synthesize event
+    t =   113.72s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   116.42s Waiting 8.0s for Button (First Match) to exist
+    t =   117.47s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   117.47s         Checking existence of `Button (First Match)`
+    t =   117.76s Tap Button (First Match)
+    t =   117.76s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   117.77s     Find the Button (First Match)
+    t =   118.06s     Check for interrupting elements affecting "slider.horizontal.3" Button
+    t =   118.20s     Synthesize event
+    t =   118.53s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   123.40s Waiting 8.0s for "View settings" NavigationBar to exist
+    t =   124.46s     Checking `Expect predicate `existsNoRetry == 1` for object "View settings" NavigationBar`
+    t =   124.46s         Checking existence of `"View settings" NavigationBar`
+    t =   126.05s Waiting 8.0s for Button (First Match) to exist
+    t =   127.12s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   127.12s         Checking existence of `Button (First Match)`
+    t =   128.08s Tap Button (First Match)
+    t =   128.08s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   128.10s     Find the Button (First Match)
+    t =   128.74s     Check for interrupting elements affecting "Properties, 3 shown" Button
+    t =   128.91s     Synthesize event
+    t =   129.25s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   131.05s Waiting 8.0s for "Properties" NavigationBar to exist
+    t =   132.07s     Checking `Expect predicate `existsNoRetry == 1` for object "Properties" NavigationBar`
+    t =   132.07s         Checking existence of `"Properties" NavigationBar`
+    t =   133.39s Waiting 8.0s for "form-back" Any to exist
+    t =   134.45s     Checking `Expect predicate `existsNoRetry == 1` for object "form-back" Any`
+    t =   134.45s         Checking existence of `"form-back" Any`
+    t =   135.31s Tap "form-back" Any
+    t =   135.31s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   135.32s     Find the "form-back" Any
+    t =   136.15s     Check for interrupting elements affecting "form-back" Other
+    t =   136.56s     Synthesize event
+    t =   136.93s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   139.70s Waiting 8.0s for "View settings" NavigationBar to exist
+    t =   140.72s     Checking `Expect predicate `existsNoRetry == 1` for object "View settings" NavigationBar`
+    t =   140.72s         Checking existence of `"View settings" NavigationBar`
+    t =   141.86s Tap Button (First Match)
+    t =   141.86s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   141.86s     Find the Button (First Match)
+    t =   142.25s     Check for interrupting elements affecting "Done" Button
+    t =   142.46s     Synthesize event
+    t =   142.82s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   143.74s Waiting 8.0s for "View settings" NavigationBar to not exist
+    t =   144.80s     Checking `Expect predicate `existsNoRetry == 0` for object "View settings" NavigationBar`
+    t =   144.80s         Checking existence of `"View settings" NavigationBar`
+    t =   145.57s Checking existence of `"tab-home" Button`
+    t =   146.57s Waiting 8.0s for "native-back" Button to exist
+    t =   147.63s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   147.63s         Checking existence of `"native-back" Button`
+    t =   147.69s Tap "native-back" Button
+    t =   147.69s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   147.69s     Find the "native-back" Button
+    t =   147.78s     Check for interrupting elements affecting "native-back" Button
+    t =   147.89s     Synthesize event
+    t =   148.25s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   150.36s Waiting 5.0s for "tab-home" Button to exist
+    t =   151.41s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
+    t =   151.41s         Checking existence of `"tab-home" Button`
+    t =   151.53s Waiting 8.0s for "tab-home" Button to exist
+    t =   152.59s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
+    t =   152.59s         Checking existence of `"tab-home" Button`
+    t =   152.89s Tap "tab-home" Button
+    t =   152.89s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   152.89s     Find the "tab-home" Button
+    t =   153.06s     Check for interrupting elements affecting "tab-home" Button
+    t =   153.21s     Synthesize event
+    t =   153.56s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   154.94s Waiting 8.0s for "native-search" Button to exist
+    t =   155.99s     Checking `Expect predicate `existsNoRetry == 1` for object "native-search" Button`
+    t =   155.99s         Checking existence of `"native-search" Button`
+    t =   156.16s Tap "native-search" Button
+    t =   156.16s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   156.17s     Find the "native-search" Button
+    t =   156.44s     Check for interrupting elements affecting "native-search" Button
+    t =   156.63s     Synthesize event
+    t =   156.95s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   159.22s Waiting 15.0s for SearchField (First Match) to exist
+    t =   160.27s     Checking `Expect predicate `existsNoRetry == 1` for object SearchField (First Match)`
+    t =   160.27s         Checking existence of `SearchField (First Match)`
+    t =   160.43s Type 'Room plan' into SearchField (First Match)
+    t =   160.43s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   160.45s     Find the SearchField (First Match)
+    t =   160.66s     Check for interrupting elements affecting "Search" SearchField
+    t =   160.82s     Synthesize event
+    t =   161.19s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   161.54s Waiting 8.0s for Button (First Match) to exist
+    t =   162.59s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   162.59s         Checking existence of `Button (First Match)`
+    t =   164.63s Get number of matches for: Elements matching predicate 'label BEGINSWITH "Room plan"'
+    t =   164.75s Waiting 8.0s for Button (First Match) to exist
+    t =   165.80s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   165.80s         Checking existence of `Button (First Match)`
+    t =   166.41s Tap Button (First Match)
+    t =   166.41s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   166.41s     Find the Button (First Match)
+    t =   167.04s     Check for interrupting elements affecting "Room plan, Page" Button
+    t =   167.20s     Synthesize event
+    t =   167.53s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   168.99s Waiting 8.0s for "native-Page comments" Button to exist
+    t =   170.00s     Checking `Expect predicate `existsNoRetry == 1` for object "native-Page comments" Button`
+    t =   170.00s         Checking existence of `"native-Page comments" Button`
+    t =   170.09s Tap "native-Page comments" Button
+    t =   170.09s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   170.10s     Find the "native-Page comments" Button
+    t =   170.19s     Check for interrupting elements affecting "native-Page comments" Button
+    t =   170.32s     Synthesize event
+    t =   170.66s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   172.77s Waiting 8.0s for "Comments" NavigationBar to exist
+    t =   173.80s     Checking `Expect predicate `existsNoRetry == 1` for object "Comments" NavigationBar`
+    t =   173.80s         Checking existence of `"Comments" NavigationBar`
+    t =   175.11s Tap Button (First Match)
+    t =   175.12s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   175.12s     Find the Button (First Match)
+    t =   175.32s     Check for interrupting elements affecting "Cancel" Button
+    t =   175.53s     Synthesize event
+    t =   175.88s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   177.84s Waiting 8.0s for "native-Page menu" Button to exist
+    t =   178.85s     Checking `Expect predicate `existsNoRetry == 1` for object "native-Page menu" Button`
+    t =   178.85s         Checking existence of `"native-Page menu" Button`
+    t =   178.91s Tap "native-Page menu" Button
+    t =   178.91s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   178.92s     Find the "native-Page menu" Button
+    t =   178.99s     Check for interrupting elements affecting "native-Page menu" Button
+    t =   179.12s     Synthesize event
+    t =   179.46s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   182.32s Waiting 3.0s for "Version history" Button to exist
+    t =   183.33s     Checking `Expect predicate `existsNoRetry == 1` for object "Version history" Button`
+    t =   183.33s         Checking existence of `"Version history" Button`
+    t =   183.89s Checking existence of `"Version history" Button`
+    t =   184.17s Find the "Version history" Button
+    t =   184.54s Checking existence of `"Header row" Button`
+    t =   185.18s Checking existence of `"Color" Button`
+    t =   185.99s Checking existence of `"Yellow" Button`
+    t =   186.66s Checking existence of `"Whole column" Button`
+    t =   187.28s Checking existence of `"Default" Button`
+    t =   187.66s Find the "Default" Button
+    t =   188.67s Checking existence of `"Version history" Button`
+    t =   189.01s Find the "Version history" Button
+    t =   189.41s Checking existence of `"Header row" Button`
+    t =   190.14s Checking existence of `"Color" Button`
+    t =   190.72s Checking existence of `"Yellow" Button`
+    t =   191.28s Checking existence of `"Whole column" Button`
+    t =   192.01s Checking existence of `"Default" Button`
+    t =   192.52s Find the "Default" Button
+    t =   193.69s Checking existence of `"Version history" Button`
+    t =   194.16s Find the "Version history" Button
+    t =   194.52s Checking existence of `"Header row" Button`
+    t =   195.51s Checking existence of `"Color" Button`
+    t =   196.21s Checking existence of `"Yellow" Button`
+    t =   196.95s Checking existence of `"Whole column" Button`
+    t =   197.63s Checking existence of `"Default" Button`
+    t =   198.04s Find the "Default" Button
+    t =   199.13s Checking existence of `"Version history" Button`
+    t =   199.49s Find the "Version history" Button
+    t =   199.81s Checking existence of `"Header row" Button`
+    t =   200.54s Checking existence of `"Color" Button`
+    t =   201.29s Checking existence of `"Yellow" Button`
+    t =   202.04s Checking existence of `"Whole column" Button`
+    t =   202.65s Checking existence of `"Default" Button`
+    t =   203.12s Find the "Default" Button
+    t =   204.14s Waiting 8.0s for "Version history" Button to exist
+    t =   205.19s     Checking `Expect predicate `existsNoRetry == 1` for object "Version history" Button`
+    t =   205.19s         Checking existence of `"Version history" Button`
+    t =   205.64s Tap "Version history" Button
+    t =   205.64s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   205.65s     Find the "Version history" Button
+    t =   205.90s     Check for interrupting elements affecting "Version history" Button
+    t =   206.07s     Synthesize event
+    t =   206.09s         Scroll element to visible
+    t =   206.13s         Find the "Version history" Button
+    t =   206.56s         Computed hit point {267.66666666666663, 322} after scrolling to visible
+    t =   206.88s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   209.69s Waiting 8.0s for "Version history" NavigationBar to exist
+    t =   210.74s     Checking `Expect predicate `existsNoRetry == 1` for object "Version history" NavigationBar`
+    t =   210.75s         Checking existence of `"Version history" NavigationBar`
+    t =   212.22s Tap Button (First Match)
+    t =   212.22s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   212.23s     Find the Button (First Match)
+    t =   212.70s     Check for interrupting elements affecting "Done" Button
+    t =   212.96s     Synthesize event
+    t =   213.31s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   215.14s Checking existence of `"tab-home" Button`
+    t =   215.99s Waiting 8.0s for "native-back" Button to exist
+    t =   217.01s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   217.01s         Checking existence of `"native-back" Button`
+    t =   217.07s Tap "native-back" Button
+    t =   217.07s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   217.08s     Find the "native-back" Button
+    t =   217.14s     Check for interrupting elements affecting "native-back" Button
+    t =   217.24s     Synthesize event
+    t =   217.57s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   219.71s Waiting 5.0s for "tab-home" Button to exist
+    t =   220.74s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
+    t =   220.74s         Checking existence of `"tab-home" Button`
+    t =   221.26s Waiting 8.0s for "tab-home" Button to exist
+    t =   222.27s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
+    t =   222.27s         Checking existence of `"tab-home" Button`
+    t =   222.43s Tap "tab-home" Button
+    t =   222.43s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   222.43s     Find the "tab-home" Button
+    t =   222.58s     Check for interrupting elements affecting "tab-home" Button
+    t =   222.74s     Synthesize event
+    t =   223.08s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   224.46s Waiting 8.0s for "native-More" Button to exist
+    t =   225.49s     Checking `Expect predicate `existsNoRetry == 1` for object "native-More" Button`
+    t =   225.49s         Checking existence of `"native-More" Button`
+    t =   225.57s Tap "native-More" Button
+    t =   225.57s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   225.57s     Find the "native-More" Button
+    t =   225.61s     Check for interrupting elements affecting "native-More" Button
+    t =   225.74s     Synthesize event
+    t =   226.06s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   228.93s Waiting 8.0s for Button (First Match) to exist
+    t =   229.99s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   229.99s         Checking existence of `Button (First Match)`
+    t =   230.21s Tap Button (First Match)
+    t =   230.21s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   230.22s     Find the Button (First Match)
+    t =   230.42s     Check for interrupting elements affecting "Agenda, The week with every task and event" Button
+    t =   230.56s     Synthesize event
+    t =   230.93s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   233.79s Waiting 12.0s for Any (First Match) to exist
+    t =   234.82s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   234.82s         Checking existence of `Any (First Match)`
+    t =   236.37s Waiting 8.0s for "native-back" Button to exist
+    t =   237.41s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   237.41s         Checking existence of `"native-back" Button`
+    t =   237.46s Tap "native-back" Button
+    t =   237.46s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   237.47s     Find the "native-back" Button
+    t =   237.50s     Check for interrupting elements affecting "native-back" Button
+    t =   237.78s     Synthesize event
+    t =   238.13s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   240.27s Waiting 8.0s for "home-date" StaticText to exist
+    t =   241.31s     Checking `Expect predicate `existsNoRetry == 1` for object "home-date" StaticText`
+    t =   241.31s         Checking existence of `"home-date" StaticText`
+    t =   241.84s Waiting 8.0s for "native-More" Button to exist
+    t =   242.88s     Checking `Expect predicate `existsNoRetry == 1` for object "native-More" Button`
+    t =   242.88s         Checking existence of `"native-More" Button`
+    t =   242.94s Tap "native-More" Button
+    t =   242.95s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   242.95s     Find the "native-More" Button
+    t =   243.05s     Check for interrupting elements affecting "native-More" Button
+    t =   243.19s     Synthesize event
+    t =   243.57s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   246.36s Waiting 8.0s for Button (First Match) to exist
+    t =   247.42s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   247.42s         Checking existence of `Button (First Match)`
+    t =   247.83s Tap Button (First Match)
+    t =   247.83s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   247.84s     Find the Button (First Match)
+    t =   248.06s     Check for interrupting elements affecting "Customize Home…" Button
+    t =   248.18s     Synthesize event
+    t =   248.53s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   251.90s Waiting 8.0s for "Customize this page" NavigationBar to exist
+    t =   252.92s     Checking `Expect predicate `existsNoRetry == 1` for object "Customize this page" NavigationBar`
+    t =   252.92s         Checking existence of `"Customize this page" NavigationBar`
+    t =   254.28s Tear Down
+Test Case '-[BasedUITests.BasedUITests testSheets]' passed (254.952 seconds).
+Test Suite 'BasedUITests' passed at 2027-01-02 09:00:44.737.
+	 Executed 1 test, with 0 failures (0 unexpected) in 254.952 (254.955) seconds
+Test Suite 'BasedUITests.xctest' passed at 2027-01-02 09:00:44.738.
+	 Executed 1 test, with 0 failures (0 unexpected) in 254.952 (254.956) seconds
+Test Suite 'Selected tests' passed at 2027-01-02 09:00:44.738.
+	 Executed 1 test, with 0 failures (0 unexpected) in 254.952 (254.958) seconds
+2027-01-02 09:01:24.543 xcodebuild[51356:404444] [MT] IDETestOperationsObserverDebug: 306.851 elapsed -- Testing started completed.
+2027-01-02 09:01:24.544 xcodebuild[51356:404444] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2027-01-02 09:01:24.544 xcodebuild[51356:404444] [MT] IDETestOperationsObserverDebug: 306.851 sec, +306.851 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Logs/Test/Test-BasedUITests-2027.01.02_08-56-12-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
