@@ -371,3 +371,34 @@ it("keeps the calendar shortcut before a long list of connected calendars", asyn
   await press(shortcut);
   await vi.waitFor(() => expect(text()).toContain("Calendar link (.ics)"));
 });
+
+/** Die Seite mit einem offenen Formular, dessen Felder erst mit `ready` kommen (wie bei Google: erst „Checking Google sign-in…“). */
+async function lateForm() {
+  let ready = () => {};
+  const Form = () => {
+    const [shown, setShown] = useState(false);
+    ready = () => setShown(true);
+    return shown ? <input aria-label="Late field" /> : <p role="status">Checking sign-in…</p>;
+  };
+  off = registerConnectionSource({ id: "test", subscribe: () => () => {}, getVersion: () => 0, items: () => [], offers: () => [{ id: "calendar:one", group: "accounts", icon: "calendar", purpose: "Example", name: "Offer one", Form }] });
+  const status = { state: "local" };
+  mount(<ConnectionsScreen client={{ subscribe: () => () => {}, getState: () => ({ status }) } as unknown as StoreClient} embedded />);
+  await press(row("add:calendar:one")?.querySelector("button"));
+  // Ohne Feld hält das Formular selbst den Fokus. Sonst läge er frei, und die Hülle gäbe ihn der nächsten Karte.
+  await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector("[data-testid=connection-dialog]")));
+  return { ready: () => ready() };
+}
+
+it("hält den Fokus im Formular, dessen Felder erst später kommen, und setzt ihn dann ins erste Feld", async () => {
+  (await lateForm()).ready();
+  await vi.waitFor(() => expect(document.activeElement).toBe(input("Late field") ?? "noch kein Feld"));
+});
+
+it("holt den Fokus nicht zurück, wenn jemand weitergeht, bevor die Felder da sind", async () => {
+  const form = await lateForm(), search = document.querySelector<HTMLInputElement>("[data-testid=connections-search] input")!;
+  search.focus();
+  form.ready();
+  await vi.waitFor(() => expect(input("Late field")).toBeTruthy());
+  await settle();
+  expect(document.activeElement).toBe(search);
+});

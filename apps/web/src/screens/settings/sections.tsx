@@ -62,7 +62,7 @@ import { accountConfigured, passwordHint, recoverAccount, signIn, type AccountIn
 import { clockSkewText } from "./clockSkew.js";
 import { nativeScreens } from "../../mobile/nativeScreens.js";
 import { AiSettingsSection } from "../../chat/AiSettingsSection.js";
-import { featureVisible, workspaceNameHint } from "../../shell/beta.js";
+import { featureVisible, productName, workspaceNameHint } from "../../shell/beta.js";
 import { TranscriptionSetup } from "../../meeting/TranscriptionSetup.js";
 import { registerSettingsSection, type SettingsSectionProps } from "./registry.js";
 import { AI_OPTION, aiSetting } from "../../shell/ai.js";
@@ -733,7 +733,7 @@ function UpdatesSection() {
     return (
       <Group>
         {appShellPort() ? <Row label={`Based for ${appShellName()}`} hint={appShellName() === "Android" ? "Test version. Install a newer file to update it." : "Updates come through TestFlight or the App Store."}><Value>{BUILD.version || "Development build"}</Value></Row>
-          : <Row label="Version"><Value>{BUILD.version || "Development build"}</Value></Row>}
+          : <Row label="Version"><Value>{`${productName()} · ${BUILD.version || "Development build"}`}</Value></Row>}
       </Group>
     );
   }

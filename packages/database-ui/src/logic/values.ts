@@ -1,5 +1,5 @@
 // BSD-155: Werte zwischen Zellen-Editoren und dem Speicherformat umwandeln (rein, ohne React).
-import { numberAnswer, mentionSource, mentionValue, percentShown, personRef, plainText, pv, valueCase, values, type Block, type DateValue, type PropertySchema, type PropertyValue } from "@based/core";
+import { blockCommands, editMentions, numberAnswer, mentionSource, mentionValue, percentShown, personRef, plainText, pv, valueCase, values, type Block, type DateValue, type PropertySchema, type PropertyValue, type RichText } from "@based/core";
 
 export { parseNumberInput } from "@based/core";
 
@@ -44,13 +44,26 @@ export function editText(row: Block, p: PropertySchema): string {
   return typeof c[1] === "string" ? c[1] : "";
 }
 
-/** Eingabe eines Text-Editors → gespeicherter Wert (`null` = leeren, `undefined` = ungültig, nichts tun). */
-export function parseTextInput(type: string, s: string, numberFormat?: string): PropertyValue | null | undefined {
+/** Rich Text einer Textzelle, wie er gespeichert ist. */
+export const storedText = (row: Block, p: PropertySchema): RichText | undefined => {
+  const c = p.type === "text" ? valueCase(row.values?.[p.id]) : undefined;
+  return c?.[0] === "text" ? (c[1] as RichText) : undefined;
+};
+
+/** Neuer Titel einer Zeile; Formatierung außerhalb der geänderten Stelle bleibt (Issue 677). */
+export const editedTitle = (row: Block, next: string): RichText =>
+  typeof row.text === "object" ? blockCommands.toRichText(blockCommands.editPlainText(blockCommands.runsOf(row.text), next)) : next;
+
+/**
+ * Eingabe eines Text-Editors → gespeicherter Wert (`null` = leeren, `undefined` = ungültig, nichts tun). `old`: der
+ * Text, den das Feld bearbeitet hat; seine Formatierung, Links und Erwähnungen außerhalb der Änderung bleiben.
+ */
+export function parseTextInput(type: string, s: string, numberFormat?: string, old?: RichText): PropertyValue | null | undefined {
   const t = type === "text" || type === "title" ? s : s.trim();
   if (t === "") return null;
   if (type === "number") return numberAnswer(t, numberFormat);
   // Text mit Erwähnung wird Rich Text mit Link (vorhandene Form); ohne bleibt es der String wie bisher.
-  if (type === "text") return pv("text", mentionValue(t));
+  if (type === "text") return pv("text", old === undefined ? mentionValue(t) : editMentions(old, t));
   return pv(type === "title" ? "text" : type, t);
 }
 
@@ -123,6 +136,8 @@ export function defaultIsAgentEdit(row: Block): boolean {
 
 /** URL mit Schema (Links in Zellen). */
 export const hrefOf = (u: string) => (/^[a-z][a-z0-9+.-]*:/i.test(u) ? u : "https://" + u);
+/** Link im Text einer Zelle: nur Web, Mail und Telefon; anderes (`javascript:` aus einem Import) ist kein Link. */
+export const webHref = (u: string): string | undefined => { const href = hrefOf(u.trim()); return /^(https?|mailto|tel):/i.test(href) ? href : undefined; };
 
 /**
  * BSD-216: Personen zur Auswahl – alle, die in dieser Datenbank schon in einer Personen-Property stehen, plus die

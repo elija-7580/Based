@@ -112,6 +112,8 @@ html[data-agent-button]:not([data-phone]) .conn-screen { margin-bottom: calc(var
 .conn-card[data-open] { grid-column: 1 / -1; cursor: default; background: transparent; border-color: var(--line-strong, var(--line)); }
 .conn-inline { flex: 1 1 100%; min-width: 0; padding-inline: var(--space-1); margin-inline: calc(var(--space-1) * -1); max-width: var(--page-measure); display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-3); cursor: default; }
 /* Breite der Zeile, nicht die des längsten Satzes: sonst liefen die Felder in schmalen Fenstern über ihren Rand. */
+/* Hält den Fokus nur, bis das erste Feld da ist. Ein Rahmen um das ganze Formular blitzte sonst kurz auf. */
+.conn-inline:focus { outline: none; }
 .conn-row > .conn-inline { flex: 0 0 100%; max-width: 100%; align-items: flex-start; }
 .conn-row > .conn-inline > * { width: min(100%, var(--page-measure)); }
 .conn-row .conn-inline { box-sizing: border-box; margin-inline: 0; padding: var(--space-2) var(--space-1) var(--space-2) calc(var(--icon-lg) + var(--space-3)); }

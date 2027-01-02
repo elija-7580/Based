@@ -41,6 +41,14 @@ import "./connections.css";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** Setzt den Fokus ins erste Feld eines Formulars, sonst auf seinen ersten Knopf. Falsch, solange es beides nicht gibt. */
+function focusFirstField(form: HTMLElement): boolean {
+  const first = form.querySelector<HTMLElement>("input:not([type=hidden], :disabled, [aria-disabled=true], [readonly]), textarea:not(:disabled)")
+    ?? form.querySelector<HTMLElement>("button:not(:disabled)");
+  first?.focus();
+  return !!first;
+}
+
 function offerBadge(status: OfferStatus) {
   if (status.broken) return { state: "reconnect", label: "Needs attention" };
   if (status.paused) return { state: "paused", label: "Paused" };
@@ -390,8 +398,6 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   // Der Fokus geht ins geöffnete Formular und beim Schließen zurück zum Knopf, der es öffnete. Manche Formulare holen
   // ihn sich selbst; bei Google Workspace und OpenAI blieb er liegen, wo eben noch der Knopf stand, und Tab lief beim
   // nächsten Anbieter weiter. Am Telefon nicht: dort schöbe sich die Tastatur über das, was man erst lesen soll.
-  // Prüft ein Formular erst („Checking Google sign-in…“), hält es den Fokus selbst (sonst holt ihn arrowNav.ts zur nächsten
-  // Karte) und gibt ihn weiter, sobald die Felder da sind, außer jemand hat ihn inzwischen bewegt.
   const formKey = open?.kind === "add" ? "add:" + open.offer.id : open?.kind === "edit" ? open.id : undefined;
   const lastForm = useRef<string | undefined>(undefined);
   const isPhone = useIsPhone();
@@ -399,27 +405,21 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
     const from = lastForm.current;
     lastForm.current = formKey;
     if (isPhone) return;
-    let late: MutationObserver | undefined;
+    let fields: MutationObserver | undefined;
     const t = requestAnimationFrame(() => {
       const root = listRef.current;
       if (formKey) {
         const form = root?.querySelector<HTMLElement>(".conn-inline");
         if (!form || form.contains(document.activeElement)) return;
-        const enter = () => {
-          const field = form.querySelector<HTMLElement>("input:not([type=hidden], :disabled, [aria-disabled=true], [readonly]), textarea:not(:disabled)") ?? form.querySelector<HTMLElement>("button:not(:disabled)");
-          field?.focus();
-          return !!field;
-        };
-        if (enter()) return;
+        if (focusFirstField(form)) return;
+        // Google prüft erst die Anmeldung und zeigt so lange kein Feld. Bis dahin hält das Formular den Fokus: Sonst läge er
+        // frei, und die Hülle gäbe ihn der nächsten Karte. Wer inzwischen weitergeht, behält seine Stelle.
         form.focus({ preventScroll: true });
-        late = new MutationObserver(() => {
-          const now = document.activeElement;
-          if ((now !== form && !idleFocus(now)) || enter()) late?.disconnect();
-        });
-        late.observe(form, { childList: true, subtree: true });
+        fields = new MutationObserver(() => { if (document.activeElement !== form || focusFirstField(form)) fields?.disconnect(); });
+        fields.observe(form, { childList: true, subtree: true });
       } else if (from && idleFocus(document.activeElement)) root?.querySelector<HTMLElement>(`[data-row="${CSS.escape(from)}"] button`)?.focus({ preventScroll: true });
     });
-    return () => { cancelAnimationFrame(t); late?.disconnect(); };
+    return () => { cancelAnimationFrame(t); fields?.disconnect(); };
   }, [formKey, isPhone]);
   // Leer: „Add MCP server“ steht dann dort statt in der Leiste. „Connect your apps“ über den Karten ist selbst schon der Leerzustand.
   const noServers = mcp && !visible.length && !showOffers;
@@ -430,7 +430,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
       <div className="conn-bar">
         {ai ? <BasedSwitcher label="Connections view" value={scope} onChange={(v) => { setScope(v); setBrowse(false); setCurrent(undefined); setCategory("all"); setQuery(""); }}
           items={[{ id: "all", label: "All connections" }, { id: "mcp", label: "MCP servers" }]} /> : null}
-        {calendarActions.length && !open ? <BasedMenu label="Add calendar" items={calendarActions} align="end" /> : null}
+        {calendarActions.length ? <BasedMenu label="Add calendar" items={calendarActions} align="end" /> : null}
         <span className="conn-find" data-category={showOffers ? "" : undefined}>{search}{showOffers ? categoryPicker : null}</span>
         {custom && mcp && !noServers ? <BasedButton label="Add MCP server" icon={<Icon name="plus" />} onClick={() => setOpen({ kind: "add", offer: custom })} /> : null}
         {mcp && !searching && catalog.length ? <BasedButton label={browse ? "Hide integrations" : "Browse integrations"}

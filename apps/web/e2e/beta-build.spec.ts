@@ -143,7 +143,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(settings).not.toContainText(/agent|marker|calm mode/i);
       // BSD-485/514: About heißt „Based Notes Beta“, ohne Agenten
       await nav.getByRole("button", { name: "About", exact: true }).click();
-      await expect(settings).toContainText("Based Notes Beta — the notes app that keeps your data yours.");
+      await expect(settings).toContainText("Based Notes Beta · ");
       await expect(settings).not.toContainText(/Based Next|agent/i);
       await clean(page, "About");
       await shoot(page, "settings-about");
