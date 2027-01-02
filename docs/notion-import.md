@@ -361,7 +361,7 @@ Code: `interop/reimport-adopt.ts` und `interop/reimport-rows.ts`, danach der gew
 Tests: `packages/core/test/notion-reimport-markdown.test.ts`, `notion-reimport-html.test.ts` und `notion-identity.test.ts`; zufällige Abfolgen:
 `notion-identity-random.test.ts`. Unvollständige Exporte: `notion-proof.test.ts`, `notion-partial-values.test.ts`,
 `notion-partial-sources.test.ts` (API, Hybrid) und zufällig `notion-partial-random.test.ts`. Fremde Datenbanken gleichen Namens:
-`notion-foreign-database.test.ts`.
+`notion-foreign-database.test.ts`. Umgezogene und umbenannte Zeilen ohne Seite, fehlende CSV: `notion-moved-rows.test.ts`.
 
 - **Was in Based steht, behält Kennung und Platz.** Frühere Fassungen lasen eine ganzseitige Datenbank als Seite und Datenbank
   getrennt. Kommt derselbe Export noch einmal, bleibt dieser Aufbau: Die Datenbank wird an ihrer Notion-ID oder nach der
@@ -381,11 +381,19 @@ Tests: `packages/core/test/notion-reimport-markdown.test.ts`, `notion-reimport-h
   räumt keine Zeilen. Die Zeile muss außerdem unverändert sein, und nichts Eigenes darf auf sie zeigen. Entfernt werden
   unveränderte Blöcke einer Seite, deren Datei im Export ist; Seiten darin ziehen vorher auf die Seite um. Der Bericht nennt
   Zahl und Grund, bei Zeilen und Seiten auch Titel (höchstens 20).
-  Jede offene Frage hebt den Beweis der ganzen Liste auf (`withdrawOpenLists`, läuft vor jedem Räumen): eine Zeile der Liste
-  ist nicht angekommen, eine Seite könnte zu mehreren Datenbanken gehören (`interop/row-owner.ts`), oder in Based fehlt eine
-  Zeile mit Seite, während die Liste eine gleichnamige oder irgendeine Zeile ohne Notion-ID nennt. Dann bleibt eher eine in
-  Notion gelöschte Zeile stehen. Ganz leere CSV-Zeilen zählen dabei mit. Eine Seite, deren Datenbank offen bleibt, kommt als
-  eigene Seite an, ersetzt keine Zeile und steht im Bericht („… could belong to more than one …“).
+  Dass die Zeile in der Liste ihrer Datenbank fehlt, genügt nicht: Der ganze Import darf sie nirgends nennen (`rowsToClear`).
+  Sie bleibt, solange irgendeine Datenbank des Imports eine gleichnamige Zeile ohne Notion-ID nennt (umgezogen, ihre Seite
+  fehlt) oder irgendeine Zeile ohne Seite offen lässt, wer sie ist (umbenannt). Jede offene Frage hebt außerdem den Beweis der
+  Liste auf: Eine Zeile ist nicht angekommen, eine Seite könnte zu mehreren Datenbanken gehören (`interop/row-owner.ts`), oder
+  am selben Zeilenordner hängt eine weitere gleichnamige Datenbank, deren CSV fehlt. Eine Zuordnung nur über den Namen ist
+  dann kein Beweis. So bleibt eher eine in Notion gelöschte Zeile stehen. Ganz leere CSV-Zeilen zählen dabei mit. Eine Seite,
+  deren Datenbank offen bleibt, kommt als eigene Seite an, ersetzt keine Zeile und steht im Bericht („… could belong to more
+  than one …“).
+- **Grenzen beim Räumen:** Nennt der Export von einer zweiten gleichnamigen Datenbank weder CSV noch Seite noch Link, ist sie
+  nicht zu erkennen. Zieht eine Zeile in eine Datenbank, die der Export nicht oder nur gefiltert enthält, und steht sie
+  nirgends, gilt sie als gelöscht (Papierkorb, mit Titel im Bericht). Fehlt die CSV einer gleichnamigen Datenbank im selben
+  Ordner, kann ihre Seite zu einer gleichnamigen Zeile ohne widersprechenden Wert kommen: Diese Zeile steht dann nicht eigens
+  da, und ein Wert, den nur die Seite nennt, fehlt. Ein vollständiger Export richtet das nicht immer.
 - **Tabelle an der Stelle einer anderen.** Zeigt der Export dort eine andere Datenbank (etwa weil eine frühere Fassung eine
   verknüpfte Ansicht als eigene Datenbank las), tritt diese nur an ihre Stelle, wenn der Import jede Zeile der alten Tabelle über
   deren Kennung führt und daran nichts Eigenes ist. Sonst bleibt die alte Tabelle mit ihren Zeilen stehen, und der Bericht sagt es.

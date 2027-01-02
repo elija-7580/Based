@@ -9,7 +9,7 @@ import { plainText } from "../richtext.js";
 import { keyBetween, keysBetween } from "../sortkeys.js";
 import { keyOf, type Tx, type WorkspaceStore } from "../store/store.js";
 import { derivedID, IMPORT_FINGERPRINT_KEY, IMPORT_SOURCE_KEY } from "./importids.js";
-import { isPageLike, isTrashable, isUnchangedImport, nestedPages, rowsToClear, staysInDatabase, valuesInPlace, wasImported, withdrawOpenLists } from "./reimport-clear.js";
+import { isPageLike, isTrashable, isUnchangedImport, nestedPages, rowsToClear, staysInDatabase, valuesInPlace, wasImported } from "./reimport-clear.js";
 import { blockChanged, importedBlockFingerprint, keptTables, keptText, keptTotal, reimportDatabases, type KeptCount } from "./reimport-merge.js";
 
 export type AssetRef = NonNullable<BlockProps["asset"]>;
@@ -222,7 +222,7 @@ export interface RowHead { page: string; lines: [string, string][]; blocks: numb
 
 /**
  * Eine Liste, die jede Zeile einer Datenbank nennt: `rows` zählt alle, auch leere und solche, die der Import nicht lesen konnte.
- * `byID`: jede mit ihrer Notion-ID (API). Ob sie etwas beweist, entscheidet `withdrawOpenLists`.
+ * `byID`: jede mit ihrer Notion-ID (API). Ob sie etwas beweist, entscheidet `rowsToClear`.
  */
 export interface ProvenList { database: string; rows: number; byID: boolean }
 
@@ -591,7 +591,6 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
   /** Was bleibt, wie es in Based steht: Ziele der Hinweise im Bericht. */
   const keptLocal: string[] = [], keptAdded: string[] = [], keptPlace: string[] = [], absent: string[] = [], trashedRows: string[] = [], removedBlocks: string[] = [];
   const tables = keptTables(store, builder);
-  withdrawOpenLists(store, builder);
   const clear = rowsToClear(store, builder);
   let keptChanges: KeptCount | undefined, keptAdditions: KeptCount | undefined;
   store.transact(name, (tx) => {

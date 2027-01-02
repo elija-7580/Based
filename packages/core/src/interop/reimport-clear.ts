@@ -6,9 +6,11 @@
 //
 // 1. der Import jede Zeile ihrer Datenbank kennt (`provenLists`: „X_all.csv“ ohne offene Zuordnung, oder die API) und davon
 //    nichts offen ist: keine Zeile verworfen, keine, die eine fehlende sein könnte (`withdrawOpenLists`),
-// 2. die Datenbank über ihre Notion-ID feststeht (`provenByID`). Gleicher Titel, gleiche Spalten oder Zeilen genügen nie,
-// 3. die Zeile seit dem letzten Import unverändert ist, mit allem darin, und keine Seiten enthält,
-// 4. nichts Eigenes auf sie zeigt: Erwähnung, Kommentar, Beziehung, Ansicht, Favorit, Startseite.
+// 2. der ganze Import sie sicher nirgends nennt, auch in keiner anderen Datenbank (`mayBeNamed`): eine Zeile mit Notion-ID
+//    bleibt, solange irgendeine angekommene ohne Notion-ID ist, ebenso heißt oder eine Liste Zeilen verloren hat,
+// 3. die Datenbank über ihre Notion-ID feststeht (`provenByID`). Gleicher Titel, gleiche Spalten oder Zeilen genügen nie,
+// 4. die Zeile seit dem letzten Import unverändert ist, mit allem darin, und keine Seiten enthält,
+// 5. nichts Eigenes auf sie zeigt: Erwähnung, Kommentar, Beziehung, Ansicht, Favorit, Startseite.
 //
 // Alles andere bleibt und steht im Bericht. Ebenso Werte: was die Quelle nicht nennt, bleibt, wie es in Based steht.
 import type { Block, Database, PropertyValue } from "../model/records.js";
@@ -120,15 +122,30 @@ const isMissing = (builder: ImportBuilder, b: Block): boolean => !builder.contai
 const hasSourceID = (b: Block): boolean => !isDerivedID(b.id) || (b as unknown as Record<string, unknown>)[IMPORT_SOURCE_KEY] !== undefined;
 const titleKey = (b: Block): string => { const title = plainText(b.text); return isNameless(title) ? "" : plainTitle(title); };
 
+/** Zeilen, die dieser Import in eine Datenbank schreibt, je Datenbank. */
+const arrivedRows = (builder: ImportBuilder): Map<string, Block[]> => groupBy(builder.blocks.filter((b) => b.parent.startsWith("d:") && b.props?.isTemplate !== true), (b) => b.parent.slice(2));
+
 /**
- * Hebt den Beweis einer Liste auf, sobald in ihr etwas offen ist. Jedes Räumen kommt hier vorbei, egal woher der Import stammt
- * und was er selbst schon geprüft hat. Offen ist sie,
+ * Kann der Import diese fehlende Zeile irgendwo nennen, ohne dass sie zu erkennen ist? In Notion zieht sie um, bekommt einen
+ * anderen Titel, oder Based führte sie nie in der richtigen Datenbank. Fehlt dann ihre Seite, nennt die CSV keine Notion-ID.
+ * Die Listen mit Notion-IDs (API) lassen das nicht offen. Eine Zeile ohne Notion-ID hat keine Seite, die verloren ginge.
+ */
+function mayBeNamed(builder: ImportBuilder): (missing: Block) => boolean {
+  const arrived = arrivedRows(builder), lists = [...builder.provenLists.values()], byID = new Set(lists.filter((l) => l.byID).map((l) => l.database));
+  const rows = [...arrived].flatMap(([database, list]) => (byID.has(database) ? [] : list));
+  const isOpen = rows.some((b) => !hasSourceID(b)) || lists.some((l) => (arrived.get(l.database)?.length ?? 0) !== l.rows), titles = new Set(rows.map(titleKey));
+  return (b) => hasSourceID(b) && (isOpen || titles.has(titleKey(b)));
+}
+
+/**
+ * Hebt den Beweis einer Liste auf, sobald in ihr selbst etwas offen ist: dann holt sie auch keine Zeile aus einer anderen
+ * Datenbank zu sich (`staysInDatabase`). Offen ist sie,
  * - wenn nicht jede ihrer Zeilen angekommen ist (verworfen, doppelt, in einer anderen Datenbank gelandet), oder
  * - wenn in Based eine Zeile mit Seite fehlt und eine der Liste sie sein könnte: weil sie keine Notion-ID nennt oder ebenso
  *   heißt. Auch eine, die schon in Based steht: sonst räumte der zweite Import, was der erste stehen ließ.
  */
-export function withdrawOpenLists(store: WorkspaceStore, builder: ImportBuilder): void {
-  const arrived = groupBy(builder.blocks.filter((b) => b.parent.startsWith("d:") && b.props?.isTemplate !== true), (b) => b.parent.slice(2));
+function withdrawOpenLists(store: WorkspaceStore, builder: ImportBuilder): void {
+  const arrived = arrivedRows(builder);
   for (const list of [...builder.provenLists.values()]) {
     const d = builder.database(list.database), rows = arrived.get(list.database) ?? [];
     if (d === undefined || rows.length !== list.rows) { builder.provenLists.delete(list.database); continue; }
@@ -138,10 +155,16 @@ export function withdrawOpenLists(store: WorkspaceStore, builder: ImportBuilder)
   }
 }
 
-/** Zeilen, die dieser Import wegräumen darf. Vor dem Schreiben gefragt: danach zeigt der Bestand schon die neue Fassung. */
+/**
+ * Zeilen, die dieser Import wegräumen darf; was eine Liste nicht beweist, gilt danach auch für den Rest des Imports nicht mehr.
+ * Jedes Räumen kommt hier vorbei, egal woher der Import stammt und was er selbst schon geprüft hat. Vor dem Schreiben
+ * gefragt: danach zeigt der Bestand schon die neue Fassung.
+ */
 export function rowsToClear(store: WorkspaceStore, builder: ImportBuilder): Set<string> {
+  const isNamed = mayBeNamed(builder); // vor dem Aufheben: auch eine Liste, die Zeilen verlor, zählt
+  withdrawOpenLists(store, builder);
   const found = builder.databases.filter((d) => provesRows(store, builder, d.id)).flatMap((d) => rowsInBased(store, builder, d))
-    .filter((b) => isMissing(builder, b) && isUnchangedImport(store, b.id) && nestedPages(store, b.id).length === 0).map((b) => b.id);
+    .filter((b) => isMissing(builder, b) && !isNamed(b) && isUnchangedImport(store, b.id) && nestedPages(store, b.id).length === 0).map((b) => b.id);
   const own = ownReferences(store, new Set(found));
   return new Set(found.filter((id) => !own.has(id)));
 }

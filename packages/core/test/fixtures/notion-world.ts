@@ -9,6 +9,7 @@ import { IMPORT_FINGERPRINT_KEY } from "../../src/interop/importids.js";
 import { importedBlockFingerprint } from "../../src/interop/reimport-merge.js";
 import { loadHTML, loadMarkdown, type Tree } from "./notion-zip.js";
 import stock from "./notion-main-stock.json" with { type: "json" };
+import split from "./notion-main-split.json" with { type: "json" };
 import foreign from "./notion-main-foreign.json" with { type: "json" };
 
 export const hexOf = (n: number): string => "7c" + n.toString(16).padStart(30, "0");
@@ -135,6 +136,12 @@ function opened(from: Stock): WorkspaceStore {
  */
 export const mainStock = (name: StockName): WorkspaceStore => opened(stock[name] as unknown as Stock);
 
+/**
+ * Ebenso (62f2cff84), aus einem Markdown-Export mit zwei eingebetteten „Tasks“ (`splitWorld`): `main` gab alle Seiten der ersten
+ * Tabelle, in der zweiten stehen Fern und Milk noch einmal ohne Seite.
+ */
+export const splitStock = (): WorkspaceStore => opened(split["md-split"] as unknown as Stock);
+
 export type ForeignName = keyof typeof foreign;
 /**
  * Ebenso, mit einer Datenbank „Tasks“, zu der die Tests eine fremde importieren (`notion-foreign-database.test.ts`).
@@ -150,3 +157,6 @@ export const BLUE = "blue thing that is long enough to be a text and not any sor
 export const stockWorld = (inline: boolean): World => ({ home: "Hello", tables: [
   { n: 10, title: "Tasks", column: "Info", inline, rows: [{ k: 1, title: "Notes", info: RED, page: false }, { k: 3, title: "Fern", info: RED, page: true }] },
   { n: 11, title: "Tasks", column: "Info", inline, rows: [{ k: 2, title: "Notes", info: BLUE, page: true }] }] });
+export const splitWorld: World = { home: "Hello", tables: [
+  { n: 10, title: "Tasks", column: "Info", inline: true, rows: [{ k: 1, title: "Oak", info: RED, page: true }, { k: 2, title: "Soup", info: BLUE, page: true }] },
+  { n: 11, title: "Tasks", column: "Info", inline: true, rows: [{ k: 3, title: "Fern", info: RED, page: true }, { k: 4, title: "Milk", info: BLUE, page: true }] }] };
