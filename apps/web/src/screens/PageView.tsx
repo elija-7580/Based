@@ -16,7 +16,8 @@ import { blockCommands, BOARD_BACKGROUNDS, boardBackground, setBoardBackground, 
 import { drawEverything } from "@based/ui";
 import { EmojiPicker, IconView, openButtonSetup, type BoardFind, placeThreads, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden, type PagePeer } from "@based/editor";
 import { dueRule } from "@based/brain/home";
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { backgroundPart } from "../shell/part.js";
 import { flushSync } from "react-dom";
 import { isChatPanelOpen, subscribeChatPanel, toggleChatPanel } from "../chat/panel.js";
 import { BlockView } from "../components/BlockView.js";
@@ -43,6 +44,7 @@ import { pageTone } from "../home/pageTone.js";
 import { TodoRing } from "../components/TodoRing.js";
 import { NativeFieldsWaiting } from "../mobile/NativeFields.js";
 import { NativeGone } from "../mobile/NativeGone.js";
+import { useDatabaseName } from "../mobile/NativeName.js";
 import { NativePage, pageDrawnNatively } from "../mobile/NativePage.js";
 import { NativeBoard } from "../mobile/NativeBoard.js";
 import { useNativePicks } from "../mobile/nativeForm.js";
@@ -69,7 +71,7 @@ import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import type { HistoryRestoreResult } from "../worker/protocol.js";
 
 // Nachgeladen: Die Liste zieht Agenten-Code mit, den die Beta nie laden darf (BSD-595, e2e/beta-build.spec.ts).
-const FirstDays = lazy(() => import("../home/FirstDaysList.js").then((m) => ({ default: m.FirstDays })));
+const FirstDays = backgroundPart("First days", () => import("../home/FirstDaysList.js").then((m) => m.FirstDays));
 
 interface Props {
   splitMenu?: React.ReactNode;
@@ -419,6 +421,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const nativeBoard = !arriving && nativeScreens() && phone && !!store && !!page && page.type === "page" && isBoardPage(page) && !trashed && !guest && !pendingImport && !restored && plain !== pageID;
   const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
   talks.current = discussed;
+  const { rename, sheet: naming } = useDatabaseName({ client, pageID, title, may: !!dbID && phone && nativeScreens() && !!page && !readOnly });
   const loading = !store && !failed;
   useEffect(() => { titleWanted.current = undefined; }, [pageID]);
   useEffect(() => {
@@ -452,7 +455,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     const View = slots.DatabaseView;
     body = View
       ? <View store={store} blockID={pageID} databaseID={dbID} historyEntry={history.route} readOnly={readOnly} onOpenPage={onOpenPage} asPage
-        native={{ page: pageID, title: title || "Untitled", icon: isEmojiIcon(icon) ? icon : undefined, notes: pageNotes(standing()), onNote: (note, pressed) => void onNote(note, pressed) }} />
+        native={{ page: pageID, title: title || "Untitled", icon: isEmojiIcon(icon) ? icon : undefined, notes: pageNotes(standing()), onNote: (note, pressed) => void onNote(note, pressed), onRename: rename }} />
       : <DatabasePlaceholder store={store} databaseID={dbID} title={title} />;
   } else {
     const Editor = slots.PageEditor;
@@ -484,6 +487,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       assign: assign ? () => setAssignment(pageID) : undefined,
       copyLink: () => void copyWithNote(linkOf({ type: "page", id: pageID })),
       openWindow: phone ? undefined : () => void openPageWindow(routeToHash({ name: "page", id: pageID }), title),
+      rename,
       // Die Kopie öffnen: von der Seite aus wäre sonst nicht zu sehen, dass etwas geschehen ist.
       duplicate: fixed ? undefined : () => void client.command<string[]>({ op: "duplicate", ids: [pageID] }).then(([copy]) => { if (copy) onNavigate({ name: "page", id: copy }); }),
       template: guest || storeReadOnly || !commandVisible("templates") ? undefined : () => onNavigate({ name: "templates", from: pageID }),
@@ -624,7 +628,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         data-full-width={format.fullWidth ? "" : undefined} data-locked={format.locked ? "" : undefined}>
         {store && page && page.props?.cover ? <PageCoverBand store={store} pageID={pageID} readOnly={readOnly} position={typeof page.props?.format?.coverPosition === "number" ? page.props.format.coverPosition : 0.5} /> : null}
         <div className="page-grid">
-          {isHome && !ai && !phone && !dbID && firstDaysOn() ? <Suspense fallback={null}><FirstDays client={client} state={state} ai={false} onOpenPage={onOpenPage} onNavigate={onNavigate} /></Suspense> : null}
+          {isHome && !ai && !phone && !dbID && firstDaysOn() ? <FirstDays client={client} state={state} ai={false} onOpenPage={onOpenPage} onNavigate={onNavigate} /> : null}
           <div className="page-head" data-object={"page:" + pageID}>
             {/* Solange die Seite lädt, hält eine leere Zeile den Platz frei – sonst springt der Titel beim Öffnen.
                 Beim Gast auch, wenn er nur lesen darf: sein Titel steht dann dort, wo er mit „Can edit“ steht, statt
@@ -693,6 +697,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         </div>
       </article>
       )}
+      {naming}
       {exporting ? <ExportDialog client={client} pageID={pageID} onClose={() => setExporting(false)} /> : null}
     </>
   );
@@ -826,6 +831,8 @@ interface PageActions {
   openWindow?: (() => void) | undefined;
   /** BSD-402: ohne Schreibrecht (Gast mit Nur-Lesen-Link) fehlen Duplizieren, Verschieben und Papierkorb. */
   duplicate?: (() => void) | undefined;
+  /** Nur in der App und nur für Datenbanken: Dort zeigt der Kopf kein Feld für den Namen (#682). */
+  rename?: (() => void) | undefined;
   /** Seite als Vorlage behalten; nicht für Gäste. */
   template?: (() => void) | undefined;
   move?: (() => void) | undefined;
@@ -905,6 +912,7 @@ function pageCommands(actions: PageActions | undefined) {
     if (!actions.board) commands.push({ label: "Find in page", icon: "search", run: actions.find, keys: "Mod+F" });
     if (actions.assign) commands.push({ label: "Assign to agent…", icon: "agent", run: actions.assign });
     if (actions.jobs.includes("recall")) commands.push({ label: jobs.recall + "…", icon: "search", run: () => actions.run("recall") });
+    if (actions.rename) commands.push({ label: "Rename…", icon: "edit", run: actions.rename });
     if (actions.duplicate) commands.push({ label: "Duplicate", icon: "duplicate", run: actions.duplicate });
     if (actions.template) commands.push({ label: "Save as template…", icon: "template", run: actions.template });
     if (actions.move) commands.push({ label: "Move to…", icon: "move", run: actions.move });

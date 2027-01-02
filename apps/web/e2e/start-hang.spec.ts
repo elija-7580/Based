@@ -168,6 +168,9 @@ test("Allererster Start, und das Netz ist mehrere Sekunden weg: die Seite nennt 
   });
   await page.goto("/", { waitUntil: "commit" });
   await expect(page.getByText("Check your connection.")).toBeVisible({ timeout: 15_000 });
+  // Teile, die derweil auch nicht ankamen, legen keine zweite Meldung daneben.
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId("view-error")).toHaveCount(0);
   // Ohne Verbindung führt der Knopf nicht auf die Fehlerseite des Browsers.
   await page.getByTestId("open-again").click();
   await expect(page.getByTestId("open-again")).toBeVisible();

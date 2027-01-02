@@ -40,7 +40,7 @@ const claudeRule = (r: PermissionRule) => (r.pattern === undefined ? r.tool : `$
  */
 export function containedRefusal(agent: AgentDefinition): string | undefined {
   return agent.id === "claude" ? undefined
-    : `Not started: someone else started this or wrote part of it, and ${agent.name} can't be kept away from your server's files. Use your Claude plan or an API key, or ask in a new chat in your own words.`;
+    : `Not started: someone else started this or wrote part of it, and ${agent.name} can't be kept away from your server's files. Use your Claude plan or an API key, or ask in chat in your own words.`;
 }
 
 /** Falls die CLI eines dieser Werkzeuge trotzdem anfragt: ablehnen, auch wenn jemand zustimmen würde. */

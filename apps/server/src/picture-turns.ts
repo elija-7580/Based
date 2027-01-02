@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { fromNamed, said } from "@based/brain";
+import { fromOpen, said } from "@based/brain";
 import { AgentStore, MAIN_AGENT_ID, validChatImages, type ChatImage, type Rec, type RunData } from "@based/brain";
 import type { WorkspaceStore } from "@based/core";
 import { error, json, type Router } from "./router.js";
@@ -74,7 +74,7 @@ export class PictureTurns {
             selection: { model: t.model, ...(target.account ? { account: target.account } : {}) } });
         } else {
           this.agents.say(said(t.text), { ...options, pictures: { count: t.images.length, model: t.model },
-            ...(typeof t.context === "string" ? { context: fromNamed(this.store, t.context, said) } : {}), keepDecisions: t.keepDecisions === true });
+            ...(typeof t.context === "string" ? { context: fromOpen(this.store, t.context) } : {}), keepDecisions: t.keepDecisions === true });
         }
         return json({ id: t.id, status: "queued" }, 202);
       } catch {

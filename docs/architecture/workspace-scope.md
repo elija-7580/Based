@@ -67,6 +67,11 @@ wie viele fehlen und mit welcher Kennung ein Werkzeug sie liest ([withheld.ts](.
 Ein Gespräch verliert seine Verbindungen so nie. Für das Lesen per Werkzeug gelten die Rückfragen bei fremdem Text.
 Ergebnisse vorheriger Schritte gehören zum Auftrag und zählen.
 
+**Gerade Offenes.** Seite, Ansicht oder Markierung, die die App von selbst an eine Nachricht hängt, sind kein Auftrag und
+nehmen dem Gespräch kein Recht. Stammt etwas darin von anderen, liest das Modell statt Name und Text nur die Kennung
+([openView.ts](../../packages/brain/src/agents/openView.ts)). Was jemand selbst schreibt oder anhängt, zählt weiter zum
+Auftrag.
+
 Ein Auftrag besteht aus Textstücken, die ihren Record nennen ([brief.ts](../../packages/brain/src/agents/brief.ts)).
 Ein bloßer `string` passt nicht in den Typ; fester Text von Based ist als solcher geschrieben. Der Server prüft genau
 diese Stücke: wenn der Lauf ankommt, und für Projekt, Seiten, Erinnerungen, vorherige Schritte, Gespräch und

@@ -1,5 +1,6 @@
 import { astryxCss } from "./scripts/astryx-css.js";
 import { astryxTheme } from "./scripts/astryx-theme.js";
+import { retryStyles } from "./scripts/retry-styles.js";
 import { slimTokens } from "./scripts/slim-tokens.js";
 import { tapFirst } from "./scripts/tap-first.js";
 import { thirdPartyLicenses } from "./scripts/third-party-licenses.js";
@@ -21,7 +22,7 @@ const commit = (() => {
 })();
 
 export default defineConfig({
-  plugins: [react(), astryxCss(), astryxTheme(), slimTokens(), thirdPartyLicenses(), webAppShell()],
+  plugins: [react(), astryxCss(), astryxTheme(), slimTokens(), retryStyles(), thirdPartyLicenses(), webAppShell()],
   // Meldungen der Astryx-Bausteine: eigene kleine Umsetzung statt Parser und Formatierer von FormatJS (src/icuMessage.ts).
   resolve: { alias: [{ find: /^intl-messageformat$/, replacement: fileURLToPath(new URL("./src/icuMessage.ts", import.meta.url)) }] },
   define: {

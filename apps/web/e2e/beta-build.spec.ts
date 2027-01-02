@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { overflows, overlaps } from "./layout-checks.js";
 import { routeReports, startReportServer } from "./report-server.js";
 import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
+import { fullShell } from "./full-shell.js";
 
 // BSD-305 Teil 5 (Beta-Umfang): Durchgang im echten Beta-Build. Läuft nur, wenn der Build mit BASED_CHANNEL=beta
 // entsteht – Playwright baut den Server mit der Umgebung des Aufrufs:
@@ -311,6 +312,52 @@ test("Beta-Build: Start, Seite und Datenbank laden keinen Chat- oder Agenten-Cod
       if (text.includes("-59.57,-80.04,-59.87,-80.55")) offenders.push(`${url.split("/").pop()}: LAND_RINGS`);
     }
     expect(offenders).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+// Die Beta legt AI-Teile erst bei Gebrauch ab (scripts/web-app-shell.ts). Was eine gleich abgelegte Datei fest einbindet, muss
+// trotzdem dabei sein, auch wenn der Build Teile zusammenlegt. Ausgenommen ist nur der AI-Code selbst (BSD-595, Test oben).
+test("Beta-Build: die Offline-Liste enthält alles, was ihre Dateien fest einbinden, außer AI-Code", async ({ request }) => {
+  const worker = await (await request.get("/based-sw.js")).text();
+  const list = JSON.parse(/__BASED_SHELL_FILES__ = (\[\[.*?\]\]);\n/s.exec(worker)![1]!) as [string, string, string?][];
+  const scripts = list.filter(([path]) => /\.m?js$/.test(path));
+  const later = new Set(scripts.filter(([, , mode]) => mode === "lazy").map(([path]) => path));
+  expect(later.size).toBeGreaterThan(0);
+  const missing: string[] = [];
+  for (const [path] of scripts.filter(([p]) => !later.has(p))) {
+    const code = await (await request.get("/" + path)).text();
+    for (const [, file] of code.matchAll(/(?:\bimport|\bfrom)\s*"\.\/([^"]+\.m?js)"/g)) {
+      if (later.has("assets/" + file) && !/^(?:tools|aiConfig|cloudTools|mcp)-/.test(file!)) missing.push(`${path} → ${file}`);
+    }
+  }
+  expect(missing).toEqual([]);
+});
+
+// #1013: Die Einstellungen brauchen AI-Code und öffnen in der Beta offline noch nicht. Bis dahin steht dort die Fehlerseite,
+// statt dass das Fenster bei „Opening…“ bleibt und tausende Anfragen stellt.
+test("Beta-Build: nie geöffnete Einstellungen zeigen offline die Fehlerseite, online öffnen sie danach", async ({ playwright, browserName, baseURL }) => {
+  test.skip(browserName !== "chromium", "Playwright sieht in WebKit die Anfragen hinter dem Offline-Worker nicht");
+  const { page, close } = await fresh(playwright, browserName, baseURL!, "light");
+  try {
+    await fullShell(page.context());
+    await page.goto("/");
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 30_000 }).toBe(true);
+    await page.context().setOffline(true);
+    await page.reload();
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    let lost = 0;
+    page.on("requestfailed", (r) => { if (/\/assets\//.test(r.url())) lost += 1; });
+    await page.evaluate(() => { location.hash = "prefs-appearance"; });
+    const failed = page.getByTestId("view-error");
+    await expect(failed).toBeVisible();
+    await page.waitForTimeout(1200);
+    expect(lost).toBeLessThanOrEqual(30);
+    await page.context().setOffline(false);
+    await failed.getByRole("button", { name: "Reload this view" }).click();
+    await expect(page.getByRole("heading", { name: "Appearance" }).first()).toBeVisible();
   } finally {
     await close();
   }

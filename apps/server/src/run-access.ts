@@ -5,7 +5,7 @@ import type { SqlDatabase, SqlitePersistence } from "@based/sync";
 import type { AuditActor } from "./audit.js";
 import { isWork, schemaTexts, WorkOrigins, workflowTexts } from "./work-origin.js";
 import { formulaTexts, isRow, pieceTexts } from "./work-text.js";
-import { storedBrief, UNKNOWN, type Brief, type Origin, type TextOrigins, combineToolHosts, dataOf, RUN_TYPE, SCHEDULE_TYPE, TASK_TYPE, taskRowFacts, type RunData, type ScheduleData, type ToolHost, COMPANY_POLICY_ID, githubIssueRowID, listRecords, MAIN_AGENT_ID, type AgentData, type TaskData, type AgentRunner, type AgentStore } from "@based/brain";
+import { storedBrief, UNKNOWN, type Brief, type Origin, type TextOrigins, combineToolHosts, dataOf, isConversationTurn, RUN_TYPE, SCHEDULE_TYPE, TASK_TYPE, taskRowFacts, type RunData, type ScheduleData, type ToolHost, COMPANY_POLICY_ID, githubIssueRowID, listRecords, MAIN_AGENT_ID, type AgentData, type TaskData, type AgentRunner, type AgentStore } from "@based/brain";
 import { canonicalEqual, type Block, type Database, type WireRecord, type WorkspaceStore } from "@based/core";
 
 /** What another account may change without having a say in what the run does. Everything else counts. */
@@ -204,10 +204,13 @@ export class RunAccess {
       && (asked.has(id) || (text(projectID) && asked.has(githubIssueRowID(projectID, issue.repo, issue.number))))) ? [NOBODY] : [];
   }
 
-  /** What the run itself carries. An older app does not say where it is from. */
+  /**
+   * What the run itself carries. An older app does not say where it is from. In a conversation `system` is only what the
+   * owner had open while writing: no request, so it costs nothing and is left out instead (openView.ts).
+   */
   private ownTexts(run: RunData): string[] {
     const origins = run.textOrigins as { instructions?: TextOrigins; system?: TextOrigins } | undefined;
-    return (["instructions", "system"] as const).flatMap(field => {
+    return (isConversationTurn(run) ? ["instructions"] as const : ["instructions", "system"] as const).flatMap(field => {
       const value = run[field];
       if (!text(value) || !value) return [];
       const brief = storedBrief(value, origins?.[field]);
