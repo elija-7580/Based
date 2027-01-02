@@ -4,7 +4,7 @@
 // „Your first two days“ auf Home (Regeln und Merker in firstDays.ts, Aussehen in docs/design/elements.md „Checkliste“).
 // Zeilen mit Kreis und Linie; nur ein Schritt, der jetzt geht, trägt eine Bedienung.
 import { agentName, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
-import { dayStart, type DueState } from "@based/brain/home";
+import { dayStart, dayText, type DueState } from "@based/brain/home";
 import { StatusCircle } from "@based/ui";
 import { BasedButton, BasedCheck, BasedField, BasedLinkRow, BasedPicker } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -40,7 +40,6 @@ interface Props {
 /** Was der Main Agent zur Aufgabe dazu gesagt bekommt. */
 const PREPARE = "Only prepare this task, do not carry it out. Collect what this workspace already says about it, list the open questions, say plainly what you could not find, and write a short first draft the person can finish. Do not contact anyone and do not mark the task as done.";
 
-const dayText = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
 export function FirstDays(props: Props) {
   const mark = useSyncExternalStore(firstDays.subscribe, () => firstDays.get());
@@ -132,7 +131,7 @@ function Checklist({ client, state, ai, ready, onOpenPage, onNavigate, onChanged
     setup: { title: "Set up Based" },
     plan: planned ? { title: "Plan one thing for tomorrow", detail: task?.title } : {
       title: "Plan one thing for tomorrow",
-      detail: view.again === "early" ? "That one is done already. What comes next?" : view.again === "gone" ? "That task is gone. Plan another one." : "Something real you want to get done.",
+      detail: view.again === "early" ? "That one is done already. What comes next?" : view.again === "gone" ? "That task is gone. Plan another one." : undefined,
       children: <div className="first-days-plan">
         <BasedField label="Task for tomorrow" labelHidden value={text} placeholder="For example: write the agenda" disabled={busy === "plan"} onChange={setText} onEnter={plan} />
         <BasedButton label="Add" busy={busy === "plan"} disabled={!text.trim()} onClick={plan} />
@@ -140,8 +139,8 @@ function Checklist({ client, state, ai, ready, onOpenPage, onNavigate, onChanged
     },
     prepare: {
       title: "Let Based prepare it",
-      detail: planned && prepared ? "The draft is in the task." : handed ? (run!.data.status === "needsYou" ? "Based has a question for you. Answer it above, under Needs you." : "Based is on it. The draft will be in the task.")
-        : run?.data.status === "failed" ? "That did not work. Try again, or open the run to see why." : "Based collects what your workspace says about it and writes a first draft into the task.",
+      detail: planned && prepared ? undefined : handed ? (run!.data.status === "needsYou" ? "Waiting for your answer under Needs you" : "Writing a draft into the task…")
+        : run?.data.status === "failed" ? "That did not work." : "Writes a first draft into the task from what is in your workspace.",
       aside: !planned || finished ? undefined
         : run?.data.status === "needsYou" ? undefined // beantwortet wird die Frage direkt über der Liste (NeedsYouRows)
         : prepared || handed ? (view.open ? undefined : <BasedButton label="Open task" variant="ghost" onClick={() => onOpenPage(taskID!)} />)
@@ -154,28 +153,27 @@ function Checklist({ client, state, ai, ready, onOpenPage, onNavigate, onChanged
     },
     finish: {
       title: view.open || finished ? "Finish it today" : "Finish it the next day",
-      detail: finished ? undefined : view.open ? (ai && prepared ? "The draft is ready. Read it, make it yours, tick it off." : task?.title) : ai && run?.data.status !== "failed" ? "Read the draft, make it yours, tick it off." : "Open it, do it, tick it off.",
+      detail: view.open && !finished ? task?.title : undefined,
       aside: finished ? undefined : view.open ? <>
         {/* Mit Entwurf ist zuerst er dran, abgehakt wird danach. */}
         <BasedButton label="Open task" variant={ai && prepared ? "secondary" : "ghost"} onClick={() => onOpenPage(taskID!)} />
         <BasedButton label="Mark done" variant={ai && prepared ? "ghost" : "secondary"} busy={busy === "finish"} onClick={() => void markDone()} />
-      </> : <span className="t-meta">{view.opensAt === undefined || view.opensAt === dayStart(now, 1) ? "Tomorrow" : dayText.format(view.opensAt)}</span>,
+      </> : <span className="t-meta">{view.opensAt === undefined || view.opensAt === dayStart(now, 1) ? "Tomorrow" : dayText(view.opensAt, "weekdayDay")}</span>,
     },
   };
 
   return <section ref={root} className="first-days" aria-labelledby="first-days-title" data-testid="first-days">
     <header className="first-days-head">
       <h2 id="first-days-title" className="t-heading">{finished ? "All done" : "Your first two days"}</h2>
-      {!finished && commandVisible("customers") ? <BasedPicker label="Guide" options={guides} value={mark.guide ?? "personal"}
+      {!finished && commandVisible("customers") ? <BasedPicker label="Guide" brief options={guides} value={mark.guide ?? "personal"}
         onChange={(id) => firstDays.update({ guide: id === "freelance" || id === "team" ? id : undefined })} /> : null}
       <span className="first-days-end">
-        <span className="t-meta" role="status">{view.done} of {view.steps.length} done</span>
+        <span className="sr-only" role="status">{view.done} of {view.steps.length} done</span>
         <BasedButton label={finished ? "Close" : "Hide"} ariaLabel={finished ? "Close checklist" : "Hide checklist"} variant="ghost" onClick={hide} />
       </span>
     </header>
     <ol>{view.steps.map((s) => <Row key={s.id} id={s.id} done={s.done} error={error?.step === s.id ? error.text : undefined} {...rows[s.id]} />)}</ol>
     {!finished && mark.guide && commandVisible("customers") ? <WorkGuide checked={mark.checked ?? []} guide={mark.guide} ai={ai} onNavigate={onNavigate} /> : null}
-    {finished ? <p className="t-desc">{ai ? "You plan, Based prepares, you decide. Your tasks for each day are on this page." : "Your tasks for each day are under Tasks."}</p> : null}
   </section>;
 }
 
@@ -216,15 +214,13 @@ function WorkGuide({ guide, checked, ai, onNavigate }: Pick<Props, "ai" | "onNav
     </div>;
   return <section aria-labelledby="work-guide-title">
     <h3 id="work-guide-title" className="t-heading">{team ? "Set up a shared project" : "From first client to project"}</h3>
-    <p className="t-desc">Check off steps on this device. Switching guides keeps your progress and workspace data.</p>
-    {team ? <p className="t-desc">Invitations and shared connections require a server and permission to manage them.</p> : null}
     {team ? link("members", "Invite members and choose roles", { name: "settings", page: "sync" }, "Sync & server") : null}
     {link("contacts", "Import contacts from the More menu", { name: "customers", view: "people" }, "People")}
     {link("client", "Add a client", { name: "customers", view: "companies" }, "Companies")}
     {commandVisible("connections") ? link("connections", team ? "Connect mail and calendar and review sharing" : "Connect mail and calendar", { name: "connections" }, "Connections") : null}
     {link("deal", "Create a pipeline and add a deal", { name: "customers", view: "pipelines" }, "Pipelines")}
     {ai && commandVisible("projects") ? link("project", team ? "Create a project and assign a task" : "Create a client project", navRoute("projects"), "Projects")
-      : <p className="t-desc">Projects are available when AI is on. You can use Tasks without AI.</p>}
+      : <p className="t-desc">Projects need AI to be on.</p>}
     {AI_OPTION ? link("agents", "Set up agents (optional)", { name: "settings", page: "agents" }, "Models") : null}
     {link("sidebar", "Show or hide areas", { name: "settings", page: "sidebar" }, "Sidebar")}
   </section>;

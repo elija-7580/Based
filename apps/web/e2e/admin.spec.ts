@@ -109,14 +109,14 @@ test("Protokoll: der Besitzer setzt eine Frist, die Rückfrage nennt die Folgen"
   await connect(page);
   await page.getByTestId("settings-open-activity").click();
   const line = page.getByTestId("activity-retention");
-  await expect(line).toHaveText("Forever. Nothing is deleted. To change this, create your account on this server first.");
+  await expect(line).toHaveText("Forever. Create your account on this server to change this.");
   expect((await api("/account/v1/setup", { login: LOGIN, password: PASSWORD })).status).toBe(201);
   // Drei Einträge aus einer Zeit, in der es diesen Server noch nicht gab.
   const db = new DatabaseSync(join(dataDir, "based.sqlite"));
   for (let i = 0; i < 3; i++) db.prepare("INSERT INTO audit_log(at, action, actor_kind, actor_label) VALUES(?, 'sign_out', 'owner', 'Old laptop')").run(Date.UTC(2020, 0, 1 + i));
   db.close();
   await page.reload();
-  await expect(line).toHaveText("Forever. Nothing is deleted.");
+  await expect(line).toHaveText("Forever");
   await shots(page, "retention", browserName, ["light"]);
   await page.getByRole("button", { name: "Change how long entries are kept" }).click();
   const dialog = page.getByTestId("retention-dialog");

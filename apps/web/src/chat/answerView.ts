@@ -5,7 +5,7 @@
 // iPhone-App (mobile/NativeChat.tsx).
 import type { ChatPart, ChatTurnBuilder, TranscriptItem } from "@based/brain";
 import type { CircleState } from "@based/ui";
-import { groupSteps, isCommand, isReadStep, requestOf, secretAskOf, stepLabel, type StepGroup } from "./steps.js";
+import { groupSteps, isCommand, isReadStep, requestOf, secretAskOf, stepLabel, stepTarget, type StepGroup } from "./steps.js";
 
 export const STEP_STATE: Record<string, CircleState> = { running: "running", waiting: "needs", failed: "failed", done: "done" };
 
@@ -72,15 +72,26 @@ export function activityOf(turn: ChatTurnBuilder, active: boolean, reconnecting:
     : turn.parts.at(-1)?.kind === "text" ? "Writing" : turn.isThinking || turn.parts.at(-1)?.kind === "thinking" ? "Thinking" : "Working";
   if (!active && !steps.length && !thinking) return undefined;
   const count = steps.length + (steps.length === 1 ? " step" : " steps");
+  const missed = steps.filter((p) => isCommand(p) && p.status === "failed").length;
   return {
+    /** Woran er gerade arbeitet, und wie viele Befehle scheiterten: Ihre Zeilen sind eingeklappt. */
+    target: active && working ? stepTarget(working) : "", missed,
     phase, pending, label: active ? phase : steps.length ? count : thinking ? "Thought" : "Details", count: steps.length ? count : undefined,
-    canExpand: !!meta || thinking || steps.some((step) => isReadStep(step) && step.status === "done"),
+    canExpand: !!meta || thinking || steps.some((step) => (isReadStep(step) && step.status === "done") || (isCommand(step) && ended(step)) || !!requestOf(step)),
   };
 }
 
-/** Collapse only finished command traces. Preserve every entry in order for the disclosure. */
+const ended = (p: ChatPart) => p.status === "done" || p.status === "failed";
+
+/**
+ * Collapsed, only what needs or concerns the reader stays (#690): decisions, changes, undo, failed tools. Commands and
+ * reads are counted in the activity line, requests stand below the answer. Expanded, every entry is there, in order. `live`: the answer is being written.
+ */
 export type ConversationStep = StepGroup & { technical?: true };
-export function conversationSteps(block: readonly ChatPart[], all: boolean, waits: (p: ChatPart) => boolean): ConversationStep[] {
+export function conversationSteps(block: readonly ChatPart[], all: boolean, waits: (p: ChatPart) => boolean, live = false): ConversationStep[] {
+  const folded = (p: ChatPart) => !p.undo && !p.provisional && !waits(p)
+    && ((isCommand(p) && ended(p)) || (p.status === "done" && !!requestOf(p)) || (live && p.status === "running" && (isCommand(p) || isReadStep(p))));
+  if (!all) return shownSteps(block.filter((p) => !folded(p)), false, waits);
   const rows: ConversationStep[] = [];
   // Pure command groups already display their failure count. Only pending approvals must stand alone.
   const technical = (p: ChatPart) => p.kind === "tool" && p.status === "done" && !p.undo && !p.provisional

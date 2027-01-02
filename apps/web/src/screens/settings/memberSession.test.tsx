@@ -96,7 +96,7 @@ it("an authenticator key that arrives after a switch is not shown", async () => 
 it("the first choice of a new workspace opens where matchMedia is missing", () => {
   vi.stubGlobal("matchMedia", undefined);
   ui = mount(<Welcome client={{} as StoreClient} pending={{ page: "p" } as WelcomePending} onOpenPage={() => {}} onNavigate={() => {}} onImport={() => {}} />);
-  expect(ui.text()).toContain("Your workspace is saved on this device.");
+  expect(ui.text()).toContain("How do you want to start?");
 });
 
 it("the web app section opens where matchMedia is missing", () => {

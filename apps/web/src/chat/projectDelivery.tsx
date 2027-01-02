@@ -116,14 +116,16 @@ export function useProjectDelivery(client: StoreClient, projectID: string, snap:
     : openCode && !available ? "Reconnect OpenCode or choose the agent default."
     : openCode && !project?.data.codeFolder?.trim() ? "Open the project and set a code folder for OpenCode."
     : undefined;
-  const notice = project && <div className="thread-actions">
-    {confirmation ? <span className="t-meta">Project deletion · Confirmation required</span> : entries.length || changed || waiting ? <BasedPicker label="Send as" value={id} testID="project-delivery"
+  // Gibt es nichts zu wählen und nichts zu sagen, steht auch nichts da.
+  const choosing = entries.length > 0 || changed || waiting, runWith = id === "new" && !!lead && (available || openCode);
+  const notice = project && (confirmation || choosing || runWith || reason) && <div className="thread-actions">
+    {confirmation ? <span className="t-meta">Project deletion · Confirmation required</span> : choosing ? <BasedPicker label="Send as" value={id} testID="project-delivery"
       options={[
         ...(waiting || changed ? [{ id, label: waiting ? "Waiting for a result" : "Choose a request" }] : []),
         ...replies.map(r => ({ id: r.key, label: "Reply to “" + r.title + "”" })),
         { id: "new", label: "New request" },
-      ]} onChange={target => choice.update({ target })} /> : <span className="t-meta">New request</span>}
-    {id === "new" && lead && (available || openCode) && <BasedPicker label="Run with" value={openCode ? "opencode" : "default"}
+      ]} onChange={target => choice.update({ target })} /> : null}
+    {runWith && <BasedPicker label="Run with" value={openCode ? "opencode" : "default"}
       options={[{ id: "default", label: "Agent default" }, { id: "opencode", label: available ? "OpenCode" : "OpenCode unavailable" }]}
       onChange={value => choice.update({ openCode: value === "opencode" ? scope : undefined })} />}
     {reason && <span className="t-desc" role="status">{reason}</span>}

@@ -164,10 +164,7 @@ function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCo
               setPrefs(draft); setDraft(undefined); setQuery(""); setSelected(0);
             }} />
           </div>
-          <div className="create-order-help t-meta" id={listID + "-help"}>
-            <span>Drag or use ↑ ↓ to move</span>
-            <span><Icon name="star" size={14} /> sets <BasedKeys keys="Mod+N" /></span>
-          </div>
+          <span className="sr-only" id={listID + "-help"}>Drag or use ↑ ↓ to move. The star sets {visibleKeys("Mod+N")}.</span>
           {failed && <div role="alert">Could not save shortcuts on this device.</div>}
           <ul ref={orderList} aria-label="Create order" className="qf-list create-order" data-moving={drag ? "" : undefined}
             onPointerMove={e => {
@@ -252,9 +249,8 @@ function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCo
           <ul id={listID} role="listbox" aria-label="Commands" className="qf-list">
             {items.map((c, i) => {
               const digit = query ? 0 : prefs.slots.indexOf(c.id) + 1;
-              const heading = query ? "" : i === pinned.length ? "More actions" : i === 0 ? "Quick create" : "";
               return <li key={c.id} role="presentation">
-                {heading && <div className="qf-head t-meta" aria-hidden="true">{heading}</div>}
+                {!query && i > 0 && i === pinned.length && <div className="qf-sep" aria-hidden="true" />}
                 <div id={`${listID}-${i}`} role="option" aria-selected={i === selected} className="qf-item"
                   aria-label={c.title} aria-keyshortcuts={digit ? String(digit) : undefined}
                   aria-description={digit ? `Press ${digit} to create` : undefined}

@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readZipEntries, zipEntryData } from "@based/core";
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test as base, type BrowserContext, type Page } from "@playwright/test";
 
 type Client = { command(c: object): Promise<string>; settled(): Promise<void>; exportWorkspace(kind: string): Promise<{ data: Uint8Array }> };
@@ -34,7 +35,7 @@ async function reopened(app: BrowserContext, old: Page): Promise<Page> {
 
 test("An open table cell keeps its text over a reload and a closed tab", async ({ app }) => {
   let page = await start(app);
-  await page.getByRole("button", { name: "New database", exact: true }).first().click();
+  await createFromMenu(page, "New database");
   await expect(page.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
   const titles = () => page.locator(".dbui-cell.title").allInnerTexts();
   await page.getByRole("button", { name: "New", exact: true }).last().click();

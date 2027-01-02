@@ -12,7 +12,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { budgetLevel, CHECK_IN_HOURS, checkInSettings, deviceTimeZone, formatEUR, formatFire, parseLayer, toMs, type AgentData, type CheckInSettings, type PermissionMode } from "@based/brain";
+import { budgetLevel, CHECK_IN_HOURS, checkInSettings, deviceTimeZone, formatEUR, formatFire, parseLayer, scheduleInWords, toMs, type AgentData, type CheckInSettings, type PermissionMode } from "@based/brain";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { PERMISSIONS } from "../chat/AiSettingsSection.js";
@@ -97,7 +97,7 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
     <VStack gap={0} data-testid="agent-settings">
       {/* Elijá, 24.12.2026 („unübersichtlich“): was sofort gilt, steht oben; Regeln und Budget stehen mit ihrem „Save“ in einer Gruppe. */}
       <Group>
-        <Row label="Planner model" hint="A small, cheap model is enough: it only turns your input into a plan.">
+        <Row label="Planner model" hint="A small, cheap model is enough.">
           <Selector label="Planner model" isLabelHidden width={240} value={main.model ? config.rowRef(main.model) : SAME}
             options={[{ value: SAME, label: "Same as chat" }, ...models.map((m) => ({ value: m.ref, label: m.ref, icon: <ModelLogo model={m.ref} fallback={<Icon name="model" size={16} />} /> }))]}
             onChange={(v) => void (v === SAME ? save({}, ["model"]) : save({ model: v }))} />
@@ -106,11 +106,11 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
           <BasedPicker label="What the main agent may do alone" brief value={main.permissions.mode} onChange={(v) => void save({ mode: v as PermissionMode })}
             options={PERMISSIONS.map((p) => ({ id: p.mode, label: p.name, description: p.desc }))} />
         </Row>
-        <Row label="Check in on its own" hint="It looks at your mail, calendar and tasks and writes in your conversation only when something needs you. It changes nothing.">
+        <Row label="Check in on its own" hint="Reads your mail, calendar and tasks and writes to you only when something needs you. Changes nothing.">
           <Switch label="Check in on its own" isLabelHidden value={checks.enabled} onChange={(enabled) => check({ enabled })} />
         </Row>
         {checks.enabled ? (
-          <Row label="How often" hint="It asks the model only if something is new since the last time.">
+          <Row label="How often">
             <HStack gap={2} vAlign="center">
               <BasedPicker label="How often" brief value={String(checks.everyHours)} onChange={(v) => check({ everyHours: Number(v) })}
                 options={[...new Set([...CHECK_IN_HOURS, checks.everyHours])].sort((a, b) => a - b).map((h) => ({ id: String(h), label: h === 1 ? "Every hour" : `Every ${h} hours` }))} />
@@ -131,8 +131,9 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
       <Group>
         <TextArea label="Rules" width="100%" rows={4} value={rules} onChange={typed("rules")}
           placeholder={"allow based.create_page\nask based.spawn_agent\ndeny based.*(path:Private/**)"}
-          description={parsed.errors.length > 0 ? `Can't read: ${parsed.errors.join(" · ")}` : "One rule per line: allow, ask or deny, then a tool like based.spawn_agent (based.* for all), optionally with (pattern). (path:Projects/**) matches pages by their place: titles from the top, ** for any depth, Private/ or a teamspace name in front. Deny wins over ask, ask over allow. The rules apply to the chat too."} />
-        <Row label="This month" hint={level === "exhausted" ? "Budget used up: new agents and scheduled runs need your OK." : level === "warning" ? "Over 80 % of the budget." : "API costs of the main agent and its sub-agents."}>
+          description={parsed.errors.length > 0 ? `Can't read: ${parsed.errors.join(" · ")}` : "One per line: allow, ask or deny, then a tool. Deny wins. They apply to the chat too."}
+          labelTooltip="based.* means every tool. (path:Projects/**) matches pages by their place: titles from the top, ** for any depth, Private/ or a teamspace name in front." />
+        <Row label="This month" hint={level === "exhausted" ? "Budget used up: new agents and scheduled runs need your OK." : level === "warning" ? "Over 80 % of the budget." : "API costs only, subscriptions are not counted"}>
           <Text type="code" color="secondary" data-testid="agent-spent">{`${formatEUR(snap.spentEUR)}${main.monthlyBudgetEUR !== undefined ? ` of ${formatEUR(main.monthlyBudgetEUR)}` : ""}`}</Text>
         </Row>
         <HStack gap={3} wrap="wrap">
@@ -140,7 +141,6 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
           <BasedField label="Without asking, per task (€)" value={perTask} onChange={typed("perTask")} inputMode="decimal" placeholder="No limit" {...wrong(amounts.perTask, "0.50")} />
           <BasedField label="€ per US dollar" value={rate} onChange={typed("rate")} inputMode="decimal" placeholder="0.92" {...wrongRate} />
         </HStack>
-        <Text type="supporting" color="secondary">Providers bill in dollars; Based converts with this rate. Subscriptions used through a CLI are not counted in euros.</Text>
         <HStack gap={3} vAlign="center" className="settings-save">
           <Button variant="primary" label="Save" isDisabled={parsed.errors.length > 0 || unreadable} onClick={() => {
             const changed = (Object.keys(edits) as Field[]).filter((f) => open(f) && !edits[f]!.saved && !same(f, edits[f]!.text, now[f]));
@@ -176,10 +176,10 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
 
       <Group>
         <strong className="settings-subhead">Schedules</strong>
-        <Text type="supporting" color="secondary" data-testid="schedules-where">{scheduleHint(serverRuns)}</Text>
-        {snap.schedules.length === 0 ? <Text type="supporting" color="secondary">None yet — ask the main agent, e.g. “daily brief every morning at 6:30”.</Text> : null}
+        {snap.schedules.length === 0 ? <Text type="supporting" color="secondary">Ask the main agent, e.g. “daily brief every morning at 6:30”.</Text> : null}
+        {serverRuns === "server" ? null : <Text type="supporting" color="secondary" data-testid="schedules-where">{scheduleHint(serverRuns)}</Text>}
         {snap.schedules.map((s) => (
-          <Row key={s.id} label={s.name} hint={`${s.data.when}${s.data.nextAt !== undefined ? ` · next ${formatFire(toMs(s.data.nextAt), Date.now())}` : " · no next time"}`}>
+          <Row key={s.id} label={s.name} hint={`${scheduleInWords(s.data.when)}${s.data.nextAt !== undefined ? ` · next ${formatFire(toMs(s.data.nextAt), Date.now())}` : " · no next time"}`}>
             <HStack gap={2} vAlign="center">
               <Switch label="On" isLabelHidden value={s.data.enabled} onChange={(on) => void client.agents({ op: "updateSchedule", id: s.id, patch: { enabled: on } })} />
               <Button variant="ghost" label="Delete" onClick={() => void runUndoable(client, { op: "agents", q: { op: "deleteSchedule", id: s.id } }, `Removed ${s.name}`)} />

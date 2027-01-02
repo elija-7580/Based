@@ -8,6 +8,9 @@ import type { ReactNode } from "react";
 import { Icon, type IconName } from "../../icons.js";
 import "./settings.css";
 
+/** Stände der Synchronisierung, die jemand sehen muss; alle anderen bleiben still. */
+export const SYNC_PROBLEM: ReadonlySet<string> = new Set(["error", "offline", "memory"]);
+
 /** Gruppen einer Seite, die ohne Überschriften auskommen (Overview), mit dem Abstand der Abschnitte. */
 export const Groups = ({ children }: { children: ReactNode }) => <VStack gap={6}>{children}</VStack>;
 

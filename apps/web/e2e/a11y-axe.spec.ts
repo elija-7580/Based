@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { quiet } from "./crawl-tools.js";
+import { quiet, still } from "./crawl-tools.js";
 import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
 
 // BSD-304 Teil 4: axe-core (MPL-2.0) prüft auf den Hauptscreens hell und dunkel Rollen, Namen, ARIA-Beziehungen und
@@ -16,11 +16,11 @@ const KNOWN: { why: string; match: (screen: string, rule: string, target: string
 
 async function scan(page: Page, name: string): Promise<string[]> {
   // Messen erst im Ruhezustand: Maus weg (sonst blendet ein Tooltip ein), kein Tooltip mehr sichtbar, keine laufende
-  // Animation und kein Übergang – sonst misst axe Zwischenfarben (WebKit: .nf-tip mitten im Einblenden).
+  // Animation und kein Übergang, auch gezeichnet – sonst misst axe Zwischenfarben (WebKit: .nf-tip mitten im Einblenden).
   await page.mouse.move(1, 1);
   await expect(page.locator(".nf-tip")).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
   await page.waitForTimeout(100);
+  await still(page);
   const res = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   return res.violations.flatMap((v) => v.nodes
     .filter((n) => !KNOWN.some((k) => k.match(name, v.id, n.target.join(" "))))
@@ -52,7 +52,7 @@ for (const theme of ["light", "dark"] as const) {
     await go("#page-" + db, ".dbui-table");
     await expect(page.locator(".dbui-table").first()).toBeVisible();
     found.push(...await scan(page, "database"));
-    for (const [n, h, shown] of [["library", "#library", "[data-testid=library]"], ["trash", "#trash", ":is([data-testid=trash-hint], [data-testid=trash-empty])"], ["chat", "#chat", "[data-testid=chat-page]"], ["settings", "#prefs-appearance", "[data-testid=settings-page]"]] as const) {
+    for (const [n, h, shown] of [["library", "#library", "[data-testid=library]"], ["trash", "#trash", ":is(.trash-list, [data-testid=trash-hint], [data-testid=trash-empty])"], ["chat", "#chat", "[data-testid=chat-page]"], ["settings", "#prefs-appearance", "[data-testid=settings-page]"]] as const) {
       await go(h, shown);
       found.push(...await scan(page, n));
     }

@@ -137,9 +137,8 @@ function FileDialog({ client, file, suggestion, close }: Props & { close: (path?
         </div>
         <BasedField label="File name" value={name} onChange={setName} required {...(invalid ? { error: "Enter a valid file name without slashes." } : {})} />
       </> : null}
-      {changed ? <span role="alert" className="t-desc">The server changed. Reopen this dialog to continue.</span> : computer && !folder && children?.length === 0 ? <span className="t-desc">Choose an iCloud Drive, Google Drive or other folder on your Mac in Settings → Sync &amp; server.</span> : null}
+      {changed ? <span role="alert" className="t-desc">The server changed. Reopen this dialog to continue.</span> : computer && !folder && children?.length === 0 ? <span className="t-desc">Approve a folder in Settings → Sync &amp; server first.</span> : null}
       <strong>{display} / {filename}</strong>
-      <span className="t-desc">The original stays on its Based page.</span>
       {error ? <div role="alert" className="capture-tools"><span className="t-desc">{error}</span><BasedButton label="Reload folder" variant="ghost" onClick={() => retry(attempt + 1)} /></div> : null}
     </div>
   </BasedDialog>;

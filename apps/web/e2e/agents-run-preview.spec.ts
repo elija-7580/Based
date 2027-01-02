@@ -70,3 +70,23 @@ test("Agents: eingereihter Lauf nennt den Grund, Freigabe heißt Allow und Deny,
   await page.getByRole("button", { name: "Open “Briefing 22 December”" }).click();
   await expect(page).toHaveURL(new RegExp(`#page-${pageID}`, "i"));
 });
+
+test("Agents: „Failed“ steht auch hinter einem langen Titel ganz da, gekürzt wird der Titel", async ({ page }) => {
+  await open(page);
+  await page.evaluate(async () => {
+    const c = (globalThis as unknown as { __basedTasks: { runtime: { client: Client } } }).__basedTasks.runtime.client;
+    for (const title of ["Ask the neighbours", "Paint the kitchen shelf before the weekend, then look after the garden and the balcony"]) await c.agents({ op: "createRun", data: {
+      kind: "subagent", status: "failed", agentID: "00000000-0000-4000-8000-0000000a6e17", title, instructions: title, result: "The model did not answer.",
+    } });
+  });
+  const rows = page.locator(".agents-groups [data-status=failed]");
+  await expect(rows).toHaveCount(2);
+  for (const width of [1280, 1000]) {
+    await page.setViewportSize({ width, height: 820 });
+    const cut = await rows.evaluateAll((all) => all.map((el) => {
+      const word = el.querySelector(".based-row-desc")!, w = word.getBoundingClientRect(), line = el.querySelector(".based-fit")!.getBoundingClientRect();
+      return { text: word.textContent, shown: getComputedStyle(word).visibility, whole: word.scrollWidth <= word.clientWidth && w.right <= line.right + 1 && w.bottom <= line.bottom + 1 };
+    }));
+    expect(cut, `${width} px`).toEqual(Array(2).fill({ text: "Failed", shown: "visible", whole: true }));
+  }
+});

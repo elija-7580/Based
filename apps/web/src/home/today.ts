@@ -60,3 +60,24 @@ export function todayList(source: HomeList, notifications: AgentSnapshot["notifi
   const items = groups.flatMap(g => g.items);
   return { groups, items, waiting: items.filter(item => item.group === "needs" || item.group === "overdue").length };
 }
+
+export const hasFailed = (item: HomeItem) => item.card?.state === "failed";
+
+/**
+ * Daily Home shows only the schedule on the right. Mail drafts and failed runs need an action too, so they follow the
+ * decisions in "Needs you" instead of leaving the page with their groups. Every item keeps its own `group`.
+ */
+export function dailyNeeds(list: HomeList): HomeList {
+  const waits = (item: HomeItem) => item.key === MAIL_REVIEW || hasFailed(item);
+  const moved = list.items.filter((item) => item.group !== "needs" && waits(item))
+    .sort((a, b) => Number(b.key === MAIL_REVIEW) - Number(a.key === MAIL_REVIEW));
+  if (!moved.length) return list;
+  const asks = list.groups.find((g) => g.id === "needs");
+  const rest = list.groups.flatMap((g) => {
+    if (g === asks) return [];
+    const items = g.items.filter((item) => !moved.includes(item));
+    return items.length ? [{ ...g, items }] : [];
+  });
+  const groups = [{ id: "needs" as const, label: HOME_GROUP_LABEL.needs, ...asks, items: [...asks?.items ?? [], ...moved] }, ...rest];
+  return { groups, items: groups.flatMap((g) => g.items), waiting: list.waiting + moved.length };
+}

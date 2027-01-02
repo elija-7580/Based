@@ -6,8 +6,9 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 
-const device = vi.hoisted(() => ({ opts: undefined as CaptureOptions | undefined, lost: undefined as (() => void) | undefined, stop: vi.fn() }));
+const device = vi.hoisted(() => ({ opts: undefined as CaptureOptions | undefined, lost: undefined as (() => void) | undefined, stop: vi.fn(), refuse: false }));
 vi.mock("../meeting/capture.js", () => ({ startBrowserCapture: async (opts: CaptureOptions) => {
+  if (device.refuse) throw new Error("denied");
   device.opts = opts;
   return { roles: ["microphone"], pause() {}, resume() {}, elapsed: () => 3, stop: device.stop };
 } }));
@@ -35,5 +36,19 @@ it("warns when the recording is only in memory, and saves what it has when the m
   await vi.waitFor(() => expect(onSaved).toHaveBeenCalledWith("page"));
   expect(showNotice).toHaveBeenCalledWith("The microphone was disconnected, so the recording stopped.");
   expect(saved.prepare.mock.calls[0]![1]).toMatchObject({ duration: 3 });
+  root.unmount();
+});
+
+it("offers to try again when the microphone was refused", async () => {
+  device.refuse = true;
+  const root = createRoot(document.body.appendChild(document.createElement("main")));
+  flushSync(() => root.render(<VoiceNote client={{} as never} enabled recover={false} onSaved={() => undefined} />));
+  toggleVoiceNote();
+  await vi.waitFor(() => expect(document.body.textContent).toContain("Microphone unavailable"));
+  device.refuse = false;
+  device.opts = undefined;
+  [...document.querySelectorAll("button")].find((b) => b.textContent === "Try again")!.click();
+  await vi.waitFor(() => expect(device.opts).toBeDefined());
+  await vi.waitFor(() => expect(document.body.textContent).not.toContain("Microphone unavailable"));
   root.unmount();
 });

@@ -88,8 +88,9 @@ export interface Choice { id: string; label: string }
 const searchText = (s: string) => s.toLowerCase().replace(/[_/\s]+/g, " ").trim();
 
 /** Keep the short picker for common choices. Large lists get an inline, searchable object chooser. */
-export function EventChoice({ label, selected, items, pick }: {
+export function EventChoice({ label, selected, items, pick, usual = "", none }: {
   label: string; selected: string; items: Choice[]; pick: (id: string) => void;
+  /** Steht der übliche Wert (`usual`) da, zeigt die Pille nur diesen Text. */ usual?: string; none?: string | undefined;
 }) {
   const [search, setSearch] = useState<string>();
   const q = searchText(search ?? "");
@@ -100,7 +101,7 @@ export function EventChoice({ label, selected, items, pick }: {
     { id: "__search__", label: "Find " + label.toLowerCase() + "…" },
   ];
   return <>
-    <BasedPicker label={label} options={options} value={selected} onChange={(id) => {
+    <BasedPicker label={label} options={options} value={selected} {...(none ? { defaultValue: usual, emptyLabel: none } : {})} onChange={(id) => {
       if (id === "__search__") setSearch("");
       else { setSearch(undefined); pick(id); }
     }} />
@@ -173,11 +174,11 @@ export function EventTiming({ time, change, onEditing }: {
     </div>
     <div className="event-strip">
       <BasedCheck label="All day" checked={time.allDay} onChange={() => patch(toggleAllDay(time))} />
-      <BasedPicker label="Duration" options={options} value={duration ? String(duration) : ""} onChange={(id) => {
+      <BasedPicker label="Duration" brief options={options} value={duration ? String(duration) : ""} onChange={(id) => {
         if (id === "custom") edit("");
         else if (id) patch(applyDuration(time, Number(id)));
       }} />
-      {!time.allDay ? <EventChoice label="Time zone" selected={time.zone} items={zones}
+      {!time.allDay ? <EventChoice label="Time zone" selected={time.zone} items={zones} usual={deviceZone()} none="Time zone"
         pick={(zone) => shift({ zone })} /> : null}
     </div>
     {custom !== undefined ? <div className="event-find">

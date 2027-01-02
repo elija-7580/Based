@@ -49,7 +49,7 @@ it("never prompts a limited run on a server that does not know about it", async 
   } as unknown as CodexChatBackend;
   const engine = new CodexChatEngine({ backend, sessions: new Map(), level: "auto", run: { id: "r", personal: false } });
   const ask = async () => { for await (const event of engine.run({ system: "", prompt: "Look" }, new AbortController().signal)) if (event.type === "failed") throw new Error(event.message); };
-  await expect(ask()).rejects.toThrow("this server is too old");
+  await expect(ask()).rejects.toThrow("too old to limit what it may use");
   expect(created).toMatchObject([{ run: { id: "r", personal: false } }]);
   expect([closed, prompts]).toEqual([["s1"], []]);
 });

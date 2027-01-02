@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { dayText, type DayForm } from "../src/home/index.js";
 
 const FORMS: Record<DayForm, Intl.DateTimeFormatOptions> = {
-  weekday: { weekday: "short" }, day: { day: "numeric", month: "short" },
+  weekday: { weekday: "short" }, day: { day: "numeric", month: "short" }, dayYear: { day: "numeric", month: "short", year: "numeric" },
   weekdayDay: { weekday: "short", day: "numeric", month: "short" }, long: { weekday: "long", day: "numeric", month: "long" },
 };
 const zone = process.env.TZ;
@@ -16,9 +16,9 @@ describe("dayText", () => {
       process.env.TZ = tz;
       for (const at of [Date.UTC(2026, 11, 25, 23, 30), Date.UTC(2026, 2, 29, 0, 30), Date.UTC(2024, 1, 29, 11), 0])
         for (const form of Object.keys(FORMS) as DayForm[])
-          expect(dayText(at, form), `${tz} ${at} ${form}`).toBe(new Date(at).toLocaleDateString("en-GB", FORMS[form]));
+          expect(dayText(at, form), `${tz} ${at} ${form}`).toBe(new Date(at).toLocaleDateString("en-US", FORMS[form]));
     }
-    expect(dayText(NaN, "day")).toBe(new Date(NaN).toLocaleDateString("en-GB"));
+    expect(dayText(NaN, "day")).toBe(new Date(NaN).toLocaleDateString("en-US"));
   });
 
   it("baut je Form nur einen Formatierer", () => {

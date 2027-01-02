@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 test("Shell mit Seitenleiste und Home", { tag: "@smoke" }, async ({ page }) => {
   await expect(page.getByTestId("based-root")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(/Good (morning|afternoon|evening|night)/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Home");
   await expect(page.getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("treeitem", { name: "Welcome to Based" })).toBeVisible();
   await page.getByRole("treeitem", { name: "Welcome to Based" }).click();
@@ -23,7 +23,7 @@ test("Shell mit Seitenleiste und Home", { tag: "@smoke" }, async ({ page }) => {
 
 // Codex-Review F25: Home bietet keine Wahl an, die beim Senden nicht mitgeht (früher Demo-Knöpfe „Compute“ u. a.)
 test("Composer zeigt nur Wahlen, die etwas bewirken", { tag: "@smoke" }, async ({ page }) => {
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(/Good (morning|afternoon|evening|night)/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Home");
   await expect(page.getByRole("button", { name: /Compute:/ })).toHaveCount(0);
 });
 

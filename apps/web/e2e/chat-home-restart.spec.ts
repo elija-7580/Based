@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { expect, test, type Page } from "@playwright/test";
-import { areaMore } from "./area-more.js";
 import { inWorkspace } from "./persistent-workspace.js";
 
 type Hooks = {
@@ -29,7 +28,6 @@ test("Daily Home keeps its split and main draft across a browser restart", async
   await inWorkspace(playwright[browserName], baseURL!, async page => {
     await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
     await ready(page);
-    await areaMore(page, /Use Daily Home/);
     await page.waitForFunction(() => "__basedTasks" in globalThis);
     await page.evaluate(async () => {
       const { __basedTasks, __based } = globalThis as unknown as Hooks;

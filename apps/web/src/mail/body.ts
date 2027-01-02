@@ -206,15 +206,17 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 /** „Dec 3“ bzw. „Dec 3, 2026“. Von Hand statt `toLocaleDateString`: das baut je Aufruf einen Formatierer, und die Liste fragt für jede Unterhaltung. */
 const shortDate = (d: Date, year: boolean) => `${MONTHS[d.getMonth()]!.slice(0, 3)} ${d.getDate()}${year ? `, ${d.getFullYear()}` : ""}`;
 
-/** Zeit in der Liste: heute die Uhrzeit, sonst „Dec 3“, außerhalb des laufenden Jahres mit Jahr. */
+const DAY_MS = 86_400_000;
+const YEAR_AFTER_DAYS = 180;
+/** Zeit in der Liste: heute die Uhrzeit, sonst „Dec 3“; das Jahr nur, wenn die Mail aus einem anderen und länger her ist. */
 export function listTime(ms: number, now = new Date()): string {
   const d = new Date(ms);
   if (Number.isNaN(d.getTime())) return "";
   if (sameDay(d, now)) return clock(d);
-  return shortDate(d, d.getFullYear() !== now.getFullYear());
+  const old = Math.abs(now.getTime() - d.getTime()) > YEAR_AFTER_DAYS * DAY_MS;
+  return shortDate(d, old && d.getFullYear() !== now.getFullYear());
 }
 
-const DAY_MS = 86_400_000;
 const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
 /**

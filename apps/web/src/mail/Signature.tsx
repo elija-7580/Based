@@ -38,6 +38,7 @@ export function SignatureFrame({ html, title, testID }: { html: string; title: s
   return <iframe className="mail-signature-frame" data-testid={testID} title={title} sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" srcDoc={doc} />;
 }
 
+/** Für die iPhone-App; im Browser sagt die Wahl „Default“ dasselbe. */
 export const slotHint = (slot: SignatureSlot) => (slot === "signature" ? "New messages and fallback" : "Overrides the default");
 
 type Kind = "plain" | "html";
@@ -91,7 +92,7 @@ export function useSignatureForm(account: MailAccount, store: MailStore, onClose
       setBusy(false);
     }
   };
-  const note = !empty ? undefined : slot !== "signature" ? "Leave blank to use the default." : current ? "Save to remove the signature. Reply and forward signatures stay unchanged." : kind === "html" ? "No signature yet. Paste HTML to preview it." : "No signature yet.";
+  const note = !empty ? undefined : slot !== "signature" ? "Leave blank to use the default." : current ? "Save to remove this signature." : undefined;
   return { slot, setSlot, kind, text, html, at, edit, busy, error, empty, note, save, changed: Object.keys(edits).length > 0 };
 }
 
@@ -114,17 +115,14 @@ function SignatureForm({ account, store, onClose }: { account: MailAccount; stor
   return (
     <div ref={form} className="mail-form" data-testid="mail-signature-form" onKeyDown={onKey}>
       <div className="mail-form-fields">
-        <BasedPicker label="Use for" value={slot} options={SIGNATURE_CONTEXTS.map(context => ({ ...context,
-          description: slotHint(context.id),
-        }))} onChange={id => setSlot(id as SignatureSlot)} />
+        <BasedPicker label="Use for" value={slot} options={SIGNATURE_CONTEXTS} onChange={id => setSlot(id as SignatureSlot)} />
         <div className="mail-signature-kind"><BasedSwitcher label="Signature format" items={KINDS} value={kind} onChange={(k) => { edit({ kind: k as Kind }); }} disabled={busy} testID="mail-signature-kind" /></div>
         {kind === "plain" ? (
           <BasedTextArea label="Signature" value={text} onChange={(v) => { edit({ text: v }); }} rows={5} placeholder={"Your name\nCompany · example.com"} disabled={busy} autoFocus />
         ) : (
           <>
             <div className="mail-signature-code">
-              <BasedTextArea label="HTML code" value={html} onChange={(v) => { edit({ html: v }); }} rows={5} placeholder={"<table>…</table>"} disabled={busy} autoFocus
-                hint="Recipients see this HTML. A plain-text version is created automatically." />
+              <BasedTextArea label="HTML code" value={html} onChange={(v) => { edit({ html: v }); }} rows={5} placeholder={"<table>…</table>"} disabled={busy} autoFocus />
             </div>
             {empty ? null : (
               <div className="mail-signature-preview" role="group" aria-label="Preview">

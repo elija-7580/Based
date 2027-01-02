@@ -223,6 +223,6 @@ it("gives the owner's app such a run only if it leaves personal connections out"
   const run = server.createRun({ ...RUN, planID: plan }).id, own = server.createRun(RUN).id;
   const claim = async (id: string, more: object = {}) => (await post(app.url + "/agents/v1/runs/claim", { run: id, attempt: "0.0", owner: "app", ...more })).body;
   expect(await claim(run)).toEqual({ granted: false, reason: APP_TOO_OLD });
-  expect(await claim(run, { limits: true })).toEqual({ granted: true, personal: false, reads: true });
+  expect(await claim(run, { limits: true })).toEqual({ granted: true, personal: false, computes: false, reads: true });
   expect(await claim(own, { limits: true })).toEqual({ granted: true, reads: true });
 });

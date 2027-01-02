@@ -46,7 +46,7 @@ test("⌥-Klick öffnet daneben; jede Hälfte hat ihren Verlauf; Leisten wirken 
 
   // die Icon-Leiste navigiert die aktive (rechte) Hälfte; links bleibt die Seite stehen
   await page.getByTestId("rail").getByRole("button", { name: "Library" }).click();
-  await expect(pane(page, "right").getByRole("heading", { name: "Library" })).toBeVisible();
+  await expect(pane(page, "right").getByRole("heading", { name: "Pages" })).toBeVisible();
   await expect(pane(page, "left").getByLabel("Page title")).toHaveValue("Alpha");
   await expect(page).toHaveURL(/#library$/);
 
@@ -119,16 +119,14 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("Library in der halben Fläche: der Name bekommt den Platz, Art und Ort fallen weg", async ({ page }) => {
+test("Library in der halben Fläche: der Name bekommt den Platz", async ({ page }) => {
   await page.setViewportSize({ width: 1728, height: 1000 });
   await page.goto("/#library");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   const row = page.locator(".lib-list .lib-row").first();
-  await expect(row.locator(".lib-kind")).toBeVisible();
+  await expect(row.locator(".lib-date")).toBeVisible();
   await page.getByTestId("rail").getByRole("button", { name: "Calendar" }).click({ modifiers: ["Alt"] });
   await expect(page.getByTestId("split")).toBeVisible();
-  await expect(row.locator(".lib-kind")).toBeHidden();
-  await expect(row.locator(".lib-location")).toBeHidden();
   // der Name nutzt mehr als die Hälfte der Zeile und ragt nicht hinaus
   const r = (await row.boundingBox())!;
   const title = (await row.locator(".lib-title").boundingBox())!;
@@ -220,7 +218,7 @@ test("Escape returns to Split view after keyboard navigation on Home, Library an
     await page.evaluate(route => { location.hash = route; }, hash);
     const trigger = page.getByRole("button", { name: "Split view", exact: true });
     await expect(page.getByTestId("area-topbar")).toContainText(
-      hash === "home" ? "Home" : hash === "library" ? "Library" : "People",
+      hash === "home" ? "Home" : hash === "library" ? "Pages" : "People",
     );
     await trigger.press("Enter");
     await expect(trigger).toHaveAttribute("aria-expanded", "true");

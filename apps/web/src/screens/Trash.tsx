@@ -12,6 +12,7 @@ import { emptyTrashItems, trashItems } from "../shell/trashItems.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import type { TrashedProject } from "@based/brain";
 import type { ShellState, StoreClient } from "../worker/client.js";
+import "./trash.css";
 
 /** So nah (px) liegt der zweite Klick eines Doppelklicks am ersten. */
 const SAME_SPOT = 24;
@@ -41,6 +42,8 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
   // BSD-505: „Delete forever“ an einer Zeile fragt in der Zeile nach (wie „Empty Trash“) – ein Klick löscht nichts.
   const [asking, setAsking] = useState<string | undefined>();
   const forever = mayDeleteForever();
+  // Nur wer hier weniger darf, braucht einen Satz dazu.
+  const hint = guestKeepsTrash() ? guestTrashHint(forever) : forever ? undefined : `${what} stay here until the owner deletes them.`;
   // Nach „alles löschen“ liegen hier Tausende Seiten; alle als Zeilen zu zeichnen machte jeden Klick träge.
   // Erst eine Seite voll, auf Wunsch mehr. „Empty Trash“ gilt immer für alle.
   const [shown, setShown] = useState(PAGE);
@@ -48,15 +51,21 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
   const [emptying, setEmptying] = useState<number | undefined>();
   // Kommt eine Seite zurück, rückt eine andere unter den Zeiger: der zweite Klick eines Doppelklicks holte auch sie zurück
   // oder öffnete sie. Bis sie da ist und einen Moment danach zählt an derselben Stelle kein Klick (Tasten haben immer 0, 0).
-  const last = useRef({ x: 0, y: 0 }), calm = useRef({ until: 0, x: 0, y: 0 });
+  const last = useRef({ x: 0, y: 0 }), calm = useRef({ until: 0, x: 0, y: 0 }), turns = useRef(0);
   const again = (e: MouseEvent) => {
     const c = calm.current;
-    if (performance.now() < c.until && Math.hypot(e.clientX - c.x, e.clientY - c.y) < SAME_SPOT) { e.preventDefault(); e.stopPropagation(); }
-    else last.current = { x: e.clientX, y: e.clientY };
+    // Ein Druck auf Enter hat keine Stelle; Safari nennt trotzdem die Mitte des Knopfes.
+    const at = e.detail === 0 ? { x: 0, y: 0 } : { x: e.clientX, y: e.clientY };
+    if (performance.now() >= c.until || Math.hypot(at.x - c.x, at.y - c.y) >= SAME_SPOT) { last.current = at; return; }
+    e.preventDefault();
+    e.stopPropagation();
+    // Eine gehaltene Taste drückt weiter: Die Ruhe endet erst, wenn sie losgelassen ist.
+    calm.current = { ...c, until: Math.max(c.until, performance.now() + ASK_SETTLE_MS) };
   };
   const restoreRow = (id: string) => {
-    const mine = calm.current = { until: Infinity, ...last.current };
-    void restore([id]).finally(() => { mine.until = performance.now() + ASK_SETTLE_MS; });
+    calm.current = { until: Infinity, ...last.current };
+    const turn = ++turns.current;
+    void restore([id]).finally(() => { if (turn === turns.current) calm.current = { ...calm.current, until: performance.now() + ASK_SETTLE_MS }; });
   };
   const batch = useBatchSelection(entries.slice(0, shown).map(e => e.id));
   const restore = async (picked: string[], undo = false) => {
@@ -89,7 +98,7 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
   return (
     <div className="content">
       <div className="column">
-        <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="trash-count">{items.length.toLocaleString("en-US")} {kind(items.length)}</p>}>
+        <AreaActions>
           {emptying !== undefined ? (
             <span className="t-desc" role="status" data-testid="trash-emptying">Deleting {emptying} {kind(emptying)} forever…</span>
           ) : items.length && forever && !query ? (
@@ -100,11 +109,11 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
             )
           ) : null}
         </AreaActions>
-        <p className="t-desc trash-hint" data-testid="trash-hint">{guestKeepsTrash() ? guestTrashHint(forever) : forever ? `${what} stay here until you delete them forever.` : `${what} stay here until the owner deletes them.`}</p>
+        {hint ? <p className="t-desc trash-hint" data-testid="trash-hint">{hint}</p> : null}
         {error && <p role="alert">Couldn’t update Trash. Try again.</p>}
         {!!restored.length && <section role="status">Restored {restored.length} <BasedButton label="Undo" onClick={() => void restore(restored, true)} /></section>}
         {!!items.length && <section className="trash-head" aria-label="Trash filters">
-          <BasedField label="Search Trash" inputRef={search} type="search" value={query} onChange={value => {
+          <BasedField label="Search Trash" labelHidden placeholder="Search Trash" inputRef={search} type="search" value={query} onChange={value => {
             setConfirm(undefined);
             setAsking(undefined);
             setQuery(value);
@@ -115,34 +124,30 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
         </section>}
         {!entries.length && items.length ? (
           <div role="status">
-            <BasedEmpty icon={<Icon name="search" />} title="No results in Trash" description="Try a different name or clear the search."
+            <BasedEmpty icon={<Icon name="search" />} title="No results in Trash"
               action={{ label: "Clear search", onClick: () => { setQuery(""); search.current?.focus(); } }} />
           </div>
         ) : entries.length === 0 ? (
-          <BasedEmpty icon={<Icon name="trash" />} title="The Trash is empty" description="Deleted pages wait here, so nothing is lost by accident." testID="trash-empty" />
+          <BasedEmpty icon={<Icon name="trash" />} title="The Trash is empty" {...(hint ? {} : { description: "Deleted pages stay here until you delete them forever." })} testID="trash-empty" />
         ) : (
-          <ul data-batch-list="" onClickCapture={again} className="group" aria-label={projects.length ? "Pages and projects in Trash" : "Pages in Trash"}>
+          <ul data-batch-list="" onClickCapture={again} className="group trash-list" aria-label={projects.length ? "Pages and projects in Trash" : "Pages in Trash"}>
             {entries.slice(0, shown).map((e) => {
               const title = nameOf(e.id), project = isProject(e.id);
               return (
                 <li {...(!asking && batch.row(e.id))} data-object={(project ? "project:" : "page:") + e.id} key={e.id} className="row" aria-label={title}>
-                  {batch.check(e.id, title)}
-                  <span className="tile"><Icon name={project ? "folder" : "page"} /></span>
-                  {project ? <span className="grow">
+                  <span className="trash-icon" {...(project ? { role: "img", "aria-label": "Project" } : { "aria-hidden": true })}><Icon name={project ? "folder" : "page"} size={18} /></span>
+                  {project ? <span className="grow trash-name"><strong>{title}</strong></span> : <button type="button" className="grow link-button trash-name" onClick={() => onOpenPage(e.id)}>
                     <strong>{title}</strong>
-                    <span className="t-desc" style={{ display: "block" }}>Project · deleted {relative(fromSwift(e.trashedAt))}</span>
-                  </span> : <button type="button" className="grow link-button" onClick={() => onOpenPage(e.id)}>
-                    <strong>{title}</strong>
-                    <span className="t-desc" style={{ display: "block" }}>{e.from ? `in ${e.from} · ` : ""}deleted {relative(fromSwift(e.trashedAt))}</span>
+                    {e.from ? <span className="t-desc">in {e.from}</span> : null}
                   </button>}
+                  {batch.check(e.id, title)}
+                  {forever && asking !== e.id ? <span className="trash-rare"><BasedButton label="Delete forever" variant="ghost" onClick={() => setAsking(e.id)} /></span> : null}
+                  <span className="t-meta trash-date"><span className="sr-only">Deleted </span>{relative(fromSwift(e.trashedAt))}</span>
                   {asking === e.id ? (
                     <BasedAsk label="Delete forever" ariaLabel={`Delete “${title}” forever`} onCancel={() => setAsking(undefined)}
                       onConfirm={() => { setAsking(undefined); void (project ? client.agents({ op: "deleteProjectForever", id: e.id }) : client.command({ op: "deleteForever", ids: [e.id], trashedOnly: true })).catch(() => setError(true)); }} />
                   ) : (
-                    <>
-                      <BasedButton label="Restore" icon={<Icon name="restore" size={16} />} onClick={() => restoreRow(e.id)} />
-                      {forever ? <BasedButton label="Delete forever" variant="ghost" onClick={() => setAsking(e.id)} /> : null}
-                    </>
+                    <BasedButton label="Restore" icon={<Icon name="restore" size={16} />} onClick={() => restoreRow(e.id)} />
                   )}
                 </li>
               );
@@ -151,7 +156,7 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
         )}
         {entries.length > shown ? (
           <p className="t-desc trash-more" data-testid="trash-more">
-            {entries.length - shown} more in Trash.{" "}
+            {entries.length - shown} more in Trash{" "}
             <BasedButton label="Show more" variant="ghost" onClick={() => setShown((n) => n + PAGE * 5)} />
           </p>
         ) : null}

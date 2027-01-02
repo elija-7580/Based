@@ -82,7 +82,7 @@ describe("Regeln für alle im Hauptthread", () => {
 });
 
 it("fasst zusammen, was gilt", () => {
-  expect(policySummary(undefined)).toContain("No rules yet");
+  expect(policySummary(undefined)).toBe("No rules. Each person decides.");
   expect(policySummary({ v: 1, askBeforeChanges: true, groups: { mail: "ask", delete: "deny" }, rules: "deny based.create_page" }))
     .toBe("Blocked: Delete. Always asked: Every change, Send messages. 1 more rule for single tools.");
 });

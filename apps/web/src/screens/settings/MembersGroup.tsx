@@ -12,17 +12,17 @@ import { dueDay, removeMemberTwoFactor } from "../../shell/twoFactor.js";
 import type { SyncConfig } from "../../worker/protocol.js";
 import { EndMember } from "./EndMember.js";
 import { RequireTwoFactor } from "./RequireTwoFactor.js";
-import { Lines, Note, Row, Snippet } from "./parts.js";
+import { Lines, Row, Snippet } from "./parts.js";
 import { CopyFailed } from "./SignInSecurity.js";
 
 const message = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** Zweite Zeile eines Mitglieds: Adresse, Rolle, und was es gerade erreicht. */
+/** Zweite Zeile eines Mitglieds: Adresse, Rolle, und nur, was vom Üblichen abweicht. */
 export function memberLine(m: Member, self = false, now = Date.now()): string {
-  const access = m.role === "admin" ? "" : m.pages ? ` · ${plural(m.pages, "page", "pages")} shared` : " · nothing shared yet";
-  const devices = m.signedIn ? ` · signed in on ${plural(m.signedIn, "device", "devices")}` : " · not signed in";
-  const how = m.companyOnly ? " · company sign-in" : m.twoFactor ? " · two-step sign-in"
+  const access = m.role === "admin" ? "" : m.pages ? ` · ${plural(m.pages, "page", "pages")} shared` : "";
+  const devices = m.signedIn ? "" : " · not signed in";
+  const how = m.companyOnly ? "" : m.twoFactor ? ""
     : m.twoFactorDue ? (m.twoFactorDue > now ? ` · has until ${dueDay(m.twoFactorDue)} to set up two-step sign-in` : " · sets up two-step sign-in at the next sign-in") : "";
   return `${m.login} · ${ROLE_LABEL[m.role]}${self ? " · you" : ""}${access}${devices}${how}${m.codeBy ? ` · code from ${m.codeBy}` : ""}`;
 }
@@ -111,21 +111,21 @@ export function MembersGroup({ server, self, accountRevision = 0, onRulesChanged
   const text = ask?.kind === "role" ? {
     title: ask.role === "admin" ? `Make ${ask.member.name} an admin?` : `Make ${ask.member.name} a member?`,
     description: (ask.role === "admin"
-      ? "Admins see and change everything in this workspace, including mail and agents, and manage members. Through agents they can also run commands on your server, so choose only people you trust with it."
-      : "Members see only the pages you share with them. Pages shared before are not restored automatically.") + ` ${ask.member.login} is signed out on all devices and signs in again. Links and invitations they created stop working.`,
+      ? "Admins see and change everything, including mail and agents, and manage members. Through agents they can run commands on your server."
+      : "Members see only the pages you share with them. Pages shared before are not restored.") + ` ${ask.member.login} has to sign in again. Links and invitations they created stop working.`,
     action: ask.role === "admin" ? "Make admin" : "Make member", danger: false,
   } : ask?.kind === "remove" ? {
     title: `Remove ${ask.member.name}?`, description: `${ask.member.login} loses access on all devices${ask.member.role === "member" ? ", and pages shared with them are no longer shared" : ""}. Links and invitations they created stop working. Pages and changes they made stay.`, action: "Remove", danger: true,
   } : ask?.kind === "reset" ? {
-    title: `Reset the password of ${ask.member.name}?`, description: `You get a code to pass on to ${ask.member.login}. With it they choose a new password. Their current password works until then.`, action: "Create code", danger: false,
+    title: `Reset the password of ${ask.member.name}?`, description: `You get a code to pass on to ${ask.member.login}. Their current password works until they use it.`, action: "Create code", danger: false,
   } : ask?.kind === "two-factor" ? {
-    title: `Turn off two-step sign-in for ${ask.member.name}?`, description: `Do this only if ${ask.member.login} lost their phone and their recovery codes, and you are sure it is them. After that their password alone is enough, until they turn it on again.`, action: "Turn off", danger: true,
+    title: `Turn off two-step sign-in for ${ask.member.name}?`, description: `Only if ${ask.member.login} lost their phone and recovery codes, and you are sure it is them. After that their password alone is enough.`, action: "Turn off", danger: true,
   } : ask?.kind === "withdraw" ? {
     title: "Withdraw this code?", description: `The code for ${ask.invite.login} stops working.`, action: "Withdraw", danger: true,
   } : undefined;
 
   return <>
-    <Row label="Members" hint="People with their own sign-in on this server. Admins work in the whole workspace like you. Members see only the pages you share with them.">
+    <Row label="Members" hint="Admins see the whole workspace, members only pages you share with them.">
       <span data-testid="members-invite"><BasedButton label="Invite…" onClick={() => { setLogin(""); setName(""); setRole("member"); setFormError(""); setInviting(true); }} /></span>
     </Row>
     <Lines gap={2} testID="members-list">
@@ -147,17 +147,16 @@ export function MembersGroup({ server, self, accountRevision = 0, onRulesChanged
         {c.role === "admin" && !mayAdmins ? null : <BasedButton label="Withdraw" ariaLabel={"Withdraw the code for " + c.login} variant="ghost" onClick={() => setAsk({ kind: "withdraw", invite: c })} />}
       </Row>)}
     </Lines>
-    {!list.members.length && !list.invites.length ? <Note testID="members-empty">No one else yet. Sharing a single page with a guest still works from the Share menu of that page.</Note> : null}
     {error ? <p role="alert" className="dialog-error">{error}</p> : null}
 
     {inviting ? (
       <BasedDialog open form busy={busy} onClose={() => { if (!busy) setInviting(false); }} onSubmit={() => void invite()} title="Invite a member" testID="members-dialog"
-        subtitle="Based sends no mail. You get a code to pass on; with it the person chooses their own password."
+        subtitle="Based sends no mail. You get a code to pass on."
         actions={<>
           <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => setInviting(false)} />
           <BasedButton label="Create invitation" variant="primary" busy={busy} disabled={!login.trim()} onClick={() => void invite()} keys="Mod+Enter" />
         </>}>
-        <BasedField label="Email" type="email" inputMode="email" autoComplete="off" autoFocus value={login} onChange={(v) => { setLogin(v); setFormError(""); }} disabled={busy} hint="Their sign-in name." />
+        <BasedField label="Email" type="email" inputMode="email" autoComplete="off" autoFocus value={login} onChange={(v) => { setLogin(v); setFormError(""); }} disabled={busy} />
         <BasedField label="Name" autoComplete="off" value={name} onChange={setName} disabled={busy} placeholder="Optional" />
         <BasedPicker label="Role" value={role} onChange={(id) => setRole(id === "admin" ? "admin" : "member")} testID="members-role"
           options={[{ id: "member", label: ROLE_LABEL.member, description: ROLE_HINT.member }, ...(mayAdmins ? [{ id: "admin", label: ROLE_LABEL.admin, description: ROLE_HINT.admin }] : [])]} />
@@ -168,7 +167,7 @@ export function MembersGroup({ server, self, accountRevision = 0, onRulesChanged
     {code ? (
       // Den Code gibt es nur jetzt: der Dialog schließt allein über „Done“.
       <BasedDialog open form required onClose={() => setCode(undefined)} title={code.kind === "invite" ? "Pass on this invitation" : "Pass on this reset code"} testID="members-code"
-        subtitle={`Send it to ${code.login} yourself, for example in a message. The code works once, for 7 days, and is shown only now.`}
+        subtitle={`Send it to ${code.login} yourself. It works once, for 7 days, and is shown only now.`}
         actions={<>
           <BasedButton label={copied ? "Copied" : "Copy"} onClick={() => void copyText(codeMessage(server.url, code.login, code.text, code.kind)).then(setCopied)} />
           <BasedButton label="Done" variant="primary" onClick={() => setCode(undefined)} />

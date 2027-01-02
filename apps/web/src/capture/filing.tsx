@@ -29,7 +29,7 @@ export function ideaProgress(data: NotificationData) {
 /** So viele Seiten stehen auf einmal zur Wahl; der Rest über den Filter. */
 const CHOICES = 50, MORE = "more";
 
-export function Filing({ client, back }: { client: StoreClient; back: () => void }) {
+export function Filing({ client, back, onServer }: { client: StoreClient; back: () => void; /** Fehlt im eigenen Fenster für Ideen: Dort gibt es keine Einstellungen. */ onServer?: () => void }) {
   const target = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const { outline } = useSyncExternalStore(client.subscribe, client.getState);
   const [choice, setChoice] = useState<{ server: typeof target; rule: IdeaRule }>();
@@ -87,7 +87,7 @@ export function Filing({ client, back }: { client: StoreClient; back: () => void
       if (words.length) { const at = path(id); if (!words.every((w) => at.includes(w))) continue; }
       if (options.length < CHOICES) options.push(name(id)); else more += 1;
     }
-    if (more) options.push({ id: MORE, label: `${more} more`, description: "Type a page or its parent above to narrow this down" });
+    if (more) options.push({ id: MORE, label: `${more} more`, description: "Filter by page or parent above" });
     return <BasedPicker label={label} value={selected} options={options} onChange={id => {
       if (rule && id !== MORE) { setMessage(""); setChoice({ server: target, rule: { ...rule, [field]: id } }); }
     }} />;
@@ -95,14 +95,15 @@ export function Filing({ client, back }: { client: StoreClient; back: () => void
 
   return <>
     <p className="idea-hint" role={message ? "alert" : "status"}>{message || (!target ? "Connect your server in Sync & server first."
-      : !rule ? "Loading the rule from the server…" : busy ? "Saving the rule…"
-      : "New text and finished transcripts go to your subscription. Choosing a voice page turns on local WAV transcription on the server.")}</p>
+      : !rule ? "Loading…" : busy ? "Saving…"
+      : "New text and transcripts go to your subscription. Choosing a voice page also turns on transcription on your server.")}</p>
     {rule && !busy && <>
       <BasedField type="search" label="Filter pages" labelHidden placeholder="Filter pages" value={filter} onChange={setFilter} autoFocus />
       <div className="idea-choices">{picker("parentID", "Text")}{picker("voiceParentID", "Voice")}</div>
     </>}
     <footer>
       <BasedButton label="Back" variant="ghost" onClick={back} disabled={busy} />
+      {!target && onServer && <BasedButton label="Open Sync & server" variant="primary" onClick={onServer} />}
       {rule?.enabled && <BasedButton label="Turn off rule" disabled={busy} onClick={() => void submit(false)} />}
       {rule && <BasedButton label={rule.enabled ? "Save rule" : "Turn on rule"} variant="primary" disabled={busy || !rule.parentID} onClick={() => void submit(true)} />}
     </footer>

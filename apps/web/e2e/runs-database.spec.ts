@@ -160,9 +160,10 @@ for (const theme of ["light", "dark"] as const) {
     await failed.getByRole("button", { name: "Retry" }).click();
     await expect(failed.getByTestId("run-row-reason")).not.toHaveText("The mail account is not connected.");
 
-    // „Today“: ein beendeter Schritt öffnet die Seite seines Laufs
+    // Home: der gescheiterte Lauf wartet unter „Needs you“, seine Angaben führen zur Seite des Laufs
     await page.goto("/#home");
-    await page.getByRole("list", { name: "Steps in No project" }).getByRole("button", { name: /^Reply to the open supplier mails, Stopped/ }).click({ timeout: 5000 });
+    await page.locator("[data-group=needs]").getByTestId("home-row").filter({ hasText: "Reply to the open supplier mails" }).getByRole("button", { name: /^Reply to the open supplier mails/ }).click();
+    await page.getByTestId("home-preview").getByRole("button", { name: "Details" }).click();
     await expect(page).toHaveURL(/#page-/);
     await expect(page.getByTestId("run-row")).toBeVisible();
     // Dort steht das Ergebnis formatiert, die Seite als Link, ohne Zwischenmeldung

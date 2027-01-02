@@ -108,7 +108,7 @@ test("Konto anlegen, dieses Gerät anmelden, Server-Token von außen abschalten"
   expect(codes).toHaveLength(8);
   await shots(page, "codes", browserName);
   await page.getByRole("button", { name: "I saved them" }).click();
-  await expect(page.getByText(`${LOGIN} · this device still uses a token`)).toBeVisible();
+  await expect(page.getByText(`${LOGIN} · this device still uses the server token`)).toBeVisible();
 
   // Dieses Gerät anmelden: falsches Passwort bleibt im Dialog, richtiges tauscht das Token gegen ein Geräte-Token.
   await page.getByRole("button", { name: "Sign in…" }).click();
@@ -117,14 +117,19 @@ test("Konto anlegen, dieses Gerät anmelden, Server-Token von außen abschalten"
   await expect(dialog.getByRole("alert")).toHaveText("Wrong email or password");
   await dialog.getByLabel("Password").fill(PASSWORD);
   await dialog.getByRole("button", { name: /^Sign in/ }).click();
-  await expect(page.getByText(`${LOGIN} · signed in on this device`)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(LOGIN, { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+  // Das Gerät hat jetzt seine eigene Anmeldung: nichts mehr anzumelden, und die Liste nennt es so.
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("this device still uses the server token")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sign in…" })).toHaveCount(0);
+  await expect(page.getByTestId("server-devices")).toContainText("This device · signed in");
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
   await shots(page, "signed-in", browserName);
 
   // Passwort ändern: der Dialog sagt, dass auch gekoppelte Geräte enden, und passt in jede Größe.
   await page.getByRole("button", { name: "Manage", exact: true }).click();
   await page.getByRole("menuitem", { name: "Change password…" }).click();
-  await expect(dialog).toContainText("including paired devices");
+  await expect(dialog).toContainText("Including paired devices");
   await shots(page, "password", browserName);
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
@@ -135,7 +140,6 @@ test("Konto anlegen, dieses Gerät anmelden, Server-Token von außen abschalten"
   await shots(page, "token-off", browserName);
   await dialog.getByLabel("Password").fill(PASSWORD);
   await dialog.getByRole("button", { name: /^Turn off/ }).click();
-  await expect(page.getByText("Off: only signed-in and paired devices get in.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Allow…" })).toBeVisible();
   expect(await outside(TOKEN)).toBe(401);
   expect(await fetch(`${serverURL}/sync/v2/info`, { headers: { Authorization: "Bearer " + TOKEN } }).then((r) => r.status)).toBe(200); // der Server selbst

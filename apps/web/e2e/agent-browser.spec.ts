@@ -77,12 +77,12 @@ for (const theme of ["light", "dark"]) {
     await page.getByRole("button", { name: "Show Main agent’s browser" }).click();
     const panel = page.getByRole("dialog", { name: "Main agent’s browser" });
     const picture = panel.getByRole("img", { name: "Live view of garden-shop.example" });
-    await expect(panel).toContainText("Main agent is in control. You are watching.");
+    await expect(panel.getByRole("button", { name: "Take over" })).toBeVisible();
     await expect(picture).toBeVisible();
     await picture.click();
     expect(acts).toEqual([]);
     await panel.getByRole("button", { name: "Take over" }).click();
-    await expect(panel).toContainText("You are in control.");
+    await expect(panel).toContainText("Main agent waits and doesn’t see what you type.");
     await shot(page, `panel-${theme}`, browserName);
     // Das Bild passt samt Knöpfen ins kleinste Fenster.
     await page.setViewportSize({ width: 900, height: 600 });
@@ -112,7 +112,7 @@ for (const theme of ["light", "dark"]) {
     await expect.poll(() => acts.at(-1)!.action).toEqual({ op: "manualText", text: "from my password app" });
     await expect(panel.getByLabel("Type into the selected field")).toHaveValue("");
     await panel.getByRole("button", { name: "Hand back" }).click();
-    await expect(panel).toContainText("You are watching.");
+    await expect(panel.getByRole("button", { name: "Take over" })).toBeVisible();
     await panel.getByRole("button", { name: "Close", exact: true }).last().click();
     await expect(panel).toHaveCount(0);
   });

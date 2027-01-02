@@ -182,13 +182,16 @@ it("shows only assigned issues in Personal and makes the full project available 
   vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(900);
   vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(500);
   view = mount(<TasksScreen client={api} state={current} onReview={noop} />);
-  await vi.waitFor(() => expect(view.text()).toContain("Personal · 1 open"));
+  const head = () => view.host.querySelector("[data-testid=tasks-count]")?.textContent;
+  await vi.waitFor(() => expect(view.text()).toContain("Item 1"));
+  expect(head()).toBe("Personal");
   const scope = () => view.host.querySelector<HTMLButtonElement>("[data-testid=tasks-scope] button")!;
   expect(view.text()).not.toContain("Item 2");
   flushSync(() => scope().click());
   view.press("Website");
   await vi.waitFor(() => expect(view.text()).toContain("Item 2"));
-  expect(view.text()).toContain("Website · 2 open");
+  expect(view.text()).toContain("Item 1");
+  expect(head()).toBe("Website");
   flushSync(() => scope().click());
   view.press("Personal");
   await vi.waitFor(() => expect(view.text()).not.toContain("Item 2"));
@@ -201,8 +204,8 @@ it("shows only assigned issues in Personal and makes the full project available 
   // The database also has a view named “All tasks”. Choose the item in the open project menu.
   const all = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((item) => item.textContent?.trim() === "All tasks")!;
   flushSync(() => all.click());
-  await vi.waitFor(() => expect(view.text()).toContain("All tasks · 2 open"));
-  expect(view.text()).toContain("Item 2");
+  await vi.waitFor(() => expect(view.text()).toContain("Item 2"));
+  expect(head()).toBe("All tasks");
 });
 
 it("does not create outside a missing project while navigating to Tasks", async () => {

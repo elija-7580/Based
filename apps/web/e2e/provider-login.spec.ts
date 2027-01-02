@@ -141,7 +141,6 @@ test(`Claude-Abo: auf dem Server anmelden, ohne Terminal (${theme})`, async ({ p
   await code.fill("TEST-ONLY-code#TEST-ONLY-state");
   await status.getByRole("button", { name: "Finish sign-in" }).click();
   await expect(status).toHaveAttribute("data-state", "ready", { timeout: 20_000 });
-  await expect(status).toContainText("Logged in through Claude Code");
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain("TEST-ONLY");
   await section.getByRole("button", { name: "Use Claude subscription" }).click();
   await expect(section.getByText("In use")).toBeVisible();
@@ -175,7 +174,7 @@ test(`Claude-Abo in Based Notes: keine Anmeldung über Based, nur der Weg im eig
   const accounts = page.getByRole("region", { name: "Subscription accounts" });
   const claude = accounts.getByRole("listitem").filter({ hasText: "Personal · Claude" });
   await claude.getByRole("button", { name: "Check plan" }).click();
-  await expect(claude.getByText("Then check again.")).toBeVisible();
+  await expect(claude.getByText("then check again.")).toBeVisible();
   await expect(claude.getByRole("button", { name: /Sign in/ })).toHaveCount(0);
   await expect(accounts.getByRole("listitem").filter({ hasText: "ChatGPT" }).getByRole("button", { name: "Sign in" })).toBeVisible();
   await accounts.getByRole("button", { name: "Add account" }).click();

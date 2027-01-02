@@ -33,16 +33,18 @@ import { changeProject } from "./projectChange.js";
 import { ProjectEditDialog } from "./ProjectEditDialog.js";
 import { useNow } from "./hooks.js";
 import "./command.css";
+import "./projects.css";
 
 const layouts = [{ id: "table", label: "Table" }, { id: "list", label: "List" }, { id: "grouped", label: "List by status" }, { id: "board", label: "Board" }];
 const sorts = [{ id: "priority", label: "Priority" }, { id: "name", label: "Name A–Z" }, { id: "updated", label: "Recently changed" }, { id: "tasks", label: "Most open tasks" }];
+const THEN = "then:";
 const stages = [{ id: "active", label: "Active" }, { id: "paused", label: "Paused" }, { id: "done", label: "Done" }] as const;
 const views = [
   { id: "all", label: "All" }, { id: "decide", label: "Needs you" },
   { id: "active", label: "Active" }, { id: "paused", label: "Paused" }, { id: "done", label: "Done" },
 ];
 /** In der dichten Zeile steht das Jahr nur, wenn es nicht das laufende ist. */
-const shortDay = (day: string) => formatDay(day).replace(" " + new Date().getFullYear(), "");
+const shortDay = (day: string) => formatDay(day).replace(", " + new Date().getFullYear(), "");
 const money = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" });
 
 type Props = { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void };
@@ -114,8 +116,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
       const branch = byID.get(p.id);
       const steps = branch?.steps ?? [];
       const needs = steps.filter((s) => byKey.get(s.key)?.group === "needs").length;
-      const status = p.data.status === "done" && !steps.length ? "Done" : branch?.status ?? "Paused";
-      return { p, steps, status, needs, rank: branch?.priority ?? 6, spent: projectSpentThisMonth(runs.get(p.id) ?? [], p.id, now) };
+      return { p, steps, needs, rank: branch?.priority ?? 6, spent: projectSpentThisMonth(runs.get(p.id) ?? [], p.id, now) };
     }).sort((a, b) => a.rank - b.rank || b.p.updatedAt - a.p.updatedAt || a.p.name.localeCompare(b.p.name));
     return { rows, byKey };
   }, [snap, ui, now]);
@@ -130,6 +131,10 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
     (filter === "all" || (filter === "decide" ? needs > 0 : p.data.status === filter))
     && (!needle || [p.name, p.data.goal, ...steps.map((s) => s.detail), ...(work?.[p.id]?.open ?? []).flatMap((t) => [t.title, ...t.assignees])].some((v) => v?.toLocaleLowerCase().includes(needle))))
     .sort((a,b) => compare(sort, a, b) || compare(secondary, a, b) || a.p.name.localeCompare(b.p.name));
+  // Spalten, in denen nichts steht, gibt es nicht: weder „People“ ohne jemanden noch ein Kopf über lauter Namen.
+  const peopleShown = peopleColumn === "show" && !!rows?.some(({ p }) => work?.[p.id]?.open.some((t) => t.assignees.length));
+  const hasDetail = ({ p, steps, spent }: Row) => steps.length > 0 || p.data.status !== "active" || p.data.budgetEUR !== undefined || spent > 0
+    || !!p.data.milestones?.length || !!work?.[p.id]?.open.length || !!work?.[p.id]?.doneIDs.length;
   const chat = (p: AgentSnapshot["projects"][number]) => onNavigate({ name: "chat", projectID: p.id });
   return <div className="content portfolio" data-testid="projects">
     <section className="portfolio-inner">
@@ -139,32 +144,32 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
       {editing ? <ProjectEditDialog key={editing.id} client={client} devices={snap?.devices?.map(d => d.data.deviceID) ?? []} project={editing} onClose={() => setEdit("")} />
         : adding ? <NewProject client={client} onClose={() => setAdding(false)} onOpen={(id) => { setAdding(false); onNavigate({ name: "project", id }); }} /> : null}
       <div className="form-behind" hidden={adding || !!editing}>
-      {/* In der iPhone-App sagen es die Karten selbst. */}
-      <p className="t-desc portfolio-summary" data-native-skip="">{overview && overview.rows.some((r) => r.needs)
-        ? "Start with the projects waiting for a decision." : "Track goals, follow the work and set limits for each project."}</p>
       {error ?? (!snap ? <p role="status">Loading projects…</p> : !snap.projects.length ?
         <BasedEmpty testID="projects-empty" figure={<EmptyDesk area="projects" />} title="No projects yet"
-          description="Create a project, set its goal and give the main agent a first task. Set a budget before assigning paid work."
+          description="A project keeps a goal, its tasks and its agents together."
           {...(writable ? { action: { label: "New project", onClick: () => setAdding(true) } } : {})} /> : <>
         <div className="portfolio-tools">
           <BasedSwitcher label="Project status" items={views} value={filter} onChange={setFilter} />
-          <div className="portfolio-filter"><BasedPicker label="Status" options={views} value={filter} onChange={setFilter} /></div>
+          <div className="portfolio-filter"><BasedPicker label="Status" options={views} value={filter} onChange={setFilter} {...(native ? {} : { defaultValue: "all", emptyLabel: "Status" })} /></div>
           {native ? (saved.length > 0 && <BasedMenu label="Views" align="end" items={saved.map(view => ({
             label: view.name, onSelect: () => apply(view),
           }))} />) : <>
-            <BasedPicker label="Layout" options={layouts} value={layout} onChange={setLayout} />
-            <BasedPicker label="Sort by" options={sorts} value={sort} onChange={next => {
+            <BasedPicker label="Layout" options={layouts} value={layout} defaultValue="table" emptyLabel="Layout" onChange={setLayout} />
+            {/* Ein Menü für beide Stufen der Reihenfolge, jede mit ihrem Häkchen. */}
+            <BasedPicker label="Sort" options={[...sorts, ...sorts.filter(s => s.id !== sort).map(s => ({ id: THEN + s.id, label: "Then by " + s.label,
+              ...(secondary === s.id ? { checked: true } : {}) }))]} value={sort} defaultValue="priority" emptyLabel="Sort" onChange={next => {
+              if (next.startsWith(THEN)) { setSecondary(next.slice(THEN.length)); return; }
               if (next === secondary) setSecondary(sort);
               setSort(next);
             }} />
-            <BasedMenu label="Views" align="end" items={[
+            <span className="portfolio-views"><BasedMenu label="Views" align="end" items={[
               ...saved.map(view => ({ label: view.name, onSelect: () => apply(view) })),
               { label: "Save view…", onSelect: () => setSaving(true) },
+              {},
               { label: peopleColumn === "show" ? "Hide people" : "Show people", onSelect: () => setPeople(peopleColumn === "show" ? "hide" : "show") },
-              ...sorts.filter(s => s.id !== sort).map(s => ({ label: "Then by " + s.label, ...(secondary === s.id ? { description: "Selected" } : {}), onSelect: () => setSecondary(s.id) })),
-            ]} />
+            ]} /></span>
           </>}
-          <span className="portfolio-search"><BasedField type="search" label="Find projects" labelHidden placeholder="Search goals and steps" value={search} onChange={setSearch} /></span>
+          <span className="portfolio-search"><BasedField type="search" label="Find projects" labelHidden placeholder="Search" value={search} onChange={setSearch} /></span>
         </div>
         {saving && !native && <div className="thread-actions">
           <BasedField label="View name" autoFocus onEnter={save} value={viewName} onChange={setViewName} />
@@ -179,9 +184,9 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
           <BasedButton label="Show all projects" onClick={() => { setSearch(""); setFilter("all"); }} />
         </section> : null}
         {workFailed ? <LoadFailure label="the tasks of your projects" retry={() => setWorkRev((n) => n + 1)} /> : null}
-        <BasedShowMore items={rows ?? []} limit={grouped ? Math.max(24, rows?.length ?? 0) : 24} noun="projects">
+        {rows?.length ? <BasedShowMore items={rows} limit={grouped ? Math.max(24, rows.length) : 24} noun="projects">
           {(shown) => {
-            const renderRow = ({ p, steps, needs, status, spent }: Row) => {
+            const renderRow = ({ p, steps, needs, spent }: Row) => {
               const tasks = work?.[p.id];
               const open = tasks?.open ?? [], done = tasks?.doneIDs.length ?? 0, total = open.length + done;
               const people = [...new Set(open.flatMap((t) => t.assignees))];
@@ -196,27 +201,25 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
                 label: task.title, meta: task.dueDay ? "Due " + shortDay(task.dueDay) : task.status ?? "", icon: <Icon name="tasks" size={16} />,
                 open: () => onNavigate({ name: "page", id: task.id }),
               } : undefined;
-              // „Ready“ und „Done“ sagen neben den Zahlen nichts Neues: dann bleibt die Zeile still.
-              const quiet = status === "Ready" ? work ? "No tasks" : workFailed ? "Unknown" : "Loading…" : status === "Done" ? "Done" : "";
-              const stageLabel = stages.find(s => s.id === p.data.status)?.label;
-              const progress = total ? `${done} of ${total} done` : quiet || status;
-              const meta = new Set([total && !quiet ? status : "", !grouped && stageLabel !== progress ? stageLabel : ""]);
+              // „Active“ ist das Übliche und steht nicht da; was läuft oder wartet, sagt der nächste Schritt daneben.
+              const stage = grouped || p.data.status === "active" ? "" : stages.find(s => s.id === p.data.status)?.label;
               const budget = p.data.budgetEUR !== undefined ? `${money.format(spent)} of ${money.format(p.data.budgetEUR)}` : spent > 0 ? money.format(spent) + " this month" : "";
+              const [stand, ...meta] = [total ? `${done} of ${total} done` : "", stage, budget].filter(Boolean);
               return <li key={p.id} data-waiting={needs ? "" : undefined} className="portfolio-row" data-testid="project-row">
                 <div className="portfolio-name">
                   <BasedLinkRow label={p.name} icon={<ProgressCircle part={total ? done / total : p.data.status === "done" ? 1 : 0} size={16} />} onClick={() => onNavigate({ name: "project", id: p.id })} />
                   {p.data.goal ? <p className="t-desc portfolio-goal" title={p.data.goal}>{p.data.goal}</p> : null}
                 </div>
                 <div className="portfolio-next" data-testid="project-next">
-                  {next ? <BasedLinkRow label={next.label} icon={next.icon} onClick={next.open} /> : <span className="t-desc portfolio-none">{p.data.status === "done" ? "Done" : "No next step"}</span>}
+                  {next ? <BasedLinkRow label={next.label} icon={next.icon} onClick={next.open} /> : null}
                   {next?.meta || milestone ? <span className="t-meta portfolio-sub">{[next?.meta, milestone ? `${milestone.name} ${shortDay(milestone.day)}` : ""].filter(Boolean).join(" · ")}</span> : null}
                 </div>
-                {peopleColumn === "show" && <span className="portfolio-people t-ui" data-testid="project-people" title={people.join(", ")}>
+                {peopleShown && <span className="portfolio-people t-ui" data-testid="project-people" title={people.join(", ")}>
                   {people.length ? <><span>{people[0]}</span>{people.length > 1 ? <span className="t-meta">+{people.length - 1}</span> : null}</> : null}
                 </span>}
                 <div className="portfolio-progress">
-                  <span className="t-ui" data-testid="project-task-count">{progress}</span>
-                  <span className="t-meta">{[...meta, budget].filter(Boolean).join(" · ")}</span>
+                  {stand ? <span className="t-ui" data-testid="project-task-count">{stand}</span> : null}
+                  {meta.length ? <span className="t-meta">{meta.join(" · ")}</span> : null}
                 </div>
                 {/* Weiteres an einer Zeile steht überall im Menü rechts, geöffnet wird mit einem Klick auf den Namen. */}
                 <BasedMenu label={"More for " + p.name} icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[
@@ -236,25 +239,25 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
                         .catch(() => client.showNotice("Could not move this project. Check its current status and try again."));
                     },
                   })) : []),
-                  ...(writable ? [{ label: "Edit project…", description: "Goal, budget and permissions", onSelect: () => setEdit(p.id) }, {}, { label: "Delete project…", danger: true, onSelect: () => askDelete(p) }] : []),
+                  ...(writable ? [{ label: "Edit project…", onSelect: () => setEdit(p.id) }, {}, { label: "Delete project…", danger: true, onSelect: () => askDelete(p) }] : []),
                 ]} />
               </li>;
             };
-            return <div data-portfolio={layout === "grouped" ? "list" : layout} data-people={peopleColumn}>
+            return <div data-portfolio={layout === "grouped" ? "list" : layout} data-people={peopleShown ? "show" : "hide"}>
               {grouped ? <div className={layout === "board" ? "portfolio-board" : undefined}>{stages.filter(s => filter === "all" || filter === "decide" || filter === s.id).map(stage => {
                 const group = shown.filter(row => row.p.data.status === stage.id);
                 if (!group.length && layout === "grouped") return null;
                 return <section key={stage.id} aria-label={stage.label}>
-                  <h3 className="t-label">{stage.label} · {group.length}</h3>
+                  <h3 className="t-label">{stage.label}{group.length ? <span className="t-meta"> {group.length}</span> : null}</h3>
                   <ol className="portfolio-list">{group.map(renderRow)}</ol>
                 </section>;
               })}</div> : <>
-                {layout === "table" && <div className="portfolio-cols t-meta" aria-hidden="true"><span>Project</span><span>Next</span>{peopleColumn === "show" && <span>People</span>}<span>Progress</span></div>}
+                {layout === "table" && shown.some(hasDetail) && <div className="portfolio-cols t-meta" aria-hidden="true"><span>Project</span><span>Next</span>{peopleShown && <span>People</span>}<span>Progress</span></div>}
                 <ol className="portfolio-list">{shown.map(renderRow)}</ol>
               </>}
             </div>;
           }}
-        </BasedShowMore>
+        </BasedShowMore> : null}
       </>)}
       </div>
     </section>

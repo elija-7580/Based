@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { taskSourceLink, type TaskPriority, type TaskSource } from "@based/brain/home";
-import { dateText, markdownPlain, objectLink } from "@based/core";
+import { dayText, taskSourceLink, type TaskPriority, type TaskSource } from "@based/brain/home";
+import { markdownPlain, objectLink } from "@based/core";
 import { BasedLinkRow } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
 import { openWeb } from "../customers/openWeb.js";
@@ -32,7 +32,7 @@ export function TaskContext({ priority }: { priority: TaskPriority }) {
     {priority.sources.map(source => <BasedLinkRow key={source.kind + ":" + source.id}
       icon={<Icon name={source.kind === "mail" || source.kind === "chat" ? source.kind : "link"} size={16} />}
       label={source.kind === "github" ? source.id : names[source.kind]}
-      snippet={source.label} meta={dateText(source.atMs, { day: "numeric", month: "short", year: "numeric" })}
+      snippet={source.label} meta={dayText(source.atMs, "dayYear")}
       onClick={() => void open(source)} />)}
     {unavailable && <p className="t-desc" role="status">Couldn’t open this conversation in its original mail account.</p>}
   </section>;

@@ -263,7 +263,7 @@ export function AnywherePanel({ bridge = tauriBridge }: { bridge?: AnywhereBridg
           ) : (
             <footer className="anywhere-actions">
               {quick.map((a) => <BasedButton key={a.id} label={a.label} variant="secondary" onClick={() => send(a.prompt)} />)}
-              {ctx && quick.length === 0 ? <p className="anywhere-note">{cut ? CUT_HINT : ctx.secure ? "Password field: Based read nothing." : ctx.own ? "You are in Based. In another app, Based also reads the field you are in." : "Based couldn't read this field. It still writes from your instruction."}</p> : null}
+              {ctx && quick.length === 0 ? <p className="anywhere-note">{cut ? CUT_HINT : ctx.secure ? "Password field: Based read nothing." : ctx.own ? "In another app, Based also reads the field you are in." : "Based couldn't read this field. It still writes from your instruction."}</p> : null}
               <span className="anywhere-actions-end">
                 <BasedKeys keys="Esc" />
                 <BasedButton label="Write" variant="primary" disabled={!instruction.trim()} onClick={() => send(instruction)} />

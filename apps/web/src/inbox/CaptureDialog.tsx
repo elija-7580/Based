@@ -80,7 +80,7 @@ export function CaptureDialog({ client, initial, inline, onClose: closed }: {
       const image = pastedFile(e.clipboardData);
       if (image && !busy) { e.preventDefault(); attach(image); }
     }}>
-      <BasedTextArea autoFocus label="Note or link" placeholder="Paste a screenshot or write a note…" rows={inline ? 3 : 4} disabled={busy} value={text} onChange={setText} />
+      <BasedTextArea autoFocus label="Note or link" labelHidden placeholder="Write a note, or paste a link or screenshot…" rows={inline ? 3 : 4} disabled={busy} value={text} onChange={setText} />
       {preview && <img src={preview} alt="Attachment preview" />}
       {file ? <div className="capture-tools"><span>{file.name}</span><BasedButton label="Remove" variant="ghost" onClick={() => setFile(undefined)} /></div> : null}
       <div className={inline ? undefined : "capture-tools"} hidden={inline}>
@@ -89,7 +89,6 @@ export function CaptureDialog({ client, initial, inline, onClose: closed }: {
         {inline ? null : pick}
         <span className="capture-camera"><BasedButton label="Take photo" onClick={() => camera.current?.click()} /></span>
       </div>
-      {inline ? null : <span className="t-desc">The original is kept on a page. You can file it from Inbox.</span>}
       {error ? <p role="alert" className="t-desc">{error}</p> : null}
     </div>;
   const same = { title: "New idea", busy, onSubmit: submit, onClose: () => onClose(), actions, children: fields };

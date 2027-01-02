@@ -65,9 +65,9 @@ function PreviousSession({ session }: { session: HangSessionData }) {
 }
 
 const ATTRIBUTION = {
-  loaf: "Causes come from the browser’s frame timing: the script and function that ran longest.",
-  longtask: "This browser reports long tasks but not which script ran — hangs show no cause.",
-  none: "This engine doesn’t report which script blocked (WebKit) — hangs show the activity and the steps before.",
+  loaf: "The cause is the script and function that ran longest.",
+  longtask: "This browser doesn’t report which script ran.",
+  none: "This browser doesn’t report which script ran, only the steps before.",
 } as const;
 
 /** Hänger: Kennzahlen, Liste dieser Sitzung, Ende der vorigen Sitzung, frühere Sitzungen. */
@@ -86,11 +86,11 @@ export function HangsSection(_: SettingsSectionProps) {
   const any = hangs.length > 0 || earlier.length > 0 || endedInHang !== undefined;
   return (
     <Group>
-      <Row label="This session" hint="Moments when Based didn’t respond for 250 ms or more">
+      <Row label="This session" hint={s.count ? "Based didn’t respond for 250 ms or more" : undefined}>
         <Value testID="hangs-summary">{summary(s.count, s.blockedMs)}</Value>
       </Row>
       {s.count ? (
-        <Row label="Duration" hint={`${plural(s.main, "main thread")} · ${plural(s.input, "slow input")} · ${plural(s.worker, "slow store request")}`}>
+        <Row label="Duration" hint={[s.main && plural(s.main, "main thread"), s.input && plural(s.input, "slow input"), s.worker && plural(s.worker, "slow store request")].filter(Boolean).join(" · ")}>
           <Value mono testID="hangs-percentiles">{`p50 ${formatHangMs(s.p50)} · p95 ${formatHangMs(s.p95)} · max ${formatHangMs(s.max)}`}</Value>
         </Row>
       ) : null}
@@ -100,12 +100,12 @@ export function HangsSection(_: SettingsSectionProps) {
         </Row>
       ) : null}
       {any ? (
-        <Row label="All hangs" hint="This session and earlier ones, with steps — as text">
+        <Row label="All hangs" >
           <BasedButton label={copied === "ok" ? "Copied" : copied === "failed" ? "Couldn’t copy – try again" : "Copy hangs"} variant="ghost" onClick={copy} />
         </Row>
       ) : null}
       {hangs.length ? <HangList hangs={hangs} testID="hangs-list" /> : null}
-      <Note>{`${ATTRIBUTION[hangAttribution]} Measured only while the window is visible.`}</Note>
+      {any ? <Note>{ATTRIBUTION[hangAttribution]}</Note> : null}
       {earlier.length ? <Lines gap={3} testID="hangs-previous">{earlier.map((p) => <PreviousSession key={p.id} session={p} />)}</Lines> : null}
     </Group>
   );

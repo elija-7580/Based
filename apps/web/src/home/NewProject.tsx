@@ -39,8 +39,7 @@ export function NewProject({ client, onClose: closed, onOpen }: { client: StoreC
     <BasedField label="Name" value={name} onChange={setName} autoFocus required />
     <BasedTextArea label="Goal" value={goal} onChange={setGoal} rows={3} placeholder="What would a finished result look like?" />
     <BasedCheck label="Create a project agent" checked={createLead} onChange={setCreateLead} disabled={busy}
-      description="Give this project its own lead. Leave unchecked to use the main agent." />
-    <p className="t-desc">You can set rules and a monthly budget in the project before assigning work.</p>
+      description="It leads the project instead of the main agent." />
     {error ? <p role="alert" className="t-desc">{error}</p> : null}
   </BasedInlineForm>;
 }

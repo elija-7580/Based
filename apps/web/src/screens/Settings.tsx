@@ -27,7 +27,7 @@ import { NARROW_WINDOW } from "../components/Sidebar.js";
 import { SYNC_LABEL } from "../shell/syncText.js";
 import { AstryxKit } from "./settings/AstryxKit.js";
 const UxUpgradeDemo = sidePart("UX demo", () => import("./settings/uxDemo/UxUpgradeDemo.js").then((m) => m.UxUpgradeDemo));
-import { LinkRows } from "./settings/parts.js";
+import { LinkRows, SYNC_PROBLEM } from "./settings/parts.js";
 import { settingsRegistry } from "./settings/registry.js";
 import { registerBuiltinSettings } from "./settings/sections.js";
 import "../brain/BrainSettings.js";
@@ -215,10 +215,8 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
     <Text type="supporting" color="secondary" display="block" className="settings-no-results" data-testid="settings-no-results">No settings match “{query.trim()}”.</Text>
   );
 
-  const phoneHints: Record<string, string> = narrow ? {
-    sync: isGuest() ? "Shared link" : SYNC_LABEL[state.status.state],
-    connections: "Mail & calendar",
-  } : {};
+  // Am Telefon steht an der Zeile nur, was vom Normalen abweicht.
+  const phoneHints: Record<string, string> = narrow && !isGuest() && SYNC_PROBLEM.has(state.status.state) ? { sync: SYNC_LABEL[state.status.state] } : {};
   // Wer von einem anderen Schirm hierher geführt wurde („Set up a model“ im Chat), kommt in der iPhone-App dorthin zurück.
   const direct = nativeScreens() && !!pageID && pageID === entered.current && page.id === asked.id;
   const backTo = parent && !direct ? { label: parent.title, page: parent.id } : { label: "Settings", page: undefined };
@@ -261,15 +259,12 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
               {narrow || parent ? <span className="settings-back"><BasedButton label={direct ? "Back" : backTo.label} variant="ghost" icon={<Icon name="back" size={16} />}
                 onClick={() => direct ? onClose() : onNavigate({ name: "settings", ...(backTo.page ? { page: backTo.page } : {}) })} /></span> : null}
               <div ref={header} className="settings-title" tabIndex={-1}>
-                <VStack gap={1}>
-                  <Heading level={1}>{page.title}</Heading>
-                  <Text type="supporting" color="secondary" display="block">{page.summary}</Text>
-                </VStack>
+                <Heading level={1}>{page.title}</Heading>
               </div>
               {sections.map((s) => (
                 <VStack key={s.id} gap={2} data-testid={`settings-section-${s.id}`} tabIndex={-1} className="settings-section">
-                  {/* Eine Seite mit nur einem gleichnamigen Abschnitt (Appearance, Updates, About) nennt ihren Namen nicht zweimal. */}
-                  {s.title === page.title && !s.description ? null : (
+                  {/* Steht nur ein Abschnitt da, oder heißt er wie die Seite, genügt ihr Titel. */}
+                  {(s.title === page.title || sections.length === 1) && !s.description ? null : (
                     <VStack gap={0}>
                       <Heading level={2}>{s.title}</Heading>
                       {s.description ? <Text type="supporting" color="secondary" display="block">{s.description}</Text> : null}
@@ -283,7 +278,7 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
                 </VStack>
               ))}
               {deeper.length ? <LinkRows label={`More in ${page.title}`} links={deeper.map((p) => ({
-                id: p.id, label: p.title, hint: p.summary, icon: navIcons[p.id] ?? "settings", onOpen: () => onNavigate({ name: "settings", page: p.id }),
+                id: p.id, label: p.title, icon: navIcons[p.id] ?? "settings", onOpen: () => onNavigate({ name: "settings", page: p.id }),
               }))} /> : null}
             </VStack>
           )}

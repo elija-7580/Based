@@ -26,10 +26,10 @@ export function WorkspaceMenu({ name, route, navigate, customize }: {
       items={[
         { label: "Home & pages", onSelect: () => open("editor") },
         { label: "Customize sidebar", onSelect: customize },
-        { label: "Workspace settings", description: switchWorkspace ? `${name} · Workspace ${activeSlot}` : name, onSelect: () => open("workspace") },
+        { label: "Workspace settings", onSelect: () => open("workspace") },
         { label: "Settings", onSelect: () => open() },
         ...(switchWorkspace ? slots.filter(slot => slot !== activeSlot).map(slot => ({
-          label: `Switch to workspace ${slot}`, description: "On this browser", onSelect: () => { void switchWorkspace?.(slot); },
+          label: `Switch to workspace ${slot}`, onSelect: () => { void switchWorkspace?.(slot); },
         })) : []),
       ]} />
   </span>;

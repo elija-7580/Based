@@ -136,7 +136,7 @@ function needsItem(n: NeedsYou, nowMs: number): HomeItem {
     if (n.taskID) it.taskID = n.taskID;
     return it;
   }
-  if (n.kind === "stale") return { ...base, kind: "stale", title: n.title, context: "Stopped waiting for you", runID: n.runID, ...(n.taskID ? { taskID: n.taskID } : {}) };
+  if (n.kind === "stale") return { ...base, kind: "stale", title: n.title, context: n.tool ? approvalText(n.tool, n.args) : "Closed before you answered", runID: n.runID, ...(n.taskID ? { taskID: n.taskID } : {}) };
   // The reply belongs to the open decision. Keep the request as context.
   const { card, projectName } = n;
   const steps = card.phase === "proposal" ? card.plan.filter(step => !step.applied && !step.blocked) : [];
@@ -341,7 +341,7 @@ export function homeListSummary(l: HomeList): string {
   return [needs ? `${needs} ${needs === 1 ? "needs" : "need"} you` : "", review ? `${review} to review` : "", overdue ? `${overdue}${late} overdue` : "", `${l.items.filter((it) => it.kind !== "more").length}${cut.length ? "+" : ""} in your list`].filter(Boolean).join(" · ");
 }
 
-/** Zeit rechts an der Zeile: Uhrzeit heute/morgen, sonst „Fri 12 Dec“; ganztägig ohne Uhrzeit. */
+/** Zeit rechts an der Zeile: Uhrzeit heute/morgen, sonst „Fri, Dec 12“; ganztägig ohne Uhrzeit. */
 export function homeItemTime(it: Pick<HomeItem, "group" | "atMs" | "allDay" | "kind">, nowMs: number, short = false): string {
   if (it.group === "needs" || it.group === "review" || it.group === "open") return "";
   const d = new Date(it.atMs);

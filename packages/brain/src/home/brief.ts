@@ -23,7 +23,7 @@ export interface BriefDay {
 }
 
 export interface MorningBrief {
-  /** „Friday 11 December“. */
+  /** „Friday, December 11“. */
   date: string;
   /** Offen und vor heute fällig, älteste zuerst. */
   overdue: DueItem[];

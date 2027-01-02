@@ -20,7 +20,7 @@ export const UNREAD = "Couldn’t load the requests from this answer.";
 export const waitingLine = (n: number) => `${n === 1 ? "1 request needs" : `${n} requests need`} your OK. You can decide as soon as Based has finished.`;
 export const readOnlyLine = (n: number) => `${n === 1 ? "1 request is" : `${n} requests are`} waiting for someone who can edit this workspace.`;
 export const missedLine = (n: number) => `${n === 1 ? "1 request" : `${n} requests`} changed or could not be answered. Check what is still open here.`;
-export const pagesHead = (rows: readonly Asked[]) => ({ title: `Move ${rows.length} pages to the Trash?`, text: `Asked by ${[...new Set(rows.map((r) => r.app))].join(", ")}. Nothing has moved yet. You can restore pages from the Trash.` });
+export const pagesHead = (rows: readonly Asked[]) => ({ title: `Move ${rows.length} pages to the Trash?`, text: `Asked by ${[...new Set(rows.map((r) => r.app))].join(", ")}. You can restore them.` });
 
 /** So lange nimmt nichts eine Antwort an, nachdem sich die offenen Rückfragen geändert haben: Der zweite Klick eines Doppelklicks trifft sonst, was eben nachgerückt ist. */
 const SETTLE = 1000;

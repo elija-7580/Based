@@ -74,6 +74,9 @@ test("mehrere Seiten: Liste mit Haken, Abgewähltes bleibt offen, der Rest geht 
   const asked = await requests(page, TITLES);
   await ask(page, [...asking(asked), { text: "I found 9 empty pages. Nothing has moved yet." }]);
 
+  // Die Bitten stehen unter der Antwort; ihre Schritte erst nach dem Aufklappen.
+  await expect(answer(page).getByTestId("tool-card")).toHaveCount(0);
+  await answer(page).getByRole("button", { name: /^Show details/ }).click();
   await expect(answer(page).getByTestId("tool-card")).toHaveCount(1);
   await expect(answer(page).getByTestId("tool-card")).toContainText("Asked for approval");
   await expect(answer(page).getByTestId("tool-card")).toContainText("9 times");
@@ -216,6 +219,9 @@ test("Befehle: eine Zeile, ruhig, die Rohausgabe erst auf Wunsch", async ({ page
   await open(page);
   await ask(page, [...WORK, { text: "I found 9 empty notes." }]);
   const step = answer(page).getByTestId("tool-card").first();
+  await expect(answer(page).getByTestId("tool-card"), "#690: eingeklappt ist es eine Zeile").toHaveCount(0);
+  await expect(answer(page).getByTestId("chat-activity")).toContainText("1 didn’t work");
+  await answer(page).getByRole("button", { name: /^Show details/ }).click();
   await expect(answer(page).getByTestId("tool-card")).toHaveCount(1);
   await expect(step).toContainText("Run command");
   await expect(step).toContainText("3 times");

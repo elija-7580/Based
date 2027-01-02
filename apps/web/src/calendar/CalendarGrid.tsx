@@ -18,11 +18,12 @@ const SAME_SPOT=8;
 const TASK_PAGE=100;
 
 /** Steht eine Spalte neben der Woche, reicht der Tag: der Monat steht schon im Kopf. */
-const dayOnly = new Intl.DateTimeFormat("en-GB",{weekday:"short",day:"numeric"});
-const shortDate = new Intl.DateTimeFormat("en-GB",{weekday:"short",day:"numeric",month:"short"});
-const longDate = new Intl.DateTimeFormat("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
-const monthDay = new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short"});
-const weekday = new Intl.DateTimeFormat("en-GB",{weekday:"short"});
+const shortDate = new Intl.DateTimeFormat("en-US",{weekday:"short",day:"numeric",month:"short"});
+const longDate = new Intl.DateTimeFormat("en-US",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+const monthDay = new Intl.DateTimeFormat("en-US",{day:"numeric",month:"short"});
+const weekday = new Intl.DateTimeFormat("en-US",{weekday:"short"});
+/** „Fri 1“; `Intl` schriebe im Englischen der USA „1 Fri“. */
+const dayOnly = (day:number) => weekday.format(day)+" "+new Date(day).getDate();
 const weekend = (date:number) => [0,6].includes(new Date(date).getDay());
 const hours = Array.from({length:24},(_,i)=>i);
 const pct = (min:number) => min/14.4+"%";
@@ -62,7 +63,7 @@ export function MiniMonth({day,first,onSelect,now,marked,month}:{
   const current=month ?? position;
   const from=range(current,"month",first).from;
   const days=weekDates(from,42);
-  const caption=new Date(current).toLocaleDateString("en-GB",month ? {month:"long"} : {month:"short",year:"numeric"});
+  const caption=new Date(current).toLocaleDateString("en-US",month ? {month:"long"} : {month:"short",year:"numeric"});
   const today=startOfDay(now);
   return <section className="cal-mini" aria-label={caption}>
     <div className="cal-mini-bar">
@@ -257,7 +258,7 @@ export function CalendarGrid(p:GridProps) {
   // Der Schlüssel gibt der Liste ein eigenes Element: Sonst erbte sie die Rollhöhe des Rasters (07:00 Uhr) und „+3 more“
   // zeigte einen späteren Tag als den angeklickten.
   if(view==="list") return <div key={"list:"+from} className="cal-list" data-testid="calendar-agenda">
-    {events.length===0 ? <p className="t-desc">No events in these seven days.</p> : null}
+    {events.length===0 && !days.some(d=>p.tasks?.get(d)?.length) ? <p className="t-desc">Nothing planned these seven days.</p> : null}
     {days.map(d=>{
       const rows=dayEntries(events,d);
       if(!rows.length && !p.tasks?.get(d)?.length) return null;
@@ -331,7 +332,7 @@ export function CalendarGrid(p:GridProps) {
         }} />:null}
     </div>;
   }
-  const dayButton=(d:number, short=false)=><BasedButton label={short?(p.flow && new Date(d).getDate()===1?monthDay.format(d):String(new Date(d).getDate())):(p.narrow||days.length>=7?dayOnly:shortDate).format(d)} ariaLabel={keyForDay(d)}
+  const dayButton=(d:number, short=false)=><BasedButton label={short?(p.flow && new Date(d).getDate()===1?monthDay.format(d):String(new Date(d).getDate())):p.narrow||days.length>=7?dayOnly(d):shortDate.format(d)} ariaLabel={keyForDay(d)}
     variant={d===today?"primary":"ghost"} onClick={()=>p.go(d,"day")} />;
   if(view==="month") return <div ref={month} className="cal-month" style={{"--weeks":weeks.map(n=>`minmax(calc(var(--month-head) + var(--month-line) * ${n}), 1fr)`).join(" ")} as CSSProperties} role="grid" aria-label="Month">
     {days.slice(0,7).map(d=><span key={d} role="columnheader" className="t-meta">{weekday.format(d)}</span>)}

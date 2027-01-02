@@ -116,10 +116,9 @@ test("alle vier Schritte: planen, vorbereiten lassen, am nächsten Tag erledigen
     await scripted(page, { text: "Draft: goals, open points, next steps." });
     await step(page, "prepare").getByRole("button", { name: "Prepare it" }).click();
     // Solange der Lauf arbeitet, ist nichts vorbereitet: getan ist der Schritt erst mit dem Ergebnis
-    await expect(step(page, "prepare")).toContainText("Based is on it.");
+    await expect(step(page, "prepare")).toContainText("Writing a draft into the task");
     expect(await doneSteps(page)).toEqual(["setup", "plan"]);
-    await expect(step(page, "prepare")).toContainText("The draft is in the task.", { timeout: 15_000 });
-    await expect(step(page, "prepare")).toHaveAttribute("data-done", "");
+    await expect(step(page, "prepare")).toHaveAttribute("data-done", "", { timeout: 15_000 });
     const id = await taskID(page);
     const order = await page.evaluate(async (row) => ((await (globalThis as unknown as Globals).__based.client.agents({ op: "runs" })) as { data: Record<string, unknown> }[]).filter((r) => r.data.taskRowID === row).map((r) => JSON.stringify(r.data)), id);
     expect(order).toHaveLength(1);
@@ -231,7 +230,6 @@ test("scheitert der Lauf, steht das da und der Weg zu ihm; der nächste Tag blei
     await scripted(page, { text: "Draft: goals, open points, next steps." });
     await step(page, "prepare").getByRole("button", { name: "Try again" }).click();
     await expect(step(page, "prepare")).toHaveAttribute("data-done", "", { timeout: 15_000 });
-    await expect(step(page, "finish")).toContainText("The draft is ready.");
   } finally { await close(); }
 });
 
@@ -243,7 +241,7 @@ test("fragt der Agent zurück, steht die Frage darüber und der Schritt gilt nic
       kind: "subagent", status: "needsYou", agentID: "00000000-0000-4000-8000-0000000a6e17", title: "Write the agenda", instructions: "Write the agenda", taskRowID: row,
       approval: { callID: "c1", name: "create_page", arguments: { title: "Agenda" }, input: "{\"title\":\"Agenda\"}" },
     } }), await taskID(page));
-    await expect(step(page, "prepare")).toContainText("Based has a question for you.");
+    await expect(step(page, "prepare")).toContainText("Waiting for your answer under Needs you");
     expect(await doneSteps(page)).toEqual(["setup", "plan"]);
     await expect(step(page, "prepare").getByRole("button")).toHaveCount(0);
     await expect(page.getByTestId("home").getByRole("group", { name: "Needs you" })).toContainText("Write the agenda");
@@ -305,14 +303,13 @@ test("freiwillige Wege wechseln, ohne die Aufgabe zu ersetzen oder Zugänge einz
     await plan(page, "Sketch the sample project");
     const id = await taskID(page);
     await choose("Freelancer");
-    await expect(list(page)).toContainText("Projects are available when AI is on");
+    await expect(list(page)).toContainText("Projects need AI to be on");
     await expect(list(page).getByRole("button", { name: /^Invite members and choose roles/ })).toHaveCount(0);
     await list(page).getByRole("button", { name: /^Add a client/ }).click();
     await expect(page.getByRole("button", { name: "New company" }).first()).toBeVisible();
     await page.goBack();
     await choose("Team");
     await page.reload();
-    await expect(list(page)).toContainText("Invitations and shared connections require a server");
     await expect(list(page).getByRole("button", { name: /^Create a pipeline and add a deal/ })).toBeVisible();
     await shots(page, "team");
     await list(page).getByRole("button", { name: /^Invite members and choose roles/ }).click();
