@@ -189,8 +189,8 @@ private fun Capsule(label: String, back: Color, front: Color, modifier: Modifier
 fun MainButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false, act: () -> Unit) = Capsule(label, palette.action, Color.White, modifier, enabled, busy, 50.dp, Type.body.semi(), 20.dp, act)
 /** The quiet one beside it. */
 @Composable
-fun SoftButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, danger: Boolean = false, act: () -> Unit) =
-    Capsule(label, palette.raised, if (danger) palette.danger else palette.text, modifier, enabled, false, 50.dp, Type.body.semi(), 20.dp, act)
+fun SoftButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, danger: Boolean = false, busy: Boolean = false, act: () -> Unit) =
+    Capsule(label, palette.raised, if (danger) palette.danger else palette.text, modifier, enabled, busy, 50.dp, Type.body.semi(), 20.dp, act)
 /** Buttons at a hint or a message. */
 @Composable
 fun SmallButton(model: Press, act: () -> Unit) {

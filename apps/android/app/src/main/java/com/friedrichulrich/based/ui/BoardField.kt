@@ -230,6 +230,8 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         if (old?.tool != next.tool || old.hand != next.hand || old.present != next.present || old.readOnly != next.readOnly) last = null
         // Nothing can be changed from here on: what the finger has begun ends.
         if (next.readOnly == true && old?.readOnly != true || next.present != null && old?.present == null) letGo()
+        // What lies beside the frame goes or comes back, also where the board stays in its place.
+        if (old?.present != next.present) { invalidate(); name() }
         // The field closes first, or the place to go to would still wait for it.
         if (next.edit == null && writer != null) write(null)
         val look = next.look
@@ -535,7 +537,20 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         canvas.scale(density, density)
         for (line in lines.values) drawLine(canvas, line)
         drawOver(canvas)
+        veil(canvas)
         canvas.restore()
+    }
+
+    /** While frames are shown, only the frame is there: what lies beside it on the board would distract. */
+    private fun veil(canvas: Canvas) {
+        val hole = sight.place(model?.present?.frame ?: return)
+        val round = min(12.0, min(hole.w, hole.h) / 2).toFloat()
+        val way = Path().apply {
+            fillType = Path.FillType.EVEN_ODD
+            addRect(0f, 0f, wide.toFloat(), high.toFloat(), Path.Direction.CW)
+            addRoundRect(box(hole), round, round, Path.Direction.CW)
+        }
+        canvas.drawPath(way, area.apply { color = ground })
     }
 
     private fun drawLine(canvas: Canvas, line: Line) {
@@ -1089,6 +1104,9 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         val seen = sight.source(whole)
         val order = compareBy<BoardItem>({ it.frame.y }, { it.frame.x })
         val (here, there) = doc.list.partition { it.frame.grown(0.01).meets(seen) }
+        // While frames are presented only the one on the screen is there to be read.
+        val shown = model?.present?.frame
+        if (shown != null) return here.filter { it.frame.meets(shown) }.sortedWith(order).take(SPOKEN).mapIndexed { at, item -> BoardSpot(item, spotOf(item, at)) }
         // Whatever is on the screen can be reached, the others only as far as they fill the list. Without TalkBack nobody asks for so many.
         val listens = context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
         val all = here.sortedWith(order).let { if (listens) it else it.take(SPOKEN) }

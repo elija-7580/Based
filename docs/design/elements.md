@@ -710,6 +710,7 @@ Compose. Aufbau, Maße, Farben, Zeichen und Figuren sind die der iPhone-App. Abw
 - Karten auf Seiten: Dateien und PDFs öffnet die App, die Android dafür hat, Bilder ein eigener Betrachter. Was man mit Tabellen tun kann, steht an der Stelle der Tastatur statt in einem Menü.
   Mit „Color“ öffnet sich dort die nächste Stufe, der Pfeil oben führt zurück. Bilder in Antworten zeigt derselbe Betrachter groß.
 - Die Karte einer Datenbank zeichnet Based selbst aus den Umrissen der Länder (`land.txt`, ohne Straßen). Kein Kartendienst sieht den Ausschnitt.
+- Was es danach nicht mehr gibt, heißt in Rückfragen „Delete forever“ und ist kein blauer Knopf. Passen die Knöpfe bei großer Schrift nicht nebeneinander, stehen sie untereinander. Beim Präsentieren eines Whiteboards ist nur der Rahmen zu sehen und für den Vorleser da, wie am iPhone.
 - Whiteboards und Graph haben am Rand keinen Gummizug. Im Graph hält man eine Seite und zieht sie weiter, um sie beiseite zu legen; das gilt, solange der Graph offen ist.
 - Den QR-Code zum Verbinden liest das Web, der erste Start tritt so lange beiseite.
 - Beim Diktieren endet Android nach jedem Satz und fängt für Based gleich wieder an; nach zehn Sekunden Stille hört es auf, am iPhone nach dreißig.
