@@ -8,7 +8,7 @@ import type { StoreClient } from "./client.js";
 import { APART_TAKE_MS, type ApartEdit, type PageRecords, type Request } from "./protocol.js";
 import { recentPages } from "../shell/storage.js";
 import { withEdit } from "./apart.js";
-import { stampOf } from "./unsavedEdits.js";
+import { EditSetAside, REFUSED, stampOf, type Aside } from "./unsavedEdits.js";
 
 /** Speicher der Replik: lädt die Records der Seite, schreibt nichts (der Worker speichert). */
 class ReplicaPersistence implements Persistence {
@@ -40,6 +40,11 @@ export class PageReplica {
   private confirmed = new Map<RecordKeyString, WireRecord | undefined>();
   /** Hier gelöscht: der Ausgangsstand davor. Kommt es zurück, kann der Worker es noch oder wieder haben, mit fremden Änderungen. */
   private removed = new Map<RecordKeyString, WireRecord>();
+  /**
+   * Hier kann mehr stehen, als sich aus dem letzten Stand des Workers ablesen lässt: nach ⌘Z, Neuem, Bearbeitungen über
+   * mehrere Records und allem, dessen Ergebnis noch nicht zurückkam. Bis er den Record schickt, wird nichts beiseitegelegt.
+   */
+  private unsure = new Set<RecordKeyString>();
   private unobserve: () => void;
   /**
    * Der Text der Seite ist noch unterwegs. Der Worker sagt es mit der Nachricht, die die Seite bringt: Niemand muss auf
@@ -68,6 +73,8 @@ export class PageReplica {
       const deletions: RecordKeyString[] = [];
       // BSD-30: nur was wirklich geschrieben wurde (nicht die bloß benachrichtigte Datenbank einer Property)
       const sent = c.notified?.length ? c.keys.filter((k) => !c.notified!.includes(k)) : c.keys;
+      const [only] = sent, plain = sent.length === 1 && c.origin === "local" && !this.applying && only!.startsWith("block:")
+        && this.store.record(only!) !== undefined && this.baseline.has(only!) && !this.inflight.has(only!) && !this.unsure.has(only!);
       for (const key of sent) {
         const r = this.store.record(key);
         // BSD-604: ohne structuredClone – Records im Store werden nie an Ort und Stelle geändert, und postMessage
@@ -107,11 +114,13 @@ export class PageReplica {
           for (const id of soon) this.soon.add(id);
         }
       }
+      if (plain && !req.discards && !req.live && !req.soon) req.aside = this.window;
+      else for (const key of sent) this.unsure.add(key);
       Object.assign(req, this.nowBound());
       this.client.request(req).then(
         () => {
           this.lastError = undefined;
-          for (const key of sent) this.confirmed.set(key, mine.get(key));
+          for (const key of sent) { this.confirmed.set(key, mine.get(key)); this.unsure.add(key); }
           done();
           // Keep storage off the typing path. Agent handoffs and derived repairs are not personal edits.
           const now = Date.now();
@@ -132,9 +141,17 @@ export class PageReplica {
             else this.baseline.delete(key);
           }
           done();
+          if (e instanceof EditSetAside) this.giveUp(e.aside, upserts[0]!);
         },
       );
     });
+  }
+
+  /** Der Worker hat `refused` beiseitegelegt. Steht hier noch genau das, zeigt das Fenster den gespeicherten Stand. Sonst bleibt alles. */
+  private giveUp({ title, record }: Aside, refused: WireRecord) {
+    const key = recordKey(record), same = !this.inflight.has(key) && WorkspaceStore.sameContent(this.store.record(key), refused);
+    if (same) this.receive([record], [], [key]);
+    this.client.showNotice(same ? `Changed in another window. Your version is on the page “${title}”.` : REFUSED);
   }
 
   private isLive(id: string, soon = false): boolean {
@@ -202,6 +219,7 @@ export class PageReplica {
       // nächste Änderung zurück, was hier nie zu sehen war.
       if (here && !corrected?.includes(key) && compareStamps(stampOf(here) ?? ZERO_STAMP, stampOf(r) ?? ZERO_STAMP) > 0) continue;
       this.baseline.set(key, r);
+      this.unsure.delete(key);
     }
     for (const key of del) this.baseline.delete(key);
     if (take.length || del.length) this.store.applyRemote(take, del, undefined, corrected && new Set(corrected));
