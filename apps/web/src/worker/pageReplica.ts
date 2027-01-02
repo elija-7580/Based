@@ -3,11 +3,11 @@
 
 // Seiten-Repliken des StoreClient (client.ts). Eigene Datei: sie bringt den WorkspaceStore samt Schema mit, den der
 // Start nicht braucht; der Client lädt sie mit der ersten Seite.
-import { compareStamps, discardedRow, recordKey, setRowContentsLoader, WorkspaceStore, ZERO_STAMP, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
+import { compareStamps, discardedRow, mergeBlockEdit, mergeSeparateBlock, recordKey, setRowContentsLoader, singleRelations, WorkspaceStore, ZERO_STAMP, type Persistence, type RecordKeyString, type RichText, type StoreChange, type WireRecord } from "@based/core";
 import type { StoreClient } from "./client.js";
 import { APART_TAKE_MS, type ApartEdit, type PageRecords, type Request } from "./protocol.js";
 import { recentPages } from "../shell/storage.js";
-import { withEdit } from "./apart.js";
+import { onlyTextChanged, withEdit } from "./apart.js";
 import { EditSetAside, REFUSED, stampOf, type Aside } from "./unsavedEdits.js";
 
 /** Speicher der Replik: lädt die Records der Seite, schreibt nichts (der Worker speichert). */
@@ -45,6 +45,14 @@ export class PageReplica {
    * mehrere Records und allem, dessen Ergebnis noch nicht zurückkam. Bis er den Record schickt, wird nichts beiseitegelegt.
    */
   private unsure = new Set<RecordKeyString>();
+  /**
+   * Blöcke, deren Text abgelehnt wurde und nur noch hier steht. `true`: schon ein zweites Mal geschickt, und der Hinweis
+   * steht da. Nur reiner Text eines Blocks: Geteiltes oder Verbundenes gilt ganz oder gar nicht, ein Stück davon allein
+   * zu speichern nähme das andere weg (`torn`, bis der Worker den Block wieder schickt).
+   */
+  private readonly kept = new Map<RecordKeyString, boolean>();
+  private readonly torn = new Set<RecordKeyString>();
+  private readonly send: (c: Pick<StoreChange, "origin" | "keys" | "notified" | "created">, again?: boolean) => void;
   private unobserve: () => void;
   /**
    * Der Text der Seite ist noch unterwegs. Der Worker sagt es mit der Nachricht, die die Seite bringt: Niemand muss auf
@@ -67,13 +75,13 @@ export class PageReplica {
     // BSD-30: gleiche Form wie der Worker – so schickt eine Schema-Änderung nur die geänderte Property zurück
     this.store = new WorkspaceStore({ node: data.node, persistence: new ReplicaPersistence(data.records), propertyRecords: data.propertyRecords === true, resumeClock: false });
     if (data.flat) setRowContentsLoader(this.store, (ids) => this.loadRows(ids));
-    this.unobserve = this.store.observe((c) => {
+    this.send = (c, again = false) => {
       if (c.origin !== "local" && c.origin !== "undo" && c.origin !== "redo" && c.origin !== "derived") return;
       const upserts: WireRecord[] = [];
       const deletions: RecordKeyString[] = [];
       // BSD-30: nur was wirklich geschrieben wurde (nicht die bloß benachrichtigte Datenbank einer Property)
       const sent = c.notified?.length ? c.keys.filter((k) => !c.notified!.includes(k)) : c.keys;
-      const [only] = sent, plain = sent.length === 1 && c.origin === "local" && !this.applying && only!.startsWith("block:")
+      const [only] = sent, whole = this.whollyShown(sent, c.origin), plain = again || sent.length === 1 && c.origin === "local" && !this.applying && only!.startsWith("block:")
         && this.store.record(only!) !== undefined && this.baseline.has(only!) && !this.inflight.has(only!) && !this.unsure.has(only!);
       for (const key of sent) {
         const r = this.store.record(key);
@@ -117,12 +125,15 @@ export class PageReplica {
         }
       }
       if (plain && !req.discards && !req.live && !req.soon) req.aside = this.window;
-      else for (const key of sent) this.unsure.add(key);
+      else {
+        if (whole && !req.discards && !req.live && !req.soon && !req.restored) req.asideAll = this.window;
+        for (const key of sent) this.unsure.add(key);
+      }
       Object.assign(req, this.nowBound());
       this.client.request(req).then(
         () => {
           this.lastError = undefined;
-          for (const key of sent) { this.confirmed.set(key, mine.get(key)); this.unsure.add(key); }
+          for (const key of sent) { this.kept.delete(key); this.confirmed.set(key, mine.get(key)); this.unsure.add(key); }
           done();
           // Keep storage off the typing path. Agent handoffs and derived repairs are not personal edits.
           const now = Date.now();
@@ -142,17 +153,34 @@ export class PageReplica {
             if (last) this.baseline.set(key, last);
             else this.baseline.delete(key);
           }
+          for (const key of sent) {
+            if (sent.length > 1 || !only!.startsWith("block:") || !this.baseline.has(key) || !this.store.record(key)) { this.torn.add(key); this.kept.delete(key); }
+            else if (!this.torn.has(key)) this.kept.set(key, again);
+          }
           done();
-          if (e instanceof EditSetAside) this.giveUp(e.aside, upserts[0]!);
+          if (e instanceof EditSetAside) this.giveUp(e.aside, upserts, deletions);
         },
       );
-    });
+    };
+    this.unobserve = this.store.observe((c) => this.send(c));
   }
 
-  /** Der Worker hat `refused` beiseitegelegt. Steht hier noch genau das, zeigt das Fenster den gespeicherten Stand. Sonst bleibt alles. */
-  private giveUp({ title, record }: Aside, refused: WireRecord) {
-    const key = recordKey(record), same = !this.inflight.has(key) && WorkspaceStore.sameContent(this.store.record(key), refused);
-    if (same) this.receive([record], [], [key]);
+  /** Eine Bearbeitung über mehrere Blöcke, von denen das Fenster jeden so kennt, wie er vom Worker kam, oder gerade anlegt. */
+  private whollyShown(keys: readonly RecordKeyString[], origin: StoreChange["origin"]): boolean {
+    return keys.length > 1 && origin === "local" && !this.applying && keys.some((k) => this.baseline.has(k) && this.store.record(k))
+      && keys.every((k) => k.startsWith("block:") && !this.inflight.has(k) && !this.unsure.has(k) && !this.removed.has(k));
+  }
+
+  /** Der Worker hat die Bearbeitung beiseitegelegt. Steht hier noch genau das, zeigt das Fenster den gespeicherten Stand. Sonst bleibt alles. */
+  private giveUp({ title, record, rest }: Aside, upserts: readonly WireRecord[], deletions: readonly RecordKeyString[]) {
+    const sent = rest ? upserts : upserts.slice(0, 1), keys = [...sent.map(recordKey), ...deletions], gone = rest?.gone ?? [];
+    const same = keys.every((k) => !this.inflight.has(k)) && sent.every((r) => WorkspaceStore.sameContent(this.store.record(recordKey(r)), r))
+      && deletions.every((k) => !this.store.record(k)) && gone.every((k) => this.store.children("b:" + k.slice("block:".length)).every((id) => gone.includes(`block:${id}`)));
+    if (same) {
+      for (const key of keys) { this.kept.delete(key); this.removed.delete(key); }
+      this.receive([record, ...(rest?.records ?? [])], gone, keys);
+      for (const key of gone) { this.torn.delete(key); this.unsure.delete(key); }
+    }
     this.client.showNotice(same ? `Changed in another window. Your version is on the page “${title}”.` : REFUSED);
   }
 
@@ -203,6 +231,34 @@ export class PageReplica {
     if (this.store.revision === before) await this.client.request({ type: "apartDone", keys: still.map((e) => e.key) }).catch(() => undefined);
   }
 
+  /**
+   * Zu einem Text, der abgelehnt wurde und nur noch hier steht, kommt ein neuer Stand. Ihn einfach zu übernehmen nähme die
+   * Eingabe still weg (#1033). Passt beides zusammen, wird es gespeichert; sonst bittet das Fenster einmal um eine eigene
+   * Seite und behält die Eingabe. Gemerkt bleibt sie, bis der Worker sie angenommen hat. `true`: nicht übernehmen.
+   */
+  private keep(key: RecordKeyString, r: WireRecord): boolean {
+    if (!this.kept.has(key)) return false;
+    const here = this.store.record(key), before = this.baseline.get(key);
+    if (!here || !before || this.isLive(r.data.id) || WorkspaceStore.sameContent(here, r) || !onlyTextChanged(before, here)) {
+      this.kept.delete(key);
+      return false;
+    }
+    // Ein verspätetes Echo von vor dem gemeinsamen Stand sagt nichts Neues.
+    if (compareStamps(stampOf(r) ?? ZERO_STAMP, stampOf(before) ?? ZERO_STAMP) < 0) return true;
+    const single = singleRelations(this.store, r.data.id), next = mergeSeparateBlock(before, here, r, single) ?? mergeBlockEdit(before, here, r, single);
+    if (!next) {
+      if (!this.kept.get(key)) this.send({ origin: "local", keys: [key] }, true);
+      return true;
+    }
+    if (WorkspaceStore.sameContent(next, r)) { this.kept.delete(key); return false; }
+    this.baseline.set(key, r);
+    this.store.clock.observe(stampOf(r) ?? ZERO_STAMP);
+    // Steht hier schon genau das Ergebnis, ändert sich nichts, und niemand schickte es.
+    if (WorkspaceStore.sameContent(next, here)) this.send({ origin: "local", keys: [key] });
+    else this.store.transact("Edit", (tx) => tx.put(next), { undoable: false });
+    return true;
+  }
+
   /** Änderungen aus dem Worker übernehmen (Sync, Seitenleiste, Bestätigung eigener Änderungen). */
   receive(upserts: WireRecord[], deletions: RecordKeyString[], corrected?: readonly RecordKeyString[], waiting = this.waiting) {
     const was = this.waiting;
@@ -210,7 +266,7 @@ export class PageReplica {
     this.waiting = waiting && (was || !this.store.blocks.has(this.pageID));
     const take = upserts.filter((r) => {
       const key = recordKey(r);
-      if (!this.inflight.has(key)) return true;
+      if (!this.inflight.has(key)) return corrected?.includes(key) || !this.keep(key, r);
       // eigenes Echo: nur den Stempel übernehmen, wenn der Inhalt schon stimmt; sonst kommt unsere neuere Fassung noch
       return WorkspaceStore.sameContent(this.store.record(key), r);
     });
@@ -222,6 +278,7 @@ export class PageReplica {
       if (here && !corrected?.includes(key) && compareStamps(stampOf(here) ?? ZERO_STAMP, stampOf(r) ?? ZERO_STAMP) > 0) continue;
       this.baseline.set(key, r);
       this.unsure.delete(key);
+      this.torn.delete(key);
     }
     for (const key of del) this.baseline.delete(key);
     if (take.length || del.length) this.store.applyRemote(take, del, undefined, corrected && new Set(corrected));

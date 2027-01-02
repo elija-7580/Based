@@ -11,8 +11,9 @@
 // Web Locks und BroadcastChannel gibt es dagegen in Chromium und WebKit (Safari 15.4+) gleichermaßen.
 //
 // Ohne Datenverlust bei der Übernahme: Jeder Tab merkt sich seine unbeantworteten Anfragen und schickt sie dem neuen
-// Store-Tab noch einmal. `applyLocal` (Editor-Änderungen) ist dabei idempotent – die Records tragen ihre Stempel, ein
-// zweites Mal Anwenden ändert nichts. Befehle wie „Seite anlegen“ können im seltenen Fall „ausgeführt, aber die
+// Store-Tab noch einmal. `applyLocal` (Editor-Änderungen) ist dabei idempotent: Jede Eingabe an einen anderen Tab trägt
+// eine Kennung (`edit`), und der Worker speichert mit ihr zusammen, dass er sie hat (storedEdits.ts). Ein zweites Mal
+// ändert dann nichts, auch wenn andere inzwischen weitergeschrieben haben. Befehle wie „Seite anlegen“ können im seltenen Fall „ausgeführt, aber die
 // Antwort ging mit dem Tab unter“ doppelt laufen; das ist sichtbar und rückgängig zu machen, verliert aber nichts.
 // Danach holt sich jede offene Seiten-Replik ihren Stand neu (StoreClient.resync).
 import type { Outline } from "@based/core";
@@ -366,8 +367,10 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
   // MARK: Endpoint (für StoreClient)
 
   postMessage(msg: RequestMessage): void {
-    this.unacked.set(msg.id, msg);
-    this.send(msg);
+    // Den eigenen Worker nimmt ein Tab beim Schließen mit: Nur was an einen anderen geht, kann ein zweites Mal ankommen.
+    const named = msg.type === "applyLocal" && this.role !== "leader" ? { ...msg, edit: `${this.id.slice(0, 13)}:${msg.id}` } : msg;
+    this.unacked.set(msg.id, named);
+    this.send(named);
   }
 
   addEventListener(_type: "message", fn: (e: { data: Event }) => void): void {

@@ -4,7 +4,7 @@
 // Text, den dieses Gerät an Yjs vorbei ändert, während eine Seite mit Echtzeit-Text offen ist: Agenten, Rückgängig aus
 // dem Worker, ein Fenster ohne Verbindung. Das Fenster leitet seinen Text aus dem Y.Doc ab und schriebe den alten Stand
 // darüber. Deshalb schreibt genau ein verbundenes Fenster die Änderung noch einmal, als wäre sie dort getippt.
-import { mergeConcurrentText, runsOf, toRichText, type RecordKeyString, type RichText, type StoreChange, type WorkspaceStore } from "@based/core";
+import { mergeConcurrentText, runsOf, toRichText, WorkspaceStore, type RecordKeyString, type RichText, type StoreChange, type WireRecord } from "@based/core";
 import { APART_TAKE_MS, type ApartEdit } from "./protocol.js";
 
 /** Stand des Sync: Nummer der letzten Änderung eines Blocks, und bis wohin alles gesendet ist. */
@@ -25,6 +25,13 @@ const KEEP_MS = 60_000;
 const MAX = 500;
 
 export const sameText = (a: RichText | undefined, b: RichText | undefined) => JSON.stringify(toRichText(runsOf(a))) === JSON.stringify(toRichText(runsOf(b)));
+
+/** Unterscheidet sich `ours` von `before` in nichts als dem Text? */
+export function onlyTextChanged(before: WireRecord | undefined, ours: WireRecord | undefined): boolean {
+  if (before?.kind !== "block" || ours?.kind !== "block") return false;
+  const { text: _, ...rest } = ours.data, text = before.data.text;
+  return WorkspaceStore.sameContent({ kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord, before);
+}
 
 /** `text` mit der Änderung von `before` nach `after`; unverändert, wenn sie schon darin steht. */
 export function withEdit(edit: Pick<ApartEdit, "before" | "after">, text: RichText | undefined): RichText | undefined {

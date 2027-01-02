@@ -28,7 +28,7 @@ gleich. Verlässlich ist `cpu` (Thread-Uhr), `wait` schwankt.
 | Kennzahl | Ziel | Stand | Wächter |
 | --- | --- | --- | --- |
 | Erststart-JS (index-*.js mit fest importierten Teilen, gzip) | so klein wie möglich; Grenze 531 KiB, die CI prüft sie bei jedem Lauf | 529,4 KiB (02.01.2027, Abfragen, zod und Stiftschrift raus; davor 573,2) · 552 KiB (27.12.; davor kurz 625, weil `assetBridge.ts` den ganzen Import mitholte) · 918,8 kB (1 065,7) nach BSD-595 | `apps/web/scripts/bundle-budget.mjs` |
-| Store-Worker (store.worker-*.js mit fest importierten Teilen, gzip) | Grenze 228 KiB | 224,1 KiB (02.01.2027, Ansichten und Aufgaben-Tracker laden später; davor 241,1 und 253,3) · 234 KiB (27.12.) · 19.11.: 319 → 281 KiB | `bundle-budget.mjs` |
+| Store-Worker (store.worker-*.js mit fest importierten Teilen, gzip) | Grenze 230 KiB | 228,4 KiB (02.01.2027, mit dem Zusammenführen gleichzeitig getippter Texte) · 224,1 KiB (02.01.2027, Ansichten und Aufgaben-Tracker laden später; davor 241,1 und 253,3) · 234 KiB (27.12.) · 19.11.: 319 → 281 KiB | `bundle-budget.mjs` |
 | Erststart-CSS (gzip) | Grenze 97 KiB | 96,1 KiB (02.01.2027) · 94 KiB (27.12.) | `bundle-budget.mjs` |
 | Web-Bundle gesamt (dist) | so klein wie möglich | 27,0 MB, davon 11,0 MB `ort-wasm-simd-threaded.wasm` | – |
 | Kaltstart bis Seitenleiste, leerer Workspace | < 1 s | 0,69 s (0,78); 23.11.: 0,82 s, abwechselnd gegen den Stand vom 22.11. gemessen 0,78 s (Median je 6 Läufe, +4,7 % im Rauschen, Einzelwerte 0,70–1,25 s) | `measure.mjs` |

@@ -10,6 +10,7 @@ import { compareStamps, ZERO_STAMP, type Stamp } from "../hlc.js";
 import type { RichText, WireRecord } from "../model/records.js";
 import { canonicalStringify } from "../json.js";
 import { derivedID } from "../interop/importids.js";
+import { mergeBlockEdit } from "./merge-edit.js";
 import { fields, isFields, later, list, own, type Fields, type Merge } from "./merge-lists.js";
 
 const equal = (a: unknown, b: unknown): boolean =>
@@ -275,6 +276,56 @@ function mergePieces(b: readonly Run[][], o: readonly Run[][], t: readonly Run[]
 /** Beide Änderungen am Text. Es geht nichts verloren, was eine Seite hinzugefügt hat. */
 export function mergeConcurrentText(base: RichText | undefined, ours: RichText | undefined, theirs: RichText | undefined): RichText {
   return toRichText(normalize(mergePieces(words(units(base)), words(units(ours)), words(units(theirs)), true)));
+}
+
+const sameUnit = (a: Run | undefined, b: Run | undefined) => a !== undefined && b !== undefined && sameText(a, b) && sameMarks(a.m, b.m);
+
+/**
+ * Eine Stelle, die beide geändert haben, allein nach der Lage: Beide Einfügungen bleiben, auch nebeneinander und wenn sie
+ * gleich lauten. `undefined`, wenn beide dieselben Zeichen verschieden geändert oder ersetzt haben.
+ */
+function joinSpot(b: readonly Run[], o: readonly Run[], t: readonly Run[]): readonly Run[] | undefined {
+  const splice = (next: readonly Run[]) => {
+    let from = 0, end = 0;
+    while (from < b.length && sameUnit(b[from], next[from])) from++;
+    while (end < b.length - from && end < next.length - from && sameUnit(b[b.length - 1 - end], next[next.length - 1 - end])) end++;
+    return { from, to: b.length - end, insert: next.slice(from, next.length - end) };
+  };
+  // Beide haben dasselbe gelöscht oder gleich formatiert
+  if (o.length === t.length && o.every((u, i) => sameUnit(u, t[i])) && (sameTexts(o, b) || splice(o).insert.length === 0)) return o;
+  const x = splice(o), y = splice(t), [p, q] = y.to <= x.from ? [y, x] : x.to <= y.from ? [x, y] : [];
+  return p && q && [...b.slice(0, p.from), ...p.insert, ...b.slice(p.to, q.from), ...q.insert, ...b.slice(q.to)];
+}
+
+/**
+ * Führt Änderungen an beliebig vielen Stellen zusammen, aber nur, wenn sie sich nirgends überschneiden; sonst `undefined`.
+ * Anders als `mergeConcurrentText` rät es nicht, ob ähnlicher Text derselbe ist: Kein Zeichen einer Seite fällt weg.
+ */
+export function mergeSeparateText(base: RichText | undefined, ours: RichText | undefined, theirs: RichText | undefined): RichText | undefined {
+  const b = words(units(base)), o = words(units(ours)), t = words(units(theirs));
+  const inOurs = held(b, align(b, o)), inTheirs = held(b, align(b, t)), out: Run[] = [];
+  let i = 0, j = 0, k = 0;
+  for (let n = 0; n <= b.length; n++) {
+    const last = n === b.length, oi = last ? o.length : inOurs[n]!, ti = last ? t.length : inTheirs[n]!;
+    if (oi < 0 || ti < 0) continue;
+    const before = joinSpot(b.slice(i, n).flat(), o.slice(j, oi).flat(), t.slice(k, ti).flat());
+    const word = last ? [] : joinSpot(b[n]!, o[oi]!, t[ti]!);
+    if (!before || !word) return undefined;
+    for (const u of before) out.push(u);
+    for (const u of word) out.push(u);
+    [i, j, k] = [n + 1, oi + 1, ti + 1];
+  }
+  return toRichText(normalize(out));
+}
+
+/** Wie `mergeBlockEdit`, der Text aber Stelle für Stelle (`mergeSeparateText`): für zwei offene Fenster, die im selben Absatz schreiben (#1033). */
+export function mergeSeparateBlock(base: WireRecord, ours: WireRecord, theirs: WireRecord, single?: (propertyID: string) => boolean): WireRecord | undefined {
+  if (base.kind !== "block" || ours.kind !== "block" || theirs.kind !== "block") return undefined;
+  const text = mergeSeparateText(base.data.text, ours.data.text, theirs.data.text);
+  if (text === undefined) return undefined;
+  const textless = (r: typeof base) => { const { text: _, ...data } = r.data; return { kind: "block", data } as WireRecord; };
+  const rest = mergeBlockEdit(textless(base), textless(ours), textless(theirs), single);
+  return rest && ({ kind: "block", data: { ...rest.data, text } } as WireRecord);
 }
 
 /** Bis zu so vielen Zeichen vergleicht `textDistance` genau, darüber wortweise. */

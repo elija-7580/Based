@@ -12,7 +12,7 @@ export { fastBlock, type SharedStrings } from "./model/fast-block.js";
 export { AUTHOR_KINDS, PAGE_ORIGINS, ProvenanceError, authorID, authorKindOf, checkOriginChange, contentChanged, isPageOrigin, originAfterEdit, type Actor, type Author, type AuthorKind, type PageOrigin } from "./model/provenance.js";
 export { AGENT_PERSON, SQUAD_PERSON, agentPerson, formGuest, personLabel, personRef, setPersonDirectory, squadPerson, type PersonRef } from "./model/people.js";
 export { mergeBlockEdit, mergeText } from "./store/merge-edit.js";
-export { alignTextUnits, arrivedText, mergeConcurrentBlock, mergeConcurrentText, textDistance } from "./store/merge-concurrent.js";
+export { alignTextUnits, arrivedText, mergeConcurrentBlock, mergeConcurrentText, mergeSeparateBlock, mergeSeparateText, textDistance } from "./store/merge-concurrent.js";
 export { listedIDs, mergeConcurrentRecord, sharedBase } from "./store/merge-records.js";
 export { applyProvenance, setPageOrigin } from "./store/provenance-ops.js";
 export * as propertyRecords from "./model/property-records.js";

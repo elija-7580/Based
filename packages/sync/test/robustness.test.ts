@@ -42,6 +42,19 @@ describe.each([
     return res;
   };
 
+  it("ein Meta-Wert geht mit der Änderung in die Datei: beides oder nichts", () => {
+    const path = tmpFile("note.sqlite"), a = device(openNodeDatabase(path));
+    a.persistence.withMeta("note", "one", () => createPage(a.store, "P1"));
+    expect(a.persistence.meta("note")).toBe("one");
+    a.persistence.withMeta("note", "two", () => {}); // keine Änderung, keine Transaktion
+    createPage(a.store, "P2");
+    expect(a.persistence.meta("note")).toBe("one");
+    a.db.exec("CREATE TRIGGER fail BEFORE INSERT ON changes BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    try { a.persistence.withMeta("note", "three", () => createPage(a.store, "P3")); } catch { /* je nach Fehler wirft der Store oder wird schreibgeschützt */ }
+    const b = reopen(a, path);
+    expect([b.persistence.meta("note"), b.store.blocks.has("P2"), b.store.blocks.has("P3")]).toEqual(["one", true, false]);
+  });
+
   it("Push kommt an, die Antwort geht verloren: der Cursor bleibt, der zweite Versuch verdoppelt nichts", async () => {
     const server = newServer();
     const a = device(), b = device();

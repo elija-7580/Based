@@ -1,7 +1,7 @@
 // Mehrere Tabs: Wahl des Store-Tabs (Web Lock), Weiterleiten über einen BroadcastChannel, Übernahme ohne
 // Datenverlust. Lock, Kanal und Worker sind simuliert; der Store ist echt (StoreHost auf node:sqlite in einer Datei,
 // die nach der Übernahme der neue Store-Tab öffnet – wie die OPFS-Datei im Browser).
-import { sectionKey } from "@based/core";
+import { plainText, sectionKey } from "@based/core";
 import { TEXTS, TextSession } from "@based/editor";
 import * as Y from "yjs";
 import { openWorkspace } from "@based/sync";
@@ -14,6 +14,7 @@ import { StoreClient } from "./client.js";
 import { StoreHost } from "./host.js";
 import "./features.js"; // schon übersetzt, bevor die Uhr eines Tests läuft (der Host lädt ihn sonst erst im Test)
 import { Relay, StoreLink, type ChannelLike, type LockManagerLike, type StartedStore } from "./leader.js";
+import type { PageReplica } from "./pageReplica.js";
 import type { Endpoint, Event, RequestMessage } from "./protocol.js";
 
 type Fn<T> = (e: { data: T }) => void;
@@ -51,12 +52,15 @@ class FakeBus {
   private channels = new Set<{ fns: Set<Fn<unknown>>; open: boolean }>();
   /** Nachrichten mitzählen (für Prüfungen). */
   sent: unknown[] = [];
+  /** Diese Nachrichten kommen nirgends an. */
+  lose: ((m: { k: string; to?: string; ev?: Event }) => boolean) | undefined;
   channel = (): ChannelLike => {
     const me = { fns: new Set<Fn<unknown>>(), open: true };
     this.channels.add(me);
     return {
       postMessage: (m) => {
         this.sent.push(m);
+        if (this.lose?.(m as never)) return;
         const copy = structuredClone(m);
         for (const c of this.channels) if (c !== me && c.open) setTimeout(() => c.open && c.fns.forEach((f) => f({ data: copy })));
       },
@@ -274,6 +278,76 @@ describe("Mehrere Tabs: ein Store-Tab, die anderen verbunden", () => {
     expect(d.client.title(id)).toBe("Still saved");
     const pd = await d.client.openPage(homePageID!);
     expect(pd.store.blocks.get(first)?.text).toBe("From C after takeover");
+  });
+
+  /** A führt den Store, B schreibt, und A schließt, bevor B eine Antwort hört. Gibt zurück, was danach gespeichert ist und was B zeigt. */
+  async function lostAnswer(before: string, type: (b: PageReplica, block: string) => void, meanwhile?: (c: PageReplica, block: string) => void) {
+    const env = { locks: new FakeLocks(), bus: new FakeBus() }, a = tab(env, "A"), { homePageID: page } = await a.client.init({});
+    const b = tab(env, "B");
+    await b.client.init({});
+    const c = tab(env, "C");
+    await c.client.init({});
+    const pa = await a.client.openPage(page!), pb = await b.client.openPage(page!), pc = await c.client.openPage(page!);
+    const block = pb.store.children("b:" + page)[0]!;
+    pb.store.setText(block, before);
+    await settle();
+    env.bus.lose = (m) => m.k === "evt" && m.to !== "C" && m.ev?.type !== "titles";
+    type(pb, block);
+    await settle();
+    meanwhile?.(pc, block);
+    await settle();
+    const saved = plainText(pa.store.blocks.get(block)?.text);
+    env.bus.lose = undefined;
+    a.link.close();
+    await settle(60);
+    expect([b.link.role, started]).toEqual(["leader", 2]);
+    const after = [pb, pc].map((p) => plainText(p.store.blocks.get(block)?.text));
+    // Noch einmal aus der Datei: Es zählt, was gespeichert ist.
+    b.link.close();
+    await settle(60);
+    expect([c.link.role, started]).toEqual(["leader", 3]);
+    const fresh = tab(env, "D");
+    await fresh.client.init({});
+    const inFile = plainText((await fresh.client.openPage(page!)).store.blocks.get(block)?.text);
+    return { saved, after: [...after, inFile] };
+  }
+  const writes = (...texts: string[]) => (p: PageReplica, block: string) => texts.forEach((t) => p.store.setText(block, t));
+
+  it.each([
+    ["am Ende", "Start", ["Start eins"]],
+    ["in der Mitte", "Start Ende", ["Start neu Ende"]],
+    ["im leeren Absatz", "", ["Hallo Welt"]],
+    ["gelöscht", "Start eins Ende", ["Start Ende"]],
+    ["ersetzt", "Start eins Ende", ["Start zwei Ende"]],
+    ["zwei Eingaben", "Start", ["Start eins", "Start eins zwei"]],
+    ["zwei Eingaben an verschiedenen Stellen", "Start Ende", ["Start neu Ende", "Ganz Start neu Ende"]],
+    ["getippt und wieder gelöscht", "Start", ["Start eins", "Start"]],
+  ])("schließt der Store-Tab vor seiner Antwort, steht die Eingabe danach genau einmal da: %s", async (_name, before, texts) => {
+    const r = await lostAnswer(before, writes(...texts));
+    expect(r).toEqual({ saved: texts.at(-1), after: Array(3).fill(texts.at(-1)) });
+  });
+
+  it("schrieb ein anderer Tab nach der verlorenen Antwort weiter, bleibt beides genau einmal stehen", async () => {
+    const r = await lostAnswer("Start", writes("Start eins", "Start eins zwei"), (c, block) => c.store.setText(block, `${plainText(c.store.blocks.get(block)?.text)} drei`));
+    expect(r).toEqual({ saved: "Start eins zwei drei", after: Array(3).fill("Start eins zwei drei") });
+  });
+
+  it("zwei Tabs tippen dasselbe Wort, und die Antworten gehen verloren: Es steht zweimal da", async () => {
+    const env = { locks: new FakeLocks(), bus: new FakeBus() }, a = tab(env, "A"), { homePageID: page } = await a.client.init({});
+    const tabs = ["B", "C"].map((name) => tab(env, name));
+    for (const t of tabs) await t.client.init({});
+    const pages = await Promise.all(tabs.map((t) => t.client.openPage(page!))), block = pages[0]!.store.children("b:" + page)[0]!;
+    pages[0]!.store.setText(block, "Start");
+    await settle();
+    env.bus.lose = (m) => m.k === "evt";
+    pages[0]!.store.setText(block, "Start eins");
+    await new Promise((done) => setTimeout(done, 3)); // dieselbe Gerätekennung: Erst der Zeitpunkt unterscheidet die Fassungen
+    pages[1]!.store.setText(block, "Start eins");
+    await settle();
+    a.link.close();
+    env.bus.lose = undefined;
+    await settle(80);
+    expect(pages.map((p) => plainText(p.store.blocks.get(block)?.text))).toEqual(Array(2).fill("Start eins eins"));
   });
 
   it("ohne andere Tabs geht nichts auf den Kanal; Seitenänderungen nur, wenn ein anderer Tab die Seite offen hat", async () => {

@@ -38,12 +38,15 @@
 // Stiftschrift), die frühen Treffer in Quick Find (PR 969) bringen 0,3 kB: 531,0 kB, drei Byte unter der Grenze. Ein fester
 // Import zu viel war nicht dabei; JS-Grenze 531 → 532 kB.
 // 02.01.2027: penInk.ts lädt mit dem Editor (pageParts.tsx) – Start-JS 531,0 → 529,4 kB; JS-Grenze 532 → 531 kB.
+// 02.01.2027: Gleichzeitig getippte Texte zusammenführen und gespeicherte Eingaben merken (PR 1038: storedEdits.ts, aside.ts,
+// core store/merge-concurrent.ts) braucht schon das erste Speichern – Worker 224,7 → 228,4 kB, ein fester Import der Abfragen
+// ist nicht dabei; Worker-Grenze 228 → 230 kB.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { withEagerChunks } from "./eager-chunks.mjs";
 
-const BUDGET_KB = { js: 531, css: 97, worker: 228 };
+const BUDGET_KB = { js: 531, css: 97, worker: 230 };
 /** Auf eine Stelle aufgerundet: Was über der Grenze liegt, steht auch so da (nicht „254 kB (budget 254 kB) OVER“). */
 const shown = (kb) => (Math.ceil(kb * 10) / 10).toFixed(1);
 const dir = new URL("../dist/assets/", import.meta.url).pathname;
