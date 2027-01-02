@@ -434,12 +434,13 @@ export class StoreClient {
   }
 
   /** Quick Find. Eine neuere Suche bricht die vorige ab (`undefined`). */
-  async search(query: string, limit?: number, opts: { filters?: SearchFilters; sort?: SearchSort; habits?: SearchHabits } = {}): Promise<SearchResult | undefined> {
+  async search(query: string, limit?: number, opts: { filters?: SearchFilters; sort?: SearchSort; habits?: SearchHabits; early?: boolean } = {}): Promise<SearchResult | undefined> {
     const req: Request = limit === undefined ? { type: "search", query } : { type: "search", query, limit };
     if (req.type === "search") {
       if (opts.filters && Object.keys(opts.filters).length) req.filters = opts.filters;
       if (opts.sort && opts.sort !== "bestMatch") req.sort = opts.sort;
       if (opts.habits) req.habits = opts.habits;
+      if (opts.early) req.early = true;
     }
     const id = this.nextID;
     this.lastSearch = id;
