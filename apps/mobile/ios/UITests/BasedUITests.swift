@@ -31,13 +31,13 @@ final class BasedUITests: XCTestCase {
     /// `mail`: with a mail server that only lives in the app. `asks`: with a conversation in which an agent asks for permission.
     /// `models`: with a server whose Claude subscription is signed in, also only inside the app.
     /// `pad`: on an iPad, with nothing but a table.
-    private func launch(mail: Bool = false, asks: Bool = false, models: Bool = false, peers: Bool = false, pad: Bool = false, slow: Bool = false, speech: String? = nil, arguments: [String] = []) throws {
+    private func launch(mail: Bool = false, asks: Bool = false, models: Bool = false, peers: Bool = false, pad: Bool = false, slow: Int? = nil, speech: String? = nil, arguments: [String] = []) throws {
         app = XCUIApplication()
         app.launchArguments = arguments
         let seed = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "seed", withExtension: "js"))
         let server = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "mail", withExtension: "js"))
         let accounts = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "models", withExtension: "js"))
-        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (models ? String(contentsOf: accounts, encoding: .utf8) + "\n" : "") + (asks ? "window.basedAsks = true;\n" : "") + (peers ? "window.basedPeers = true;\n" : "") + (pad ? "window.basedPad = true;\n" : "") + (slow ? "window.basedSlowDays = true;\n" : "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
+        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (models ? String(contentsOf: accounts, encoding: .utf8) + "\n" : "") + (asks ? "window.basedAsks = true;\n" : "") + (peers ? "window.basedPeers = true;\n" : "") + (pad ? "window.basedPad = true;\n" : "") + (slow.map { "window.basedSlowDays = \($0);\n" } ?? "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
         app.launchEnvironment["BASED_SPEECH"] = speech
         app.launch()
         XCTAssertTrue(app.images["Examples ready"].waitForExistence(timeout: 120), "The examples did not load")
@@ -905,7 +905,7 @@ final class BasedUITests: XCTestCase {
 
     /// A swipe right after a tap on a day goes on from that day, also before the workspace has answered the tap (#609).
     func testCalendarTapThenSwipe() throws {
-        try launch(slow: true)
+        try launch(slow: 1000)
         tab("Search")
         row("Calendar")
         let view = app.descendants(matching: .any)["calendar-view"].firstMatch
@@ -930,6 +930,33 @@ final class BasedUITests: XCTestCase {
             if !cell(day + by).isSelected { lost.append("\(turn): \(day) then \(by)") }
         }
         XCTAssertEqual(lost, [], "Swipes that did not count from the day just tapped")
+    }
+
+    /// A workspace that answers only after many seconds: until then the hours stay at the tapped day, and do not go back and forth.
+    func testCalendarLateAnswer() throws {
+        try launch(slow: 7000)
+        tab("Search")
+        row("Calendar")
+        let view = app.descendants(matching: .any)["calendar-view"].firstMatch
+        XCTAssertTrue(view.waitForExistence(timeout: 15), "The calendar is not drawn by SwiftUI")
+        press(view, "the view")
+        press(app.buttons["Day"].firstMatch, "Day")
+        pause(1)
+        let names = DateFormatter()
+        names.locale = Locale(identifier: "en_GB")
+        names.dateFormat = "EEEE, d MMMM"
+        let calendar = Calendar.current, gone = (calendar.component(.weekday, from: .now) - calendar.firstWeekday + 7) % 7
+        // Another day of this week.
+        let cell = app.buttons[names.string(from: calendar.date(byAdding: .day, value: (gone == 2 ? 3 : 2) - gone, to: .now)!)].firstMatch
+        cell.tap()
+        let end = Date().addingTimeInterval(11)
+        var looks = 0
+        while Date() < end {
+            guard cell.isSelected else { photo("59d-late-answer"); return XCTFail("The hours went back before the workspace answered") }
+            looks += 1
+            pause(0.3)
+        }
+        XCTAssertGreaterThan(looks, 5)
     }
 
     /// Every tap on the search counts, also right after the start: once one was lost, and nobody knew where.

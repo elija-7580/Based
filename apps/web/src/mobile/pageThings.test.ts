@@ -128,6 +128,8 @@ describe("Blöcke ohne Text", () => {
     expect(a.thing("m")!.card!.menu!.map((m) => m.label)).toEqual(["Edit code", "Duplicate", "Delete"]);
     expect(htmlTitle("<h1>Big <b>news</b></h1>")).toBe("Big news");
     expect(htmlTitle("<!-- <title>Alt</title> --><title>Neu</title>")).toBe("Neu");
+    expect(htmlTitle("<script>s = '<!--'</script><title>Neu</title><!-- Ende -->")).toBe("Neu");
+    expect(htmlTitle("<!--><title>Neu</title><!-- Ende -->")).toBe("Neu");
     expect(htmlTitle("<title>A &lt; B &#39;x&#39; &uuml;ber&nbsp;&amp;lt;</title>")).toBe("A < B 'x' über &lt;");
   });
 
