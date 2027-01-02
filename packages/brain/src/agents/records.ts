@@ -207,6 +207,9 @@ export interface RunApproval {
 }
 
 export type ProjectStatus = "active" | "paused" | "done";
+/** 02.01.2027 (#825, additiv): von Hand gesetzte Wichtigkeit, die höchste zuerst. Ein unbekannter Wert gilt beim Lesen als „nicht gesetzt“. */
+export const PROJECT_PRIORITY_LEVELS = ["high", "medium", "low"] as const;
+export type ProjectPriorityLevel = (typeof PROJECT_PRIORITY_LEVELS)[number];
 
 export interface ProjectData {
   workflows?: import("./workflows.js").ProjectWorkflow[];
@@ -237,6 +240,9 @@ export interface ProjectData {
    * steht im Record (nicht aus der Zeitzone des Geräts gerechnet); `doneAt` in Unix-Millisekunden.
    */
   milestones?: { id: string; name: string; day: string; doneAt?: number }[];
+  /** 02.01.2027 (#825, additiv): Wichtigkeit und Zieltag. `targetDay` ist wie `milestones.day` ein Kalendertag „YYYY-MM-DD“ ohne Zeitzone. */
+  priority?: ProjectPriorityLevel;
+  targetDay?: string;
   /** 28.12.2026: Ordner des Codes auf dem Rechner, auf dem die Coding-Agenten laufen (absoluter Pfad). Vorschlag für „Start coding“. */
   codeFolder?: string;
   deviceGroup?: ProjectDevices;

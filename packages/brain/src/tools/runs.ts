@@ -2,7 +2,7 @@
 // `based inbox` gegen den TS-Server funktionieren. Nur lesen; das Format folgt dem, was die CLI erwartet
 // (`runSnapshot`: erste Zeile „- [Status] …“, Abschnitte „Result:“, „Sub-runs:“; „Sandbox: …“ falls vorhanden).
 import { companyVerdictIn } from "../agents/companyPolicy.js";
-import { FOREIGN_RUN, startsForeign, TASK_TYPE, type TaskData, causeOf, AgentStore, COMMENT_ASSIGNEE, WORKFLOW_ASSIGNEE, taskOutputID, getRecord, listRecords, mustAsk, PROJECT_TYPE, RUN_TYPE, toMs, type ProjectData, type ProjectStatus, type RunData, type RunStatus } from "../agents/index.js";
+import { FOREIGN_RUN, startsForeign, TASK_TYPE, type TaskData, causeOf, AgentStore, COMMENT_ASSIGNEE, WORKFLOW_ASSIGNEE, taskOutputID, getRecord, listRecords, mustAsk, PROJECT_PRIORITY_LEVELS, PROJECT_TYPE, RUN_TYPE, toMs, type ProjectData, type ProjectStatus, type RunData, type RunStatus } from "../agents/index.js";
 import { titleOf, type WorkspaceStore } from "@based/core";
 import { PAGE_URI, ToolError } from "./base.js";
 import { projectTasks } from "../domain/projects.js";
@@ -153,6 +153,8 @@ export function getProjectText(store: WorkspaceStore, id: string): string {
   if (!p) throw new ToolError(`No project ${id}. Use list_projects.`);
   const out = [`# ${p.name || "Untitled"}`, `Status: ${p.data.status}`, `id: ${p.id}`];
   if (p.data.goal) out.push(`Goal: ${p.data.goal}`);
+  if (p.data.priority && PROJECT_PRIORITY_LEVELS.includes(p.data.priority)) out.push(`Priority: ${p.data.priority}`);
+  if (p.data.targetDay) out.push(`Target date: ${p.data.targetDay}`);
   if (p.data.budgetEUR !== undefined) out.push(`Budget per task: ${eur(p.data.budgetEUR)}`);
   if (p.data.pageID && store.blocks.has(p.data.pageID)) out.push(`Page: ${titleOf(store, p.data.pageID)} (id: ${p.data.pageID})`);
   const ctx = (p.data.contextPages ?? []).filter((x) => store.blocks.has(x));

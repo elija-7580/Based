@@ -121,7 +121,7 @@ export type AgentAction =
   | { op: "projects" }
   | { op: "createProject"; name: string; goal?: string; createLead?: boolean }
   | { op: "messageProject"; id: string; runID?: string; text: string; useOpenCode?: boolean; expected: { agentID: string; squadID?: string; replyTo?: string } }
-  | { op: "updateProject"; id: string; patch: { lead?: { agentID: string; squadID?: string } | null; name?: string; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null; deviceGroup?: ProjectData["deviceGroup"] | null; codeFolder?: string };
+  | { op: "updateProject"; id: string; patch: { lead?: { agentID: string; squadID?: string } | null; name?: string; priority?: ProjectData["priority"] | null; targetDay?: string | null; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null; deviceGroup?: ProjectData["deviceGroup"] | null; codeFolder?: string };
     /** Stand der geänderten Felder, den der Mensch vor sich hatte; weicht er ab, wird nichts geschrieben. */ expected?: Extract<AgentAction, { op: "updateProject" }>["patch"] }
   /** Projekt in den Papierkorb und zurück (26.12.2026). `projectTrashPreview`: was dabei geschieht, für die Rückfrage. */
   | { op: "trashProject"; id: string }

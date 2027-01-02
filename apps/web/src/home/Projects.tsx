@@ -27,6 +27,7 @@ import type { StoreClient, ShellState } from "../worker/client.js";
 import { NewProject } from "./NewProject.js";
 import { projectFlow } from "./branches.js";
 import { formatDay } from "./milestoneDay.js";
+import { comparePriority, compareTarget, knownPriority, pinToHome, PRIORITY_LABEL, sameView, targetMissed, viewNamed, withView } from "./projectOverview.js";
 import type { ProjectsWork } from "./mapSteps.js";
 import { useDeleteProject } from "./deleteProject.js";
 import { changeProject } from "./projectChange.js";
@@ -36,7 +37,7 @@ import "./command.css";
 import "./projects.css";
 
 const layouts = [{ id: "table", label: "Table" }, { id: "list", label: "List" }, { id: "grouped", label: "List by status" }, { id: "board", label: "Board" }];
-const sorts = [{ id: "priority", label: "Priority" }, { id: "name", label: "Name A–Z" }, { id: "updated", label: "Recently changed" }, { id: "tasks", label: "Most open tasks" }];
+const sorts = [{ id: "priority", label: "Priority" }, { id: "target", label: "Target date" }, { id: "name", label: "Name A–Z" }, { id: "updated", label: "Recently changed" }, { id: "tasks", label: "Most open tasks" }];
 const THEN = "then:";
 const stages = [{ id: "active", label: "Active" }, { id: "paused", label: "Paused" }, { id: "done", label: "Done" }] as const;
 const views = [
@@ -45,6 +46,14 @@ const views = [
 ];
 /** In der dichten Zeile steht das Jahr nur, wenn es nicht das laufende ist. */
 const shortDay = (day: string) => formatDay(day).replace(", " + new Date().getFullYear(), "");
+/** Priorität und Zieltag einer Zeile; was nicht gesetzt ist, steht nicht da. */
+function plannedFacts(p: AgentSnapshot["projects"][number], now: number): string[] {
+  const priority = knownPriority(p.data.priority), day = p.data.targetDay;
+  return [
+    ...(priority ? [PRIORITY_LABEL[priority] + " priority"] : []),
+    ...(day ? [(targetMissed(p, new Date(now)) ? "Overdue since " : "Target ") + shortDay(day)] : []),
+  ];
+}
 const money = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" });
 
 type Props = { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void };
@@ -76,11 +85,19 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
     setViewName(view.name); setFilter(view.filter); setSearch(view.search); setLayout(view.layout);
     setSort(view.sort); setSecondary(view.secondary); setPeople(view.people ? "show" : "hide"); setSaving(false);
   };
+  const current = { filter, search, layout: preferredLayout, sort, secondary, people: peopleColumn === "show" };
+  const viewItem = (view: SavedProjectView) => ({ label: view.name, onSelect: () => apply(view), ...(sameView(view, current) ? { checked: true } : {}) });
+  const named = viewNamed(saved, viewName);
   const save = () => {
     const name = viewName.trim();
     if (!name) return;
-    savedProjectViews.set([...savedProjectViews.get().filter(v => v.name !== name), { name, filter, search, layout, sort, secondary, people: peopleColumn === "show" }]);
+    savedProjectViews.set(withView(savedProjectViews.get(), { name, ...current }));
     setSaving(false);
+  };
+  const removeView = () => {
+    const all = savedProjectViews.get(), gone = viewNamed(all, viewName);
+    savedProjectViews.set(all.filter((v) => v !== gone));
+    setViewName(""); setSaving(false);
   };
   const [adding, setAdding] = useState(false);
   const [edit, setEdit] = useState("");
@@ -126,16 +143,28 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
   const compare = (key: string, a: Row, b: Row) => key === "name" ? a.p.name.localeCompare(b.p.name)
     : key === "updated" ? b.p.updatedAt - a.p.updatedAt
     : key === "tasks" ? (work?.[b.p.id]?.open.length ?? 0) - (work?.[a.p.id]?.open.length ?? 0)
-    : a.rank - b.rank;
+    : key === "target" ? compareTarget(a.p.data.targetDay, b.p.data.targetDay)
+    : comparePriority(a.p.data.priority, b.p.data.priority) || a.rank - b.rank;
   const rows = overview?.rows.filter(({ p, needs, steps }) =>
     (filter === "all" || (filter === "decide" ? needs > 0 : p.data.status === filter))
     && (!needle || [p.name, p.data.goal, ...steps.map((s) => s.detail), ...(work?.[p.id]?.open ?? []).flatMap((t) => [t.title, ...t.assignees])].some((v) => v?.toLocaleLowerCase().includes(needle))))
     .sort((a,b) => compare(sort, a, b) || compare(secondary, a, b) || a.p.name.localeCompare(b.p.name));
   // Spalten, in denen nichts steht, gibt es nicht: weder „People“ ohne jemanden noch ein Kopf über lauter Namen.
   const peopleShown = peopleColumn === "show" && !!rows?.some(({ p }) => work?.[p.id]?.open.some((t) => t.assignees.length));
-  const hasDetail = ({ p, steps, spent }: Row) => steps.length > 0 || p.data.status !== "active" || p.data.budgetEUR !== undefined || spent > 0
+  const hasDetail = ({ p, steps, spent }: Row) => steps.length > 0 || p.data.status !== "active" || p.data.budgetEUR !== undefined || spent > 0 || plannedFacts(p, now).length > 0
     || !!p.data.milestones?.length || !!work?.[p.id]?.open.length || !!work?.[p.id]?.doneIDs.length;
   const chat = (p: AgentSnapshot["projects"][number]) => onNavigate({ name: "chat", projectID: p.id });
+  const togglePin = (p: AgentSnapshot["projects"][number]) => {
+    const stillHidden = projectHomeHidden.get().filter((id) => id !== p.id);
+    projectHomeHidden.set(stillHidden);
+    const before = projectHomePins.get();
+    if (before.includes(p.id)) return projectHomePins.set(before.filter((id) => id !== p.id));
+    const visible = (snap?.projects ?? []).filter((each) => each.data.status === "active" && !stillHidden.includes(each.id));
+    const { pins: next, replaced } = pinToHome(before, p.id, new Set(visible.map((each) => each.id)));
+    projectHomePins.set(next);
+    const names = visible.filter((each) => replaced.includes(each.id)).map((each) => `“${each.name}”`);
+    if (names.length) client.showNotice(`Home keeps three pinned projects. Unpinned ${names.join(" and ")}.`);
+  };
   return <div className="content portfolio" data-testid="projects">
     <section className="portfolio-inner">
       {deleteConfirm}
@@ -151,9 +180,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
         <div className="portfolio-tools">
           <BasedSwitcher label="Project status" items={views} value={filter} onChange={setFilter} />
           <div className="portfolio-filter"><BasedPicker label="Status" options={views} value={filter} onChange={setFilter} {...(native ? {} : { defaultValue: "all", emptyLabel: "Status" })} /></div>
-          {native ? (saved.length > 0 && <BasedMenu label="Views" align="end" items={saved.map(view => ({
-            label: view.name, onSelect: () => apply(view),
-          }))} />) : <>
+          {native ? (saved.length > 0 && <BasedMenu label="Views" align="end" items={saved.map(viewItem)} />) : <>
             <BasedPicker label="Layout" options={layouts} value={layout} defaultValue="table" emptyLabel="Layout" onChange={setLayout} />
             {/* Ein Menü für beide Stufen der Reihenfolge, jede mit ihrem Häkchen. */}
             <BasedPicker label="Sort" options={[...sorts, ...sorts.filter(s => s.id !== sort).map(s => ({ id: THEN + s.id, label: "Then by " + s.label,
@@ -163,7 +190,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
               setSort(next);
             }} />
             <span className="portfolio-views"><BasedMenu label="Views" align="end" items={[
-              ...saved.map(view => ({ label: view.name, onSelect: () => apply(view) })),
+              ...saved.map(viewItem),
               { label: "Save view…", onSelect: () => setSaving(true) },
               {},
               { label: peopleColumn === "show" ? "Hide people" : "Show people", onSelect: () => setPeople(peopleColumn === "show" ? "hide" : "show") },
@@ -173,10 +200,8 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
         </div>
         {saving && !native && <div className="thread-actions">
           <BasedField label="View name" autoFocus onEnter={save} value={viewName} onChange={setViewName} />
-          <BasedButton label={saved.some(v => v.name === viewName.trim()) ? "Update view" : "Save view"} disabled={!viewName.trim()} onClick={save} />
-          {saved.some(v => v.name === viewName.trim()) && <BasedButton label="Delete view" variant="ghost" onClick={() => {
-            savedProjectViews.set(savedProjectViews.get().filter(v => v.name !== viewName.trim())); setViewName(""); setSaving(false);
-          }} />}
+          <BasedButton label={named ? "Update view" : "Save view"} disabled={!viewName.trim()} onClick={save} />
+          {named && <BasedButton label="Delete view" variant="ghost" onClick={removeView} />}
           <BasedButton label="Cancel" variant="ghost" onClick={() => setSaving(false)} />
         </div>}
         {rows && !rows.length ? <section className="portfolio-start">
@@ -204,7 +229,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
               // „Active“ ist das Übliche und steht nicht da; was läuft oder wartet, sagt der nächste Schritt daneben.
               const stage = grouped || p.data.status === "active" ? "" : stages.find(s => s.id === p.data.status)?.label;
               const budget = p.data.budgetEUR !== undefined ? `${money.format(spent)} of ${money.format(p.data.budgetEUR)}` : spent > 0 ? money.format(spent) + " this month" : "";
-              const [stand, ...meta] = [total ? `${done} of ${total} done` : "", stage, budget].filter(Boolean);
+              const [stand, ...meta] = [total ? `${done} of ${total} done` : "", stage, ...plannedFacts(p, now), budget].filter(Boolean);
               return <li key={p.id} data-waiting={needs ? "" : undefined} className="portfolio-row" data-testid="project-row">
                 <div className="portfolio-name">
                   <BasedLinkRow label={p.name} icon={<ProgressCircle part={total ? done / total : p.data.status === "done" ? 1 : 0} size={16} />} onClick={() => onNavigate({ name: "project", id: p.id })} />
@@ -226,17 +251,14 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
                   { label: "Open", onSelect: () => onNavigate({ name: "project", id: p.id }) },
                   { label: "Open chat", onSelect: () => chat(p) },
                   ...(!native && p.data.status === "active" ? [
-                    { label: pins.includes(p.id) ? "Unpin from Home" : "Pin to Home", onSelect: () => {
-                      projectHomeHidden.set(hidden.filter(id => id !== p.id));
-                      projectHomePins.set(pins.includes(p.id) ? pins.filter(id => id !== p.id) : [p.id, ...pins].slice(0, 3));
-                    } },
+                    { label: pins.includes(p.id) ? "Unpin from Home" : "Pin to Home", onSelect: () => togglePin(p) },
                     { label: hidden.includes(p.id) ? "Show on Home" : "Hide from Home", onSelect: () =>
                       projectHomeHidden.set(hidden.includes(p.id) ? hidden.filter(id => id !== p.id) : [...hidden, p.id]) },
                   ] : []),
                   ...(writable && grouped ? stages.filter(s => s.id !== p.data.status).map(stage => ({
                     label: "Move to " + stage.label, onSelect: () => {
                       void changeProject(client, p, { status: stage.id })
-                        .catch(() => client.showNotice("Could not move this project. Check its current status and try again."));
+                        .catch((e: unknown) => client.showNotice(e instanceof Error && e.message ? e.message : "Could not move this project. Check its current status and try again."));
                     },
                   })) : []),
                   ...(writable ? [{ label: "Edit project…", onSelect: () => setEdit(p.id) }, {}, { label: "Delete project…", danger: true, onSelect: () => askDelete(p) }] : []),

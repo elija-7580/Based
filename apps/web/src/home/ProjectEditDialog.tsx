@@ -5,18 +5,21 @@
 // Agenten über `update_project` änderbar, für Menschen nur über den Hauptagenten. Jetzt direkt in der Projektseite
 // (Taste F2), über dieselbe Aktion `updateProject` wie die Einstellungen.
 import { guarded } from "../shell/ViewBoundary.js";
-import type { ProjectData, ProjectStatus, Rec } from "@based/brain";
-import { BasedButton, BasedCheck, BasedInlineForm, BasedField, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
+import { PROJECT_PRIORITY_LEVELS, type ProjectData, type ProjectPriorityLevel, type ProjectStatus, type Rec } from "@based/brain";
+import { BasedButton, BasedCheck, BasedInlineForm, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
 import "./home.css";
 import { useBackgroundWork } from "./BackgroundWork.js";
 import { keptForm } from "../shell/keptForm.js";
 import type { StoreClient } from "../worker/client.js";
 import { commandVisible } from "../shell/beta.js";
+import { formatDay, parseDay } from "./milestoneDay.js";
 import { changeProject } from "./projectChange.js";
+import { knownPriority, PRIORITY_LABEL } from "./projectOverview.js";
 import { PROJECT_RULES, projectRuleError, toggleProjectRule } from "./projectPolicy.js";
 
 const STATUSES: Array<{ id: ProjectStatus; label: string }> = [{ id: "active", label: "Active" }, { id: "paused", label: "Paused" }, { id: "done", label: "Done" }];
+const PRIORITIES: Array<{ id: ProjectPriorityLevel | "none"; label: string }> = [...PROJECT_PRIORITY_LEVELS.map((id) => ({ id, label: PRIORITY_LABEL[id] })), { id: "none", label: "None" }];
 
 /** Budget aus der Eingabe: leer = keins, sonst Euro ≥ 0 (Komma oder Punkt). `undefined` = ungültig. */
 export function parseBudget(text: string): number | null | undefined {
@@ -50,6 +53,15 @@ function ProjectEditDialogContent({ client, project, devices, onClose: closed }:
   useEffect(() => kept.keep({ name, goal }), [kept, name, goal]);
   const onClose = () => { kept.drop(); closed(); };
   const [status, setStatus] = useState<ProjectStatus>(project.data.status);
+  const initialPriority = knownPriority(initial.data.priority) ?? "none";
+  const [priority, setPriority] = useState<ProjectPriorityLevel | "none">(initialPriority);
+  const initialTarget = initial.data.targetDay ?? "";
+  const [target, setTarget] = useState(initialTarget);
+  /** Leer entfernt den Zieltag; `undefined` ist kein Kalendertag. */
+  const targetValue = target.trim() ? parseDay(target) : null;
+  const targetInvalid = target !== initialTarget && targetValue === undefined;
+  /** Ein halb getipptes Datum ist noch kein Fehler: gemeldet wird erst beim Speichern. */
+  const [targetTried, setTargetTried] = useState(false);
   const initialBudget = String(initial.data.budgetEUR ?? "");
   const [budget, setBudget] = useState(initialBudget);
   const [selected, setSelected] = useState(initial.data.deviceGroup?.devices ?? []);
@@ -64,12 +76,15 @@ function ProjectEditDialogContent({ client, project, devices, onClose: closed }:
   const invalid = (backgroundChanged && backgroundTasks && !background.data?.enabled) || (budget !== initialBudget && budgetValue === undefined) || ruleError !== undefined;
   const save = () => {
     if (!name.trim()) return setError("Give the project a name.");
+    if (targetInvalid) return setTargetTried(true);
     if (busy || invalid) return;
     setBusy(true);
     const patch = {
       ...(name.trim() !== initial.name ? { name: name.trim() } : {}),
       ...(goal !== (initial.data.goal ?? "") ? { goal: goal.trim() } : {}),
       ...(status !== initial.data.status ? { status } : {}),
+      ...(priority !== initialPriority ? { priority: priority === "none" ? null : priority } : {}),
+      ...(target !== initialTarget && targetValue !== undefined && targetValue !== (initial.data.targetDay ?? null) ? { targetDay: targetValue } : {}),
       ...(budget !== initialBudget && budgetValue !== undefined ? { budgetEUR: budgetValue } : {}),
       ...(JSON.stringify(group) !== JSON.stringify(initial.data.deviceGroup ?? null) ? { deviceGroup: group } : {}),
       ...(folder.trim() !== (initial.data.codeFolder ?? "") ? { codeFolder: folder.trim() } : {}),
@@ -86,6 +101,9 @@ function ProjectEditDialogContent({ client, project, devices, onClose: closed }:
       <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} autoFocus required {...(error ? { error } : {})} />
       <BasedTextArea label="Goal" value={goal} onChange={setGoal} rows={3} placeholder="What this project is for and when it's done" />
       <BasedSwitcher label="Status" items={STATUSES} value={status} onChange={(v) => setStatus(v as ProjectStatus)} testID="project-edit-status" />
+      <BasedPicker label="Priority" options={PRIORITIES} value={priority} onChange={(v) => setPriority(v as ProjectPriorityLevel | "none")} testID="project-edit-priority" />
+      <BasedField label="Target date" value={target} onChange={(v) => { setTarget(v); setTargetTried(false); }} placeholder="YYYY-MM-DD" hint={targetValue ? formatDay(targetValue) : "Optional. The day this project should be done."}
+        {...(targetTried && targetInvalid ? { error: "Enter a date like 2027-01-31, or leave it empty." } : {})} />
       <BasedField label="Budget (€)" value={budget} onChange={setBudget} inputMode="decimal" placeholder="No limit"
         hint="Monthly limit for all agents in this project. 0 stops paid runs."
         {...(budget !== initialBudget && budgetValue === undefined ? { error: "Enter an amount like 20 or 12.50, or leave it empty." } : {})} />

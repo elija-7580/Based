@@ -13,9 +13,8 @@ import type { Route } from "../shell/router.js";
 import { Icon } from "../icons.js";
 import { projectFlow } from "./branches.js";
 import type { ProjectsWork } from "./mapSteps.js";
+import { HOME_PROJECTS } from "./projectOverview.js";
 import "./activeProjects.css";
-
-const LIMIT = 3;
 
 interface Props {
   snap: AgentSnapshot;
@@ -59,10 +58,10 @@ export function ActiveProjects({ snap, list, work, priorities, onNavigate, onAsk
   return <section className="home-active-projects" aria-label="Active projects" data-testid="home-active-projects">
     <header>
       <h2 className="t-heading">Active projects</h2>
-      {rows.length > LIMIT && <BasedButton label="View all" ariaLabel="View all projects" variant="ghost" onClick={() => onNavigate({ name: "team", tab: "projects" })} />}
+      {rows.length > HOME_PROJECTS && <BasedButton label="View all" ariaLabel="View all projects" variant="ghost" onClick={() => onNavigate({ name: "team", tab: "projects" })} />}
     </header>
     <ul>
-      {rows.slice(0, LIMIT).map(({ id, name, status, detail, done, total }) => <li key={id}>
+      {rows.slice(0, HOME_PROJECTS).map(({ id, name, status, detail, done, total }) => <li key={id}>
         <BasedLinkRow label={name} icon={<ProgressCircle part={total ? done / total : 0} />}
           snippet={[status, markdownPlain(detail).trim()].filter(Boolean).join(" · ")}
           meta={total ? `${done} of ${total} done` : undefined}

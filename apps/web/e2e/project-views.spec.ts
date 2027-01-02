@@ -94,3 +94,45 @@ test("Pinned projects follow status on Home and saved board filters survive a br
     await expect(projects.getByTestId("project-row")).toHaveCount(1);
   });
 });
+
+// #825: ein eigenes Projekt ohne Repository trägt Priorität und Zieltag, und die Übersicht ordnet danach.
+test("A project without a repository gets a priority and a target date, and the overview sorts by them", async ({ page }) => {
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const id = await page.evaluate(async () => {
+    const { client } = (globalThis as unknown as { __based: { client: { agents(a: unknown): Promise<unknown> } } }).__based;
+    await client.agents({ op: "createProject", name: "Atelier" });
+    return (await client.agents({ op: "createProject", name: "Website" }) as { id: string }).id;
+  });
+  await page.goto(`/#project-${id}`);
+  const properties = page.getByTestId("project-detail").getByRole("region", { name: "Properties" });
+  const add = async (name: string) => {
+    await properties.getByRole("button", { name: "Add property" }).click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  };
+  // „Priority“ öffnet gleich seine Auswahl, „Target date“ gleich sein Feld.
+  await add("Priority");
+  await page.getByRole("menuitem", { name: "High", exact: true }).click();
+  await expect(properties.getByTestId("project-priority")).toContainText("High");
+  await add("Target date");
+  const day = properties.getByTestId("project-target").getByRole("textbox");
+  await expect(day).toBeFocused();
+  await day.fill("2999-02-30");
+  await day.press("Enter");
+  await expect(properties.getByTestId("project-target")).toContainText("Enter a date like 2027-01-31.");
+  await day.fill("2999-01-31");
+  await day.press("Enter");
+  await expect(properties.getByTestId("project-target-text")).toContainText("Jan 31, 2999");
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: test.info().outputPath("project-plan.png") });
+
+  await page.evaluate(() => { location.hash = "team-projects"; });
+  const projects = page.getByTestId("projects"), rows = projects.getByTestId("project-row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("Website");
+  await expect(rows.first()).toContainText("High priority");
+  await expect(rows.first()).toContainText("Target Jan 31, 2999");
+  await projects.getByRole("button", { name: "Sort" }).click();
+  await page.getByRole("menuitem", { name: "Name A–Z", exact: true }).click();
+  await expect(rows.first()).toContainText("Atelier");
+  if (process.env.BASED_SCREENSHOTS === "1") await projects.screenshot({ path: test.info().outputPath("projects-plan.png") });
+});

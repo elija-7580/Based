@@ -64,6 +64,11 @@ describe("Aufträge über den Store-Worker", () => {
     expect(await budget()).toBe(0);
     await client.agents({ op: "updateProject", id, patch: { budgetEUR: 30 }, expected: { budgetEUR: 0 } });
     expect(await budget()).toBe(30);
+    // Priorität und Zieltag (#825): derselbe Schutz, auch gegen ein Feld, das vorher leer war.
+    await client.agents({ op: "updateProject", id, patch: { priority: "high", targetDay: "2027-01-31" }, expected: { priority: null, targetDay: null } });
+    await expect(client.agents({ op: "updateProject", id, patch: { priority: "low", targetDay: "2027-02-28" }, expected: { priority: null, targetDay: null } }))
+      .rejects.toThrow("The priority and the target date changed elsewhere");
+    expect(await client.agents({ op: "projects" })).toContainEqual(expect.objectContaining({ id, data: expect.objectContaining({ priority: "high", targetDay: "2027-01-31" }) }));
     await Promise.all(["create_page", "add_row"].map((allowTool) => client.agents({ op: "saveMain", patch: {}, allowTool })));
     const main = await client.agents<{ permissions: { rules: string } }>({ op: "main" });
     expect(main.permissions.rules).toMatch(/allow based\.create_page\nallow based\.add_row$/);

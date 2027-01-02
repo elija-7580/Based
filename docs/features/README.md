@@ -170,6 +170,8 @@ Tickets · [#639](https://github.com/elija-7580/Based/issues/639) · [#822](http
 
 Entwicklungsbranch · Die zweite Sortierung (Then by) steht im Menü Sort. Ein Klick auf eine Projektzeile öffnet das Projekt, Add property ergänzt leere Angaben. [Code](../../apps/web/src/home/Projects.tsx) · [Prüfung](../../apps/web/e2e/project-page.spec.ts)
 
+Entwicklungsbranch · Priorität und Zieltag setzt man auf der Projektseite über Add property oder unter Edit project. Die Übersicht zeigt beide, sortiert danach und nennt einen verpassten Zieltag Overdue. Das Häkchen unter Views zeigt die geltende Ansicht. Ein Name gilt unabhängig von Groß- und Kleinschreibung nur einmal. Muss auf Home ein angeheftetes Projekt weichen, steht sein Name in der Meldung. Ansichten und Pins bleiben auf dem Gerät. Agenten lesen beide Angaben und ändern sie nicht. [Code](../../apps/web/src/home/projectOverview.ts) · [Prüfung](../../apps/web/e2e/project-views.spec.ts)
+
 Entwicklungsbranch · Projektplanung und automatische Abnahme prüfen Modell und Budget nach der Reservierung unmittelbar vor dem Versand neu. Bei Widerruf entfällt der Versand und die Reservierung wird freigegeben. [Code](../../apps/server/src/background.ts) · [Prüfung](../../apps/server/test/background.test.ts)
 
 Im Web unter Edit project → Execution devices bis zu acht Rechner und optional ein benötigtes Werkzeug auswählen. Der Koordinator wertet aktuelle Rückmeldungen zu Ordner, Werkzeug und Kapazität aus. Das Ziel prüft vor dem Start erneut. Bei einem Hindernis bleibt der Auftrag gebunden und zeigt den Wartegrund. Ohne Gruppe bleibt der bisherige Ablauf erhalten. Feste Zielgeräte haben Vorrang. [Test](../../apps/server/test/pinned-peer.test.ts)

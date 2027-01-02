@@ -94,7 +94,7 @@ test("Projektseite: ein leeres Projekt zeigt nur den Stand, den Rest holt „Add
   await expect(page.getByRole("menuitem", { name: "Manage agents" })).toBeVisible();
   await page.keyboard.press("Escape");
   await props.getByRole("button", { name: "Add property" }).click();
-  await expect(page.getByRole("menuitem")).toHaveText([/Monthly budget/]);
+  await expect(page.getByRole("menuitem")).toHaveText([/^Priority/, /^Target date/, /^Monthly budget/]);
 });
 
 test("Projektseite: der Text lässt sich direkt schreiben, die Seite entsteht erst mit dem Schreiben", async ({ page }) => {

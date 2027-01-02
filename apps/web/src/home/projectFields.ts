@@ -16,6 +16,8 @@ export function projectBefore(p: Rec<ProjectData>, patch: ProjectPatch): Project
     ...(patch.lead !== undefined ? { lead: d.lead ?? null } : {}),
     ...(patch.goal !== undefined ? { goal: d.goal ?? "" } : {}),
     ...(patch.status !== undefined ? { status: d.status } : {}),
+    ...(patch.priority !== undefined ? { priority: d.priority ?? null } : {}),
+    ...(patch.targetDay !== undefined ? { targetDay: d.targetDay ?? null } : {}),
     ...(patch.autoReview !== undefined ? { autoReview: d.autoReview ?? false } : {}),
     ...(patch.backgroundTasks !== undefined ? { backgroundTasks: d.backgroundTasks ?? false } : {}),
     ...(patch.permissions !== undefined ? { permissions: d.permissions ?? "" } : {}),
@@ -36,7 +38,7 @@ export function untouched(now: Rec<ProjectData>, from: ProjectPatch, to: Project
 }
 
 const WORD: Record<keyof ProjectPatch, string> = {
-  lead: "project agent", name: "name", goal: "goal", status: "status", permissions: "rules", autoReview: "review setting",
+  lead: "project agent", name: "name", goal: "goal", status: "status", priority: "priority", targetDay: "target date", permissions: "rules", autoReview: "review setting",
   backgroundTasks: "background work setting", budgetEUR: "budget", deviceGroup: "device group", codeFolder: "code folder", contextPages: "pages",
 };
 
@@ -44,5 +46,5 @@ const WORD: Record<keyof ProjectPatch, string> = {
 export function projectConflict(now: Rec<ProjectData>, expected: ProjectPatch, patch: ProjectPatch): string | undefined {
   const is = projectBefore(now, patch);
   const keys = (Object.keys(patch) as (keyof ProjectPatch)[]).filter((k) => k in expected && kept(is[k]) !== kept(expected[k]) && kept(is[k]) !== kept(patch[k]));
-  return keys.length ? `The ${keys.map((k) => WORD[k]).join(" and the ")} changed elsewhere in the meantime. Save again to replace it with yours.` : undefined;
+  return keys.length ? `The ${keys.map((k) => WORD[k]).join(" and the ")} changed elsewhere in the meantime. Try again to replace it with yours.` : undefined;
 }

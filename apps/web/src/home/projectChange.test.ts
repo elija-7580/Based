@@ -16,6 +16,7 @@ describe("projectBefore", () => {
   it("leert, was es vorher nicht gab", () => {
     expect(projectBefore(project({}), { name: "Site", goal: "Ship", budgetEUR: 0, autoReview: true, permissions: "ask *", contextPages: ["a"] }))
       .toEqual({ name: "Website", goal: "", budgetEUR: null, autoReview: false, permissions: "", contextPages: null });
+    expect(projectBefore(project({ priority: "low" }), { priority: "high", targetDay: "2027-01-31" })).toEqual({ priority: "low", targetDay: null });
   });
 });
 

@@ -30,7 +30,9 @@ import { LoadFailure, useSnapshot } from "../shell/useSnapshot.js";
 import { projectTaskRoute } from "../tasks/projectIntent.js";
 import { RestoreProject, useDeleteProject } from "./deleteProject.js";
 import { parseBudget, ProjectEditDialog } from "./ProjectEditDialog.js";
+import { ProjectPlanRows } from "./ProjectPlanRows.js";
 import { ProjectRoadmap } from "./ProjectRoadmap.js";
+import { knownPriority } from "./projectOverview.js";
 import { useNow, when } from "./hooks.js";
 import "../team/team.css";
 import "./home.css";
@@ -57,9 +59,9 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   const rt = tasksRuntime(client);
   const snap = state.agents;
   const now = useNow(5000);
-  const [edit, setEdit] = useState<"name" | "goal" | "budget">();
-  // „Project agent“ steht erst da, wenn einer gewählt ist oder jemand ihn gerade wählen will (je Projekt).
-  const [choosing, setChoosing] = useState<string>();
+  const [edit, setEdit] = useState<"name" | "goal" | "budget" | "target">();
+  // „Project agent“ und „Priority“ stehen erst da, wenn etwas gewählt ist oder jemand gerade wählen will (je Projekt).
+  const [choosing, setChoosing] = useState<{ id: string; what: "lead" | "priority" }>();
   const props = useRef<HTMLElement>(null);
   const [showDone, setShowDone] = useState(false);
   const [error, setError] = useState<string>();
@@ -160,13 +162,17 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   const running = [...d.running].sort((a, b) => order(a.data.status) - order(b.data.status));
   const hasNow = asked.length + running.length + d.upNext.length > 0;
   // Eine Eigenschaft steht da, sobald sie etwas sagt; die übrigen stehen unter „Add property“.
-  const leadShown = !!lead || choosing === p.id, budgetShown = !!budget || edit === "budget";
+  const choosingNow = choosing?.id === p.id ? choosing.what : undefined;
+  const leadShown = !!lead || choosingNow === "lead", budgetShown = !!budget || edit === "budget";
+  const choose = (what: "lead" | "priority") => {
+    setChoosing({ id: p.id, what });
+    // Nach dem Menü, das hierher führte: das gibt seinen Fokus erst im nächsten Bild zurück
+    requestAnimationFrame(() => requestAnimationFrame(() => props.current?.querySelector<HTMLElement>(`[data-testid=project-${what}] button`)?.click()));
+  };
   const unset = !writable ? [] : [
-    ...(leadShown ? [] : [{ label: "Project agent", onSelect: () => {
-      setChoosing(p.id);
-      // Nach dem Menü, das hierher führte: das gibt seinen Fokus erst im nächsten Bild zurück
-      requestAnimationFrame(() => requestAnimationFrame(() => props.current?.querySelector<HTMLElement>("[data-testid=project-lead] button")?.click()));
-    } }]),
+    ...(leadShown ? [] : [{ label: "Project agent", onSelect: () => choose("lead") }]),
+    ...(knownPriority(p.data.priority) || choosingNow === "priority" ? [] : [{ label: "Priority", onSelect: () => choose("priority") }]),
+    ...(p.data.targetDay || edit === "target" ? [] : [{ label: "Target date", onSelect: () => setEdit("target") }]),
     ...(budgetShown ? [] : [{ label: "Monthly budget", onSelect: () => setEdit("budget") }]),
     ...(p.data.autoReview ? [] : [{ label: "Automatic review", description: "Based checks results first; uses the budget", onSelect: () => void update({ autoReview: true }).catch(say) }]),
   ];
@@ -250,6 +256,8 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
                 : <span>{STATUS[p.data.status]}</span>}
               {writable && p.data.status !== "active" ? <BasedButton variant="ghost" label="Reopen" onClick={() => void update({ status: "active" }).catch(say)} /> : null}
             </BasedPropertyRow>
+            <ProjectPlanRows project={p} now={now} writable={writable} choosingPriority={choosingNow === "priority"} editingTarget={edit === "target"}
+              onEditTarget={(editing) => setEdit(editing ? "target" : undefined)} update={update} onError={say} {...(phone ? {} : { mark: <Icon name="edit" size={16} /> })} />
             {total ? <BasedPropertyRow label="Progress" testID="project-progress"><ProgressCircle part={tasks!.done / total} size={18} /><span>{`${tasks!.done} of ${total} tasks done`}</span></BasedPropertyRow> : null}
             {budgetShown ? <BasedPropertyRow label="Budget">
               {edit === "budget"

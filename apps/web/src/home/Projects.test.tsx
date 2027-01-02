@@ -3,8 +3,9 @@
 // @vitest-environment jsdom
 
 import { flushSync } from "react-dom";
-import { expect, it, vi } from "vitest";
-import { mount } from "../shell/testDom.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { projectHomeHidden, projectHomePins, savedProjectViews } from "../shell/storage.js";
+import { mount, settle } from "../shell/testDom.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { Projects } from "./Projects.js";
 
@@ -66,4 +67,99 @@ it("a project row names only what it has: no sentence, no fillers, a status only
     // Die seltenen Aktionen bleiben erreichbar
     expect(row("Website").querySelector('button[aria-label^="More for"], button[aria-label*="Website"]')).not.toBeNull();
   } finally { view.unmount(); sessionStorage.clear(); }
+});
+
+describe("the overview as a working list (#825)", () => {
+  afterEach(() => {
+    savedProjectViews.set([]); projectHomePins.set([]); projectHomeHidden.set([]);
+    sessionStorage.clear(); localStorage.clear();
+  });
+  const project = (name: string, data: object = {}) => ({ id: name, name, createdAt: 0, updatedAt: 0, data: { v: 1, createdAt: 0, status: "active", ...data } });
+  const open = (projects: object[], client: object = {}) => {
+    const snap = { tasks: [], schedules: [], runs: [], main: {}, spentEUR: 0, projects };
+    const state = { ready: true, status: { state: "ready" }, agents: snap } as unknown as ShellState;
+    return mount(<Projects client={{ agents: async () => ({}), showNotice: vi.fn(), ...client } as unknown as StoreClient} state={state} onNavigate={vi.fn()} />);
+  };
+  const entries = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+  const pick = (label: string, project?: string) => {
+    const found = entries().filter((el) => el.textContent?.trim() === label);
+    const own = found.filter((el) => project && el.closest("[data-testid=project-row]")?.textContent?.startsWith(project));
+    flushSync(() => (own.at(-1) ?? found.at(-1)!).click());
+  };
+  const rows = (host: HTMLElement) => [...host.querySelectorAll("[data-testid=project-row]")].map((row) => row.textContent);
+  const view = (name: string, filter: string) => ({ name, filter, search: "", layout: "table", sort: "name", secondary: "updated", people: true });
+
+  it("marks the view that is showing, and stops once a filter changes", () => {
+    savedProjectViews.set([view("Clients", "active"), view("On hold", "paused")]);
+    const page = open([project("Website"), project("Garden", { status: "paused" })]);
+    const marked = () => { page.press("Views"); return entries().filter((el) => el.querySelector("svg") && savedProjectViews.get().some((v) => v.name === el.textContent?.trim())).map((el) => el.textContent?.trim()); };
+    try {
+      expect(marked()).toEqual([]);
+      pick("On hold");
+      expect(rows(page.host)).toEqual(["GardenPaused"]);
+      expect(marked()).toEqual(["On hold"]);
+      pick("Hide people");
+      expect(marked()).toEqual([]);
+    } finally { page.unmount(); }
+  });
+
+  it("keeps one view per name, whatever its capitals, and replaces it in place", () => {
+    savedProjectViews.set([view("Clients", "active"), view("On hold", "paused")]);
+    const page = open([project("Website")]);
+    try {
+      page.press("Views");
+      pick("Save view…");
+      page.type("View name", "clients");
+      page.press("Update view");
+      expect(savedProjectViews.get().map((v) => [v.name, v.filter])).toEqual([["clients", "all"], ["On hold", "paused"]]);
+      page.press("Views");
+      pick("Save view…");
+      page.type("View name", "CLIENTS");
+      page.press("Delete view");
+      expect(savedProjectViews.get().map((v) => v.name)).toEqual(["On hold"]);
+    } finally { page.unmount(); }
+  });
+
+  it("a paused pin takes no place on Home, and a pin that has to go is named", () => {
+    projectHomePins.set(["Garden", "Website", "Bakery"]);
+    const showNotice = vi.fn();
+    const page = open([project("Garden", { status: "paused" }), project("Website"), project("Bakery"), project("Client"), project("Studio")], { showNotice });
+    try {
+      page.press("More for Client");
+      pick("Pin to Home", "Client");
+      expect(projectHomePins.get()).toEqual(["Client", "Garden", "Website", "Bakery"]);
+      expect(showNotice).not.toHaveBeenCalled();
+      page.press("More for Studio");
+      pick("Pin to Home", "Studio");
+      expect(projectHomePins.get()).toEqual(["Studio", "Client", "Garden", "Website"]);
+      expect(showNotice).toHaveBeenCalledExactlyOnceWith("Home keeps three pinned projects. Unpinned “Bakery”.");
+    } finally { page.unmount(); }
+  });
+
+  it("says why a move was refused when someone else changed the status first", async () => {
+    sessionStorage.setItem("based:list:projects.layout", "board");
+    const showNotice = vi.fn();
+    const refused = "The status changed elsewhere in the meantime. Try again to replace it with yours.";
+    const agents = async (q: { op: string }) => { if (q.op === "updateProject") throw new Error(refused); return {}; };
+    const page = open([project("Website")], { agents, showNotice });
+    try {
+      page.press("More for Website");
+      pick("Move to Done");
+      await settle();
+      expect(showNotice).toHaveBeenCalledExactlyOnceWith(refused);
+    } finally { page.unmount(); }
+  });
+
+  it("shows priority and target date where they are set and sorts by them", () => {
+    const page = open([
+      project("Atelier"), project("Bakery", { priority: "low", targetDay: "2020-01-31" }),
+      project("Client", { priority: "high", targetDay: "2999-01-31" }), project("Garden", { priority: "urgent" }),
+    ]);
+    try {
+      expect(rows(page.host)).toEqual(["ClientHigh priorityTarget Jan 31, 2999", "BakeryLow priorityOverdue since Jan 31, 2020", "Atelier", "Garden"]);
+      page.press("Sort");
+      pick("Target date");
+      expect(rows(page.host).map((text) => text?.slice(0, 6))).toEqual(["Bakery", "Client", "Atelie", "Garden"]);
+    } finally { page.unmount(); }
+  });
 });
