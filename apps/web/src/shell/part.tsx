@@ -2,44 +2,39 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 // Nachgeladene Teile der Oberfläche. Anders als bei `lazy` allein zeichnet ein schon geladener Teil sofort (kein
-// Zwischenbild), er lässt sich vorab holen (`preload`), und ein gescheitertes Laden wird beim nächsten Zeichnen neu
-// versucht statt für immer gemerkt.
-import { lazy, Suspense, useState, type ComponentType, type LazyExoticComponent } from "react";
+// Zwischenbild), und er lässt sich vorab holen (`preload`). Der Kern steht in lateView.tsx, samt der Regel, wann ein
+// gescheiterter Teil neu lädt.
+import { Suspense, type ComponentType, type ReactNode, type RefObject } from "react";
+import { useBeside } from "./beside.js";
+import { lateView, type LateView } from "./lateView.js";
 import { ViewBoundary } from "./ViewBoundary.js";
 
-export interface Part<P> {
-  (props: P): React.ReactNode;
-  /** Code holen, ohne etwas zu zeigen. Ein Fehler bleibt still; beim Zeichnen wird neu geladen. */
-  preload: () => Promise<void>;
-}
+export type Part<P> = LateView<P>;
 
 /** Ein Teil, der bis zum Laden an die nächste Suspense-Grenze abgibt (ganze Ansichten). */
-export function part<P extends object>(load: () => Promise<ComponentType<P>>): Part<P> {
-  let ready: ComponentType<P> | undefined;
-  let pending: Promise<ComponentType<P>> | undefined;
-  const fetchPart = () => (pending ??= load().then((c) => (ready = c), (e: unknown) => {
-    pending = undefined;
-    Waiting = wait();
-    throw e;
-  }));
-  const wait = (): LazyExoticComponent<ComponentType<P>> => lazy(() => fetchPart().then((c) => ({ default: c })));
-  let Waiting = wait();
-  // Die Wahl gilt, solange der Teil steht: ein Wechsel von `Waiting` auf `ready` würde ihn neu aufbauen.
-  const Part = (props: P) => {
-    const [Shown] = useState<ComponentType<P>>(() => ready ?? (Waiting as unknown as ComponentType<P>));
-    return <Shown {...props} />;
-  };
-  return Object.assign(Part, { preload: () => fetchPart().then(() => undefined, () => undefined) });
+export const part = lateView;
+
+/** Dauert das Laden, steht nach kurzer Zeit „Opening…“ da (styles.css). */
+export function PartLoading() {
+  const { ref, place } = useBeside();
+  return place(<div ref={ref as RefObject<HTMLDivElement | null>} className="part-loading" role="status" aria-label="Loading" />);
 }
 
-/** Dialoge und Hinweise neben der Ansicht: bis zum Laden steht nichts da, und ein Fehler trifft nur diesen Teil. */
-export function sidePart<P extends object>(area: string, load: () => Promise<ComponentType<P>>): Part<P> {
+/** Dialoge und Teile neben oder in der Ansicht: Ein Fehler trifft nur diesen Teil. `waiting` steht da, solange er lädt. */
+export function sidePart<P extends object>(area: string, load: () => Promise<ComponentType<P>>, waiting: ReactNode = <PartLoading />): Part<P> {
   const Inner = part(load);
   const Side = (props: P) => {
     const { onClose } = props as { onClose?: () => void };
-    return <ViewBoundary area={area} close={onClose}><Suspense fallback={null}><Inner {...props} /></Suspense></ViewBoundary>;
+    return <ViewBoundary area={area} close={onClose}><Suspense fallback={waiting}><Inner {...props} /></Suspense></ViewBoundary>;
   };
   return Object.assign(Side, { preload: Inner.preload });
+}
+
+/** Teile, die still mitlaufen, ohne dass sie jemand geöffnet hat: Ein Fehler nimmt der App keinen Platz weg, und sie versuchen es selbst wieder. */
+export function backgroundPart<P extends object>(area: string, load: () => Promise<ComponentType<P>>): Part<P> {
+  const Inner = part(load);
+  const Quiet = (props: P) => <ViewBoundary area={area} quiet><Suspense fallback={null}><Inner {...props} /></Suspense></ViewBoundary>;
+  return Object.assign(Quiet, { preload: Inner.preload });
 }
 
 /** Nach dem ersten Bild, wenn der Hauptthread Luft hat (WebKit kennt `requestIdleCallback` nicht). */
