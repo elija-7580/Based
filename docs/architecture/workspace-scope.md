@@ -46,10 +46,18 @@ Der Server hält lokal zwei Dinge auseinander. Nichts davon steht im Workspace, 
   Namen und Anweisungen des Trackers, soweit der Lauf sie liest. Die Auswahl vorhandener Optionen, Haken, Zahlen und
   Daten zählt nicht: Darin steht kein eigener Text.
 
+Ein Auftrag besteht aus Textstücken, die ihren Record nennen ([brief.ts](../../packages/brain/src/agents/brief.ts)).
+Ein bloßer `string` passt nicht in den Typ; fester Text von Based ist als solcher geschrieben. Der Server prüft genau
+diese Stücke: wenn der Lauf ankommt, und für Projekt, Seiten, Erinnerungen, vorherige Schritte, Gespräch und
+Tagesübersicht, bevor das Modell sie liest. Eine App baut diesen Teil selbst; dafür prüft der Server vor der Übernahme
+denselben Aufbau aus seinem Stand. Text ohne Quelle oder von einem unbekannten Konto gilt als fremd, ebenso Antworten aus
+öffentlichen Formularen und alles von GitHub. Läufe älterer Apps nennen keine Quellen: Sie gelten erst als fremd, wenn
+ein anderes Konto hier schon geschrieben hat.
+
 Der Server vermerkt fremden Text an jedem Record, auch außerhalb von Aufgaben. Zieht jemand ihn später in eine Aufgabe,
 bleibt er fremd. Zieht ein anderes Konto etwas hinein, gilt es ganz als dessen Beitrag. Welche Eigenschaften und
 verknüpften Titel zählen, sagt dieselbe Funktion, die den Auftrag schreibt (`taskRowFacts`). Ob ein Text neu ist,
-entscheidet jedes Zeichen. Vermerke endgültig gelöschter Records entfernt der Server beim nächsten Start.
+entscheidet jedes Zeichen. Vermerke gelöschter Records behält der Server 90 Tage, falls sie jemand zurückholt.
 
 Was ein Lauf selbst anlegt, erbt beides, ebenso die nächste Aufgabe einer Wiederholung. Die Herkunft eines Textes endet, wenn der Besitzer ihn ganz ersetzt hat. Nach
 einer Teiländerung bleibt sie. Dafür speichert der Server Prüfsummen von Wörtern und kurzen Wortfolgen, keinen Text
@@ -59,8 +67,9 @@ Ein wartender Lauf, den niemand mit dem nötigen Recht ausgelöst hat, endet als
 
 Mail, Kalenderkonten, verbundene Dienste, kDrive, Zugänge, Browser, freigegebene Ordner und Geräte sind Anmeldungen
 des Besitzers. Ein Lauf bekommt sie nur, wenn für ihn weder ein anderer Auslöser noch eine andere Herkunft festgehalten
-ist. Das ist eine Zuordnung zu Konten, kein Nachweis, dass allein der Besitzer das Verhalten bestimmt: Anweisungen eines
-Agenten steuern jeden seiner Läufe mit. Dafür gelten die Regeln und Rückfragen des Agenten.
+ist. Anweisungen und Skills eines Agenten zählen wie jeder andere Text im Auftrag. Das ist eine Zuordnung zu Konten, kein
+Nachweis, dass allein der Besitzer das Verhalten bestimmt: Was ein Agent unterwegs liest, zählt nicht dazu. Dafür gelten
+die Regeln und Rückfragen des Agenten.
 
 Das gilt für API-Schlüssel und Abo gleich, und der Server prüft es vor jedem Werkzeugaufruf neu. Nur der Besitzer kann
 eine Aktion mit diesen Verbindungen erlauben. Seine App führt Läufe anderer Auslöser nicht aus. Läufe mit fremder
@@ -69,7 +78,8 @@ Server einen Lauf noch nicht, fragt die App nach dem Abgleich erneut, sobald wei
 GitHub und Based Calendar gehören dem Workspace und bleiben. Ohne weitere Konten, Gäste und Links ändert sich nichts.
 [Verbindungen](../../apps/server/test/run-connections.test.ts) · [Auslöser](../../apps/server/test/run-trigger.test.ts) ·
 [Herkunft](../../apps/server/test/run-provenance.test.ts) · [Schutzstellen](../../apps/server/test/run-guards.test.ts) ·
-[Text](../../apps/server/test/run-text.test.ts) · [alle Startwege](../../apps/server/test/run-matrix.test.ts)
+[Text](../../apps/server/test/run-text.test.ts) · [Quellen](../../apps/server/test/run-sources.test.ts) ·
+[Aufbau der Aufträge](../../packages/brain/test/brief-sources.test.ts) · [alle Startwege](../../apps/server/test/run-matrix.test.ts)
 
 Arbeitet ein solcher Lauf über ein Abo, startet Claude Code ohne eigene Befehle, Dateiwerkzeuge, Verbindungen und
 Projektordner. Es bleiben die Werkzeuge von Based. Für Codex und andere Programme lässt sich das nicht sicher

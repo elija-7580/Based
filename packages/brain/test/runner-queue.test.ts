@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Warteschlange des AgentRunner: freie Plätze sofort nutzen, niemanden ohne Grund warten lassen, die Vergangenheit
 // eines Workspaces nicht je Schritt neu lesen und je Modellanfrage nur schreiben, was nötig ist.
+import { said } from "../src/index.js";
 import { expect, it } from "vitest";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { AgentRunner, AgentStore, ChatStore, fromMs, MAIN_AGENT_ID, ModelEngine, planBudgets, ScriptedEngine, WorkspaceTools, type AgentPlanData, type AgentRunBackend, type ChatEngine, type Rec, type RunData } from "../src/index.js";
@@ -21,7 +22,7 @@ function setup() {
     chatCreate: (title) => a(() => chats.create({ title })), chatSave: (id, b, e) => a(() => chats.save(id, b, e)),
     contextPack: (id) => a(() => agents.contextPack(id)), plans: () => a(() => agents.plans()),
   };
-  const queue = (title: string, extra: Partial<RunData> = {}) => agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title, instructions: title, ...extra }).id;
+  const queue = (title: string, extra: Omit<Partial<RunData>, "instructions" | "system"> = {}) => agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title, ...extra, instructions: said(title) }).id;
   return { store, agents, chats, backend, reads, queue };
 }
 

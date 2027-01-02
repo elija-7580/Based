@@ -3,7 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import { expect, test } from "vitest";
-import { AgentStore, ChatStore, CHECK_IN_ID, fromMs } from "@based/brain";
+import { AgentStore, briefText, ChatStore, CHECK_IN_ID, fromMs } from "@based/brain";
 import { openTasks, projectOnlyRows } from "@based/brain/home";
 import { storeRunBackend } from "../src/scheduler.js";
 import { derivedID, MemoryPersistence, WorkspaceStore } from "@based/core";
@@ -103,8 +103,8 @@ test("100 mirrored issues yield two assignments and one adopted task in the sche
     const run = agents.fireDueSchedule(CHECK_IN_ID)!.id;
     expect(agents.claimRun(run, "server")).toBe(true);
     const brief = await storeRunBackend(agents, new ChatStore(store)).briefing!(run, now);
-    for (const title of mine()) expect(brief?.text).toContain(title);
-    expect(brief?.text).not.toContain("Work item 4");
+    for (const title of mine()) expect(briefText(brief!.text)).toContain(title);
+    expect(briefText(brief!.text)).not.toContain("Work item 4");
     const asks = agents.tasks().map(t => derivedID("ask", t.id, String(t.data.updatedAt)));
     expect(brief!.receipt.attention.filter(key => asks.includes(key))).toEqual([]);
     issues[0]!.assignees = [];

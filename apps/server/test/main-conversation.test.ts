@@ -3,6 +3,7 @@
 //
 // Gespräch mit dem Hauptagenten (28.12.2026): Ein Abo-Lauf ruft Based über MCP auf. Aufträge neben dem Gespräch darf nur
 // er starten, und nur, solange er antwortet.
+import { said } from "@based/brain";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { AgentBrain, AgentRunner, AgentStore, CHECK_IN_ID, ChatStore, fromMs, MEMORY_EXTRACTOR_SYSTEM, memorySuggestionsOf, ScriptedEngine } from "@based/brain";
@@ -115,7 +116,7 @@ it("binds a subscription handoff to the actual project lead and never to a suppl
   agents.updateProject(project.id, { lead: target });
   const wrong = agents.messageProject(other.id, "Review", other.data.lead!);
   const call = (text: string) => {
-    const run = agents.messageProject(project.id, text, target);
+    const run = agents.messageProject(project.id, said(text), target);
     expect(agents.claimRun(run.id, "server")).toBe(true);
     const api = mcpToolHandlers(pages, { runID: run.id, toolList: "all" });
     return { run, response: api.call("delegate_task", { agent: member.id, parent_run: wrong.id, task: "Count seats" }) };

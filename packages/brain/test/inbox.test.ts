@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Eingang (Elija 11.12.2026): Benachrichtigungen aus Läufen, Aufträgen, fälligen Zeilen und Terminen; Zeilen je
 // Entität; gelesen/erledigt/Undo; Vorschläge („For you“) aus Regeln und von Agenten.
+import { EMPTY, fixed, said } from "../src/index.js";
 import { MemoryPersistence, plainText, replaceTranscript, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
@@ -27,7 +28,7 @@ function setup() {
 }
 
 const finish = (agents: AgentStore, task: string, status: "done" | "failed" = "done", result = "All done.") => {
-  const run = agents.assign({ agentID: MAIN_AGENT_ID }, task);
+  const run = agents.assign({ agentID: MAIN_AGENT_ID }, said(task));
   agents.updateRun(run.id, { status, result });
   return run;
 };
@@ -45,7 +46,7 @@ describe("Benachrichtigungen aus Läufen", () => {
   it("zwei Geräte legen dieselbe Benachrichtigung an (feste ID)", () => {
     const a = setup(), b = setup();
     const run = finish(a.agents, "Same task");
-    b.agents.createRun({ ...run.data, status: "done" }, run.id);
+    b.agents.createRun({ ...run.data, instructions: fixed`Same task`, system: EMPTY, status: "done" }, run.id);
     a.inbox.sync();
     b.inbox.sync();
     expect(a.inbox.notifications()[0]!.id).toBe(b.inbox.notifications()[0]!.id);

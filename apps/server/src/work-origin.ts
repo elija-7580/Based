@@ -7,7 +7,7 @@
 import type { SqlDatabase } from "@based/sync";
 import { dataOf, PLAN_TYPE, repeatSuccessorID, rowAgents, statusProperty, taskClosed, TASK_TYPE, type RunData, type TaskData, type TaskRowFact } from "@based/brain";
 import { canonicalEqual, plainText, valueCase, type Block, type Database } from "@based/core";
-import { isRow, marksOf, schemaTexts, stands, textsOf, trackerTexts, workflowTexts, type Mark, type Words } from "./work-text.js";
+import { isRow, marksOf, schemaTexts, shownTexts, stands, textsOf, trackerTexts, workflowTexts, type Mark, type Words } from "./work-text.js";
 
 /** What a person sets to get work on a request going. A device that only works on it changes none of these. */
 const TASK_ASKS = ["input", "answers", "confirmed", "serverRequest"] as const;
@@ -15,6 +15,8 @@ const TASK_ASKS = ["input", "answers", "confirmed", "serverRequest"] as const;
 const OWNER = "";
 /** Older texts of one account are forgotten beyond this, unless they still stand in the record. */
 const MARKS_MAX = 200;
+/** An undo, a backup or a device that was away can bring a deleted record back for this long. */
+const FORGET_MS = 90 * 24 * 60 * 60_000;
 
 /** What a change can start: a request, the agents in a task, the step of its status, the task after a repeating one. */
 type Cause = "task" | "field" | "status" | "any";
@@ -61,18 +63,24 @@ export interface WorkChange {
 export class WorkOrigins {
   constructor(private readonly sql: SqlDatabase) {
     // `active`: some of this account's text still stands in the record. Kept after that, so putting it back counts again.
-    sql.exec("CREATE TABLE IF NOT EXISTS server_work_source (id TEXT NOT NULL, account TEXT NOT NULL, parts TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(id, account))");
-    sql.exec("CREATE TABLE IF NOT EXISTS server_work_trigger (id TEXT NOT NULL, cause TEXT NOT NULL, account TEXT NOT NULL, PRIMARY KEY(id, cause, account))");
+    sql.exec("CREATE TABLE IF NOT EXISTS server_work_source (id TEXT NOT NULL, account TEXT NOT NULL, parts TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, gone INTEGER, PRIMARY KEY(id, account))");
+    sql.exec("CREATE TABLE IF NOT EXISTS server_work_trigger (id TEXT NOT NULL, cause TEXT NOT NULL, account TEXT NOT NULL, gone INTEGER, PRIMARY KEY(id, cause, account))");
     // What comes out of a record another account had a hand in, noted before it exists.
-    sql.exec("CREATE TABLE IF NOT EXISTS server_work_link (child TEXT PRIMARY KEY, source TEXT NOT NULL, kind TEXT NOT NULL)");
+    sql.exec("CREATE TABLE IF NOT EXISTS server_work_link (child TEXT PRIMARY KEY, source TEXT NOT NULL, kind TEXT NOT NULL, gone INTEGER)");
   }
 
-  /** Forget records that are gone for good. Only when the server starts: until then an undo can bring them back. */
-  tidy() {
+  /** Forget records that have been gone for long. Called when the server starts. */
+  tidy(nowMs = Date.now()) {
     const gone = (id: string) => `NOT EXISTS (SELECT 1 FROM records r WHERE r.kind IN ('block', 'database') AND r.id = ${id})`;
-    this.sql.run(`DELETE FROM server_work_link WHERE ${gone("server_work_link.child")} AND ${gone("server_work_link.source")}`);
-    this.sql.run(`DELETE FROM server_work_source WHERE ${gone("server_work_source.id")}`);
-    this.sql.run(`DELETE FROM server_work_trigger WHERE ${gone("server_work_trigger.id")}`);
+    const missing = {
+      server_work_link: `${gone("server_work_link.child")} AND ${gone("server_work_link.source")}`,
+      server_work_source: gone("server_work_source.id"), server_work_trigger: gone("server_work_trigger.id"),
+    };
+    for (const [table, where] of Object.entries(missing)) {
+      this.sql.run(`UPDATE ${table} SET gone = NULL WHERE gone IS NOT NULL AND NOT (${where})`);
+      this.sql.run(`UPDATE ${table} SET gone = ? WHERE gone IS NULL AND ${where}`, [nowMs]);
+      this.sql.run(`DELETE FROM ${table} WHERE gone < ?`, [nowMs - FORGET_MS]);
+    }
   }
 
   /** Is anybody else's text noted at all? */
@@ -104,7 +112,8 @@ export class WorkOrigins {
     const writers = [...new Set([...sources, ...(link?.kind === "made" ? from : [])])];
     const texts = writers.length || from.length || own ? textsOf(now, db) : [];
     if (writers.length) this.write(now.id, writers, marksOf(texts, textsOf(before, db), placed));
-    if (own || writers.length || from.length) this.refresh(now.id, texts);
+    this.shown(now, before, writers);
+    if (own || writers.length || from.length) this.refresh(now.id, texts, shownTexts(now));
     const asked = askers ?? (link ? this.askedBy(link.source, link.kind === "next" ? "any" : "task") : undefined);
     if (asked) for (const cause of causes(now, before, db)) this.ask(now.id, cause, asked);
     this.follow(now);
@@ -112,19 +121,31 @@ export class WorkOrigins {
 
   /** Names in a tracker and instructions of its workflow. They count where a run reads them (`inTracker`). */
   named(id: string, sources: readonly string[], now: readonly Words[], before: readonly Words[]) {
-    if (sources.length) this.write(id, sources, marksOf(now, before));
+    if (sources.length) this.write(id, sources, marksOf(now, before), false);
+  }
+
+  /** Who made it, or a setting: text that only counts where a request shows it. */
+  private shown(now: Block, before: Block | undefined, sources: readonly string[]) {
+    if (sources.length) this.write(now.id, sources, marksOf(shownTexts(now), shownTexts(before)).map(mark => ({ ...mark, shown: true })), false);
   }
 
   /** Text written anywhere else. It counts once the record is in a task. */
   typed(block: Block, before: Block | undefined, sources: readonly string[], own: boolean, placed: boolean) {
     const texts = textsOf(block);
     if (sources.length) this.write(block.id, sources, marksOf(texts, textsOf(before), placed));
-    if (own) this.refresh(block.id, texts);
+    this.shown(block, before, sources);
+    if (own) this.refresh(block.id, texts, shownTexts(block));
   }
 
   /** Accounts whose text stands in one of these records. */
   sources(...ids: readonly string[]): string[] {
     return this.sql.all("SELECT DISTINCT account FROM server_work_source WHERE active = 1 AND id IN (SELECT value FROM json_each(?))", [JSON.stringify(ids)]).map(row => String(row.account));
+  }
+
+  /** Accounts whose text from one of these records stands in `texts`, a piece of a request. */
+  standing(ids: readonly string[], texts: readonly Words[]): string[] {
+    return this.sql.all("SELECT account, parts FROM server_work_source WHERE id IN (SELECT value FROM json_each(?))", [JSON.stringify(ids)])
+      .filter(({ parts }) => stands(JSON.parse(String(parts)) as Mark[], texts)).map(({ account }) => String(account));
   }
 
   /** Everybody but the owner whose text is noted anywhere. */
@@ -182,20 +203,20 @@ export class WorkOrigins {
       ON CONFLICT(id, account) DO NOTHING RETURNING account`, [id, source]).map(row => String(row.account));
   }
 
-  private write(id: string, accounts: readonly string[], marks: readonly Mark[]) {
+  private write(id: string, accounts: readonly string[], marks: readonly Mark[], active = true) {
     if (!marks.length) return;
     for (const account of accounts) {
       const old = this.sql.all("SELECT parts FROM server_work_source WHERE id = ? AND account = ?", [id, account])[0]?.parts;
       const all = new Map([...(typeof old === "string" ? JSON.parse(old) as Mark[] : []), ...marks].map(mark => [JSON.stringify(mark), mark]));
-      this.sql.run("INSERT INTO server_work_source(id, account, parts) VALUES (?, ?, ?) ON CONFLICT(id, account) DO UPDATE SET parts = excluded.parts, active = 1", [id, account, JSON.stringify([...all.values()])]);
+      this.sql.run("INSERT INTO server_work_source(id, account, parts, active) VALUES (?, ?, ?, ?) ON CONFLICT(id, account) DO UPDATE SET parts = excluded.parts, active = MAX(active, excluded.active)", [id, account, JSON.stringify([...all.values()]), Number(active)]);
     }
   }
 
-  private refresh(id: string, texts: readonly Words[]) {
+  private refresh(id: string, texts: readonly Words[], shown: readonly Words[]) {
     for (const { account, parts } of this.sql.all("SELECT account, parts FROM server_work_source WHERE id = ?", [id])) {
       const marks = JSON.parse(String(parts)) as Mark[], surplus = marks.length - MARKS_MAX;
-      const kept = surplus > 0 ? marks.filter((mark, i) => i >= surplus || stands([mark], texts)) : marks;
-      this.sql.run("UPDATE server_work_source SET active = ?, parts = ? WHERE id = ? AND account = ?", [Number(stands(kept, texts)), JSON.stringify(kept), id, String(account)]);
+      const kept = surplus > 0 ? marks.filter((mark, i) => i >= surplus || stands([mark], [...texts, ...shown])) : marks;
+      this.sql.run("UPDATE server_work_source SET active = ?, parts = ? WHERE id = ? AND account = ?", [Number(stands(kept.filter(mark => !mark.shown), texts)), JSON.stringify(kept), id, String(account)]);
     }
   }
 }

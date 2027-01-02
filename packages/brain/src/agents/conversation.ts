@@ -12,6 +12,7 @@ import { historyFromEvents } from "../history.js";
 import type { ChatMessage } from "../messages.js";
 import { CHECK_IN_ROLE } from "./checkIn.js";
 import { startsForeign } from "./foreignReads.js";
+import { from, joined, type Brief } from "./brief.js";
 import { dependencyState, runsByID } from "./graph.js";
 import { isRunFinished, toMs, type Rec, type RunData } from "./records.js";
 import { lacksResult } from "./runOutcome.js";
@@ -183,15 +184,16 @@ const clip = (s: string, max: number) => (s.length > max ? s.slice(0, max) + "\n
 /**
  * Was vor dieser Nachricht gesagt wurde, für das Modell. `load` liest das Transkript einer Nachricht. `foreign`: Darin
  * steht etwas, das von fremdem Text abhängt; dann gelten für diese Antwort dieselben Rückfragen wie nach einer Mail.
+ * `brief`: derselbe Verlauf mit den Läufen und Aufträgen, aus denen er stammt.
  */
 export async function conversationHistory(entries: readonly ConversationEntry[], runID: string,
-  load?: (chatID: string) => Promise<StoredChatEvent[]>): Promise<{ messages: ChatMessage[]; foreign: boolean }> {
+  load?: (chatID: string) => Promise<StoredChatEvent[]>): Promise<{ messages: ChatMessage[]; foreign: boolean; brief: Brief }> {
   const found = entries.findIndex((e) => e.id === runID);
   const at = found < 0 ? entries.length : found;
   // Aufträge im Hintergrund auch, wenn sie erst nach dieser Nachricht fertig wurden; ihre eigenen stehen in ihr.
   const before = entries.filter((e, i) => i < at || (e.kind === "background" && e.run.data.parentID !== runID));
   let left = CONVERSATION_HISTORY_CHARS, turns = 0, foreign = false;
-  const parts: ChatMessage[][] = [];
+  const parts: ChatMessage[][] = [], read: Brief[] = [];
   for (const e of before.reverse()) {
     if (left <= 0) break;
     const said: ChatMessage[] = [];
@@ -243,6 +245,8 @@ export async function conversationHistory(entries: readonly ConversationEntry[],
     }
     left -= JSON.stringify(said).length;
     parts.push(said);
+    const ids = e.kind === "background" ? [e.id, ...(e.team?.parts.map(part => part.id) ?? [])] : e.id;
+    read.push(from(ids, said.map(m => (typeof m.content === "string" ? m.content : JSON.stringify(m.content))).join("\n")));
   }
-  return { messages: parts.reverse().flat(), foreign };
+  return { messages: parts.reverse().flat(), foreign, brief: joined(read.reverse(), "\n") };
 }

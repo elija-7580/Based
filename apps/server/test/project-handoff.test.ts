@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { said } from "@based/brain";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -82,7 +83,7 @@ it("routes ten approved handoffs to two identically named project leads across r
       const receipt = "order-" + i;
       writeFileSync(project.marker, receipt);
       const input = { project_id: project.id, task: "read " + project.marker };
-      const turn = server.agents.say(JSON.stringify(input));
+      const turn = server.agents.say(said(JSON.stringify(input)));
       await server.runner.start(turn.id);
       const approval = server.agents.run(turn.id)!.data.approval!;
       expect(approval).toMatchObject({ name: "start_background_task", arguments: input, server: expect.any(String) });

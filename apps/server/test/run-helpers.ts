@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Server mit einem Postfach, einem Modell nach Skript und Konten: für Tests, was ein Lauf von wem benutzen darf.
-import { AgentStore, MAIN_AGENT_ID } from "@based/brain";
+import { AgentStore, fixed, MAIN_AGENT_ID } from "@based/brain";
 import { addRow, ensureWorkspaceTasks, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { afterEach, expect } from "vitest";
 import { ServerAgents } from "../src/agent-engine.js";
@@ -66,7 +66,7 @@ export async function join(url: string, role: "admin" | "member", name: string =
 export const joinAdmin = async (url: string) => (await join(url, "admin")).headers;
 
 export const clientStore = (propertyRecords?: boolean) => new AgentStore(new WorkspaceStore({ node: "client", persistence: new MemoryPersistence(), ...(propertyRecords === undefined ? {} : { propertyRecords }) }));
-export const RUN = { kind: "subagent", status: "queued", title: "Mail", agentID: MAIN_AGENT_ID, instructions: "Look at the mail." } as const;
+export const RUN = { kind: "subagent", status: "queued", title: "Mail", agentID: MAIN_AGENT_ID, instructions: fixed`Look at the mail.` } as const;
 
 export type Headers = Record<string, string>;
 export type App = Awaited<ReturnType<typeof startApp>>;
