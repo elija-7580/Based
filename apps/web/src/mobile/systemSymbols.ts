@@ -17,7 +17,7 @@ const SYMBOL: Partial<Record<IconName, string>> = {
   bulb: "lightbulb", bellOff: "bell.slash", copy: "doc.on.doc", cut: "scissors", paste: "doc.on.clipboard", selectAll: "selection.pin.in.out",
   palette: "paintpalette", turnInto: "arrow.triangle.swap", sidebar: "sidebar.left", split: "rectangle.split.2x1", lock: "lock", stop: "stop.fill",
   send: "arrow.up", textSize: "textformat.size", width: "arrow.left.and.right", computer: "laptopcomputer", phone: "phone", research: "doc.text.magnifyingglass",
-  model: "cpu", tutor: "graduationcap", teamspace: "person.3", apps: "square.grid.2x2", chart: "chart.bar", form: "list.bullet.rectangle",
+  model: "cpu", tutor: "graduationcap", teamspace: "person.3", apps: "square.grid.2x2", chart: "chart.bar", form: "list.bullet.rectangle", template: "squares.leading.rectangle",
 } as Partial<Record<IconName, string>>;
 
 // Menüs, die ihren Einträgen kein Zeichen geben: das erste Wort sagt, was geschieht.

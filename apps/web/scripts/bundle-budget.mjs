@@ -32,12 +32,14 @@
 // Ansichten und Aufgaben-Tracker benutzt aber erst features.ts; die kleinen Helfer daneben stehen jetzt für sich
 // (query/rows.ts, interop/page-link.ts, store/database-*.ts) – Worker 241,3 → 219,3 kB. PR 1001 braucht die Abfragen fest, um
 // abgelehnte Eingaben auch offline zu sichern: mit ihm und 928, 956, 972, 1005 sind es 238,9 kB; Worker-Grenze 246 → 242 kB.
+// 02.01.2027: PR 1001 kommt inzwischen mit weniger aus: mit ihm, 928, 972, 1005 und 1006 sind es 224,1 kB – Worker-Grenze
+// 242 → 228 kB, damit ein versehentlicher Import der Abfragen (rund 15 kB) auffällt.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { withEagerChunks } from "./eager-chunks.mjs";
 
-const BUDGET_KB = { js: 531, css: 97, worker: 242 };
+const BUDGET_KB = { js: 531, css: 97, worker: 228 };
 /** Auf eine Stelle aufgerundet: Was über der Grenze liegt, steht auch so da (nicht „254 kB (budget 254 kB) OVER“). */
 const shown = (kb) => (Math.ceil(kb * 10) / 10).toFixed(1);
 const dir = new URL("../dist/assets/", import.meta.url).pathname;

@@ -11,7 +11,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -142,6 +144,9 @@ fun Words(
 
 // What one can press
 
+/** The least a finger needs on Android. What is drawn may be smaller. */
+val Finger = 48.dp
+
 /** Gives way under the finger, as cards do. */
 @Composable
 fun Modifier.press(enabled: Boolean = true, label: String? = null, role: Role = Role.Button, act: () -> Unit): Modifier {
@@ -153,7 +158,12 @@ fun Modifier.press(enabled: Boolean = true, label: String? = null, role: Role = 
 
 @Composable
 fun SignButton(name: String, label: String, modifier: Modifier = Modifier, size: Dp = 23.dp, color: Color = LocalContentColor.current, on: Boolean = false, enabled: Boolean = true, act: () -> Unit) {
-    Box(modifier.size(44.dp).clip(CircleShape).clickable(enabled, role = Role.Button, onClick = act).semantics { contentDescription = label }.alpha(if (enabled) 1f else 0.4f), Alignment.Center) { ControlSign(name, on, size, color) }
+    val source = remember { MutableInteractionSource() }
+    Box(modifier.size(Finger).clickable(source, null, enabled, role = Role.Button, onClick = act).semantics { contentDescription = label }.alpha(if (enabled) 1f else 0.4f), Alignment.Center) {
+        // Only the sign of a touch is round. Cut off like this, the dot beside a large sign would be gone.
+        Box(Modifier.matchParentSize().clip(CircleShape).indication(source, LocalIndication.current))
+        ControlSign(name, on, size, color)
+    }
 }
 /** A sign to press. On, it carries a small blue dot instead of turning into another sign. */
 @Composable
@@ -166,7 +176,10 @@ fun ControlSign(name: String, on: Boolean = false, size: Dp = 23.dp, color: Colo
 
 @Composable
 private fun Capsule(label: String, back: Color, front: Color, modifier: Modifier, enabled: Boolean, busy: Boolean, height: Dp, style: TextStyle, pad: Dp, act: () -> Unit) {
-    Box(modifier.heightIn(min = height).clip(CircleShape).background(back.copy(alpha = back.alpha * if (enabled || busy) 1f else 0.4f)).clickable(enabled && !busy, role = Role.Button, onClick = act).padding(horizontal = pad, vertical = 6.dp), Alignment.Center) {
+    val source = remember { MutableInteractionSource() }
+    // A lower one takes the finger above and below itself too.
+    val rim = ((Finger - height) / 2).coerceAtLeast(0.dp)
+    Box(modifier.clickable(source, null, enabled && !busy, role = Role.Button, onClick = act).padding(vertical = rim).heightIn(min = height).clip(CircleShape).background(back.copy(alpha = back.alpha * if (enabled || busy) 1f else 0.4f)).indication(source, LocalIndication.current).padding(horizontal = pad, vertical = 6.dp), Alignment.Center) {
         Words(label, Modifier.alpha(if (busy) 0f else if (enabled) 1f else 0.5f), style, front, align = TextAlign.Center)
         if (busy) CircularProgressIndicator(Modifier.size(20.dp), front, 2.dp)
     }
@@ -176,23 +189,23 @@ private fun Capsule(label: String, back: Color, front: Color, modifier: Modifier
 fun MainButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false, act: () -> Unit) = Capsule(label, palette.action, Color.White, modifier, enabled, busy, 50.dp, Type.body.semi(), 20.dp, act)
 /** The quiet one beside it. */
 @Composable
-fun SoftButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, danger: Boolean = false, act: () -> Unit) =
-    Capsule(label, palette.raised, if (danger) palette.danger else palette.text, modifier, enabled, false, 50.dp, Type.body.semi(), 20.dp, act)
+fun SoftButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, danger: Boolean = false, busy: Boolean = false, act: () -> Unit) =
+    Capsule(label, palette.raised, if (danger) palette.danger else palette.text, modifier, enabled, busy, 50.dp, Type.body.semi(), 20.dp, act)
 /** Buttons at a hint or a message. */
 @Composable
 fun SmallButton(model: Press, act: () -> Unit) {
     val quiet = model.quiet == true && model.primary != true
     Capsule(model.label, if (model.primary == true) palette.action else if (quiet) Color.Transparent else palette.raised, if (model.primary == true) Color.White else if (quiet) palette.quiet else palette.text,
-        Modifier.padding(vertical = 3.dp), model.disabled != true, false, 38.dp, Type.sub.semi(), if (quiet) 8.dp else 15.dp, act)
+        Modifier, model.disabled != true, false, 38.dp, Type.sub.semi(), if (quiet) 8.dp else 15.dp, act)
 }
 @Composable
 fun TextButton(label: String, modifier: Modifier = Modifier, color: Color = palette.text, style: TextStyle = Type.body.medium(), enabled: Boolean = true, act: () -> Unit) =
-    Capsule(label, Color.Transparent, color, modifier, enabled, false, 44.dp, style, 8.dp, act)
+    Capsule(label, Color.Transparent, color, modifier, enabled, false, Finger, style, 8.dp, act)
 
 /** What opens a menu and stands as a name: "Today ⌄". */
 @Composable
 fun Pill(label: String, modifier: Modifier = Modifier, symbol: String? = null, menu: Boolean = true, act: () -> Unit) {
-    Box(modifier.heightIn(min = 44.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClick = act), Alignment.Center) {
+    Box(modifier.heightIn(min = Finger).clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClick = act), Alignment.Center) {
         Row(Modifier.heightIn(min = 36.dp).background(palette.raised, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 4.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
             symbol?.let { SignView(it, size = 18.dp) }
             // What is shown is read whole, on two lines if it must be.
@@ -341,7 +354,7 @@ fun CheckButton(store: Store, title: String, on: Boolean, done: (Boolean) -> Uni
     val scope = rememberCoroutineScope()
     val ticked = said ?: on
     // As wide in its row as a sign with its gap, so all titles stand on one edge.
-    Box(Modifier.width(40.dp).offset((-6).dp).requiredSize(44.dp).clip(CircleShape).clickable(said == null, role = Role.Checkbox) {
+    Box(Modifier.width(40.dp).offset((-6).dp).requiredSize(Finger).clip(CircleShape).clickable(said == null, role = Role.Checkbox) {
         val next = !on
         said = next
         store.haptics.play(if (next) Haptics.Kind.Medium else Haptics.Kind.Light)
@@ -633,13 +646,15 @@ fun LazyListScope.gap(id: String, size: Dp = 22.dp) = item("$id-gap", "gap") { S
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) = Words(text, modifier.padding(horizontal = Margin + 4.dp).padding(bottom = 8.dp).semantics { heading() }, Type.sub.semi(), palette.quiet)
 
-/** The large title of a screen below the start of a place. It scrolls with the list; the bar shows the small one afterwards. */
+/** The large title of a screen below the start of a place. It scrolls with the list; the bar shows the small one afterwards.
+ *  `rename`: a tap on it changes the name. */
 @Composable
-fun ScreenTitle(title: String, detail: String? = null, icon: String? = null, trailing: @Composable RowScope.() -> Unit = {}) {
+fun ScreenTitle(title: String, detail: String? = null, icon: String? = null, rename: (() -> Unit)? = null, trailing: @Composable RowScope.() -> Unit = {}) {
     Column(Modifier.padding(horizontal = Margin + 4.dp).padding(bottom = 12.dp)) {
         icon?.let { Words(it, style = Type.huge) }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Words(title, Modifier.weight(1f).semantics { heading() }, Type.title)
+            val name = Modifier.weight(1f).semantics { heading(); testTag = "screen-title" }
+            Box(if (rename == null) name else name.heightIn(min = 48.dp).press(label = "Rename", act = rename), Alignment.CenterStart) { Words(title, style = Type.title) }
             trailing()
         }
         detail?.let { Words(it, Modifier.padding(top = 2.dp), Type.sub, palette.quiet) }

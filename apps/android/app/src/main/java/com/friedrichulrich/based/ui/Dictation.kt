@@ -260,7 +260,7 @@ fun DictateButton(shell: Shell, dictation: Dictation, line: ChatLine, enabled: B
     val context = shell.context
     val go = { start(); dictation.toggle(line.text, line.hand) { text, hand -> line.dictate(text, hand, typed) } }
     val allowed = rememberLauncherForActivityResult(RequestPermission()) { if (it) go() else dictation.refused() }
-    Box(Modifier.size(44.dp).press(enabled) {
+    Box(Modifier.size(Finger).press(enabled) {
         shell.haptics.play(if (dictation.on) Haptics.Kind.Soft else Haptics.Kind.Medium)
         val may = Dictation.rehearsed(context) != null || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (dictation.on || may) go() else allowed.launch(Manifest.permission.RECORD_AUDIO)
