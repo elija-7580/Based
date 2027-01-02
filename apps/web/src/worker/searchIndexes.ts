@@ -274,7 +274,10 @@ export function quickFindHits(store: WorkspaceStore, found: SearchHit[], query: 
 
 type MentionRequests = { ids: number[]; pageID: string };
 
-/** Wartende Seiten teilen sich den Durchlauf. Eine laufende Suche behält ihren Platz. */
+/**
+ * Wartende Anfragen zu derselben Seite teilen sich den Durchlauf. Der laufende nimmt keine mehr an: Er sucht den Titel
+ * vom Beginn, und wer jetzt fragt, hat die Seite vielleicht gerade umbenannt.
+ */
 export class UnlinkedQueue {
   private readonly waiting = new Map<string, MentionRequests>();
   private active: MentionRequests | undefined;
@@ -282,7 +285,6 @@ export class UnlinkedQueue {
   constructor(private readonly cancel: (id: number) => void) {}
 
   add(pageID: string, id: number): void {
-    if (this.active?.pageID === pageID) { this.active.ids.push(id); return; }
     const group = this.waiting.get(pageID) ?? { ids: [], pageID };
     group.ids.push(id);
     this.waiting.delete(pageID);

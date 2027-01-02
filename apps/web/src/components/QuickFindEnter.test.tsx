@@ -106,7 +106,7 @@ const page = (pageID: string, title: string) => ({ pageID, title, kind: "page" a
 const earlyPage = page("early", "Early title"), contentPage = page("content", "Full text match");
 const searchQuery = "prepare quarterly numbers";
 
-async function progressive(desktop = false) {
+async function progressive(desktop = false, more: object = {}) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Element.prototype.scrollIntoView = () => undefined;
@@ -124,7 +124,7 @@ async function progressive(desktop = false) {
   const host = document.body.appendChild(document.createElement("main"));
   const root = createRoot(host);
   const close = async () => { await act(async () => root.unmount()); };
-  await act(async () => root.render(<QuickFind {...(desktop ? { desktop, objects: {} as never } : {})} client={client} titles={state.titles} recent={[]} onOpen={onOpen} onClose={() => root.render(null)} onCommand={onCommand} />));
+  await act(async () => root.render(<QuickFind {...(desktop ? { desktop, objects: {} as never } : {})} {...more} client={client} titles={state.titles} recent={[]} onOpen={onOpen} onClose={() => root.render(null)} onCommand={onCommand} />));
   const input = host.querySelector("input")!;
   const inputText = (value: string) => act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
@@ -183,6 +183,33 @@ it.each([false, true])("hält die Auswahl beim Wechsel zur vollen Liste (manuell
     await t.key("Enter");
     expect(t.onOpen).toHaveBeenCalledExactlyOnceWith(selected.pageID, undefined);
   } finally { await t.done(); }
+});
+
+it("ohne frühe Treffer hält eine Funktion die Auswahl nicht fest: Die gefundene Seite steht oben und ist gewählt", async () => {
+  const t = await progressive(false, { create: [] });
+  try {
+    await t.inputText("starred");
+    await t.send(1, [], true);
+    expect(t.active()).toBe("Starred files");
+    await t.send(2, [contentPage]);
+    expect(t.active()).toBe(contentPage.title);
+  } finally { await t.done(); }
+});
+
+it("sagt über frühen Treffern, dass der Seitentext noch durchsucht wird, aber nicht für einen Augenblick", async () => {
+  vi.useFakeTimers();
+  const t = await progressive();
+  const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  try {
+    await t.send(0, [earlyPage], true);
+    await later(100);
+    expect(t.text()).not.toContain("Searching page text");
+    await later(200);
+    expect(t.text()).toContain("Best matches · Searching page text…");
+    await t.send(1, [earlyPage, contentPage]);
+    expect(t.text()).toContain("Best matches");
+    expect(t.text()).not.toContain("Searching page text");
+  } finally { await t.done(); vi.useRealTimers(); }
 });
 
 it.each(["query", "filter", "close"])("verwirft ein Volltextergebnis nach %s", async (change) => {

@@ -164,6 +164,13 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const hits = result?.key === searchKey ? result.hits : undefined;
   const current = !searchKey || !!hits;
   const contentPending = result?.key === searchKey && !!result.contentPending && !failed;
+  // Dauert der Seitentext länger, steht es über den frühen Treffern.
+  const [slowKey, setSlowKey] = useState<string>();
+  useEffect(() => {
+    if (!contentPending) return;
+    const timer = setTimeout(() => setSlowKey(searchKey), HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [contentPending, searchKey]);
   // Gelernte Treffer (shell/searchHabits.ts): nicht im Gast-Tab, nicht beim Wählen einer Seite. Gelesen einmal je Öffnen.
   const learning = !!onCommand && !!objects;
   const [picks] = useState(() => (learning ? readPicks() : []));
@@ -371,7 +378,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const cur = preferred ? Math.max(0, items.findIndex(it => identity(it) === preferred)) : 0;
   useLayoutEffect(() => {
     const item = items[cur];
-    if (contentPending && item && !stale(item)) earlySelection.current = { key: searchKey, id: identity(item) };
+    if (contentPending && hits?.length && item && !stale(item)) earlySelection.current = { key: searchKey, id: identity(item) };
   });
   const select = (i: number) => {
     if (pendingEnter.current?.i !== i) pendingEnter.current = undefined;
@@ -520,8 +527,9 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   actOnCurrent.current = () => void showActions(cur);
   const moreIcon = useMemo(() => <BasedIconButton label="Show actions" icon={<Icon name="more" size={18} />} onClick={() => actOnCurrent.current()} />, []);
   const back = () => { setActionQuery(""); setActions(undefined); input.current?.focus(); };
+  const matches = !ahead.length && hits?.length && hits.every(h => h.approx) ? "Closest matches" : "Best matches";
   const head = actions ? `Actions · ${actions.title || "Untitled"}`
-    : waiting && !items.length ? "Searching…" : hits ? (!items.length ? "" : !ahead.length && hits.length && hits.every(h => h.approx) ? "Closest matches" : "Best matches")
+    : waiting && !items.length ? "Searching…" : hits ? (!items.length ? "" : contentPending && slowKey === searchKey ? `${matches} · Searching page text…` : matches)
     : q ? (items.length ? "Best matches" : "Searching…") : pages.length ? "Recent" : jumps.length || further.length ? "Go to" : "";
   const none = !incomplete && !waiting && !!hits && hits.length === 0 && first.length + functions.length === 0 && others.length === 0 && !messages.length;
   const native = !desktop && !!onCommand && nativeScreens();

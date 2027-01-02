@@ -194,13 +194,16 @@ describe("Vorbereitung im Hintergrund", { timeout: 20_000 }, () => {
     const ask = (p: number) => lazy.call({ type: "unlinkedMentions", pageID: `P${p}` });
     const cancelled = expect(ask(7)).rejects.toThrow("cancelled");
     const eight = ask(8), nine = ask(9), ten = ask(10), again = ask(8), eleven = ask(11);
-    let reported = false;
+    let reported = false, renamed: Promise<unknown> | undefined;
     void eight.then(() => { reported = true; });
     expect(scanning).toBe(false);
     try {
       await lazy.until(() => scanning);
       expect(await lazy.call({ type: "pageInfo", ids: ["P1"] })).toBeTruthy();
       expect(reported).toBe(false);
+      // Umbenannt, während der Durchlauf noch den alten Titel sucht: Die neue Anfrage braucht einen eigenen.
+      lazy.store.transact("t", (tx) => tx.update("P8", (b) => { b.text = "Page 9"; }));
+      renamed = ask(8);
     } finally { release = true; }
     await cancelled;
     const results = await Promise.all([eight, nine, ten, again, eleven]);
@@ -208,6 +211,10 @@ describe("Vorbereitung im Hintergrund", { timeout: 20_000 }, () => {
       expect(results[i]).toEqual(await full.call({ type: "unlinkedMentions", pageID: `P${p}` }));
       expect(results[i]).toMatchObject([{ blockID: "P1-1", pageTitle: "Page 1" }]);
     }
+    full.store.transact("t", (tx) => tx.update("P8", (b) => { b.text = "Page 9"; }));
+    const fresh = await renamed;
+    expect(fresh).toEqual(await full.call({ type: "unlinkedMentions", pageID: "P8" }));
+    expect(fresh).not.toEqual(results[0]);
     expect(await lazy.call({ type: "command", command: { op: "storeInfo" } })).toMatchObject({ partial: true, fullLoads: [] });
   });
 
