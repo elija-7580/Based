@@ -713,3 +713,22 @@ gewöhnlicher Text, und ältere Apps lassen `textOrigins` unangetastet. Vorhande
 dem nächsten Abgleich eines Issues dazu, das sich bei GitHub geändert hat. Fehlt es, ist der Verfasser nicht bekannt; ein Update
 ergänzt nichts nachträglich. Der Server legt daneben die lokale Tabelle `server_ever_shared` an. Sie hält fest, ob hier je ein
 anderes Konto, ein Gast oder ein Bearbeitungslink Zugang hatte, und wird nicht synchronisiert.
+
+### Aufträge an Agenten im Seitengespräch · 02.01.2027
+
+Zwei optionale Angaben, beide nur auf neuen Records. Nichts wird umgeschrieben, keine Migration.
+
+- `agentRun.props.run.threadOrder = {pageID, threadID, messageID, by}` mit `via: "thread-order"` und `external: true`:
+  ein Auftrag aus dem Gespräch an einer geteilten Seite (#790). `by` ist der angezeigte Name, kein Nachweis. Weil
+  `external` gesetzt ist, übernimmt auch ein älterer Client den Lauf nicht.
+- `pageComment.author` kennt zusätzlich `"agent"`. Dazu gehört `order = {id, messageID}` mit der Kennung des Laufs und
+  der Nachricht, auf die geantwortet wird. Ältere Apps zeigen die Antwort als Kommentar mit dem Namen des Agenten und
+  melden sie im Eingang wie den Kommentar eines Menschen.
+
+Die Kennungen folgen aus der des Auftrags: Nachricht `derivedID("thread-order-message", id)`, Antwort
+`derivedID("thread-order-answer", id)`. Eine erneute Zustellung trifft deshalb dieselben Records.
+
+Der Server legt die lokale Tabelle `server_thread_orders` mit `CREATE TABLE IF NOT EXISTS` an (`id`, `page`, `thread`,
+`message`, `agent`, `agent_name`, `asked_by`, `digest`, `state`, `reason`, `created`). Nur eine Zeile dort macht einen Lauf
+zum Auftrag. Ein Record mit `threadOrder`, den ein Gerät schickt, startet nichts. Die Tabelle gehört zur Serversicherung
+und wird nicht synchronisiert.

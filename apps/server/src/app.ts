@@ -103,6 +103,7 @@ import { CardDav } from "./carddav.js";
 import { registerContactRoutes } from "./contacts-routes.js";
 import { ContactsSync, contactsFile, registerContactsSyncRoutes } from "./contacts-sync.js";
 import { principalOf, registerShareRoutes } from "./share-routes.js";
+import { registerThreadOrders } from "./thread-order-routes.js";
 import type { SharePrincipal } from "./share.js";
 import { BadRequest, ProtocolMismatch, PROTOCOL_HEADER, WaitLimit, decodePush, DEFAULT_PAGE, pageJSON, SyncService, TOMBSTONE_RETENTION_DAYS, type SyncServiceOptions } from "./sync.js";
 
@@ -776,6 +777,12 @@ export function createApp(opts: AppOptions): App {
 
   // MARK: Teilen (docs/sharing.md)
   registerShareRoutes(router, { share, sync, assets, log, webURL: opts.webURL, serverURL: opts.shareURL, account: (caller) => (caller?.kind === "owner" ? members.byDevice(caller.device)?.id : undefined), audit });
+  // Aufträge an Agenten im Gespräch an einer Seite (#790). Nur mit dem Modell, das der Server selbst aufruft.
+  const threadOrders = registerThreadOrders(router, {
+    sync, share, agents: new AgentStore(sync.store, opts.nowMillis), members, audit, log, now: opts.nowMillis ?? Date.now,
+    model: opts.projectModel && !opts.agentPinnedOnly ? redaction.around(opts.projectModel) : undefined,
+    allowed: id => runAccess.allowed(id),
+  });
   // Telefonregister fürs iPhone (13.12.2026): Personen als CardDAV-Adressbuch, nur im Tailnet (carddav.ts)
   const carddav = new CardDav({ store: () => sync.store, ownerToken: opts.token, guard: router.guard });
   registerContactRoutes(router, carddav);
@@ -999,7 +1006,7 @@ export function createApp(opts: AppOptions): App {
     // Wer selbst geht, darf über die Firma wiederkommen; wer entfernt wurde, nur mit einer neuen Einladung.
     onCutOff: id => {
       const revoked = runAccess.revoke(id);
-      audit.afterCommit(() => scheduler.revokeRuns(revoked));
+      audit.afterCommit(() => { scheduler.revokeRuns(revoked); threadOrders.recheck(); });
     },
     onRemoved: (id, bySelf) => { twoFactor.remove(id); if (bySelf) company.disconnect(id); else company.block(id); },
     onPasswordSet: (id) => company.hasPassword(id) });
@@ -1360,6 +1367,7 @@ export function createApp(opts: AppOptions): App {
       terminals?.close();
       sync.close(); // offene Long-Polls antworten sofort
       share.close();
+      await threadOrders.stop();
       ideas.stop();
       voiceTranscripts.stop();
       captureTriage.stop();

@@ -366,9 +366,9 @@ export class ModelEngine implements ChatEngine {
   }
 
   /** Ein einzelner, kurzer Textaufruf ohne Werkzeuge, Fortsetzung oder Gesprächsverlauf. */
-  async textOnlyOnce(system: string, prompt: string, signal: AbortSignal): Promise<string | undefined> {
+  async textOnlyOnce(system: string, prompt: string, signal: AbortSignal, maxTokens = 512): Promise<string | undefined> {
     const response = await this.o.provider.stream([{ role: "system", content: system }, { role: "user", content: prompt }], {
-      model: this.o.model, tools: [], signal, maxTokens: Math.min(this.maxTokensPerReply, 512),
+      model: this.o.model, tools: [], signal, maxTokens: Math.min(this.maxTokensPerReply, maxTokens),
     });
     if (signal.aborted || isTruncated(response) || response.message.toolCalls?.length) return undefined;
     return response.message.content;

@@ -19,7 +19,30 @@ roles on several levels, the highest wins.
 | **Can comment** | read and post plain-text comments on ordinary pages through the authenticated share API |
 | **Can view** | read |
 
-Readers of an ordinary page can see its comments through `GET /share/v1/pages/:page/comments`. Commenters, editors and full-access users can use POST on the same route with `{ "body": "…" }` (up to 8,000 UTF-16 units). An optional `anchor` (`{ "blockID": "…", "quote": "…", "start": 0 }`) ties a new thread to a passage of the page; replies cannot carry one. The quote is what the commenter sent, not a verified excerpt. `PATCH /share/v1/pages/:page/comments/:comment` edits (`{ "body": "…" }`) or resolves and reopens a thread (`{ "resolved": true }`), and `DELETE` on the same route removes a comment. Each listed comment carries `canEdit`, `canDelete` and `canResolve` for the caller; guests on a shared link can resolve but not edit or delete. Access is checked on every request. Comments are separate from task discussions. Mentions in them do not launch agents. Published HTML does not include them. The endpoint requires a connection to the server.
+Readers of an ordinary page can see its comments through `GET /share/v1/pages/:page/comments`. Commenters, editors and full-access users can use POST on the same route with `{ "body": "…" }` (up to 8,000 UTF-16 units). An optional `anchor` (`{ "blockID": "…", "quote": "…", "start": 0 }`) ties a new thread to a passage of the page; replies cannot carry one. The quote is what the commenter sent, not a verified excerpt. `PATCH /share/v1/pages/:page/comments/:comment` edits (`{ "body": "…" }`) or resolves and reopens a thread (`{ "resolved": true }`), and `DELETE` on the same route removes a comment. Each listed comment carries `canEdit`, `canDelete` and `canResolve` for the caller; guests on a shared link can resolve but not edit or delete. Access is checked on every request. Comments are separate from task discussions. Mentions in them do not launch agents; only an explicit request does (see below). Published HTML does not include them. The endpoint requires a connection to the server.
+
+### Ask an agent in a conversation
+
+In the comments of a shared page, the workspace owner and admins can choose one agent and send it a request. The
+request is an ordinary comment plus one run; the answer appears as a reply in the same conversation and names the agent,
+who asked and the message it belongs to. Choosing an agent sends nothing, and ordinary comments, quotes, links, `@names`
+and agent answers never start a run. To ask again or ask a second agent, send another request in the same conversation.
+
+- `GET /share/v1/pages/:page/orders` lists the requests on a page for everyone who can read its comments. `agents` is
+  filled, and `canOrder` true, only for people who may ask.
+- `POST /share/v1/pages/:page/orders` with `{ "id": "<uuid>", "agentID": "…", "body": "…", "threadID": "…" }` sends one.
+  Sending the same `id` again returns the same request. Different content under a used `id` is refused with 409.
+- `POST /share/v1/pages/:page/orders/:order/cancel` stops a waiting or running request.
+
+The agent gets the text of this one conversation and nothing else: no page content, no other pages, files, memory or
+connections, and no tools. It does not use the agent's own instructions or model either, because both may contain things
+that people on the page are not meant to see. Answers come from the model set in `BASED_PROJECT_MODEL`; without it, asking is
+off. Access is checked when the request arrives, before the run starts and again in the step that posts the answer. If the
+person who asked lost their rights, the page is in the Trash, the conversation was resolved, or a message the agent had read
+was changed, nothing is posted and the request says why.
+
+Members and guests cannot ask agents yet. They read requests and answers and can reply. Somebody who is invited later
+sees the whole conversation, as with other comments. The Based apps for iOS and Android do not offer this yet.
 
 ## Ways to share
 

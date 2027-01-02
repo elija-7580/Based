@@ -17,7 +17,9 @@ import { ago } from "../team/routines.js";
 import { shareHost } from "./shareModel.js";
 import { mentionPlain } from "@based/core";
 import { appShellPort } from "../desktop.js";
+import { AgentText } from "./AgentText.js";
 import { MentionText } from "./MentionText.js";
+import { AgentPicker, answerLine, OrderStatus, usePageAsk } from "./PageOrders.js";
 import { useComposeMention } from "./useComposeMention.js";
 import "./pageDiscussion.css";
 
@@ -182,8 +184,11 @@ function Discussion({ client, pageID, request, known, onFeed, text, api, close, 
     const frame = requestAnimationFrame(() => editor.current?.querySelector("textarea")?.focus());
     return () => cancelAnimationFrame(frame);
   }, [editing?.id]);
+  const ask = usePageAsk(api, pageID);
+  const { reload, working } = ask;
   const load = useCallback(async () => {
     if (sending.current) return;
+    void reload();
     const id = ++sequence.current;
     try {
       const result = await discuss(client, api, pageID);
@@ -195,12 +200,13 @@ function Discussion({ client, pageID, request, known, onFeed, text, api, close, 
         setError(shareErrorMessage(e));
       }
     }
-  }, [client, api, pageID, onFeed]);
+  }, [client, api, pageID, onFeed, reload]);
   useEffect(() => {
     void load();
-    const timer = setInterval(() => { if (!document.hidden) void load(); }, 15000);
+    // Solange ein Agent arbeitet, soll seine Antwort bald dastehen.
+    const timer = setInterval(() => { if (!document.hidden) void load(); }, working ? 3000 : 15000);
     return () => { sequence.current++; clearInterval(timer); };
-  }, [load, agents]);
+  }, [load, agents, working]);
   /** Eine Änderung zur Zeit; danach kommt der neue Stand. Bei einem Fehler bleibt stehen, was geschrieben ist. */
   const run = async (work: () => Promise<unknown>, done: () => void) => {
     if (sending.current) return;
@@ -219,10 +225,12 @@ function Discussion({ client, pageID, request, known, onFeed, text, api, close, 
     if (!isGuest()) await ("body" in to ? client.agents(q) : runUndoable(client, { op: "agents", q }, "remove" in to ? "Comment deleted" : to.resolved ? "Comment resolved" : "Comment reopened", () => void load()));
     else if (api) await api.changePageComment(pageID, id, to);
   }, done);
+  // An einer Textstelle beginnt immer ein Mensch das Gespräch; gefragt wird dann in einer Antwort darauf.
+  const asking = anchor ? undefined : ask.agent;
   const post = () => {
     const body = draft.trim();
     if (!feed?.canComment || !body) return;
-    void run(() => discuss(client, api, pageID, { body, ...(reply ? { threadID: reply.id } : anchor && { anchor }) }), () => {
+    void run(() => asking ? ask.send(asking, body, reply?.id) : discuss(client, api, pageID, { body, ...(reply ? { threadID: reply.id } : anchor && { anchor }) }), () => {
       settle({ draft: body });
       if (!mounted.current) return;
       setDraft((d) => (d.trim() === body ? "" : d));
@@ -284,7 +292,11 @@ function Discussion({ client, pageID, request, known, onFeed, text, api, close, 
           <BasedButton variant="ghost" label="Cancel" keys="Escape" disabled={busy} onClick={() => endEdit(c.id)} />
           <BasedButton variant="primary" label="Save" keys="Mod+Enter" disabled={busy || !editing.body.trim()} onClick={save} />
         </span>
-      </div> : <p><MentionText text={c.body} /></p>}
+      </div> : c.author === "agent" ? <>
+        <p className="t-meta">{answerLine(c, feed?.comments ?? [])}</p>
+        <AgentText text={c.body} testID="page-agent-answer" />
+      </> : <p><MentionText text={c.body} /></p>}
+      {ask.feed?.orders.filter((o) => o.messageID === c.id).map((o) => <OrderStatus key={o.id} order={o} busy={busy} onStop={(id) => void run(() => ask.cancel(id), () => undefined)} />)}
     </article>;
   };
   const quote = (words: string, show?: () => void, missing = false) => <blockquote className="discussion-quote t-desc" data-testid="comment-quote">
@@ -309,7 +321,7 @@ function Discussion({ client, pageID, request, known, onFeed, text, api, close, 
       onSubmit={() => { if (removing) return; if (orphan) return; if (editing) save(); else post(); }} testID="page-discussion" actions={<>
         {isGuest() && <BasedButton variant="ghost" label="Refresh" disabled={busy} onClick={() => void load()} />}
         <BasedButton variant="secondary" label="Close" disabled={busy} onClick={close} />
-        {feed?.canComment && !editing && <BasedButton variant="primary" label={appShellPort() ? "Post" : reply ? "Post reply" : "Post comment"}
+        {feed?.canComment && !editing && <BasedButton variant="primary" label={asking ? "Ask agent" : appShellPort() ? "Post" : reply ? "Post reply" : "Post comment"}
           busy={busy} disabled={!draft.trim()} onClick={post} />}
       </>}>
       {error && <p role="alert" className="t-desc">{error}</p>}
@@ -331,8 +343,10 @@ function Discussion({ client, pageID, request, known, onFeed, text, api, close, 
           {reply && <BasedButton variant="ghost" label="Start a new thread" onClick={() => setReply(undefined)} />}
           <BasedTextArea rows={3} value={draft} {...nearLimit(draft)} disabled={busy} onChange={setDraft} labelHidden={!reply && !anchor && !here} placeholder="Add a comment…"
             label={reply ? "Reply to " + reply.name + " · " + mentionPlain(reply.body).slice(0, 48) : anchor ? "Comment on this text" : here ? "New comment on the page" : "New comment"} />
-          {anchor && <BasedButton variant="ghost" label="Comment on the whole page instead" onClick={() => setAnchor(undefined)} />}
-          <p className="t-desc">Visible to everyone with access to this page.</p>
+          {anchor ? <BasedButton variant="ghost" label="Comment on the whole page instead" onClick={() => setAnchor(undefined)} />
+            // Das Menü gibt den Fokus an seinen Knopf zurück, den es dann nicht mehr gibt; das Feld bekommt ihn danach.
+            : <AgentPicker ask={ask} busy={busy} onChosen={() => requestAnimationFrame(() => composer.current?.querySelector("textarea")?.focus())} />}
+          <p className="t-desc">{asking ? `${asking.name} reads only this conversation and answers here. Everyone with access to this page sees it.` : "Visible to everyone with access to this page."}</p>
         </div> : roots.length ? <p className="t-desc">You can read comments on this page, not write them.</p> : null}
       </>}
     </BasedInlineForm>

@@ -9,13 +9,14 @@
 //   POST /share/v1/invites/accept         {secret, name, attempt?} → {token, user, pageID}
 //   GET  /share/v1/me · /share/v1/snapshot · /share/v1/pages/<pageID>
 //   POST /share/v1/links · /share/v1/links/<id>/revoke · /share/v1/links/<id>/role · /share/v1/grants
-import { isTrashed, titleOf } from "@based/core";
-import { changePageComment, commentOwner, pageDiscussion, postPageComment, type CommentViewer } from "@based/brain";
+import { titleOf } from "@based/core";
+import { changePageComment, pageDiscussion, postPageComment } from "@based/brain";
 import type { AssetStore } from "./assets.js";
 import { createReadStream } from "node:fs";
 import { pipeline, Transform } from "node:stream";
 import { ASSET_HASH } from "./assets.js";
 import { clientAddress } from "./auth-guard.js";
+import { commentAccess } from "./comment-access.js";
 import { PerMinute } from "./per-minute.js";
 import { atomically, type AuditLog } from "./audit.js";
 import type { Logger } from "./log.js";
@@ -27,7 +28,7 @@ import { attemptID, isRole, linkJSON, OWNER, secureToken, ShareError, type LinkK
 /** Principal einer Anfrage auf einer `shared`-Route. */
 export const principalOf = (caller: Caller<unknown> | undefined): SharePrincipal => (caller?.kind === "shared" ? (caller.principal as SharePrincipal) : OWNER);
 
-function body(ctx: RouteContext): Record<string, unknown> {
+export function jsonBody(ctx: RouteContext): Record<string, unknown> {
   try {
     const v = JSON.parse(ctx.body.toString("utf8")) as unknown;
     return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -47,7 +48,7 @@ const failure = (e: unknown): RouteResult => {
   throw e;
 };
 
-const guarded = (f: () => RouteResult): RouteResult => {
+export const guarded = (f: () => RouteResult): RouteResult => {
   try {
     return f();
   } catch (e) {
@@ -224,7 +225,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     }
   }, { access: "public", bodyLimit: 4096 });
   router.add("POST", "/share/v1/invites/accept", (ctx) => guarded(() => {
-    const b = body(ctx);
+    const b = jsonBody(ctx);
     const r = accept(ctx, String(b.secret ?? ""), String(b.name ?? ""), attemptID(b.attempt));
     return json({ token: r.token, user: r.user.name, pageID: r.pageID });
   }), { access: "public", bodyLimit: 4096 });
@@ -269,28 +270,16 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
   }, { access: "owner" });
   router.add("GET", "/share/v1/snapshot", ({ caller }) => json(share.snapshot(principalOf(caller), sync)), { access: "shared" });
   // Keep comments outside the editable page tree. A guest never pushes raw author or run fields.
-  const commentAccess = (ctx: RouteContext) => {
-    const pageID = ctx.params.page!;
-    const p = principalOf(ctx.caller);
-    const page = store.blocks.get(pageID);
-    const role = share.rolePage(p, pageID);
-    if (!role || page?.type !== "page" || page.parent.startsWith("d:") || isTrashed(store, pageID))
-      throw new ShareError(404, "Not found.");
-    const canComment = !store.isReadOnly && (role === "full" || role === "edit" || role === "comment");
-    const who: CommentViewer = p.kind === "owner" ? commentOwner(canComment)
-      : p.kind === "user" ? { author: "user", authorID: p.user.id, name: p.user.name, canComment, moderate: canComment && role === "full" }
-      : { author: "link", name: "Guest", canComment, moderate: false };
-    return { pageID, who, canComment };
-  };
+  const accessOf = (ctx: RouteContext) => commentAccess(store, share, principalOf(ctx.caller), ctx.params.page!);
   router.add("GET", "/share/v1/pages/:page/comments", ctx => guarded(() => {
-    const { pageID, who, canComment } = commentAccess(ctx);
+    const { pageID, who, canComment } = accessOf(ctx);
     const comments = pageDiscussion(store, pageID, who);
     return json({ canComment, comments });
   }), { access: "shared" });
   router.add("POST", "/share/v1/pages/:page/comments", ctx => guarded(() => {
-    const { pageID, who, canComment } = commentAccess(ctx);
+    const { pageID, who, canComment } = accessOf(ctx);
     if (!canComment) return error("Comment access required.", 403);
-    const input = body(ctx);
+    const input = jsonBody(ctx);
     const comment = postPageComment(store, pageID, who, input.body, input.threadID, input.anchor);
     return comment ? json(comment) : error("Invalid comment or thread.", 400);
   }), { access: "shared", bodyLimit: 64 * 1024 });
@@ -299,13 +288,13 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     : r === "missing" ? error("This comment no longer exists.", 410)
     : r === "forbidden" ? error("You can't change this comment.", 403) : error("Invalid comment.", 400);
   router.add("PATCH", "/share/v1/pages/:page/comments/:comment", ctx => guarded(() => {
-    const { pageID, who } = commentAccess(ctx);
-    const input = body(ctx);
+    const { pageID, who } = accessOf(ctx);
+    const input = jsonBody(ctx);
     const change = typeof input.resolved === "boolean" ? { resolved: input.resolved } : { body: input.body };
     return changed(changePageComment(store, pageID, ctx.params.comment!, who, change));
   }), { access: "shared", bodyLimit: 64 * 1024 });
   router.add("DELETE", "/share/v1/pages/:page/comments/:comment", ctx => guarded(() => {
-    const { pageID, who } = commentAccess(ctx);
+    const { pageID, who } = accessOf(ctx);
     return changed(changePageComment(store, pageID, ctx.params.comment!, who, { remove: true }));
   }), { access: "shared" });
   router.add("GET", "/share/v1/pages/:page", ({ caller, params }) => {
@@ -322,7 +311,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     });
   }, { access: "shared" });
   router.add("POST", "/share/v1/links", (ctx) => change(() => {
-    const b = body(ctx);
+    const b = jsonBody(ctx);
     const kind = (b.kind ?? "access") as LinkKind;
     const role = b.role ?? "view";
     if (typeof b.pageID !== "string" || !LINK_KINDS.has(kind) || !isRole(role)) return error("pageID, kind (access|invite|publish), role (view|comment|edit|full)", 400);
@@ -338,7 +327,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
   }), { access: "shared", bodyLimit: 4096, once: { unsure: "The link may already have been made. Check who has access before you try again." } });
   // BSD-236: fremde Embeds auf der veröffentlichten Seite erlauben / verbieten.
   router.add("POST", "/share/v1/links/:id/embeds", (ctx) => change(() => {
-    const b = body(ctx);
+    const b = jsonBody(ctx);
     if (typeof b.allow !== "boolean") return error("allow (true|false)", 400);
     const l = share.setLinkEmbeds(ctx.params.id!, b.allow, principalOf(ctx.caller));
     log.info("share: embeds", { allow: b.allow });
@@ -347,7 +336,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
   }), { access: "shared", bodyLimit: 1024 });
   // Rolle eines Links an Ort und Stelle ändern: der Link bleibt derselbe, wer ihn hat, bekommt die neue Rolle.
   router.add("POST", "/share/v1/links/:id/role", (ctx) => change(() => {
-    const b = body(ctx);
+    const b = jsonBody(ctx);
     if (!isRole(b.role)) return error("role (view|comment|edit|full)", 400);
     const l = share.setLinkRole(ctx.params.id!, b.role, principalOf(ctx.caller), account?.(ctx.caller));
     log.info("share: link role", { role: b.role });
@@ -361,7 +350,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     return json({ ok: true });
   }), { access: "shared" });
   router.add("POST", "/share/v1/grants", (ctx) => change(() => {
-    const b = body(ctx);
+    const b = jsonBody(ctx);
     if (typeof b.userID !== "string" || typeof b.pageID !== "string") return error("userID, pageID", 400);
     const role = b.role === null || b.role === undefined ? null : b.role;
     if (role !== null && !isRole(role)) return error("role must be view, comment, edit, full or null", 400);

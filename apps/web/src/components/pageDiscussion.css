@@ -31,3 +31,6 @@
 .discussion-actions { display: flex; margin-inline-start: auto; }
 .discussion-edit { display: flex; justify-content: flex-end; gap: var(--space-2); margin-block: var(--space-2); }
 .discussion-resolved { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+/* Auftrag an einen Agenten (#790): Stand unter der Nachricht, Auswahl unter dem Eingabefeld. */
+.discussion-order { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
+.discussion-order > :not(:first-child) { flex: none; }

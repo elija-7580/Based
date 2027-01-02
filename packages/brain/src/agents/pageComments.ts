@@ -9,7 +9,9 @@ import { COMMENT_MAX } from "./taskComments.js";
 export const PAGE_COMMENT_TYPE = "pageComment";
 export type PageCommentData = Comment;
 type Comment = {
-  v: 1; pageID: string; author: "owner" | "user" | "link"; name: string; body: string; threadID?: string;
+  v: 1; pageID: string;
+  /** „agent“ seit 02.01.2027: die Antwort auf einen Auftrag im Gespräch (`order`), `name` ist der Name des Agenten. */
+  author: "owner" | "user" | "link" | "agent"; name: string; body: string; threadID?: string;
   /** Mitglied, das geschrieben hat (`author: "user"`). Fehlt bei älteren Kommentaren, die dann nur der Besitzer löscht. */
   authorID?: string;
   /** Zuletzt bearbeitet (Swift-Sekunden). */
@@ -21,7 +23,11 @@ type Comment = {
   anchor?: CommentAnchor;
   /** Aus einem anderen Dienst übernommen (agents/importedComments.ts): woher, und die Kennungen dort. `name` und Zeit stammen von dort. */
   source?: { from: "notion"; id: string; discussionID: string };
+  /** Nur mit `author: "agent"`: der Auftrag (Kennung des Laufs) und die Nachricht, die er beantwortet. */
+  order?: CommentOrder;
 };
+
+export interface CommentOrder { id: string; messageID: string }
 
 /** Block, Wortlaut und Anfang (UTF-16) beim Schreiben. Der Seitentext trägt keine Marke; gesucht wird beim Anzeigen. */
 export interface CommentAnchor { blockID: string; quote: string; start: number }
@@ -34,7 +40,7 @@ function readAnchor(value: unknown): CommentAnchor | undefined {
 }
 
 /** Wer fragt. `canComment` prüft der Aufrufer am aktuellen Recht der Seite, `moderate` darf auch Fremdes löschen. */
-export interface CommentViewer { author: Comment["author"]; authorID?: string; name: string; canComment: boolean; moderate: boolean }
+export interface CommentViewer { author: Exclude<Comment["author"], "agent">; authorID?: string; name: string; canComment: boolean; moderate: boolean }
 export const commentOwner = (canComment = true): CommentViewer => ({ author: "owner", name: "Owner", canComment, moderate: canComment });
 
 /** Über einen Link kommt jeder als derselbe „Guest“, deshalb gehört ein solcher Kommentar niemandem nachweisbar. */
@@ -52,9 +58,9 @@ function abilities(c: Rec<Comment>, replies: readonly Rec<Comment>[], who: Comme
 }
 
 function present(c: Rec<Comment>, replies: readonly Rec<Comment>[], who?: CommentViewer) {
-  const { author, name, body, threadID, editedAt, resolvedAt, resolvedBy, anchor, source } = c.data;
+  const { author, name, body, threadID, editedAt, resolvedAt, resolvedBy, anchor, source, order } = c.data;
   return {
-    id: c.id, atMs: toMs(c.createdAt), author, name, body, ...(threadID ? { threadID } : {}), ...(anchor ? { anchor } : {}), ...(source ? { from: source.from } : {}),
+    id: c.id, atMs: toMs(c.createdAt), author, name, body, ...(threadID ? { threadID } : {}), ...(anchor ? { anchor } : {}), ...(source ? { from: source.from } : {}), ...(order ? { order: { id: order.id, messageID: order.messageID } } : {}),
     ...(editedAt !== undefined ? { editedAtMs: toMs(editedAt) } : {}),
     ...(resolvedAt !== undefined ? { resolvedAtMs: toMs(resolvedAt), ...(resolvedBy ? { resolvedBy } : {}) } : {}),
     ...(who ? abilities(c, replies, who) : {}),
@@ -76,7 +82,7 @@ export function pageDiscussion(store: WorkspaceStore, pageID: string, who?: Comm
 
 const validBody = (body: unknown): body is string => typeof body === "string" && !!body.trim() && body.length <= COMMENT_MAX;
 
-export function postPageComment(store: WorkspaceStore, pageID: string, who: Pick<CommentViewer, "author" | "authorID" | "name">, body: unknown, threadID?: unknown, at?: unknown) {
+export function postPageComment(store: WorkspaceStore, pageID: string, who: Pick<CommentViewer, "author" | "authorID" | "name">, body: unknown, threadID?: unknown, at?: unknown, id: string = makeRecordID()) {
   if (!validBody(body)) return;
   const anchor = at === undefined ? undefined : readAnchor(at);
   // Eine Antwort gehört zur Stelle ihres Gesprächs.
@@ -88,7 +94,6 @@ export function postPageComment(store: WorkspaceStore, pageID: string, who: Pick
     if (!root || root.data.pageID !== pageID || root.data.threadID !== undefined) return;
     reopen = root.data.resolvedAt !== undefined;
   }
-  const id = makeRecordID();
   const data: Comment = { v: 1, pageID, author: who.author, name: who.name, body: body.trim(),
     ...(who.author === "user" && who.authorID ? { authorID: who.authorID } : {}), ...(threadID ? { threadID } : {}), ...(anchor ? { anchor } : {}) };
   store.transact("Page comment", tx => {
@@ -97,6 +102,22 @@ export function postPageComment(store: WorkspaceStore, pageID: string, who: Pick
     if (reopen) updateRecord<Comment>(tx, PAGE_COMMENT_TYPE, threadID as string, (d) => { delete d.resolvedAt; delete d.resolvedBy; });
   }, { undoable: false });
   return present(getRecord<Comment>(store, PAGE_COMMENT_TYPE, id)!, []);
+}
+
+export interface ThreadAnswer { id: string; pageID: string; threadID: string; agentName: string; body: string; order: CommentOrder }
+
+/**
+ * Die Antwort eines Agenten in einem offenen Gespräch. Nur der Server ruft das auf (apps/server/src/thread-orders.ts),
+ * nachdem er Auftrag und Rechte erneut geprüft hat. Sie ist ein gewöhnlicher Kommentar: Kein Kommentar startet einen Lauf.
+ */
+export function postThreadAnswer(store: WorkspaceStore, answer: ThreadAnswer): boolean {
+  const root = getRecord<Comment>(store, PAGE_COMMENT_TYPE, answer.threadID);
+  const body = answer.body.trim().slice(0, COMMENT_MAX);
+  if (!body || !root || root.data.pageID !== answer.pageID || root.data.threadID !== undefined || root.data.resolvedAt !== undefined) return false;
+  if (getRecord<Comment>(store, PAGE_COMMENT_TYPE, answer.id)) return false;
+  const data: Comment = { v: 1, pageID: answer.pageID, author: "agent", name: answer.agentName, body, threadID: answer.threadID, order: { ...answer.order } };
+  store.transact("Agent answer", tx => { putRecord(store, tx, PAGE_COMMENT_TYPE, answer.id, "", data); }, { undoable: false });
+  return true;
 }
 
 export type CommentChange = { body: unknown } | { resolved: boolean } | { remove: true };

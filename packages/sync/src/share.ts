@@ -42,7 +42,10 @@ export interface PageComment {
   threadID?: string;
   id: string;
   atMs: number;
-  author: "owner" | "user" | "link";
+  /** „agent“: Antwort auf einen Auftrag im Gespräch (#790); ältere Apps zeigen sie mit ihrem Namen. */
+  author: "owner" | "user" | "link" | "agent";
+  /** Nur an Antworten von Agenten: der Auftrag und die Nachricht, zu der die Antwort gehört. */
+  order?: { id: string; messageID: string };
   name: string;
   body: string;
   editedAtMs?: number;
@@ -58,6 +61,36 @@ export interface PageComment {
   canDelete?: boolean;
   canResolve?: boolean;
 }
+
+export type PageOrderStatus = "queued" | "running" | "done" | "failed" | "cancelled";
+
+/** Ein Auftrag an einen Agenten in einem Gespräch an der Seite (#790). */
+export interface PageOrder {
+  id: string;
+  threadID: string;
+  /** Die Nachricht, die den Auftrag erteilt hat. */
+  messageID: string;
+  agent: string;
+  /** Wer ihn erteilt hat. */
+  by: string;
+  status: PageOrderStatus;
+  answerID?: string;
+  /** Warum keine Antwort kam, in einem Satz. */
+  reason?: string;
+  canCancel: boolean;
+}
+
+export interface PageOrders {
+  canOrder: boolean;
+  /** Warum hier niemand gefragt werden kann. */
+  reason?: string;
+  /** `role` unterscheidet Agenten mit gleichem Namen. */
+  agents: Array<{ id: string; name: string; role?: string }>;
+  orders: PageOrder[];
+}
+
+/** `id` vergibt die App (kleingeschriebene UUID): Dieselbe Kennung ergibt auch nach einer Wiederholung nur einen Auftrag. */
+export interface NewPageOrder { id: string; agentID: string; body: string; threadID?: string }
 
 export interface PageAccess {
   pageID: string;
@@ -130,6 +163,19 @@ export class ShareAPI {
     const path = `/share/v1/pages/${encodeURIComponent(pageID)}/comments/${encodeURIComponent(id)}`;
     if ("remove" in change) await this.request("DELETE", path, undefined, "none");
     else await this.request("PATCH", path, change, "none");
+  }
+
+  /** Die Aufträge an Agenten in den Gesprächen dieser Seite; ältere Server antworten mit 404. */
+  pageOrders(pageID: string): Promise<PageOrders> {
+    return this.request("GET", `/share/v1/pages/${encodeURIComponent(pageID)}/orders`);
+  }
+
+  addPageOrder(pageID: string, order: NewPageOrder): Promise<PageOrder> {
+    return this.request("POST", `/share/v1/pages/${encodeURIComponent(pageID)}/orders`, order);
+  }
+
+  cancelPageOrder(pageID: string, id: string): Promise<PageOrder> {
+    return this.request("POST", `/share/v1/pages/${encodeURIComponent(pageID)}/orders/${encodeURIComponent(id)}/cancel`, {});
   }
 
   access(pageID: string): Promise<PageAccess> {
