@@ -225,5 +225,7 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
       {state === "help" && denied && <BasedButton label="Open System Settings" onClick={() => void openMacSettings(denied)} />}
       <BasedButton label={state === "help" ? "Dismiss" : "Cancel"} variant="ghost" onClick={cancel} />
     </div> : null,
+    /** Sprache und Dienst wählen: Im schmalen Feld steht es am Telefon im Menü „+“ statt als Zahnrad. */
+    configure: phone && !disabled && !active && state !== "explain" ? configure : undefined,
   };
 }

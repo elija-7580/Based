@@ -21,7 +21,8 @@ import type { AiConfig } from "../chat/aiConfig.js";
 import { formatLabel, splitArtifacts, type Artifact } from "../chat/artifacts.js";
 import { ArtifactDock, useShelf, useShelfOpen } from "../chat/ArtifactWorkspace.js";
 import { contextReading } from "../chat/contextReading.js";
-import { PREVIEW_UNCHECKED, usageLine, type MessageActions } from "../chat/ChatMessages.js";
+import { usageLine, type MessageActions } from "../chat/ChatMessages.js";
+import { PREVIEW_UNCHECKED } from "../chat/StepApproval.js";
 import type { ChatListState, ChatRowActions } from "../chat/ChatView.js";
 import { CHAT_COMMANDS, skillCommands, speakableText, type ChatCommand, type SkillDraft } from "../chat/commands.js";
 import { researchQuestion, type ChatController, type ChatViewState, type PendingApproval } from "../chat/controller.js";
@@ -30,7 +31,7 @@ import { GithubReview } from "../chat/GithubReview.js";
 import { githubLink } from "../chat/githubLink.js";
 import { applyRow, currentChoice, modelChoices, shortTitle, type ModelRow } from "../chat/modelChoices.js";
 import { groupChats } from "../chat/projectThread.js";
-import { acpKind, approvalDetail, basedTool, plainOutput, stepLabel, stepPage, stepTarget, targetName, waitingTarget, type StepGroup } from "../chat/steps.js";
+import { acpKind, approvalDetail, basedTool, groupTarget, plainOutput, stepLabel, stepPage, stepTarget, targetName, waitingTarget, type StepGroup } from "../chat/steps.js";
 import { useChatSearch } from "../chat/useChatSearch.js";
 import { routeOfView } from "../chat/viewContext.js";
 import { cliDetail, cliKey, cliTitle, useCliChats, useCliTranscript } from "../coding/CliChats.js";
@@ -194,7 +195,7 @@ function useNativeTurns(input: TurnsInput) {
     const step = (turn: string, g: StepGroup, stale: boolean): NativeStep => {
       const part = g.parts[0]!, many = g.parts.length > 1, same = g.parts.every((p) => stepTarget(p) === stepTarget(part)), ask = s.approvals.find((a) => a.call.id === part.id);
       const named = (at: string) => targetName(at, input.title ?? (() => undefined));
-      const target = named(many && !same ? "" : waitingTarget(part, ask));
+      const target = many && !same ? groupTarget(g.parts, named) : named(waitingTarget(part, ask));
       const token = !many && part.status === "done" && s.undoSession && part.undo?.startsWith(s.undoSession + ":") ? part.undo : undefined;
       const result = many || !part.undo ? undefined : s.undone[part.undo], failed = g.parts.every((p) => p.status === "failed"), targets = many && !same ? g.parts.map((p) => named(stepTarget(p))).filter(Boolean) : [];
       const output = (!many || same) && part.output && !failed ? plainOutput(part.output) : "", cut = output.length > OUTPUT && !whole.has(turn + "\n" + g.id);
@@ -240,7 +241,7 @@ function useNativeTurns(input: TurnsInput) {
       const skills = events.flatMap((e) => (e.type === "skills" ? (e as unknown as { skills: { name: string }[] }).skills.map((k) => k.name) : []));
       const empty = !viewing && emptyAnswer(turn), retry = [{ id: "retry", label: "Retry", primary: true as const }];
       return { id: item.id, kind: "answer", pieces, ...(count > 1 && turn.done ? { version: { at, count, ...(label ? { label } : {}) } } : {}),
-        ...(seen && (actions || active) ? { activity: { label: seen.label, ...(active ? { live: true as const } : {}), ...(seen.pending ? { needs: true as const } : {}), ...(active && seen.count ? { count: seen.count } : {}), ...(active && since !== undefined ? { since } : {}), ...(seen.canExpand && actions ? { open: all } : {}) } } : {}),
+        ...(seen && (actions || active) ? { activity: { label: [seen.label, seen.pending || s.reconnecting ? "" : targetName(seen.target, input.title ?? (() => undefined))].filter(Boolean).join(" "), ...(active ? { live: true as const } : {}), ...(seen.pending ? { needs: true as const } : {}), ...(seen.done ? { count: seen.done } : {}), ...(active && since !== undefined ? { since } : {}), ...(seen.canExpand && actions ? { open: all } : {}) } } : {}),
         ...(meta && (all || viewing) ? { meta } : {}),
         lines: [...turn.notices, ...(!viewing && turn.error && turn.stopped ? ["Stopped."] : []), ...(!viewing && turn.error && !turn.stopped && !last ? ["This answer failed."] : []), ...(empty && !(last && actions) ? ["The model sent an empty answer."] : []), ...(skills.length ? ["Skills: " + skills.join(", ")] : []), ...(hidden ? [`${hidden.count} detail${hidden.count === 1 ? "" : "s"} redacted. The provider saw placeholders.`] : []),
           ...memories.filter((m) => m.state !== "pending" && !undoable(m)).map(memoryLine)],

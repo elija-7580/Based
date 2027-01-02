@@ -100,6 +100,7 @@ export function ModelPicker({ config, fixed, short, brief, testID, label = "Mode
     : short && selected ? shortTitle(config, selected, short === "thinking") : active ? modelText(config, active).title + (value === "server" ? " · Server default" : "")
     : selected ? [selected.label, selected.detail].filter(Boolean).join(" · ")
     : fixed ? fixed.value + " · Unavailable" : fallback ?? "No model";
+  const priced = active && modelText(config, active);
   const scope = fixed?.scope ?? "From the next reply · All chats on this device";
   const apply = (row: ModelRow) => {
     if (!fixed) applyRow(config, row, chosen?.ref);
@@ -119,7 +120,7 @@ export function ModelPicker({ config, fixed, short, brief, testID, label = "Mode
     if (current && current.choice?.ref === pending.choice?.ref && current.detail === pending.detail) apply(current);
   };
   return <>
-    <BasedQuickPicker {...{ label, scope, title, testID }} brief={!brief || unavailable ? undefined : named ?? (selected && shortTitle(config, selected, selected.choice?.model !== "auto"))} value={selected?.id ?? value ?? ""} icon={(active || fixed?.value) && <ModelLogo model={active?.ref ?? fixed?.value} />} disabled={!!disabled}
+    <BasedQuickPicker {...{ label, scope, title, testID }} note={priced?.api ? " · " + priced.detail : undefined} brief={!brief || unavailable ? undefined : named ?? (selected && shortTitle(config, selected, selected.choice?.model !== "auto"))} value={selected?.id ?? value ?? ""} icon={(active || fixed?.value) && <ModelLogo model={active?.ref ?? fixed?.value} />} disabled={!!disabled}
       placeholder="Search models or thinking levels…" {...(setup && !fixed ? { shortcut: visibleKeys("Mod+Shift+M") } : {})}
       options={rows.map(row => {
         const effort = row.choice?.kind === "chatgpt" ? efforts[row.choice.model] : undefined;

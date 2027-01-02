@@ -116,6 +116,10 @@ const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** Das Ziel zum Lesen: Eine Seite heißt nach ihrem Titel. Eine Kennung, zu der es keinen gibt, sagt niemandem etwas. */
 export const targetName = (target: string, title: (id: string) => string | undefined): string => (ID.test(target) ? title(target) ?? "" : target);
 
+/** Woran gleiche Schritte einer Zeile arbeiteten, jedes einmal. Ein roher Befehl ist kein Ziel zum Lesen: Er steht aufgeklappt. */
+export const groupTarget = (parts: readonly ChatPart[], name: (target: string) => string): string =>
+  [...new Set(parts.map((p) => { const target = stepTarget(p); return isCommand(p) && target === p.toolName.trim() ? "" : name(target); }).filter(Boolean))].join(", ");
+
 /** Liest der Schritt nur? Unbekanntes gilt als Änderung und bleibt sichtbar. */
 export function isReadStep(part: Pick<ChatPart, "toolName" | "input">): boolean {
   if (isCommand(part)) return false;

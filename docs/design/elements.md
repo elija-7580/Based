@@ -1297,7 +1297,7 @@ In einer Zeile geht der Name vor: er bleibt bis zu drei Vierteln der Breite ganz
 Hat die Wahl eine zweite, abhängige Einstellung (Denkstufe eines Abo-Modells), steht sie als eigene Auswahlpille
 (`BasedPicker`, „Thinking: High“) direkt rechts daneben und erscheint nur, wenn es etwas zu wählen gibt. Wird die
 Leiste eng, kürzt zuerst der Modellname, dann zeigt der Freigabe-Modus seine Kurzfassung; die Denkstufe bleibt lesbar.
-Im schmalen Panel stehen Modell und Denkstufe in einer eigenen Zeile über den übrigen Knöpfen.
+Im schmalen Chat bleibt alles in einer Zeile, außer das Modell kostet je Aufruf; was hineinkommt, steht dort unter „+“ (siehe „Eingabefeld an Based“).
 
 ### Schritte im Chat (24.12.2026)
 
@@ -1310,8 +1310,7 @@ derselbe Schritt, der am selben Ziel mehrmals scheitert. Bei einem Befehl ist da
 wartet er auf ein Ja, steht immer der Befehl selbst da. Schreibende Schritte bleiben einzeln, weil jeder sein „Undo“ hat. Ein
 gescheiterter Zwischenschritt bleibt ruhig (Kreis `stopped`, „Didn’t work“ in `muted`), weil der Agent es meist anders versucht;
 rot ist nur eine Antwort, die ganz scheitert. Einzelheiten (Befehl, Ausgabe, Fehlertext) klappen am Pfeil rechts auf, ohne
-Codezaun; lange Befehle rollen dort in ihrem Block, die Zeile selbst wird nie breiter als der Chat. Eine Freigabe liegt flach an ihrer Zeile (`BasedApproval`).
-Ist die Antwort fertig, fasst „N steps“ die erledigten lesenden Schritte zusammen.
+Codezaun; lange Befehle rollen dort in ihrem Block, die Zeile selbst wird nie breiter als der Chat.
 Hat ein Schritt eine Seite, Zeile oder Datenbank angelegt, steht an seiner Zeile „Open“ vor „Undo“. Der Fehlertext eines
 Based-Werkzeugs zeigt eine gedämpfte Zeile, der Rest klappt auf; die Ausgabe eines Befehls steht nur aufgeklappt da. Hat eine Freigabe keine Vorschau, steht dort der Befehl oder die
 Angabe des Agenten im Wortlaut. Eine Mail zeigt vor Allow Konto, Empfänger, Betreff und Text (`ApprovalDetails`), darüber
@@ -1320,7 +1319,22 @@ und eine halbe Sekunde danach. HTML in einer Antwort erscheint als verkleinertes
 Bildlaufleiste (`ArtifactThumb`), ein Klick öffnet die Vorschau. Zeichnet ein Skript mit, steht zuerst nur die Zeile mit „Show“ da,
 weil Skripte erst in der geöffneten Vorschau laufen; danach zeigt der Chat das Bild, das dort zu sehen war (`chat/stills.ts`).
 
-Seit 1. 1. 2027: Die zugeklappte Zeile nennt das Ziel und, falls etwas nicht ging, „N didn’t work“. Änderungen mit „Undo“, gescheiterte
+Seit 2. 1. 2027 steht jede Sache auch hier einmal:
+
+- **Eine Freigabe ersetzt ihre Schrittzeile** (`chat/StepApproval.tsx`, wie am iPhone): der Satz mit dem Namen („Based wants to create
+  page “Garden week”.“), dann was sich ändert, dann Deny und Allow, alles an der Kante des Satzes. Nennt die Vorschau nur den Titel
+  aus dem Satz, entfällt sie. Danach steht an der Stelle wieder die Schrittzeile mit Ergebnis und „Undo“.
+- **Die zugeklappte Zeile sagt, was getan wurde**, nicht wie viele Schritte es waren („Read 3 pages, 2 searches, 5 commands“,
+  `chat/workSummary.ts`). Dieselbe Seite zweimal gelesen zählt einmal; ging alles um eine Sache, heißt sie beim Namen („Read page
+  Garden week“). Solange Based arbeitet, steht das Erledigte gedämpft neben dem laufenden Schritt.
+- **„N didn’t work“** zählt dort nur Befehle, die kein späterer Versuch zum selben Zweck nachgeholt hat. Aufgeklappt steht jeder
+  Fehlversuch an seiner Zeile.
+- **Eine Zeile aus mehreren Schritten nennt ihre Ziele** („Read page · Garden week, Watering plan“). Modell und Verbrauch stehen
+  aufgeklappt einmal am Ende der Antwort, nicht vor dem ersten Schritt.
+- **Am Telefon steht der Name unter der Handlung**, sobald daneben „Open“ und „Undo“ stehen (sonst blieben davon zwei Buchstaben). Die
+  Zeile bleibt 44 px hoch. In der zugeklappten Zeile kürzt sich immer der Name, nie, was getan wurde.
+
+Seit 1. 1. 2027: Änderungen mit „Undo“, gescheiterte
 Werkzeuge und Entscheidungen bleiben immer sichtbar. Rückfragen stehen nur unter der Antwort. Der Ring für den Kontext (`ContextRing`)
 erscheint erst über 50 %. In einem leeren neuen Chat fehlt „New chat“, und eine wartende Nachricht trägt kein Zustandswort.
 
@@ -1403,10 +1417,17 @@ Form in `styles.css` „Ein Eingabefeld überall“); die runde Zeile mit Knöpf
 - **Zwei Zeilen, mehr nicht** (1. 1. 2027, Elijá: „komplett voller unnötigen beschreibungen und nicht mit usable element“): oben der
   Text, darunter **eine** Zeile Knöpfe. Links, was hineinkommt („@“, Anhang, Zeitplan), rechts Projekt, Modell und Rechte, dann Diktat,
   Stop und Senden. Reicht die Breite nicht, rücken die Auswahlen neben Senden in eine zweite Zeile; kein Name wird gekürzt.
+- **„+“ im schmalen Chat** (2. 1. 2027, `components/ComposerAdd.tsx`; Apple HIG „Toolbars“: was seltener gebraucht wird, rückt bei
+  wenig Breite ins Überlaufmenü): Ist das Feld höchstens 28rem breit (Seitenleiste, Telefon im Browser), stehen „Mention…“, „Attach
+  files…“, „Schedule…“ und „Project…“ in einem Menü. Modell, Rechte, Diktat und Senden bleiben, in einer Zeile; dort kürzt ein langer
+  Modellname am Ende. **Ziel und Kosten werden nie gekürzt** („Remote · May charge“, „OpenAI API“; `note` am `BasedQuickPicker`):
+  Passt das nicht daneben, bekommt die Leiste eine zweite Zeile. „@“, „/“, Einfügen und Hineinziehen gehen weiter ohne Umweg. Nur der
+  Chat gibt dem Feld dieses Menü (`addMenu`); Home, Projektseite und das Gespräch mit dem Hauptagenten behalten ihre einzelnen Knöpfe.
 - **Nur Bedienbares.** Was ohnehin gilt, steht nicht da: kein „General chat“, kein „Main agent · Ask before edits“, kein Satz zum
   Warten. Abweichendes schon (ein anderer Agent, andere Rechte), der volle Name steht im Tooltip und im Menü des Modells. Ohne Modell
   steht an dessen Platz „Set up a model“, sonst nirgends. Gestörtes (Server weg, Anmeldung abgelaufen) meldet weiter eine Zeile im Feld.
-- Sprache und Dienst des Diktats: Umschalt-Klick oder Rechtsklick auf das Mikrofon. Ein eigenes Zahnrad gibt es nur am Telefon.
+- Sprache und Dienst des Diktats: Umschalt-Klick oder Rechtsklick auf das Mikrofon. Ein eigenes Zahnrad gibt es nur am Telefon,
+  im schmalen Chat steht es als „Dictation settings…“ unter „+“.
 - Alle Auswahlen darin sind ruhige Knöpfe ohne Rand und Fläche in `muted`; Senden ist der eine gefüllte.
 - Das Feld zeichnet keine eigenen Menüs (28. 12. 2026): Modell, Denkstufe und Rechte sind `BasedPicker` und `BasedQuickPicker` von
   außen, „/“ und „@“ `BasedFieldList`. Die Rechte („Permission“) zeigen Name und Erklärung je Zeile; wird der Chat schmal, steht auf
@@ -1427,9 +1448,9 @@ dem Zeiger. Er endet, wo der Hauptspalte 480 px bleiben; das Panel springt beim 
 („Mail “Betreff”“, `useViewDetail` in `chat/viewContext.ts`), ohne Aktionen daneben. Ist auf der Seite Text markiert oder sind Blöcke ausgewählt, steht dort der Anfang davon („“a key to the shed.”“,
 „“…” and 2 more blocks“) und der Wortlaut geht mit der Nachricht mit; „Ask in chat“ (Formatleiste, Leseleiste, Blockmenü, Mod+J) führt
 mit der Markierung ins Eingabefeld. Solange der Chat sie bekommt, bleibt die Stelle auf der Seite in `--selection-bg` gefärbt; ein
-Klick auf die Seite lässt sie los. „Schedule“ ist ein Symbol in der Werkzeugzeile neben „@“. Das Eingabefeld hat einen Rahmen wie auf Home;
+Klick auf die Seite lässt sie los. „Schedule“ ist ein Symbol in der Werkzeugzeile neben „@“, im schmalen Feld ein Eintrag unter „+“. Das Eingabefeld hat einen Rahmen wie auf Home;
 Modell und Erlaubnis sind Knöpfe ohne eigene Fläche, Senden ist der eine gefüllte runde Knopf, Stop sein leeres Gegenstück.
-Im schmalen Panel steht die Erlaubnis als kurzes Wort neben dem Schild („Ask first“), nie nur als Symbol. Unter einer
+Im schmalen Panel steht die Erlaubnis als kurzes Wort neben dem Schild („Ask first“), am Telefon ohne Schild, nie nur als Symbol. Unter einer
 Nachricht steht „About Mail “Betreff”“, wenn etwas Bestimmtes offen war und es sich gegenüber der Nachricht davor geändert hat;
 der Klick führt dorthin. „Jump to latest“ ist ein runder Symbol-Knopf am rechten Rand der Lesespalte; eine eigene neue Nachricht
 holt den Verlauf von selbst ans Ende. Der Verbrauch in Tokens steht im Menü „More“, nicht am Feld.

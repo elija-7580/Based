@@ -9,7 +9,6 @@ import { useNow } from "../home/hooks.js";
 import { ArtifactText } from "./ArtifactWorkspace.js";
 import { MentionText } from "../components/MentionText.js";
 import { GithubReview } from "./GithubReview.js";
-import { ChangePreview } from "../components/ChangePreview.js";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ChatMessage, ChatMessageBubble, ChatMessageList } from "@astryxdesign/core/Chat";
@@ -18,7 +17,7 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Markdown } from "@astryxdesign/core/Markdown";
 import { formatCost, formatTokens, SERVER_RESTARTED, PAGE_URI, type ChatPart, type ChatTurnBuilder, type TranscriptItem, type TurnUsage } from "@based/brain";
 import { createContext, memo, useSyncExternalStore, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { BasedButton, BasedApproval, BasedIconButton, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedIconButton, BasedToast } from "@based/ui/astryx";
 import { copyText } from "../shell/copyText.js";
 import { showMenu } from "@based/ui/native";
 import { StatusCircle, useSlices } from "@based/ui";
@@ -26,15 +25,13 @@ import { cutOffText, emptyAnswer, NOT_CONFIRMED, unfinished, activityOf, blocksO
 import { ChatRequests } from "./ChatRequests.js";
 import { SecretAsks } from "../secrets/SecretAsks.js";
 import type { StoreClient } from "../worker/client.js";
-import { acpKind, approvalDetail, basedTool, isCommand, plainOutput, stepPage, stepTarget, targetName, waitingTarget, stepLabel } from "./steps.js";
+import { groupTarget, isCommand, plainOutput, stepPage, stepTarget, targetName, waitingTarget, stepLabel } from "./steps.js";
 import { Icon } from "../icons.js";
 import { speakableText } from "./commands.js";
 import { researchQuestion, type RewriteKind } from "./controller.js";
 import { AgentBar } from "../components/AgentMark.js";
 import type { PendingApproval } from "./controller.js";
-import { ShowBrowser } from "./AgentBrowserPanel.js";
-import { ApprovalDetails } from "../home/ApprovalDetails.js";
-import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
+import { StepApproval } from "./StepApproval.js";
 import { objectFromLink, routeOfObject } from "../shell/objects.js";
 import { routeToHash } from "../shell/router.js";
 import { AnswerReply } from "./AnswerBlock.js";
@@ -239,8 +236,6 @@ export interface ToolUndo {
   run: (token: string) => void;
 }
 
-export const PREVIEW_UNCHECKED = "Could not check what this would change.";
-
 /** Titel einer Seite zu ihrer Kennung; ohne Angabe bleibt die Kennung weg. */
 const StepTitles = createContext<(id: string) => string | undefined>(() => undefined);
 
@@ -256,31 +251,27 @@ export function StepRow({ group, approval, onAnswer, undo, cut = false }: { /** 
   const many = group.parts.length > 1;
   const same = group.parts.every(p => stepTarget(p) === stepTarget(part));
   const command = isCommand(part);
-  const wanted = approval && !approval.preview ? approvalDetail(approval.call.name, approval.call.arguments) : undefined;
-  const target = targetName(group.technical || (many && !same) ? "" : waitingTarget(part, approval), title);
+  const named = (at: string) => targetName(at, title);
+  const target = many && !same ? group.technical ? "" : groupTarget(group.parts, named) : named(waitingTarget(part, approval));
   const unconfirmed = cut && group.parts.some(unfinished);
   const token = !many && part.status === "done" && undo?.session && part.undo?.startsWith(undo.session + ":") ? part.undo : undefined;
   const result = many || !part.undo ? undefined : undo?.results[part.undo];
   const misses = group.parts.filter((p) => p.status === "failed").length;
   const failed = misses === group.parts.length;
   const output = part.output ? plainOutput(part.output) : "";
-  const targets = many && !same ? group.parts.map((p) => targetName(stepTarget(p), title)).filter(Boolean) : [];
+  const targets = many && !same ? group.parts.map((p) => named(stepTarget(p))).filter(Boolean) : [];
   /** Befehle stehen einzeln in der aufgeklappten Zeile, jeder mit seiner Ausgabe. */
   const nested = many && (command || group.technical);
   // Was der Befehl selbst war, wenn die Zeile seinen Zweck nennt.
-  const ran = command && !many && !approval && target !== part.toolName.trim() ? part.toolName.trim() : "";
+  const ran = command && !many && target !== part.toolName.trim() ? part.toolName.trim() : "";
   const details = [ran, output].filter(Boolean).join("\n\n");
   const more = nested || (many && !same ? targets.length > 0 : !!details);
   const what = group.label.toLowerCase() + (target ? ` “${target}”` : "");
   const page = many ? undefined : stepPage(part);
-  const tool = approval && basedTool(approval.call.name);
-  const mail = useMailEnvelope(tool, approval?.call.arguments);
-  // Agenten vom Server melden nur eine Zeile, nicht die Mail; ihre Mail fragt der Server im Eingang selbst noch einmal.
-  const sends = mail.needed && !acpKind(approval?.call.arguments);
-  // Ließ sich die Änderung nicht vorausberechnen, steht der Aufruf selbst da.
-  const raw = approval?.unchecked && !wanted ? JSON.stringify(approval.call.arguments, null, 2) : undefined;
+  const card = { className: "chat-step", role: "listitem", "data-testid": "tool-card", "data-tool": part.toolName, "data-status": part.status, "data-count": group.parts.length } as const;
+  if (approval) return <div {...card}><StepApproval part={part} label={group.label} target={target} approval={approval} onAnswer={onAnswer} /></div>;
   return (
-    <div className="chat-step" role="listitem" data-testid="tool-card" data-tool={part.toolName} data-status={part.status} data-count={group.parts.length}>
+    <div {...card}>
       <div className="chat-step-row">
         <StatusCircle state={failed || unconfirmed ? "stopped" : misses ? "done" : STEP_STATE[part.status] ?? "done"} size={16} />
         {/* BSD-600: der Name bleibt ganz, nur das Ziel kürzt; ganz lesbar per Tooltip */}
@@ -305,16 +296,6 @@ export function StepRow({ group, approval, onAnswer, undo, cut = false }: { /** 
       {open && many && !nested ? <ul className="chat-step-list t-desc">{targets.map((t, i) => <li key={i}>{t}</li>)}</ul> : null}
       {open && !nested && (!many || same) && details ? <div className="chat-step-output"><CodeBlock code={details} language="plaintext" hasLanguageLabel={false} /></div> : null}
       {result && !result.pending && !result.ok ? <p className="t-desc chat-tool-note" role="status" data-testid="tool-undo-failed">{result.text}</p> : null}
-      {approval ? (
-        <>{sends ? <ApprovalDetails input={approval.call.arguments} envelope={mail.envelope} mail />
-            : approval.checking && !wanted ? <p className="t-desc" role="status">Checking what would change…</p>
-            : <ChangePreview text={approval.preview ?? wanted ?? raw} title={approval.preview ? undefined : command || approval.call.name.trim() === wanted ? "Command" : "Details"} />}
-          {!sends && approval.unchecked ? <p className="t-desc chat-tool-note" role="status">{PREVIEW_UNCHECKED}</p> : null}
-          {sends && mail.failed ? <p className="t-desc chat-tool-note" role="alert">{MAIL_UNCHECKED}</p> : null}
-          <ShowBrowser tool={approval.call.name} input={approval.call.arguments} name="Based" />
-          <BasedApproval key={approval.key} testID="chat-approval" always={false} checked={!approval.checking && (!sends || !!mail.envelope)} text={wanted === target ? `Based wants to ${group.label.toLowerCase()}.` : `Based wants to ${what}.`}
-          onAnswer={(c) => onAnswer(approval.key, c !== "deny")} /></>
-      ) : null}
     </div>
   );
 }
@@ -340,15 +321,16 @@ function Activity({ turn, meta, start, active, expanded, toggle, reconnecting }:
   const title = useContext(StepTitles);
   const seen = activityOf(turn, active, reconnecting, meta);
   if (!seen) return null;
-  const { phase, pending, label, count, canExpand, missed } = seen;
+  const { phase, pending, label, done, canExpand, missed } = seen;
   const target = pending || reconnecting ? "" : targetName(seen.target, title);
   return <section className="chat-activity" data-testid="chat-activity">
     {canExpand ? <BasedButton variant="ghost" label={label} icon={<Icon name={expanded ? "down" : "forward"} size={16} />}
-      ariaLabel={(expanded ? "Hide" : "Show") + " details · " + label} onClick={toggle} /> : <span className="chat-phase">{label}</span>}
+      ariaLabel={(expanded ? "Hide" : "Show") + " details · " + label + (!active && target ? " " + target : "")} onClick={toggle} /> : <span className="chat-phase">{label}</span>}
     {target && <span className="chat-step-target" title={target}>{target}</span>}
     {active && <><span role="status" className="sr-only">{phase}</span>
-      {start !== undefined && <Elapsed start={start} />}</>}
-    {active && count && <span className="t-meta">{count}</span>}
+      {/* Wartet er auf ein Ja, läuft keine Zeit für seine Arbeit. */}
+      {start !== undefined && !pending && <Elapsed start={start} />}</>}
+    {done && <span className="t-meta chat-activity-done" title={done}>{done}</span>}
     {missed && !expanded ? <span className="t-meta chat-step-missed">{missed} didn’t work</span> : null}
     {active && !pending && <span className="chat-pending dot agent" aria-hidden="true" />}
   </section>;
@@ -384,7 +366,6 @@ const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, 
         <div className="chat-answer-body">
           {count > 1 && turn.done ? <VariantNav index={shown ?? count - 1} count={count} label={versionLabel(turn, viewing)} onMove={setShown} /> : null}
           {actions && !viewing && <Activity turn={turn} meta={meta} active={active} reconnecting={reconnecting} start={start} expanded={expanded} toggle={() => setDetails(!expanded)} />}
-          {!plain && meta && (turn.done || expanded) && <span hidden={!!actions && !expanded && !viewing} className="t-meta chat-meta" data-testid="turn-usage"><ModelLogo model={(viewing ?? turn).model} />{meta}</span>}
           {viewing ? <div className="chat-text" data-testid="answer-text"><ArtifactText text={viewing.text} render={render} /></div> : blocksOf(turn.parts).map((block) => {
             if (Array.isArray(block)) {
               const rows = conversationSteps(actions && !expanded && decidedBelow ? block.filter(p => !decidedBelow.split(" ").includes(p.id)) : block, !actions || expanded, p => approvals.some(a => a.call.id === p.id), active);
@@ -410,7 +391,7 @@ const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, 
           {interrupted ? <Banner status="info" title="This answer didn’t finish" description={cutOffText(turn)} endContent={<Button label="Retry" onClick={onRetry} />} /> : null}
           {nothing ? last ? <Banner status="info" title="The model sent an empty answer" description="Try again, or choose another model." endContent={<Button label="Retry" onClick={onRetry} />} /> : <p className="t-meta">The model sent an empty answer.</p> : null}
           {turnExtras?.(ordinal)}
-          {plain && meta && <span hidden={!!actions && !expanded} className="t-meta chat-meta" data-testid="turn-usage">{meta}</span>}
+          {meta && (turn.done || expanded) && <span hidden={!!actions && !expanded && !viewing} className="t-meta chat-meta" data-testid="turn-usage">{plain ? null : <ModelLogo model={(viewing ?? turn).model} />}{meta}</span>}
           {actions && turn.done && ordinal > 0 && !(turn.error && !turn.stopped && !turn.text) && !(nothing && last) ? <AnswerActions text={viewing?.text ?? turn.text} earlier={!!viewing} ordinal={ordinal} actions={actions}
             details={plain && meta ? <BasedIconButton label="Model and usage" pressed={expanded} icon={<Icon name="model" size={16} />}
               onClick={() => setDetails(!expanded)} /> : null} /> : null}

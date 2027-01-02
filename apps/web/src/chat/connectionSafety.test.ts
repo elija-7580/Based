@@ -278,10 +278,10 @@ describe("what an approval shows", () => {
     const step = part("Tidy up the build", { kind: "execute" });
     flushSync(() => root.render(createElement(StepRow, { group: { id: "1", label: "Run command", parts: [step] }, undo: undefined, onAnswer: () => undefined,
       approval: { key: "k", call: { id: "1", name: step.toolName, arguments: { kind: "execute", argument: "rm -r build", detail: "{}" } }, resolve: () => undefined } })));
-    expect(host.querySelector(".chat-step-target")?.textContent).toBe("rm -r build");
+    expect(host.querySelector("[data-testid=request-preview]")?.textContent).toBe("rm -r build");
     expect(host.querySelector("[data-testid=chat-approval]")?.textContent).toContain("Based wants to run command.");
     expect(host.textContent).not.toContain("Tidy up");
-    expect(host.textContent).toContain("Command");
+    expect(host.querySelector("[data-testid=request-preview]")?.getAttribute("aria-label")).toBe("Command");
     root.unmount(); host.remove();
   });
 

@@ -5,7 +5,8 @@ import { foldTranscript, type StoredChatEvent } from "@based/brain";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { ChatMessages, PREVIEW_UNCHECKED } from "./ChatMessages.js";
+import { ChatMessages } from "./ChatMessages.js";
+import { PREVIEW_UNCHECKED } from "./StepApproval.js";
 import type { PendingApproval } from "./controller.js";
 
 const turn = (text: string, done: boolean): StoredChatEvent[] => [
