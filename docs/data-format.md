@@ -688,11 +688,3 @@ Der lokale `meta`-Wert `sync.v2.firstPush` (`"1"`) steht, sobald etwas hinausgin
 war. Ein Serverwechsel entfernt ihn mit den übrigen Cursorn. Fehlt er, gilt das bisherige Verhalten; ältere Versionen
 lesen ihn nicht. Keine Migration, kein Record ändert sich. Wer mit unbestätigten Änderungen auf eine ältere Version
 zurückgeht, führt dort auch auf unbelegte Stände zusammen.
-
-### Ausgangsstände von vor dem bestätigten · 02.01.2027
-
-Ein Eintrag in `sync.base.*` der lokalen Datei kann zusätzlich `older: true` tragen: Das Fenster hat diesen Stand
-beim Trennen mitgemeldet, er liegt aber vor dem zuletzt bestätigten. Er zählt beim Zusammenführen deshalb nicht als
-spätere Änderung, außer beim Server fehlt noch alles, was seither bestätigt wurde (volle Platte, Neustart). Das Feld
-gehört dem Gerät und geht nicht in den Sync. Eine ältere Version liest es nicht und behandelt den Eintrag wie einen
-gewöhnlichen Ausgangsstand. Kein Record und keine Tabelle ändert sich, keine Migration.

@@ -238,40 +238,11 @@ it("Astra E18-003: Überschriebenes liegt auf dem Gerät, bis es übernommen ist
   expect(saved).toEqual([]);
 });
 
-// #781: Ging eine überschriebene Änderung als Record hinaus, kann sie über den Server schon im Y.Doc stehen.
-/** Was ein Fenster aus seinem Y.Doc schickt, wie in `StoreHost.write`. */
-const fromDoc = (value: string) => {
-  const both = apart.within("x", value) as string;
-  derive(both);
-  return both;
-};
-
+// #781: Steht im Fenster Eigenes mit denselben Buchstaben, belegt das nicht, dass die Änderung schon darin ist.
 it.each([
-  ["ein Zeichen", "one !two", "1one !two", "1one !two"],
-  ["absichtlich zweimal dasselbe", "one !!two", "1one !!two", "1one !!two"],
-  ["nur ein Teil kam zurück", "one !?two", "1one !two", "1one !?two"],
-])("steht eine überschriebene und inzwischen gesendete Änderung im Y.Doc, kommt sie kein zweites Mal hinzu (%s)", (_, typed, doc, want) => {
-  observe();
-  type(typed);
-  expect(fromDoc("one two")).toBe(typed);
-  pushed = 99;
-  expect(fromDoc(doc)).toBe(want);
-  // Auch nicht, wenn ein Fenster sie erst jetzt übernimmt
-  const edits = apart.take(offered.slice(0, 1));
-  expect(edits.map((e) => withEdit(e, doc))).toEqual([want]);
-});
-
-it("noch nicht gesendet kann sie dort nicht stehen: Dasselbe Zeichen von jemand anderem bleibt daneben", () => {
-  observe();
-  type("one !two");
-  expect(fromDoc("one two")).toBe("one !two");
-  expect(fromDoc("1one !two")).toBe("1one !!two");
-});
-
-it("schreibt der Worker sie selbst, steht sie im Record schon und kommt kein zweites Mal hinzu", () => {
-  observe();
-  type("one !two");
-  expect(fromDoc("1one two")).toBe("1one !two");
-  vi.advanceTimersByTime(6000);
-  expect(text()).toBe("1one !two");
+  ["milk", "milk bread", "milk butter", "milk butter bread"],
+  ["Einkauf", "Einkauf morgen", "Einkauf heute", "Einkauf heute morgen"],
+  ["one two", "one !two", "1one !two", "1one !!two"],
+])("gleiche Buchstaben gelten nicht als angekommen: %s, Agent „%s“, Fenster „%s“", (before, after, doc, want) => {
+  expect(withEdit({ before, after }, doc)).toBe(want);
 });

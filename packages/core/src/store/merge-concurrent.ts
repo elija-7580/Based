@@ -289,33 +289,19 @@ export function textDistance(base: RichText | undefined, next: RichText | undefi
   return size(b) + size(n) - 2 * same;
 }
 
-/** Wie `words`, Leerzeichen einzeln: Zwei hintereinander fehlten sonst ganz, wo nur eines davon steht. */
-const wordsAndSpaces = (all: readonly Run[]): Run[][] => words(all).flatMap((p) => (weightOf(p) > 1 ? [p] : p.map((u) => [u])));
-
-/** Welche Zeichen von `all` auch in `other` stehen; `whole`: nur als ganze Wörter. */
-function presentIn(all: readonly Run[], other: readonly Run[], whole: boolean): boolean[] {
-  const split = !whole && all.length + other.length <= 2 * EXACT_DISTANCE ? (u: readonly Run[]) => u.map((r) => [r]) : wordsAndSpaces;
-  const pieces = split(all), at = align(pieces, split(other));
-  return pieces.flatMap((p, i) => p.map(() => at[i]! >= 0));
-}
-
 /**
  * Vom Stand `sent`, der vielleicht nur zum Teil ankam: was schon in `known` stand oder in `theirs` steht. Wer mit dem
- * Rest als gemeinsamem Stand zusammenführte, hielte nie Angekommenes für dort gelöscht. `whole`: Angekommen sind nur
- * ganze Wörter. Was schon bekannt war, bleibt es auch, wenn jemand mitten in das Wort tippte.
+ * Rest als gemeinsamem Stand zusammenführte, hielte nie Angekommenes für dort gelöscht. `whole`: nur ganze Wörter.
  */
 export function arrivedText(known: RichText | undefined, sent: RichText | undefined, theirs: RichText | undefined, whole = false): RichText {
-  const x = units(sent), inKnown = presentIn(x, units(known), false), inTheirs = presentIn(x, units(theirs), whole);
-  return toRichText(normalize(x.filter((_, i) => inKnown[i] || inTheirs[i])));
+  const x = units(sent), k = units(known), t = units(theirs), split = !whole && x.length + Math.max(k.length, t.length) <= 2 * EXACT_DISTANCE ? (u: readonly Run[]) => u.map((r) => [r]) : words;
+  const pieces = split(x), inKnown = align(pieces, split(k)), inTheirs = align(pieces, split(t));
+  return toRichText(normalize(pieces.filter((_, i) => inKnown[i]! >= 0 || inTheirs[i]! >= 0).flat()));
 }
 
-/** Steht etwas, das `next` gegenüber `base` hinzugefügt hat, auch in `other` neu, und sei es an anderer Stelle? */
-export function sharesAdded(base: RichText | undefined, next: RichText | undefined, other: RichText | undefined): boolean {
-  const x = units(next), known = presentIn(x, units(base), false);
-  const before = plainOf(units(base)), now = plainOf(units(other));
-  const added = x.map((r, i) => (known[i] ? " " : r.t)).join("").split(/\s+/).filter(Boolean);
-  const count = (text: string, part: string) => text.split(part).length - 1;
-  return added.some((part) => count(now, part) > count(before, part));
+/** Steht jedes Zeichen von `text` in dieser Reihenfolge auch in `now`? */
+export function keepsAll(text: RichText | undefined, now: RichText | undefined): boolean {
+  return alignTextUnits(units(text), units(now)).every((i) => i >= 0);
 }
 
 /** Die Stelle im Baum: Elternteil und Sortierschlüssel gehören zusammen. */

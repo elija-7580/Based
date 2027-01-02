@@ -39,6 +39,8 @@ const GUESTS = process.env.BASED_SOAK_GUESTS === undefined ? [false, true] : [pr
 const WINDOWS = process.env.BASED_SOAK_WINDOWS === undefined ? undefined : process.env.BASED_SOAK_WINDOWS === "1";
 /** `1`: jede Runde, in der etwas fehlt, holt die offene Seite vorweg (`first`), wie sonst nur ein neues Gerät. */
 const FIRST = process.env.BASED_SOAK_FIRST === "1";
+/** `1`: hinter jedem eigenen Zeichen noch ein echtes Wort, Buchstabe für Buchstabe. Nur je Buchstabe zählbar (#781). */
+const WORDS = process.env.BASED_SOAK_WORDS === "1" ? ["milk", "butter", "bread", "morgen", "heute", "Einkauf", "mit", "und", "Zitrone", "and", "tea"] : [];
 const LINES = ["line1", "line2"];
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -136,6 +138,7 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
   });
 
   let next = 0x4e00;
+  const letters = new Map<string, number>();
   const typed = new Map<string, string>(), removed = new Set<string>();
   let cuts = 0, opened = 0, fulls = 0, ownFulls = 0, kills = 0, restart: Promise<void> | undefined;
   const fillDisk = () => {
@@ -224,7 +227,20 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
       const openPage = () => { if (live && !on) { on = true; void attempt(++gen).catch(() => undefined); } };
       const closePage = () => { on = false; gen++; session?.close(); handle?.release(); session = handle = undefined; };
       // `at`: das Fenster, oder der Worker selbst (Agent, Chat-Werkzeug), auch bei offener Seite
+      let word: { at: WorkspaceStore; id: string; after: string; rest: string[]; done: number } | undefined;
+      /** Der nächste Buchstabe des angefangenen Worts; `false`, wenn es keines gibt (oder sein Anfang nicht mehr da ist). */
+      const spell = (at: WorkspaceStore) => {
+        if (word?.at !== at) return false;
+        const { id, after, rest, done } = word, chars = [...plainText(at.blocks.get(id)?.text)], start = chars.indexOf(after), c = rest[0];
+        word = start < 0 || rest.length < 2 ? undefined : { ...word, rest: rest.slice(1), done: done + 1 };
+        if (start < 0 || c === undefined) return false;
+        chars.splice(start + 1 + done, 0, c);
+        letters.set(c, (letters.get(c) ?? 0) + 1);
+        at.transact("Typing", (tx) => tx.update(id, (b) => { b.text = chars.join(""); }));
+        return true;
+      };
       const type = (at: WorkspaceStore = store) => {
+        if (spell(at)) return;
         const id = LINES[Math.floor(rnd() * LINES.length)]!;
         const chars = [...plainText(at.blocks.get(id)?.text)];
         const mine = chars.filter((c) => typed.has(c));
@@ -234,6 +250,7 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
           chars.splice(chars.indexOf(c), 1);
         } else {
           const c = String.fromCharCode(next++);
+          if (WORDS.length) word = { at, id, after: c, rest: [...WORDS[Math.floor(rnd() * WORDS.length)]!], done: 0 };
           typed.set(c, at === store ? replica + (session ? "/live" : "/record") : name + "/worker");
           chars.splice(Math.floor(rnd() * (chars.length + 1)), 0, c, ...(rnd() < 0.3 ? [" "] : []));
         }
@@ -290,8 +307,12 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
   // Lehnte der Worker eine Eingabe ab, weil ein anderes Fenster dieselbe Stelle geändert hatte, liegt sie auf einer eigenen Seite.
   const asideOf = (c: string) => [...app.sync.store.blocks.values()].some((b) => !LINES.includes(b.id) && b.id !== page && plainText(b.text).includes(c));
   if (missing.length) process.stderr.write(`live-text-soak: seed ${SEED}, guests ${guests}, windows ${two ? 2 : 1}, lost, ${missing.filter(([c]) => asideOf(c)).length} of ${missing.length} set aside on a page, removed by ${JSON.stringify(missing.slice(0, 10).map(([c, by]) => ({ c, typed: by, aside: asideOf(c), steps: gone.get(c)?.slice(-12) ?? [] })))}\n`);
+  // Gelöscht werden nur eigene Zeichen: Jeder Buchstabe der Wörter muss so oft dastehen, wie er getippt wurde
+  const spelled = [...letters].map(([c, n]) => [c, (count.get(c) ?? 0) - n - LINES.length * ("start".split(c).length - 1)] as const);
+  const lettersLost = spelled.reduce((sum, [, n]) => sum + Math.max(0, -n), 0), lettersDoubled = spelled.reduce((sum, [, n]) => sum + Math.max(0, n), 0);
+  if (WORDS.length) process.stderr.write(`live-text-soak: seed ${SEED}, ${[...letters.values()].reduce((a, b) => a + b, 0)} letters of words, ${lettersLost} lost, ${lettersDoubled} doubled\n`);
   process.stderr.write(process.env.BASED_SOAK_SECONDS ? `live-text-soak: seed ${SEED}${guests ? " with guests" : ""}${two ? " with a second window" : ""}, ${typed.size} typed, ${removed.size} removed, ${cuts} cuts, ${fulls} full disks, ${ownFulls} on devices, ${kills} restarts on one, ${opened} live opens, ${ahead} pages ahead, ${lost.length} lost, ${doubled.length} doubled, ${twice.length - doubled.length} deleted and back twice\n` : "");
   if (FIRST) expect(ahead).toBeGreaterThan(0);
-  expect({ lost, doubled }).toEqual({ lost: [], doubled: [] });
+  expect({ lost, doubled, lettersLost, lettersDoubled }).toEqual({ lost: [], doubled: [], lettersLost: 0, lettersDoubled: 0 });
   expect(app.sync.store.record("block:line1" as RecordKeyString)).toBeDefined();
 }, (SECONDS + 60) * 1000);

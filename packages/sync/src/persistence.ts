@@ -51,8 +51,6 @@ export interface BlockBase {
   open?: boolean;
   /** Von vor dem Zurückspielen des Servers: Was er heute hat, beruht nicht von selbst darauf. */
   before?: boolean;
-  /** Echtzeit-Text von vor dem bestätigten Stand: Er zählt nur, wenn der Server den nach einem Neustart nicht mehr hat. */
-  older?: boolean;
 }
 
 /**
@@ -70,7 +68,7 @@ const baseIDOfKey = (key: string): string | undefined => baseID(key.slice(0, key
 /** Zurück zum Record-Schlüssel. */
 export const baseKey = (id: string): RecordKeyString => (/^(property|database|workspace):/.test(id) ? (id as RecordKeyString) : keyOf("block", id));
 
-const encodeBases = (list: readonly BlockBase[]) => list.length > 0 ? JSON.stringify(list.map((b) => ({ at: b.at, data: b.record.data, ...(b.open ? { open: true } : {}), ...(b.before ? { before: true } : {}), ...(b.older ? { older: true } : {}) }))) : undefined;
+const encodeBases = (list: readonly BlockBase[]) => list.length > 0 ? JSON.stringify(list.map((b) => ({ at: b.at, data: b.record.data, ...(b.open ? { open: true } : {}), ...(b.before ? { before: true } : {}) }))) : undefined;
 
 /** Text eines Blocks, wie er über Yjs hinausging. */
 export type LiveText = readonly [blockID: string, text: RichText | undefined];
@@ -681,7 +679,7 @@ export class SqlitePersistence implements Persistence {
         const list = JSON.parse(text) as { at?: unknown; data?: unknown }[];
         return (Array.isArray(list) ? list : []).flatMap((b) => {
           const parsed = safeParseRecord({ kind, data: b?.data });
-          return parsed.ok && typeof b.at === "number" ? [{ at: b.at, record: parsed.record, ...((b as { open?: unknown }).open === true ? { open: true } : {}), ...((b as { before?: unknown }).before === true ? { before: true } : {}), ...((b as { older?: unknown }).older === true ? { older: true } : {}) }] : [];
+          return parsed.ok && typeof b.at === "number" ? [{ at: b.at, record: parsed.record, ...((b as { open?: unknown }).open === true ? { open: true } : {}), ...((b as { before?: unknown }).before === true ? { before: true } : {}) }] : [];
         });
       } catch {
         return [];
@@ -695,8 +693,8 @@ export class SqlitePersistence implements Persistence {
    * ab, und es bleibt offen, wie viel davon ankam. `at`: wann das war, falls es erst später notiert wird.
    */
   sentLive(texts: readonly LiveText[], confirmed: boolean, at = Date.now()): void {
-    const next = new Map<string, readonly BlockBase[]>(), confirmedAt = confirmed ? new Map<string, number>() : this.confirmedIn(texts);
-    for (const [i, [id, text]] of texts.entries()) {
+    const next = new Map<string, readonly BlockBase[]>();
+    for (const [id, text] of texts) {
       const list = next.get(id) ?? this.bases(id), sure = Math.max(0, list.findLastIndex((b) => !b.open));
       const from = list[confirmed ? sure : list.length - 1]?.record;
       if (from?.kind !== "block") continue;
@@ -712,25 +710,10 @@ export class SqlitePersistence implements Persistence {
       else {
         // Bricht die Verbindung immer wieder ab, bleiben die neuesten
         let over = list.filter((b) => b.open && !b.record.data.stamp).length + 1 - LIVE_KEPT;
-        // Das Fenster nennt seine Stände der Reihe nach: Kommt der bestätigte erst noch, ist dieser älter (#781)
-        const older = i < (confirmedAt.get(id) ?? 0);
-        next.set(id, [...list.filter((b) => !(b.open && !b.record.data.stamp && over-- > 0)), { at: 0, record, open: true, ...(older ? { older } : {}) }]);
+        next.set(id, [...list.filter((b) => !(b.open && !b.record.data.stamp && over-- > 0)), { at: 0, record, open: true }]);
       }
     }
     this.saveBasesSoon(next);
-  }
-
-  /** Je Block, an welcher Stelle von `texts` zuerst der Text steht, den der Server zuletzt bestätigte. */
-  private confirmedIn(texts: readonly LiveText[]): Map<string, number> {
-    const out = new Map<string, number>(), known = new Map<string, string | undefined>();
-    for (const [i, [id, text]] of texts.entries()) {
-      if (!known.has(id)) {
-        const sure = this.bases(id).findLast((b) => !b.open)?.record;
-        known.set(id, sure?.kind === "block" ? JSON.stringify(sure.data.text ?? "") : undefined);
-      }
-      if (!out.has(id) && known.get(id) === JSON.stringify(text ?? "")) out.set(id, i);
-    }
-    return out;
   }
 
   /** Wann der Server zuletzt Echtzeit-Text dieses Blocks bestätigte. */

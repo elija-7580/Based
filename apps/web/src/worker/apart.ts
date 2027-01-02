@@ -4,7 +4,7 @@
 // Text, den dieses Gerät an Yjs vorbei ändert, während eine Seite mit Echtzeit-Text offen ist: Agenten, Rückgängig aus
 // dem Worker, ein Fenster ohne Verbindung. Das Fenster leitet seinen Text aus dem Y.Doc ab und schriebe den alten Stand
 // darüber. Deshalb schreibt genau ein verbundenes Fenster die Änderung noch einmal, als wäre sie dort getippt.
-import { arrivedText, mergeConcurrentText, runsOf, toRichText, type RecordKeyString, type RichText, type StoreChange, type WorkspaceStore } from "@based/core";
+import { keepsAll, mergeConcurrentText, runsOf, toRichText, type RecordKeyString, type RichText, type StoreChange, type WorkspaceStore } from "@based/core";
 import { APART_TAKE_MS, type ApartEdit } from "./protocol.js";
 
 /** Stand des Sync: Nummer der letzten Änderung eines Blocks, und bis wohin alles gesendet ist. */
@@ -26,14 +26,21 @@ const MAX = 500;
 
 export const sameText = (a: RichText | undefined, b: RichText | undefined) => JSON.stringify(toRichText(runsOf(a))) === JSON.stringify(toRichText(runsOf(b)));
 
-/**
- * `text` mit der Änderung von `before` nach `after`; unverändert, wenn sie schon darin steht. Ging sie schon hinaus
- * (`sent`), gehört zum gemeinsamen Stand, was davon in `text` steht: Hat jemand daneben weitergeschrieben, stünde es sonst
- * doppelt da (#781).
- */
-export function withEdit(edit: Pick<ApartEdit, "before" | "after" | "sent">, text: RichText | undefined): RichText | undefined {
-  const both = mergeConcurrentText(edit.sent ? arrivedText(edit.before, edit.after, text) : edit.before, edit.after, text);
+/** `text` mit der Änderung von `before` nach `after`; unverändert, wenn sie schon darin steht. */
+export function withEdit(edit: Pick<ApartEdit, "before" | "after">, text: RichText | undefined): RichText | undefined {
+  const both = mergeConcurrentText(edit.before, edit.after, text);
   return sameText(both, text) ? text : both === "" ? undefined : both;
+}
+
+/**
+ * `text` (Fenster) mit den übernommenen Änderungen, die in `now` (Worker) noch stehen: der gemeinsame Ausgangsstand. Steht
+ * alles, was das Fenster damit hat, der Reihe nach auch im Worker, ist es das Ganze, selbst wenn dort inzwischen jemand
+ * direkt daneben weitergeschrieben hat (#781). Verloren geht so nichts: Der Worker hat jedes dieser Zeichen. Fehlt dort
+ * etwas, zählt nur, was ein zweites Anwenden nicht ändert: lieber doppelt als verloren.
+ */
+export function withTaken(edits: readonly Pick<ApartEdit, "before" | "after">[], now: RichText | undefined, text: RichText | undefined): RichText | undefined {
+  const all = (those: typeof edits) => those.reduce((t, e) => withEdit(e, t), text), ours = all(edits);
+  return keepsAll(ours, now) ? ours : all(edits.filter((e) => sameText(withEdit(e, now), now)));
 }
 
 /** Eine überschriebene Änderung, wie sie auf dem Gerät liegt. */
@@ -117,13 +124,8 @@ export class ApartText {
   within(id: string, text: RichText | undefined): RichText | undefined {
     if (this.entries.size === 0) return text;
     this.forgetPushed();
-    for (const e of this.entries.values()) if (e.id === id) text = withEdit(this.edit(e), text);
+    for (const e of this.entries.values()) if (e.id === id) text = withEdit(e, text);
     return text;
-  }
-
-  /** Überschriebenes bleibt hier, auch wenn es als Record hinausging: Ob es dann im Y.Doc steht, zeigt erst dessen Text. */
-  private edit({ key, id, before, after, seq }: Entry): ApartEdit {
-    return { key, id, before, after, ...(seq <= this.sync.pushed() ? { sent: true } : {}) };
   }
 
   /** Ein Fenster hat diese Blöcke eben aus dem Y.Doc überschrieben: Es ist verbunden und kann übernehmen. */
@@ -142,7 +144,7 @@ export class ApartText {
     return setTimeout(() => {
       if (this.store.isReadOnly) return void (e.lost = this.orElseHere(e));
       this.entries.delete(e.key);
-      const now = this.store.blocks.get(e.id), text = withEdit({ ...e, sent: true }, now?.text); // `within` hat sie dort schon eingesetzt
+      const now = this.store.blocks.get(e.id), text = withEdit(e, now?.text);
       if (!now) return this.keepLost();
       // Steht sie noch im Record (`within`), kann er schon hinausgegangen sein, als der Server nur auf das Y.Doc hörte
       this.store.transact("Edit", (tx) => { tx.update(e.id, (b) => { if (text === undefined) delete b.text; else b.text = text; }); tx.restamp(`block:${e.id}` as RecordKeyString); }, { undoable: false });
@@ -175,7 +177,7 @@ export class ApartText {
         this.forgetPushed();
         if (this.entries.has(e.key)) this.ask([e]);
       }, APART_TAKE_MS);
-      return this.edit(e);
+      return { key: e.key, id: e.id, before: e.before, after: e.after };
     });
   }
 

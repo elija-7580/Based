@@ -102,58 +102,6 @@ it("steht im Record nur ein Teil dessen, was über Yjs schon da war, steht diese
   expect([plainText(ws.store.blocks.get("x")?.text), plainText(store.blocks.get("x")?.text)]).toEqual(["milkABcd", "milkABcd"]);
 });
 
-// #781: Woanders wurde das eine eben gesendete Zeichen gelöscht und neben dem anderen weitergeschrieben. Der Stand mit
-// beiden liegt dann gleich weit weg wie der ohne beide. Die Bestätigung blieb wegen des Netzabbruchs aus.
-it.each([
-  ["ein Zeichen", ["1milk tea", "1milk !tea"], "milk2 !tea", "1milk !3tea"],
-  ["absichtlich zweimal dasselbe", ["14milk tea", "14milk !tea", "14milk !!tea"], "milk2 !!tea", "14milk !!3tea"],
-])("löscht jemand einen Teil des über Yjs Gesendeten, steht der Rest nach einem Netzabbruch nicht doppelt da (%s)", async (_, sent, record, here) => {
-  const app = await startApp();
-  cleanup.push(() => app.close());
-  const store = app.sync.store, page = createPage(store, { title: "Liste" }), now = store.now();
-  store.transact("t", (tx) => tx.put({ kind: "block", data: { id: "x", type: "text", parent: "b:" + page, sk: "a0", text: "milk tea", createdAt: now, updatedAt: now } as Block }));
-  const ws = openWorkspace(openNodeDatabase(":memory:"), { node: "AAAA0001" });
-  const sync = new SyncClient(ws.store, ws.persistence, { baseURL: app.url, token: TOKEN });
-  await sync.syncOnce();
-  // Beim Server kam alles an, von dort stammt der Record; hier ging es ohne Netz weiter
-  store.setText("x", record);
-  ws.store.setText("x", here);
-  ws.persistence.sentLive(["milk tea", ...sent].map((text) => ["x", text] as const), false);
-  await sync.syncOnce();
-  await sync.syncOnce();
-  const texts = [ws.store, store].map((s) => plainText(s.blocks.get("x")?.text));
-  const count = (text: string, c: string) => text.split(c).length - 1;
-  for (const text of texts) expect({ text, sent: count(text, "!"), there: count(text, "2"), offline: count(text, "3") }).toEqual({ text, sent: count(record, "!"), there: 1, offline: 1 });
-  expect(texts[0]).toBe(texts[1]);
-});
-
-// #781: Beim Trennen nennt das Fenster auch, was schon vor dem zuletzt Bestätigten bestätigt war (für einen Neustart des Servers).
-it.each([
-  ["ein Zeichen", ["14milk tea", "14milk !tea"], "milk2 !tea", "14milk !3tea"],
-  ["absichtlich zweimal dasselbe", ["145milk tea", "145milk !!tea"], "milk2 !!tea", "145milk !!3tea"],
-  ["dort steht es inzwischen an anderer Stelle", ["milk tea", "milk !tea"], "!2milk tea", "milk !3tea"],
-])("ein Stand von vor dem bestätigten gilt nicht als späterer: Das Zeichen steht nicht doppelt da (%s)", async (_, sent, record, here) => {
-  const app = await startApp();
-  cleanup.push(() => app.close());
-  const store = app.sync.store, page = createPage(store, { title: "Liste" }), now = store.now();
-  store.transact("t", (tx) => tx.put({ kind: "block", data: { id: "x", type: "text", parent: "b:" + page, sk: "a0", text: "milk tea", createdAt: now, updatedAt: now } as Block }));
-  const ws = openWorkspace(openNodeDatabase(":memory:"), { node: "AAAA0001" });
-  const sync = new SyncClient(ws.store, ws.persistence, { baseURL: app.url, token: TOKEN });
-  await sync.syncOnce();
-  for (const text of sent) {
-    ws.store.setText("x", text);
-    ws.persistence.sentLive([["x", text]], true);
-  }
-  // Danach löscht dort jemand den Anfang und schreibt daneben; hier geht es ohne Netz weiter
-  store.setText("x", record);
-  ws.store.setText("x", here);
-  ws.persistence.sentLive(["milk tea", ...sent, here].map((text) => ["x", text] as const), false);
-  await sync.syncOnce();
-  await sync.syncOnce();
-  const want = record.replace("tea", "3tea");
-  expect([ws.store, store].map((s) => plainText(s.blocks.get("x")?.text))).toEqual([want, want]);
-});
-
 // #781: Ist die Platte des Servers voll, steht Bestätigtes nur in seinem Speicher, und seine Records kennen es nicht.
 it.each([
   ["genau der Stand davor", ["milk 1tea"], "milk 1tea", "milk !3 1tea"],
@@ -182,10 +130,6 @@ it.each([
 for (const { name, from, record, here, sent, want } of [
   { name: "Der Text gilt nicht als dort gelöscht", from: "milk", record: "apples and pears and milk", here: "apples and pears and milk tea", sent: ["milk", "milk tea"], want: "apples and pears and milk tea" },
   { name: "Was davon doch ankam, steht nicht doppelt da", from: "milk", record: "milk tea bread", here: "milk with lots of soda tea", sent: ["milk"], want: "milk with lots of soda tea bread" },
-  // #781: Bei einem einzelnen Zeichen entscheidet schon ein Leerzeichen daneben, welcher Stand als angekommen gilt.
-  // Von den zwei getippten Leerzeichen steht beim Server nur eines: Das andere bleibt.
-  { name: "Ein einzelnes Zeichen vor zwei Leerzeichen steht nicht doppelt da", from: "milk bread", record: "milk!? 2bread", here: "milk!  bread", sent: ["milk bread"], want: "milk!? 2 bread" },
-  { name: "Absichtlich zweimal Getipptes bleibt zweimal", from: "milk bread", record: "milk!!? 2bread", here: "milk!!  bread", sent: ["milk bread"], want: "milk!!? 2 bread" },
 ]) it(`der Server startet neu, bevor er bestätigten Text gespeichert hat: ${name}`, async () => {
   // Zwei Starte auf derselben Datei
   const file = openNodeDatabase(), db = new Proxy(file, { get: (t, k) => { const v = Reflect.get(t, k) as unknown; return k === "close" ? () => undefined : typeof v === "function" ? v.bind(t) as unknown : v; } });
