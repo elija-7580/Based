@@ -20,13 +20,13 @@ Daemon will be stopped at the end of the build
 > Task :app:javaPreCompileDebugUnitTest FROM-CACHE
 > Task :app:preReleaseBuild UP-TO-DATE
 > Task :app:mergeReleaseJniLibFolders
-> Task :app:mergeReleaseNativeLibs
-> Task :app:buildKotlinToolingMetadata
 > Task :app:processDebugManifestForPackage
+> Task :app:mergeReleaseNativeLibs
 
 > Task :app:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so. Run with --info option to learn more.
 
+> Task :app:buildKotlinToolingMetadata
 > Task :app:extractReleaseNativeSymbolTables FROM-CACHE
 > Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
 > Task :app:generateReleaseBuildConfig
@@ -43,14 +43,13 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:processReleaseMainManifest
 > Task :app:processReleaseManifest
 > Task :app:javaPreCompileRelease FROM-CACHE
-> Task :app:processReleaseManifestForPackage
 > Task :app:mergeReleaseArtProfile
 > Task :app:extractProguardFiles
-> Task :app:processDebugResources
 > Task :app:mergeReleaseStartupProfile
-> Task :app:processReleaseResources
+> Task :app:processDebugResources
 > Task :app:webIsBuilt
 > Task :app:bundleWeb
+> Task :app:processReleaseManifestForPackage
 > Task :app:mergeReleaseShaders
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets
@@ -58,6 +57,7 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:extractReleaseVersionControlInfo
 > Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
+> Task :app:processReleaseResources
 > Task :app:validateSigningRelease
 > Task :app:writeReleaseAppMetadata
 > Task :app:writeReleaseSigningConfigVersions
@@ -85,8 +85,8 @@ w: file:///home/runner/work/Based/Based/apps/android/app/src/main/java/com/fried
 > Task :app:compileDebugJavaWithJavac
 > Task :app:processDebugJavaRes
 > Task :app:mergeReleaseGeneratedProguardFiles
-> Task :app:processReleaseJavaRes
 > Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:processReleaseJavaRes
 > Task :app:bundleDebugClassesToCompileJar
 > Task :app:expandReleaseArtProfileWildcards
 > Task :app:mergeReleaseJavaResource
@@ -95,38 +95,25 @@ w: file:///home/runner/work/Based/Based/apps/android/app/src/main/java/com/fried
 > Task :app:minifyReleaseWithR8
 WARNING: /home/runner/.gradle/caches/8.14.3/transforms/8f4f9fca029ddba267e869917a918770/transformed/rules/lib/META-INF/com.android.tools/r8/kotlinx-serialization-common.pro:5:12-27: R8: The type "<1>$*" is used in a field rule. The characters in this type are legal for the JVM, but unlikely to originate from a source language. Maybe this is not the rule you are looking for.
 
-> Task :app:compileDebugUnitTestKotlin FAILED
-e: file:///home/runner/work/Based/Based/apps/android/app/src/test/java/com/friedrichulrich/based/ApprovalTest.kt:18:20 Unresolved reference 'read'.
-e: file:///home/runner/work/Based/Based/apps/android/app/src/test/java/com/friedrichulrich/based/ApprovalTest.kt:18:85 Unresolved reference 'forever'.
-e: file:///home/runner/work/Based/Based/apps/android/app/src/test/java/com/friedrichulrich/based/ApprovalTest.kt:19:20 Unresolved reference 'read'.
-e: file:///home/runner/work/Based/Based/apps/android/app/src/test/java/com/friedrichulrich/based/ApprovalTest.kt:19:66 Unresolved reference 'forever'.
-e: file:///home/runner/work/Based/Based/apps/android/app/src/test/java/com/friedrichulrich/based/BoardGraphTest.kt:117:22 Unresolved reference 'BoardRect'.
+> Task :app:compileDebugUnitTestKotlin
+w: file:///home/runner/work/Based/Based/apps/android/app/src/test/java/com/friedrichulrich/based/MailChatStartTest.kt:98:25 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file:///home/runner/work/Based/Based/apps/android/app/src/test/java/com/friedrichulrich/based/MailChatStartTest.kt:105:27 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
 
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+> Task :app:testDebugUnitTest
 > Task :app:lintVitalAnalyzeRelease
 > Task :app:lintVitalReportRelease
 > Task :app:lintVitalRelease
+> Task :app:compileReleaseArtProfile FROM-CACHE
 > Task :app:convertShrunkResourcesToBinaryRelease
-> Task :app:compileReleaseArtProfile
 > Task :app:optimizeReleaseResources
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798845842064.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798849269896.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/Based/Based/apps/android/build/reports/problems/problems-report.html
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':app:compileDebugUnitTestKotlin'.
-> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
-   > Compilation error. See log for more details
-
-* Try:
-> Run with --stacktrace option to get the stack trace.
-> Run with --info or --debug option to get more log output.
-> Run with --scan to get full insights.
-> Get more help at https://help.gradle.org.
 
 Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
 
@@ -134,5 +121,5 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD FAILED in 4m 56s
-73 actionable tasks: 57 executed, 16 from cache
+BUILD SUCCESSFUL in 3m 33s
+75 actionable tasks: 58 executed, 17 from cache
