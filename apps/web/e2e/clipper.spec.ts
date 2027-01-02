@@ -19,8 +19,12 @@ test.describe.configure({ mode: "serial" });
 declare const chrome: {
   commands: { getAll(): Promise<{ name?: string; shortcut?: string }[]>; onCommand: { dispatch(name: string, tab: unknown): void } };
   tabs: { query(q: object): Promise<{ id: number }[]> };
+  storage: Record<"local" | "session", { get(keys: null): Promise<object> }> & { onChanged: { addListener(f: (changes: Record<string, { newValue?: unknown }>, area: string) => void): void } };
   action: { getBadgeText(d: { tabId: number }): Promise<string>; getTitle(d: { tabId: number }): Promise<string> };
 };
+
+/** Was je in einem Speicherbereich der Erweiterung stand. */
+interface Written { area: string; text: string }
 
 const TOKEN = "e2e-clipper-token-0123456789";
 const COMMANDS = ["capture_idea", "append_markdown", "list_pages", "search", "create_page", "list_databases", "database_schema", "add_row"];
@@ -80,6 +84,8 @@ async function shoot(popup: Popup, name: string) {
   for (const theme of ["light", "dark"] as const) { await popup.scheme(theme); await popup.screenshot(join(screens, `clipper-${name}-${theme}.png`)); }
   await popup.scheme("light");
 }
+/** Ein Speicherbereich der Erweiterung als Text. Der Hintergrund liest ihn, denn ein geschlossenes Popup antwortet nicht mehr. */
+const stored = (area: "local" | "session") => browser.worker.evaluate(async (a) => JSON.stringify(await chrome.storage[a].get(null)), area);
 const expectStatus = (popup: Popup, text: string | RegExp) => expect.poll(() => popup.status(), { timeout: 15_000 }).toMatch(typeof text === "string" ? new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) : text);
 
 test.beforeAll(async ({ browserName }) => {
@@ -242,6 +248,141 @@ test("Server weg: der Clip bleibt, auch wenn die Seite zu ist, und geht später 
   expect(count(await based("list_pages", { limit: 200 }), "Kept clip")).toBe(1);
   expect(count(await pageText("Kept clip"), "First note")).toBe(1);
   await page.close();
+});
+
+test("Zugriff nicht erlaubt: vom eingegebenen Token bleibt nichts liegen", async () => {
+  const page = await visit("/plain");
+  let popup = await browser.openPopup(page);
+  const settings = await stored("local");
+  // Ob das Popup während der Frage des Browsers offen bleibt, hängt vom System ab, und ein abgelehnter Entwurf ist sofort
+  // wieder weg. Deshalb liest der Hintergrund mit, was je geschrieben wurde.
+  await browser.worker.evaluate(() => {
+    const seen: Written[] = [];
+    Object.assign(globalThis, { written: seen });
+    chrome.storage.onChanged.addListener((changes, area) => { seen.push({ area, text: JSON.stringify(Object.values(changes).map((c) => c.newValue)) }); });
+  });
+  const written = async (area: string) => (await browser.worker.evaluate(() => (globalThis as unknown as { written: Written[] }).written)).filter((w) => w.area === area).map((w) => w.text).join();
+  await popup.click("Settings");
+  await popup.fill("server", "https://based.invalid");
+  await popup.fill("token", "bdm_not-a-real-token-0000");
+  await popup.click("Connect");
+  // Niemand antwortet mit Ja.
+  await expect.poll(() => written("session"), "der Entwurf lag im Arbeitsspeicher").toContain("not-a-real-token");
+  await popup.close();
+  popup = await browser.openPopup(page);
+  await expect.poll(() => stored("session"), "nach dem Öffnen vergessen").not.toContain("not-a-real-token");
+  expect(await written("local"), "nie auf der Platte").not.toContain("not-a-real-token");
+  expect(await stored("local"), "die alte Verbindung bleibt").toBe(settings);
+  await page.close();
+});
+
+test("Anderer Server: ein alter Clip geht erst nach einer klaren Wahl dorthin", async () => {
+  test.setTimeout(90_000);
+  const page = await visit("/plain");
+  const popup = await browser.openPopup(page);
+  await popup.fill("title", "Old server clip");
+  await stopServer();
+  await popup.click("Save");
+  await expectStatus(popup, "Not saved. Your clip is kept above.");
+  await startServer();
+  // Derselbe Testserver unter einem anderen Namen: für die Erweiterung ist das ein anderer Server.
+  await popup.click("Settings");
+  await popup.fill("server", `http://localhost:${serverPort}`);
+  await popup.fill("token", mcp);
+  await popup.click("Connect");
+  await expectStatus(popup, "Connected.");
+  const unsent = () => popup.run<string>("document.getElementById('unsent').innerText");
+  expect(await unsent()).toContain(`This clip was meant for 127.0.0.1:${serverPort}. “Save to Inbox” sends it to localhost:${serverPort} instead.`);
+  expect(await unsent()).not.toContain("Try again");
+  await shoot(popup, "other-server");
+  // Auch ein Aufruf am Popup vorbei (ein zweites, älteres Popup) sendet nicht still.
+  const reply = await popup.run<{ error?: string }>(`chrome.runtime.sendMessage({ type: "waiting" }).then(([c]) => chrome.runtime.sendMessage({ type: "retry", id: c.id }))`);
+  expect(reply.error).toContain("meant for");
+  expect(await based("list_pages", { limit: 200 })).not.toContain("Old server clip");
+  await popup.click("Save to Inbox");
+  await expectStatus(popup, "Saved to Based.");
+  expect(count(await based("list_pages", { limit: 200 }), "Old server clip")).toBe(1);
+  // Zurück zum ersten Namen für die nächsten Abläufe.
+  await popup.click("Settings");
+  await popup.fill("server", serverURL);
+  await popup.fill("token", mcp);
+  await popup.click("Connect");
+  await expectStatus(popup, "Connected.");
+  await page.close();
+});
+
+test("Adresswechsel verlangt ein neues Token; bis dahin bleibt die Verbindung, wie sie ist", async () => {
+  test.setTimeout(90_000);
+  const INVENTED = "bdm_invented-for-other-server";
+  const seen: (string | undefined)[] = [], redirected: (string | undefined)[] = [];
+  let redirect = true;
+  const target = createServer((q, r) => { redirected.push(q.headers.authorization); r.end("{}"); });
+  await new Promise<void>((r) => target.listen(0, "127.0.0.1", r));
+  // Antwortet erst mit einer Weiterleitung auf einen anderen Host, später wie Based mit den Befehlen für den Eingang.
+  const other = createServer((q, r) => {
+    seen.push(q.headers.authorization);
+    if (redirect) { r.writeHead(307, { Location: `http://localhost:${(target.address() as AddressInfo).port}/mcp` }); r.end(); return; }
+    r.setHeader("Content-Type", "application/json");
+    r.end(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { tools: ["capture_idea", "append_markdown"].map((name) => ({ name })) } }));
+  });
+  await new Promise<void>((r) => other.listen(0, "127.0.0.1", r));
+  const otherURL = `http://127.0.0.1:${(other.address() as AddressInfo).port}`;
+  try {
+    const page = await visit("/plain");
+    const popup = await browser.openPopup(page);
+    const before = await stored("local");
+    await popup.click("Settings");
+    await popup.fill("server", otherURL);
+    await popup.click("Connect");
+    await expectStatus(popup, "This is a different address. Enter a token from that server.");
+    expect(seen, "keine Anfrage ohne neues Token").toEqual([]);
+    expect(await stored("local")).toBe(before);
+
+    // Mit eigenem Token: die Weiterleitung bekommt nichts zu sehen, und der Wechsel gilt als gescheitert.
+    await popup.fill("token", INVENTED);
+    await popup.click("Connect");
+    await expectStatus(popup, "Can’t reach");
+    expect(seen).toEqual([`Bearer ${INVENTED}`]);
+    expect(redirected).toEqual([]);
+    expect(await stored("local")).toBe(before);
+
+    // Die alte Verbindung trägt weiter: ein Clip wartet und gehört zu ihr.
+    await popup.click("Back");
+    await popup.fill("title", "Waiting during the switch");
+    await stopServer();
+    await popup.click("Save");
+    await expectStatus(popup, "Not saved. Your clip is kept above.");
+    redirect = false;
+    await popup.click("Settings");
+    await popup.fill("server", otherURL);
+    await popup.fill("token", INVENTED);
+    await popup.click("Connect");
+    await expectStatus(popup, "Connected.");
+    await popup.run(`chrome.runtime.sendMessage({ type: "waiting" }).then(([c]) => chrome.runtime.sendMessage({ type: "retry", id: c.id }))`);
+    expect([...new Set(seen)], "nur das eigene Token").toEqual([`Bearer ${INVENTED}`]);
+
+    // Zurück verlangt ebenso ein Token; danach genügt dieselbe Adresse in anderer Schreibweise.
+    await startServer();
+    await popup.click("Settings");
+    await popup.fill("server", serverURL);
+    await popup.click("Connect");
+    await expectStatus(popup, "This is a different address.");
+    await popup.fill("token", mcp);
+    await popup.click("Connect");
+    await expectStatus(popup, "Connected.");
+    await popup.click("Settings");
+    await popup.fill("server", `HTTP://127.0.0.1:${serverPort}/`);
+    await popup.click("Connect");
+    await expectStatus(popup, "Connected.");
+    await popup.click("Try again");
+    await expectStatus(popup, "Saved to Based.");
+    expect(count(await based("list_pages", { limit: 200 }), "Waiting during the switch")).toBe(1);
+    expect(redirected).toEqual([]);
+    await page.close();
+  } finally {
+    other.close();
+    target.close();
+  }
 });
 
 test("Token widerrufen: klare Meldung, Clip bleibt, neues Token holt ihn nach", async () => {
