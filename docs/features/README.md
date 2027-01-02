@@ -310,6 +310,10 @@ Tickets · [#585](https://github.com/elija-7580/Based/issues/585) · [#661](http
 
 Entwicklungsbranch · Ein Auftrag und die Zuordnung zum Konto werden in derselben SQLite-Transaktion gespeichert. Verschachtelte Aufträge erben Widerrufe. Entfernen und Herabstufen stoppen laufende Arbeit. [Code](../../apps/server/src/run-access.ts) · [Prüfung](../../apps/server/test/run-access-atomic.test.ts)
 
+Entwicklungsbranch · Wiederholt abgelehnte Werkzeuganfragen erscheinen im Serverprotokoll als ein Hinweis je Auftrag, Werkzeug und Viertelstunde. Unteraufträge zählen nur mit belegter Aufgabe, denselben beauftragenden Konten und heute gültigen Rechten dazu. Besitzer und Admins öffnen von dort den Lauf. Vor dem Öffnen prüft die App Anmeldung, Hinweis und Lauf neu. Der Hinweis startet oder erlaubt nichts. [Code](../../apps/server/src/notice-runs.ts) · [Prüfung](../../apps/server/test/notice-runs.test.ts) · [Öffnen](../../apps/web/src/screens/settings/useNotices.test.tsx)
+
+Entwicklungsbranch · Bedient ein Agent eine freigegebene Mac-App, gilt die Freigabe am Rechner nur für das Fenster, das beim Erlauben zu sehen war. Unter Linux wird ein ausgetauschtes Fenster nicht erkannt. [Code](../../apps/server/src/desktop-control-native.ts) · [Prüfung](../../apps/server/test/desktop-control-native.test.ts) · [Test auf macOS](../../apps/server/test/desktop-control-mac.test.ts)
+
 Werkzeuge über Agenten und MCP verwenden. Änderungen vorab ansehen, Aktionen erlauben oder ablehnen und Entscheidungen im Verlauf prüfen.
 
 Einstieg und Belege · [tools](../../packages/brain/src/tools) · [mcp.spec.ts](../../apps/web/e2e/mcp.spec.ts) · [mcp-rights.spec.ts](../../apps/web/e2e/mcp-rights.spec.ts) · [private-actions.spec.ts](../../apps/web/e2e/private-actions.spec.ts) · [agent-button.spec.ts](../../apps/web/e2e/agent-button.spec.ts)
@@ -360,7 +364,7 @@ Tickets · [#598](https://github.com/elija-7580/Based/issues/598) · [#599](http
 
 Entwicklungsbranch · Sperre und Fehlversuche mit anschließendem Erfolg haben getrennte Regeln. Testuhr, getrennte Bereiche, Wiederholung, SQLite-Neustart, Rollenentzug und Ausfall der Auswertung wurden geprüft. [Code](../../apps/server/src/security-notifications.ts) · [Prüfung](../../apps/server/test/audit.test.ts)
 
-Entwicklungsbranch · Im geöffneten Serverprotokoll sehen Berechtigte bestätigte Sperren, wiederholte Ablehnungen und Fehlanmeldungen mit anschließendem Erfolg. Bei erteilter Berechtigung meldet ein offener Hintergrundtab neue dringende Ereignisse. [Meldungstest](../../apps/web/src/shell/securityAlerts.test.ts) Die Anzeige aktualisiert sich alle 45 Sekunden. [Code](../../apps/server/src/security-notifications.ts) · [Prüfung](../../apps/server/test/audit.test.ts)
+Entwicklungsbranch · Im geöffneten Serverprotokoll sehen Berechtigte bestätigte Sperren, wiederholte Ablehnungen und Fehlanmeldungen mit anschließendem Erfolg. Bei erteilter Berechtigung meldet ein offener Hintergrundtab neue dringende Ereignisse. [Meldungstest](../../apps/web/src/shell/securityAlerts.test.ts) Die Anzeige aktualisiert sich alle 45 Sekunden und behält bei einem kurzen Ausfall den letzten Stand. Was während eines Ausfalls unter drei Minuten dazukommt, wird danach gemeldet. Nach einer längeren Lücke beginnt die App still und ohne Rückstau. Bei geschlossener App kommt keine Meldung. [Code](../../apps/server/src/security-notifications.ts) · [Prüfung](../../apps/server/test/audit.test.ts)
 
 Zugänge über Tresore verwenden, App-Passwörter verwalten und Ereignisse im Aktivitätsprotokoll nachsehen.
 

@@ -43,7 +43,7 @@ Example tool inputs
 
 Inspection returns only allowed, unambiguous button names. The configured app identifiers are available to the model in the tool schema. Calls and responses can appear in the run transcript and reach the selected model. A helper receives the local request as a JSON argument. Do not put secrets in the configuration.
 
-The helpers examine at most 512 elements and allow about 12 seconds for an interaction. A changed foreground app, modal dialog, unavailable control or ambiguous button can prevent a press. There is no screen capture, text entry, window launch, clipboard access or undo. A successful response means the accessibility API accepted the action. Verify the app's state before repeating any uncertain operation.
+The helpers examine at most 512 elements and allow about 12 seconds for an interaction. A changed foreground app, modal dialog, unavailable control or ambiguous button can prevent a press. On macOS, the local approval also ends when the app opens, closes or replaces a window afterwards. Based compares window numbers only and reads no titles or contents for this. On Linux, the single active window is resolved when the helper acts, so a replaced window is not detected. There is no screen capture, text entry, window launch, clipboard access or undo. A successful response means the accessibility API accepted the action. Verify the app's state before repeating any uncertain operation.
 
 To turn off access, stop the server, unset `BASED_DESKTOP_APPS` and restart. On macOS, remove unused system permissions as well.
 
@@ -64,3 +64,7 @@ BASED_DESKTOP_SESSION_TEST=1 pnpm --filter @based/server exec vitest run test/de
 ```
 
 The test creates a fresh home directory, private D-Bus session and authenticated Xvfb display with TCP disabled. The GTK test callback operates only on its own confirmation dialog. The test checks denial, inspection of a single approved label and one AT-SPI press recorded by the counter. If the host cannot create the private session, the test fails before attempting any desktop interaction. It does not connect to an existing desktop or exercise macOS.
+
+### macOS integration test
+
+The [desktop-control workflow](../.github/workflows/desktop-control.yml) runs `test/desktop-control-mac.test.ts` on a disposable GitHub runner when the native helpers change. It builds a small counter app, answers the real Based prompt and checks denial, inspection, one press per approval and a window replaced after the approval. The test clicks in the signed-in session, so it stops before the first click on any machine that GitHub does not host, including self-hosted runners. It presses buttons only in the prompt process it started and only below the question of that run. Do not enable it on a Mac someone is using.

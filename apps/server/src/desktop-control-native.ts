@@ -8,7 +8,23 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 
-export const macConfirm = String.raw`
+// Numbers of the normal windows a process has on screen, without their titles or contents. Accessibility
+// offers no lasting identity, so a closed window could otherwise pass its approval on to the next one (#847).
+const macWindows = String.raw`
+function windows(pid) {
+  ObjC.import("CoreGraphics");
+  var list = ObjC.castRefToObject($.CGWindowListCopyWindowInfo(17, 0)), ids = [];
+  for (var i = 0; i < Number(list.count); i++) {
+    var info = list.objectAtIndex(i);
+    if (ObjC.unwrap(info.objectForKey("kCGWindowOwnerPID")) === pid && ObjC.unwrap(info.objectForKey("kCGWindowLayer")) === 0)
+      ids.push(ObjC.unwrap(info.objectForKey("kCGWindowNumber")));
+  }
+  if (!ids.length) throw Error("no window");
+  return ids.sort(function (a, b) { return a - b; }).join();
+}
+`;
+
+export const macConfirm = macWindows + String.raw`
 function run(argv) {
   var dialog = Application.currentApplication();
   dialog.includeStandardAdditions = true;
@@ -17,18 +33,18 @@ function run(argv) {
     ObjC.import("AppKit");
     var front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
     if (ObjC.unwrap(front.bundleIdentifier) !== request.app) return "no";
-    var pid = front.processIdentifier;
+    var target = front.processIdentifier + ":" + windows(front.processIdentifier);
     var answer = dialog.displayDialog(request.message, {
       withTitle: "Based · Desktop access", buttons: ["Deny", "Allow once"],
       defaultButton: "Deny", cancelButton: "Deny", givingUpAfter: 45
     });
-    if (!answer.gaveUp && answer.buttonReturned === "Allow once") return String(pid);
+    if (!answer.gaveUp && answer.buttonReturned === "Allow once") return target;
   } catch (_) {}
   return "no";
 }
 `;
 
-export const macControl = String.raw`
+export const macControl = macWindows + String.raw`
 function run(argv) {
   ObjC.import("AppKit");
   var request = JSON.parse(argv[0]);
@@ -51,6 +67,7 @@ function run(argv) {
     if (target.windows.length !== 1) throw Error("ambiguous window");
     var window = target.windows[0];
     if (window.subrole() !== "AXStandardWindow" || window.sheets.length) throw Error("modal");
+    if (windows(pid) !== request.windows) throw Error("changed window");
     return window;
   }
   function label(node) {
@@ -166,6 +183,14 @@ export interface DesktopAdapter {
   control(request: { app: string; buttons: string[]; press?: string }, signal?: AbortSignal): Promise<string>;
 }
 
+interface MacTarget { pid: number; windows: string }
+
+/** What the local prompt was shown for, e.g. "41:7". Anything else is no approval. */
+export function macTarget(answer: string): MacTarget | undefined {
+  const match = /^([1-9]\d{0,9}):(\d+(?:,\d+)*)$/.exec(answer);
+  return match ? { pid: Number(match[1]), windows: match[2]! } : undefined;
+}
+
 export function localDesktop(): DesktopAdapter | undefined {
   const platform = process.platform;
   if (platform !== "darwin" && platform !== "linux") return;
@@ -185,16 +210,16 @@ export function localDesktop(): DesktopAdapter | undefined {
     });
     return result.stdout.trim();
   };
-  // This stays inside the adapter. Neither the agent nor the caller supplies the PID.
-  let approved: { app: string; pid: number } | undefined;
+  // This stays inside the adapter. Neither the agent nor the caller supplies the process or window.
+  let approved: (MacTarget & { app: string }) | undefined;
   return {
     platform,
     confirm: async (message, signal, app) => {
       approved = undefined;
       if (platform !== "darwin") return await exec(true, message, signal) === "yes";
-      const pid = Number(await exec(true, { message, app }, signal));
-      if (!Number.isSafeInteger(pid) || pid <= 0) return false;
-      approved = { app, pid };
+      const target = macTarget(await exec(true, { message, app }, signal));
+      if (!target) return false;
+      approved = { app, ...target };
       return true;
     },
     control: async (request, signal) => {
@@ -202,7 +227,7 @@ export function localDesktop(): DesktopAdapter | undefined {
       const target = approved;
       approved = undefined;
       if (!target || target.app !== request.app) throw Error("No matching desktop approval");
-      return exec(false, { ...request, pid: target.pid }, signal);
+      return exec(false, { ...request, pid: target.pid, windows: target.windows }, signal);
     },
   };
 }

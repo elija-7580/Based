@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+#
+# Lokale App-Steuerung (docs/desktop-control.md) auf einem echten macOS prüfen: Based fragt, eine Test-App wird bedient,
+# ein ausgetauschtes Fenster beendet die Freigabe (#847). Der Test klickt in der angemeldeten Sitzung, deshalb nur auf
+# einem Wegwerf-Rechner von GitHub und nur in der Frage, die er selbst ausgelöst hat. Auf jedem anderen Rechner,
+# auch einem selbst betriebenen Runner, scheitert er vor dem ersten Klick.
+name: desktop-control
+
+on:
+  pull_request:
+    paths:
+      - "apps/server/src/desktop-control-native.ts"
+      - "apps/server/test/desktop-control-mac.test.ts"
+      - ".github/workflows/desktop-control.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-control-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: Freigabe am macOS-Fenster
+    # Intel: auf Apple Silicon bekommen Läufe immer wieder keinen Rechner (siehe desktop.yml).
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        timeout-minutes: 10
+      - name: Test-App bedienen
+        timeout-minutes: 5
+        env: { BASED_DESKTOP_SESSION_TEST: "1" }
+        run: pnpm --filter @based/server exec vitest run test/desktop-control-mac.test.ts

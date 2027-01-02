@@ -169,10 +169,12 @@ const KIND: Record<string, string> = { owner: "Owner", admin: "Admin", member: "
 /** Wer es war: „mara@example.org · Admin“. Der Server und das Server-Token nennen sich selbst. */
 export const activityActor = (e: ActivityEntry): string => (KIND[e.actor.kind] ? `${e.actor.label} · ${KIND[e.actor.kind]}` : e.actor.label);
 
+/** Mehrere Anfragen desselben Auftrags. `runID` nur, wenn der Server den Lauf für dieses Konto freigibt. */
+export interface NoticeDetail { id: string; blocked: boolean; label: string; first: number; last: number; count: number; runID?: string }
 export interface NoticeSummary {
   signIns: number; refusals: number; locks: number; partial: boolean;
   urgent: string[];
-  details: { id: string; blocked: boolean; label: string; first: number; last: number; count: number }[];
+  details: NoticeDetail[];
 }
 export async function readNotices(server: SyncConfig): Promise<NoticeSummary | undefined> {
   const response = await call(server.url, "/audit/v1/notices", { token: server.token });
@@ -181,7 +183,7 @@ export async function readNotices(server: SyncConfig): Promise<NoticeSummary | u
   const data: unknown = await response.json();
   if (!isRecord(data) || !Array.isArray(data.notices) || !["ok", "partial"].includes(String(data.status))) return undefined;
   const signIns = new Set<string>(), refusals = new Set<string>(), locks = new Set<string>();
-  const urgent = new Set<string>(), details = new Map<string, NoticeSummary["details"][number]>();
+  const urgent = new Set<string>(), details = new Map<string, NoticeDetail>();
   for (const n of data.notices) {
     if (!isRecord(n) || !text(n.id)) continue;
     const id = String(n.id);
@@ -191,7 +193,8 @@ export async function readNotices(server: SyncConfig): Promise<NoticeSummary | u
     if ((n.rule === "repeated_denial" || n.rule === "repeated_policy_block") && typeof n.tool === "string" && /^[a-z_]{1,48}$/.test(n.tool)
       && typeof n.first === "number" && typeof n.last === "number" && typeof n.count === "number" && n.count >= 2
       && n.first >= 0 && n.first <= n.last && n.last <= 8.64e15) {
-      details.set(id, { id, blocked: n.rule === "repeated_policy_block", label: n.tool.replaceAll("_", " "), first: n.first, last: n.last, count: n.count });
+      details.set(id, { id, blocked: n.rule === "repeated_policy_block", label: n.tool.replaceAll("_", " "), first: n.first, last: n.last, count: n.count,
+        ...(typeof n.runID === "string" && /^[A-Za-z0-9-]{1,64}$/.test(n.runID) ? { runID: n.runID } : {}) });
     }
     if (n.rule === "repeated_denial") refusals.add(String(n.id));
   }

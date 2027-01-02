@@ -756,11 +756,23 @@ Bei Ausfall der Auswertung bleiben Anmeldung und Werkzeugentscheidungen unverän
   Menschliche Ablehnungen und bestätigte Regelsperren des Serveragenten bilden getrennte Gruppen.
   Gespeichert wird ein Fingerabdruck der Anfragekennung mit Lauf und Werkzeug, ohne Eingabe oder Ergebnis.
   Mehrfache Zustellung derselben Kennung zählt einmal. Alte Zeilen ohne Fingerabdruck lassen sich nur
-  anhand ihrer Protokollnummer unterscheiden. Ohne bestätigten Zusammenhang bleiben Unteraufträge getrennt.
+  anhand ihrer Protokollnummer unterscheiden.
+- **Unteraufträge.** Sie zählen zum obersten Lauf, wenn der Speicher denselben Auftrag belegt (Teil eines Squads,
+  gleiche Aufgabe oder Aufgabenzeile), Projekt und Gerät übereinstimmen, dieselben Konten beide Läufe beauftragt
+  haben, beide mit Texten derselben Konten arbeiten und beide heute noch ausführen dürfen. Ist ein Lauf gesperrt,
+  bleiben sie getrennt, auch wenn es beide sind: Zwei Sperren belegen keinen gemeinsamen Auftrag. Frühere Rechte hält das Protokoll nicht fest. Ein übergeordneter
+  Lauf allein genügt nicht: Nachfragen, Chats und Anfragen von außen bleiben eigene Aufträge.
+- **Link zum Lauf.** `runID` steht nur dabei, solange der Lauf im Workspace vorhanden ist. Lesen dürfen ihn Besitzer
+  und Admins, auch wenn er selbst nichts mehr ausführen darf. Beim Klick fragt die App die Hinweise neu ab und öffnet
+  nur, wenn Server, Anmeldung, Hinweis und Lauf unverändert sind. Nach einer gescheiterten oder unvollständigen
+  Abfrage fehlt der Link bis zur nächsten vollständigen. Er startet oder erlaubt nichts.
 
 Die Auswertung erzeugt keine Workspace-Records. Das offene Protokoll fragt alle 45 Sekunden neu ab.
 Bei aktivierten Desktop-Hinweisen und erteilter Systemberechtigung prüft ein Hintergrundfenster alle
 40 Sekunden auf neue dringende Anmeldehinweise. Die erste Abfrage nach dem Verbinden bleibt still.
+Scheitert eine Abfrage, gilt der letzte Stand weiter, solange die letzte gute Abfrage keine drei Minuten her ist. Was
+in dieser Zeit dazukommt, wird danach gemeldet. Ab drei Minuten, auch nach dem Aufwachen des Rechners, beginnt die App
+neu und still, ohne Rückstau. Abmelden, entzogene Rechte, Serverwechsel und fehlendes Netz verwerfen den Stand sofort.
 Ein gemeinsamer Browser-Speicher hält für höchstens 48 Stunden bis zu 2.048 opake Hinweiskennungen vor.
 Ohne Web Locks und lokalen Speicher bleibt die Anzeige auf das Protokoll beschränkt. Vor dem Anzeigen
 und Öffnen fragt die App die aktuelle Berechtigung erneut ab.

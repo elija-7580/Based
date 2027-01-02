@@ -15,6 +15,7 @@ import { openNodeDatabase } from "@based/sync/node";
 import { ASSET_CHUNK_LIMIT, ASSET_HASH, AssetError, AssetStore, assetHashesIn, parseRange, referencedAssets } from "./assets.js";
 import { Collab, YStateStore } from "./collab.js";
 import { createLogger, type Logger } from "./log.js";
+import { noticeRuns } from "./notice-runs.js";
 import { NOBODY, RunAccess, runRights, type RunRights } from "./run-access.js";
 import { RunOwners } from "./run-owners.js";
 import { OnceRequests } from "./once.js";
@@ -1032,8 +1033,7 @@ export function createApp(opts: AppOptions): App {
       manage: () => mainOnly(caller),
       // Frühere Einträge enthalten nur eine Adresse. Nach einer Neuzuweisung wäre die Zuordnung unklar.
       failedAccount: entry => entry.target?.id,
-      rootRun: () => undefined,
-      canReadRun: () => false,
+      ...noticeRuns(sync.store, runAccess),
     }, (opts.nowMillis ?? Date.now)());
     return { status: result.status === "forbidden" ? 403 : result.status === "unavailable" ? 503 : 200,
       json: result, headers: { "Cache-Control": "no-store" } };

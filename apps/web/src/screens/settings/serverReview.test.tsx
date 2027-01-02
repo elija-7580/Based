@@ -151,3 +151,60 @@ it("groups repeated notices once and clears them on losing access", async () => 
   await settle();
   expect(ui.text()).not.toContain("Successful sign-in");
 });
+
+const declined = (values: object = {}) => ({ id: "d1", rule: "repeated_denial", first: 1000, last: 2000, count: 3, tool: "create_page", ...values });
+const noticesOnly = () => {
+  h.activity.mockResolvedValue({ state: "ok", entries: [], more: false });
+  h.retention.mockResolvedValue(undefined);
+};
+
+it("#855: opens the run of a notice, and offers nothing where the server names none", async () => {
+  noticesOnly();
+  const navigate = vi.fn();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ status: "ok", notices: [
+    declined({ runID: "run-1" }), declined({ id: "d2", tool: "send_mail", rule: "repeated_policy_block" }),
+  ] })));
+  ui = mount(<ActivityLogSection {...props} navigate={navigate} />);
+  await settle();
+  expect(ui.text()).toContain("create page · 3 requests declined");
+  expect(ui.text()).toContain("send mail · 3 requests blocked by rules");
+  expect(ui.button("Open run: send mail")).toBeUndefined();
+  ui.press("Open run: create page");
+  await settle();
+  expect(navigate.mock.calls).toEqual([[{ name: "agent", id: "run-1" }]]);
+});
+
+it("#854: shows notices while entries are still loading and after they failed to load", async () => {
+  const loading = later<unknown>();
+  h.activity.mockReturnValue(loading.promise);
+  h.retention.mockResolvedValue(undefined);
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ status: "ok", notices: [declined()] })));
+  ui = mount(<ActivityLogSection {...props} />);
+  await settle();
+  expect(ui.text()).toContain("create page · 3 requests declined");
+  loading.reject(new Error("Could not load the activity log."));
+  await settle();
+  expect(ui.text()).toContain("Could not load the activity log.");
+  expect(ui.text()).toContain("create page · 3 requests declined");
+});
+
+it("#854: keeps known notices through a failed check and removes them when access ends", async () => {
+  noticesOnly();
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(Response.json({ status: "ok", notices: [declined({ runID: "run-1" })] }))
+    .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({}, { status: 403 })));
+  ui = mount(<ActivityLogSection {...props} />);
+  await settle();
+  expect(ui.text()).not.toContain("could not be checked");
+  expect(ui.button("Open run: create page")).toBeDefined();
+  window.dispatchEvent(new Event("online"));
+  await settle();
+  expect(ui.text()).toContain("create page · 3 requests declined");
+  expect(ui.text()).toContain("Some recent activity could not be checked.");
+  expect(ui.button("Open run: create page")).toBeUndefined();
+  window.dispatchEvent(new Event("online"));
+  await settle();
+  expect(ui.text()).not.toContain("create page");
+  expect(ui.button("Open run: create page")).toBeUndefined();
+});

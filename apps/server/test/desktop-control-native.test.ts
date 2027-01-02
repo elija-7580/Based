@@ -4,18 +4,41 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { expect, it, vi } from "vitest";
-import { linuxConfirm, linuxControl, macConfirm, macControl } from "../src/desktop-control-native.js";
+import { linuxConfirm, linuxControl, macConfirm, macControl, macTarget } from "../src/desktop-control-native.js";
 
 // Exercise the literal helper programs with fixture accessibility trees. No real desktop,
 // user prompts, installed app or accessibility entitlement needed in CI.
 const app = "com.example.Counter";
 const press = { app, buttons: ["Add"], press: "Add" };
 
+interface ScreenWindow { pid: number; layer: number; id: number }
+
+/** The bridge calls both Mac programs share, over a list of windows the test may change. */
+function macBridge(screen: () => ScreenWindow[], frontmostApplication: object) {
+  const info = (window: ScreenWindow) => ({ objectForKey: (key: string) => {
+    if (key === "kCGWindowOwnerPID") return window.pid;
+    if (key === "kCGWindowLayer") return window.layer;
+    if (key === "kCGWindowNumber") return window.id;
+    throw new Error(`reads ${key}`); // neither titles nor contents
+  } });
+  return {
+    ObjC: { import() {}, unwrap: (value: unknown) => value, castRefToObject: (value: unknown) => value },
+    $: {
+      NSWorkspace: { sharedWorkspace: { frontmostApplication } },
+      CGWindowListCopyWindowInfo: (options: number, relativeTo: number) => {
+        expect([options, relativeTo]).toEqual([17, 0]);
+        const list = screen();
+        return { count: list.length, objectAtIndex: (index: number) => info(list[index]!) };
+      },
+    },
+  };
+}
+
 it("the JXA prompt denies by default, on timeout and on cancellation", () => {
   const displayDialog = vi.fn();
+  let screen: ScreenWindow[] = [{ pid: 41, layer: 0, id: 7 }];
   const ask = () => runInNewContext(macConfirm + "\nrun(argv)", {
-    ObjC: { import() {}, unwrap: (value: string) => value },
-    $: { NSWorkspace: { sharedWorkspace: { frontmostApplication: { bundleIdentifier: app, processIdentifier: 41 } } } },
+    ...macBridge(() => screen, { bundleIdentifier: app, processIdentifier: 41 }),
     Application: { currentApplication: () => ({ displayDialog }) }, argv: [JSON.stringify({ app, message: "Allow?" })],
   });
   displayDialog.mockReturnValueOnce({ buttonReturned: "Deny" });
@@ -26,7 +49,22 @@ it("the JXA prompt denies by default, on timeout and on cancellation", () => {
   displayDialog.mockImplementationOnce(() => { throw new Error("cancel"); });
   expect(ask()).toBe("no");
   displayDialog.mockReturnValueOnce({ buttonReturned: "Allow once" });
-  expect(ask()).toBe("41");
+  expect(ask()).toBe("41:7");
+  // Only the app's own normal windows count, in an order that does not depend on which one is in front.
+  screen = [{ pid: 41, layer: 0, id: 12 }, { pid: 42, layer: 0, id: 8 }, { pid: 41, layer: 25, id: 9 }, { pid: 41, layer: 0, id: 7 }];
+  displayDialog.mockReturnValueOnce({ buttonReturned: "Allow once" });
+  expect(ask()).toBe("41:7,12");
+  // Without a window there is nothing to approve, so the prompt does not even appear.
+  displayDialog.mockClear();
+  screen = [{ pid: 42, layer: 0, id: 8 }];
+  expect(ask()).toBe("no");
+  expect(displayDialog).not.toHaveBeenCalled();
+});
+
+it("only a process with its windows counts as a local approval", () => {
+  expect(macTarget("41:7")).toEqual({ pid: 41, windows: "7" });
+  expect(macTarget("41:7,12")).toEqual({ pid: 41, windows: "7,12" });
+  for (const answer of ["no", "", "41", "41:", "0:7", ":7", "41:7,", "41:7\n42:8", "yes"]) expect(macTarget(answer)).toBeUndefined();
 });
 
 it("the JXA helper checks foreground identity, ambiguity, active controls, and modal state", () => {
@@ -38,9 +76,9 @@ it("the JXA helper checks foreground identity, ambiguity, active controls, and m
   const frontmost = vi.fn(() => true);
   const target = { unixId: () => 41, bundleIdentifier: () => app, frontmost, windows: [window] };
   const frontmostApplication = { bundleIdentifier: app, processIdentifier: 41, bundleURL: { path: "/Applications/Counter.app" } };
+  const screen = vi.fn((): ScreenWindow[] => [{ pid: 41, layer: 0, id: 7 }, { pid: 42, layer: 0, id: 8 }, { pid: 41, layer: 25, id: 9 }]);
   const invoke = (request: object) => runInNewContext(macControl + "\nrun(argv)", {
-    ObjC: { import() {}, unwrap: (value: string) => value }, argv: [JSON.stringify({ pid: 41, ...request })],
-    $: { NSWorkspace: { sharedWorkspace: { frontmostApplication } } },
+    ...macBridge(screen, frontmostApplication), argv: [JSON.stringify({ pid: 41, windows: "7", ...request })],
     Application: () => ({ applicationProcesses: { whose: () => () => [target] } }),
   });
   expect(JSON.parse(invoke({ app, buttons: ["Add"] }))).toEqual(["Add"]);
@@ -51,6 +89,16 @@ it("the JXA helper checks foreground identity, ambiguity, active controls, and m
   target.windows.push({ ...window });
   expect(() => invoke(press)).toThrow("ambiguous window");
   target.windows.pop();
+  // Same process, same title, same button: a window opened after the approval is still a different one (#847).
+  screen.mockReturnValueOnce([{ pid: 41, layer: 0, id: 10 }]);
+  expect(() => invoke(press)).toThrow("changed window");
+  screen.mockReturnValueOnce([]);
+  expect(() => invoke(press)).toThrow("no window");
+  // Replaced between the search for the button and the press.
+  const before = [{ pid: 41, layer: 0, id: 7 }];
+  screen.mockReturnValueOnce(before).mockReturnValueOnce(before).mockReturnValueOnce([{ pid: 41, layer: 0, id: 10 }]);
+  expect(() => invoke(press)).toThrow("changed window");
+  expect(() => invoke({ ...press, windows: undefined })).toThrow("changed window");
   expect(perform).toHaveBeenCalledOnce();
   children.push(button);
   expect(() => invoke(press)).toThrow();
