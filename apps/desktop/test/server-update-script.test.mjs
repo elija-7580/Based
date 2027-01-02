@@ -52,7 +52,7 @@ async function server(t, env = {}) {
   r.script("sleep", "exit 0");
   r.script("chown", "exit 0");
   r.script("curl", `case "$*" in */mcp*) printf 401 ;; *) echo '{"ok":true}' ;; esac`);
-  r.script("sqlite3", `case "$*" in *.backup*) to=\${!#}; cp "\$2" "\$(echo "\$to" | cut -d\\' -f2)" ;; *quick_check*) echo ok ;; *server_boots*) echo 11111111-2222-4333-8444-555555555555 ;; *) echo 1 ;; esac`);
+  r.script("sqlite3", `case "$*" in *.backup*) to=\${!#}; cp "$2" "$(echo "$to" | cut -d\\' -f2)" ;; *quick_check*) echo ok ;; *server_boots*) echo 11111111-2222-4333-8444-555555555555 ;; *) echo 1 ;; esac`);
   const finish = async () => {
     for (let i = 0; i < 150; i++) {
       const { server: s } = await run("server-update-status");

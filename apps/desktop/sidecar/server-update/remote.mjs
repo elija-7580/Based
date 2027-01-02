@@ -3,6 +3,7 @@
 //
 // Ein Auftrag an den Server über ssh. Der Befehl ist immer derselbe Text; Ordner, Commit und Prüfsummen gehen als Datei
 // in einem tar über stdin mit und werden dort noch einmal geprüft (job.sh). So setzt niemand etwas in eine Shell ein.
+/* global __SERVER_UPDATE_JOB__ */
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { UpdateProblem } from "./config.mjs";
