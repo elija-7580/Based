@@ -28,6 +28,7 @@ export * from "./agents/index.js";
 export * from "./agents/briefing.js";
 export * from "./agents/brief.js";
 export * from "./agents/runBrief.js";
+export * from "./agents/teamBrief.js";
 export * from "./agents/withheld.js";
 export * from "./agents/namedSources.js";
 export { fromOpen, shownView } from "./agents/openView.js";
