@@ -195,6 +195,26 @@ export async function quiet(page: Page, ms = 400, max = 5000) {
   }), [ms, max] as const);
 }
 
+/**
+ * Warten, bis keine Animation und kein Übergang mehr läuft und dieser Stand auch gezeichnet ist: zwei Bilder ohne laufende
+ * Animation, höchstens `max`. Der Zustand allein reicht nicht. Kommt unter Last kein neues Bild, meldet WebKit eine
+ * Animation nach der Uhr schon als beendet, während `getComputedStyle` noch die Deckkraft vom letzten Bild liefert; axe maß
+ * dann halb eingeblendete Schrift (Quick Find, Kontrast 3,4 statt über 4,5).
+ */
+export async function still(page: Page, max = 5000) {
+  const running = await page.evaluate(async (max) => {
+    const until = performance.now() + max;
+    for (let calm = 0; calm < 2;) {
+      await new Promise<void>((done) => requestAnimationFrame(() => done()));
+      const now = document.getAnimations().filter((a) => a.playState === "running");
+      calm = now.length > 0 ? 0 : calm + 1;
+      if (now.length > 0 && performance.now() > until) return now.map((a) => (a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty ?? a.id);
+    }
+    return [];
+  }, max);
+  expect(running, "laufende Animationen").toEqual([]);
+}
+
 /** Nach einer neuen Fenstergröße: zwei Bilder (Größe ist angekommen, Beobachter haben gemeldet), dann `ms` Ruhe, höchstens `max`. */
 export async function resized(page: Page, ms = 80, max = 500) {
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));

@@ -5,6 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import { areaMore } from "./area-more.js";
 import { installMailFake, SIGNATURE_HTML, SIGNATURE_LOGO, type MailFakeControl, type MailFakeOptions } from "./mail-fake.js";
+import { still } from "./crawl-tools.js";
 
 // Bereich „Mail“ (Elija 11.12.2026): Posteingang lesen, Unterhaltung öffnen, antworten, archivieren – mit Maus und
 // Tastatur. Aufbau seit dem Redesign: Kopf mit Reitern statt Ordnerspalte, eine Zeile je Unterhaltung mit
@@ -1726,8 +1727,8 @@ for (const theme of ["light", "dark"] as const) {
     const scan = async (name: string) => {
       await page.mouse.move(1, 1);
       await expect(page.locator(".nf-tip")).toHaveCount(0);
-      await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
       await page.waitForTimeout(100);
+      await still(page);
       // Der Rahmen der HTML-Mail führt keine Skripte aus, axe käme dort nie zurück: er ist fremder Inhalt und bleibt außen vor.
       const res = await new AxeBuilder({ page }).include("[data-testid=mail-screen]").exclude("[data-testid=mail-frame]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
       return res.violations.flatMap((v) => v.nodes.map((n) => `${name}: ${v.id} – ${n.target.join(" ")} – ${n.failureSummary?.split("\n").slice(1, 2).join(" ").trim() ?? ""}`));
@@ -1894,7 +1895,7 @@ for (const theme of ["light", "dark"] as const) test(`Formatierter Text: Leiste,
   await expect(page.getByRole("tooltip")).toHaveCount(0);
   // Listenpunkte sind zu sehen (der Reset der App nimmt sie Listen sonst weg).
   expect(await rich.locator("ul").evaluate((el) => getComputedStyle(el).listStyleType)).toBe("disc");
-  await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
+  await still(page);
   const axe = await new AxeBuilder({ page }).include("[data-testid=mail-composer]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id} – ${n.target.join(" ")}`))).toEqual([]);
   if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
