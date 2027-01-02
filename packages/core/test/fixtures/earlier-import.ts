@@ -32,7 +32,7 @@ export function earlierImport(format: "html" | "markdown", rows: EarlierRow[], c
   rows.forEach((r, i) => {
     const id = r.id ?? (inside ? derivedID(db, "row", String(i)) : random(10 + i));
     b.append("page", "d:" + db, { id, text: r.title, values: { [bed]: (columnType === "select" ? { select: { _0: option(r.bed) } } : { text: { _0: r.bed } }) as unknown as PropertyValue } });
-    if (r.body !== undefined) { b.append("text", "b:" + id, { id: derivedID(id, "md-block", "0"), text: r.body }); b.markComplete("b:" + id); }
+    if (r.body !== undefined) { b.append("text", "b:" + id, { id: inside ? derivedID(id, "block", "1") : derivedID(id, "md-block", "0"), text: r.body }); b.markComplete("b:" + id); }
   });
   b.markComplete("d:" + db);
   commitImport(store, b);

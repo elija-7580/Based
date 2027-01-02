@@ -7,6 +7,7 @@
 // optionale Zusatzfelder (docs/data-format.md). Fehlen sie, bleibt im Zweifel die Fassung in Based.
 import { canonicalEqual, canonicalStringify } from "../json.js";
 import type { Block, Database, DatabaseView, PropertySchema, PropertyValue } from "../model/records.js";
+import { plainText } from "../richtext.js";
 import { keyBetween } from "../sortkeys.js";
 import { convertValue } from "../store/conversion.js";
 import { forgetProperty, uniquePropertyName } from "../store/database-ops.js";
@@ -361,6 +362,20 @@ function adoptRenumbered(store: WorkspaceStore, tx: Tx, builder: ImportBuilder, 
   }
 }
 
+/** Zeile und ihr ganzer Inhalt stehen so da, wie ein Import sie schrieb. */
+const unchangedInside = (store: WorkspaceStore, id: string): boolean => [id, ...store.descendants(id)].every((x) => { const b = store.blocks.get(x); return b === undefined || (importFingerprint(b) !== undefined && !blockChanged(b)); });
+
+/**
+ * Spalten von `copy`, die in Based entstanden oder geändert sind oder deren Werte bleiben (`used`), an der Datenbank, in der
+ * die Kopie aufgeht. Ohne Merkfelder (`was`) gilt jede Spalte, die es dort nicht gibt, als eigene.
+ */
+function withOwnColumns(target: Database, copy: Database, was: PropertySchema[] | undefined, used: ReadonlySet<string>): PropertySchema[] {
+  const has = (id: string) => target.properties.some((p) => p.id === id);
+  const own = copy.properties.filter((p) => p.type !== "title" && (!has(p.id) && (was === undefined || used.has(p.id)) || was !== undefined && !same(p, was.find((x) => x.id === p.id))));
+  const clean = (id: string) => same(target.properties.find((p) => p.id === id), importedSchema(target)?.properties.find((p) => p.id === id));
+  return [...target.properties.map((p) => (clean(p.id) ? own.find((x) => x.id === p.id) ?? p : p)), ...own.filter((p) => !has(p.id))];
+}
+
 function adopt(store: WorkspaceStore, tx: Tx, builder: ImportBuilder, stays: (b: Block) => boolean, old: Database, next: Database,
   match: (p: PropertySchema, was: PropertySchema, x: PropertySchema) => boolean) {
   const from = old.id, base = importedSchema(old), ids = new Map<string, string>();
@@ -393,7 +408,12 @@ function adopt(store: WorkspaceStore, tx: Tx, builder: ImportBuilder, stays: (b:
     ids.set(from, next.id);
     const moved = { ...renumber(old, ids), blockID: next.blockID, title: old.title, id: next.id };
     tx.remove(keyOf("database", from));
-    if (next.blockID === old.blockID || !store.databases.has(next.id)) tx.put({ kind: "database", data: moved });
+    const target = store.databases.get(next.id);
+    if (next.blockID === old.blockID || !target) tx.put({ kind: "database", data: moved });
+    else {
+      const used = new Set(store.children("d:" + from).flatMap((id) => { const r = store.blocks.get(id); return r && stays(r) ? Object.keys(r.values ?? {}).map((k) => ids.get(k) ?? k) : []; }));
+      tx.put({ kind: "database", data: { ...target, properties: withOwnColumns(target, moved, base && renumber(base.properties, ids), used) } });
+    }
   }
   // Relationen und Rollups anderer Datenbanken
   for (const d of [...store.databases.values()]) {
@@ -411,11 +431,15 @@ function adopt(store: WorkspaceStore, tx: Tx, builder: ImportBuilder, stays: (b:
     tx.put({ kind: "view", data: rewriteView(v, { ...renumber(v, ids), id: v.id }) });
     if (from !== next.id && store.blocks.get(v.blockID)?.props?.databaseID === from) rewriteBlock(v.blockID, (x) => { x.props = { ...x.props, databaseID: next.id }; });
   }
+  // Die Tabelle war eine Kopie einer anderen Datenbank und zeigt jetzt diese selbst: unveränderte Zeilen stehen dort schon.
+  const originals = new Set(from === next.id || next.blockID === old.blockID ? [] : builder.blocks.filter((b) => b.parent === "d:" + next.id).map((b) => plainText(b.text)));
   for (const id of [...store.children("d:" + from)]) {
     const row = store.blocks.get(id);
     if (!row || (builder.contains(id) && !stays(row))) continue; // schreibt der Import gleich neu
+    const copied = !stays(row) && originals.has(plainText(row.text)) && unchangedInside(store, id);
     rewriteBlock(id, (x) => {
       x.parent = "d:" + next.id;
+      if (copied) x.trashedAt ??= store.now();
       if (!x.values) return;
       x.values = Object.fromEntries(Object.entries(x.values).map(([pid, v]) => {
         const p = payload(v), map = options.get(pid);
@@ -437,6 +461,24 @@ export interface DatabaseReimport {
   convertRows(written: readonly string[]): void;
   changed: KeptCount;
   added: KeptCount;
+}
+
+interface JoinedCopy { copy: Database; original: Database }
+
+/** Datenbanken in Based, deren Tabelle in diesem Import eine andere, schon vorhandene oder mitgelieferte zeigt. */
+export function joinedCopies(store: WorkspaceStore, builder: ImportBuilder): JoinedCopy[] {
+  return builder.blocks.flatMap((b) => {
+    const from = isDatabaseContainer(b) ? store.blocks.get(b.id)?.props?.databaseID : undefined, next = builder.database(b.props?.databaseID ?? "");
+    const copy = from === undefined ? undefined : store.databases.get(from);
+    return copy && next && next.id !== from && next.blockID !== b.id && copy.blockID === b.id && builder.database(copy.id) === undefined ? [{ copy, original: next }] : [];
+  });
+}
+
+/** Hinweis im Bericht; eigene Namen gehen dabei im Namen des Originals auf und werden deshalb genannt. */
+export function joinedText(copies: readonly JoinedCopy[]): string {
+  const one = copies.length === 1, renamed = copies.filter(({ copy, original }) => !same((importedSchema(copy) ?? original).title, copy.title)).map(({ copy }) => `“${plainText(copy.title)}”`);
+  return `${copies.length} ${one ? "table was a copy of another database and now shows" : "tables were copies of other databases and now show"} the original. Your own rows, columns and views moved there.`
+    + (renamed.length > 0 ? ` These names from Based were replaced by the original’s: ${renamed.join(", ")}.` : "");
 }
 
 /** Schreibt Datenbanken und Ansichten eines Imports, abgeglichen mit dem Bestand. Die Blöcke schreibt `commitImport`. */

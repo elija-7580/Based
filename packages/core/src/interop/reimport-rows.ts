@@ -56,7 +56,7 @@ function overExisting(row: Block, old: Block): Block {
   return { ...rest, ...(old.text !== undefined ? { text: old.text } : {}), ...(old.props ? { props: old.props } : {}), values, ...(source !== undefined ? { [IMPORT_SOURCE_KEY]: source } : {}) };
 }
 
-function planRows(store: WorkspaceStore, dbID: string, rows: readonly Block[], complete: ReadonlySet<string>, plan: Plan) {
+function planRows(store: WorkspaceStore, dbID: string, origin: string, rows: readonly Block[], complete: ReadonlySet<string>, plan: Plan) {
   const stored = store.children("d:" + dbID).flatMap((id) => { const b = store.blocks.get(id); return b && b.trashedAt === undefined && importFingerprint(b) !== undefined ? [b] : []; });
   if (stored.length === 0) return;
   const open = new Map(stored.map((b) => [b.id, b]));
@@ -82,7 +82,8 @@ function planRows(store: WorkspaceStore, dbID: string, rows: readonly Block[], c
   for (const row of left) {
     const old = open.get(row.id);
     if (!old || !blockChanged(old)) continue;
-    const named = Array.from({ length: bare.length }, (_, i) => derivedID(dbID, "row", plainText(row.text), String(i + 1))).includes(row.id);
+    const label = plainText(row.text);
+    const named = bare.some((_, i) => [label, label || "Untitled"].some((t) => derivedID(origin, "row", t, String(i + 1)) === row.id));
     if (named || sameValues(row, old)) { left.delete(row); join(row, old); }
   }
   // 3. Eine Zeile bekommt erst jetzt ihre Seite. Steht die Seite schon woanders, zieht sie nur um, wenn sonst Geändertes verloren ginge.
@@ -100,12 +101,15 @@ function planRows(store: WorkspaceStore, dbID: string, rows: readonly Block[], c
   }
 }
 
-/** Schreibt die Zeilen eines Imports auf die Kennungen um, unter denen sie schon in Based stehen. */
-export function adoptRows(store: WorkspaceStore, w: ImportBuilderWire): ImportBuilderWire {
+/**
+ * Schreibt die Zeilen eines Imports auf die Kennungen um, unter denen sie schon in Based stehen. `origins`: Kennungen der
+ * Datenbanken (gleiche Reihenfolge), aus denen der Import die Kennungen seiner Zeilen abgeleitet hat.
+ */
+export function adoptRows(store: WorkspaceStore, w: ImportBuilderWire, origins: readonly string[]): ImportBuilderWire {
   const rows = new Map<string, Block[]>();
   for (const b of w.blocks) if (b.parent.startsWith("d:")) { const l = rows.get(b.parent.slice(2)); if (l) l.push(b); else rows.set(b.parent.slice(2), [b]); }
   const complete = new Set(w.complete), plan: Plan = { ids: new Map(), rows: new Map() };
-  for (const d of w.databases) if (store.databases.has(d.id)) planRows(store, d.id, rows.get(d.id) ?? [], complete, plan);
+  w.databases.forEach((d, i) => { if (store.databases.has(d.id)) planRows(store, d.id, origins[i] ?? d.id, rows.get(d.id) ?? [], complete, plan); });
   if (plan.ids.size === 0 && plan.rows.size === 0) return w;
   const sources = new Map([...plan.rows].flatMap(([id, b]) => { const s = sourceOf(b); return s === undefined ? [] : [[plan.ids.get(id) ?? id, s] as const]; }));
   const out = renameImport({ ...w, blocks: w.blocks.map((b) => plan.rows.get(b.id) ?? b) }, plan.ids);
