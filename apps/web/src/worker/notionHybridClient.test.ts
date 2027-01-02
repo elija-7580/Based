@@ -40,3 +40,22 @@ it("vergessen, während die Frage noch läuft: die späte Antwort holt den Lauf 
   await asked;
   expect(m.getStatus().k).toBe("idle");
 });
+
+it("der Stand gehört seinem Workspace: im anderen gibt es weder Bericht noch Zeitmarke", () => {
+  const s = storage(), done = { ...saved, phase: "done", watermark: "2026-12-01T00:00:00.000Z" };
+  let toMain!: (e: { data: object }) => void;
+  const worker = { addEventListener: (t: string, f: typeof toMain) => { if (t === "message") toMain = f; }, postMessage: () => undefined, terminate: () => undefined };
+  const first = new HybridImportManager(() => s.kv as never, 1);
+  first.start({ client: { importRun: () => ({}) }, transport: {}, token: "t", mode: "full", make: () => worker } as never);
+  toMain({ data: { type: "rpc", id: 1, method: "saveState", arg: done } });
+  expect(new HybridImportManager(() => s.kv as never, 2).savedState()).toBeUndefined();
+  new HybridImportManager(() => s.kv as never, 2).forget();
+  expect(new HybridImportManager(() => s.kv as never, 1).savedState()).toEqual(done);
+});
+
+it("alter Stand ohne Workspace: nur übernommen, wenn es auf dem Gerät keinen zweiten gab", () => {
+  const old = (more: [string, string][] = []) => { const s = storage(); for (const [k, v] of [["based:notion-hybrid:v1", JSON.stringify(saved)] as const, ...more]) s.map.set(k, v); return s; };
+  const alone = old(), several = old([["w3-based.device", '"c"']]);
+  expect(new HybridImportManager(() => alone.kv as never, 1).savedState()).toEqual(saved);
+  for (const slot of [1, 2, 3] as const) expect(new HybridImportManager(() => several.kv as never, slot).savedState()).toBeUndefined();
+});

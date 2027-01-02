@@ -116,11 +116,11 @@ Tickets · [#600](https://github.com/elija-7580/Based/issues/600) · [#655](http
 
 ## Datenaustausch
 
-Seiten importieren und exportieren, Notion-Daten aus Export und API übernehmen. Datenbankvorlagen samt Standard kommen über die API mit, ohne Platzhalter und Wiederholung ([Test](../../packages/core/test/notion-templates.test.ts), noch ohne echten Export geprüft). Relationen und Anhänge beim Wechsel gesondert vergleichen.
+Seiten importieren und exportieren, Notion-Daten aus Export und API übernehmen. Datenbankvorlagen samt Standard kommen über die API mit, ohne Platzhalter und Wiederholung ([Test](../../packages/core/test/notion-templates.test.ts), noch ohne echten Export geprüft). Offene Kommentare kommen auf Wunsch in einer eigenen, fortsetzbaren Phase nach ([Test](../../packages/brain/test/notion-comments.test.ts), ebenfalls noch ohne echten Workspace geprüft). Relationen und Anhänge beim Wechsel gesondert vergleichen.
 
 Einstieg und Belege · [interop](../../packages/core/src/interop) · [interop.spec.ts](../../apps/web/e2e/interop.spec.ts) · [notion-api.spec.ts](../../apps/web/e2e/notion-api.spec.ts) · [notion-hybrid.spec.ts](../../apps/web/e2e/notion-hybrid.spec.ts) · [notion-exit.spec.ts](../../apps/web/e2e/notion-exit.spec.ts)
 
-Tickets · [#899](https://github.com/elija-7580/Based/issues/899) · [#622](https://github.com/elija-7580/Based/issues/622) · [#648](https://github.com/elija-7580/Based/issues/648)
+Tickets · [#899](https://github.com/elija-7580/Based/issues/899) · [#900](https://github.com/elija-7580/Based/issues/900) · [#622](https://github.com/elija-7580/Based/issues/622) · [#648](https://github.com/elija-7580/Based/issues/648)
 
 ## Aufgaben und GitHub
 

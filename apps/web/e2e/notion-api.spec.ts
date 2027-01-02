@@ -11,7 +11,7 @@ const fixture = JSON.parse(readFileSync(new URL("../../../fixtures/import/notion
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET,POST,DELETE,OPTIONS" };
 const BASE = "http://notion.test/v1";
 
-async function fakeNotion(page: Page, api: Api, seen: { auth: Set<string>; count: number }) {
+async function fakeNotion(page: Page, api: Api, seen: { auth: Set<string>; count: number; comments?: number }) {
   const fail = { ...(api.failFirst ?? {}) };
   await page.route("http://notion.test/**", async (route: Route) => {
     const req = route.request();
@@ -22,6 +22,7 @@ async function fakeNotion(page: Page, api: Api, seen: { auth: Set<string>; count
     if (db !== null) key += `?database_id=${db}`;
     seen.count += 1;
     seen.auth.add(req.headers()["authorization"] ?? "");
+    if (key === "GET comments") seen.comments = (seen.comments ?? 0) + 1;
     const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
       route.fulfill({ status, headers: { ...CORS, "content-type": "application/json", "access-control-expose-headers": "retry-after", ...headers }, body: JSON.stringify(body) });
     if (req.headers()["authorization"] !== "Bearer ntn_test_token") return json(401, { code: "unauthorized", message: "API token is invalid." });
@@ -52,7 +53,7 @@ async function openNotionImport(page: Page) {
 
 test("Notion-API-Import: Token prüfen, importieren mit Fortschritt, Struktur und Ansichten kommen an", async ({ page }) => {
   test.setTimeout(90_000);
-  const seen = { auth: new Set<string>(), count: 0 };
+  const seen = { auth: new Set<string>(), count: 0, comments: 0 };
   const input = fixture.cases[0]!.input;
   await fakeNotion(page, input.api, seen);
   const dialog = await openNotionImport(page);
@@ -104,6 +105,8 @@ test("Notion-API-Import: Token prüfen, importieren mit Fortschritt, Struktur un
   await page.getByRole("dialog", { name: "Import" }).getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("treeitem", { name: "Project Hub", exact: true })).toHaveCount(1);
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("ntn_test_token");
+  // #900: ohne „Open comments“ fragt Based nie nach Kommentaren.
+  expect(seen.comments).toBe(0);
 });
 
 test("Notion-API-Import: Abbrechen beendet den Lauf und schreibt nichts", async ({ page }) => {
@@ -121,4 +124,36 @@ test("Notion-API-Import: Abbrechen beendet den Lauf und schreibt nichts", async 
   await page.waitForTimeout(1500);
   expect(seen.count).toBeLessThanOrEqual(before + 3);
   await expect(page.getByRole("treeitem", { name: "Project Hub", exact: true })).toHaveCount(0);
+});
+
+test("Notion-API-Import: offene Kommentare als eigene Phase (#900)", async ({ page }) => {
+  test.setTimeout(90_000);
+  const seen = { auth: new Set<string>(), count: 0 };
+  const input = fixture.cases[0]!.input;
+  await fakeNotion(page, input.api, seen);
+  const asked: string[] = [];
+  await page.route("http://notion.test/v1/comments?**", (route) => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
+    const on = new URL(route.request().url()).searchParams.get("block_id")!;
+    asked.push(on);
+    const at = "2026-05-01T10:00:00.000Z";
+    const results = asked.length === 1 ? [{ object: "comment", id: "0c000000-0000-4000-8000-000000000001", discussion_id: "0c000000-0000-4000-8000-000000000002", parent: { type: "page_id", page_id: on }, created_time: at, last_edited_time: at, created_by: { object: "user", id: "0c000000-0000-4000-8000-000000000003" }, display_name: { type: "user", resolved_name: "Mira" }, rich_text: [{ type: "text", plain_text: "Is this still current?" }] }] : [];
+    return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify({ object: "list", results, has_more: false, next_cursor: null }) });
+  });
+  const dialog = await openNotionImport(page);
+  await page.evaluate(() => { (globalThis as unknown as { __based: { notionRequestsPerSecond?: number } }).__based.notionRequestsPerSecond = 20; });
+  await dialog.getByLabel("Integration token").fill("ntn_test_token");
+  await dialog.getByLabel("Notion links").fill(input.targets[0]!);
+  const wanted = dialog.getByRole("checkbox", { name: "Open comments" });
+  await expect(wanted).not.toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: "Also comments on text passages" })).toHaveCount(0);
+  await wanted.check();
+  await expect(dialog.getByRole("checkbox", { name: "Also comments on text passages" })).not.toBeChecked();
+  await dialog.getByRole("button", { name: "Import 1 link" }).click();
+  await expect(page.getByTestId("import-summary")).toHaveText("Imported 2 pages, 2 databases, 3 rows, 1 attached file.", { timeout: 60_000 });
+  const note = page.getByTestId("notion-comments");
+  await expect(note).toHaveAttribute("data-state", "done", { timeout: 30_000 });
+  await expect(note).toContainText("1 comment added");
+  await expect(note).toContainText("Comments on 3 database rows were not read");
+  expect(asked).toHaveLength(2);
 });

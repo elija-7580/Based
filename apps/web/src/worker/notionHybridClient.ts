@@ -8,6 +8,8 @@ import type {
 } from "@based/core";
 import type { StreamedAsset } from "./importer.js";
 import type { ImportRun, StoreClient } from "./client.js";
+import { ImportStateSlot, importStorage, type ImportStateStorage } from "./importState.js";
+import { activeSlot, type Slot } from "../shell/localWorkspace.js";
 
 export type HybridWorkerRequest =
   | { type: "start"; token: string; mode: HybridMode; zips?: Blob[]; zipName?: string; baseURL?: string; downloadFiles?: boolean; requestsPerSecond?: number }
@@ -35,14 +37,9 @@ export interface HybridWorkerLike {
 export const createHybridWorker = (): HybridWorkerLike =>
   new Worker(new URL("./notionHybrid.worker.ts", import.meta.url), { type: "module", name: "based-notion-hybrid" }) as unknown as HybridWorkerLike;
 
-/** Wo der Stand liegt (lokal auf diesem Gerät; die Markierungen an den Seiten selbst syncen mit dem Workspace). */
-export interface HybridStateStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-}
-
-export const HYBRID_STATE_KEY = "based:notion-hybrid:v1";
+/** Der Stand liegt je Workspace lokal auf diesem Gerät; die Markierungen an den Seiten selbst syncen mit dem Workspace. */
+export const HYBRID_STATE_KEY = "based:notion-hybrid:v2";
+const HYBRID_OLD_KEY = "based:notion-hybrid:v1";
 
 export interface HybridStatus {
   /** `idle`: nichts läuft. `paused`: ein früherer Lauf ist nicht fertig. `stopping`: Abbruch angefordert. */
@@ -73,10 +70,6 @@ export interface HybridStart {
   make?: (() => HybridWorkerLike) | undefined;
 }
 
-const safeStorage = (): HybridStateStorage | undefined => {
-  try { return globalThis.localStorage; } catch { return undefined; }
-};
-
 export class HybridImportManager {
   private listeners = new Set<() => void>();
   private worker: HybridWorkerLike | undefined;
@@ -87,7 +80,11 @@ export class HybridImportManager {
   private turn = 0;
   status: HybridStatus = { k: "idle", structureReady: false, remaining: 0, waitingForZip: 0 };
 
-  constructor(private readonly storage: () => HybridStateStorage | undefined = safeStorage) {}
+  private readonly stored: ImportStateSlot;
+
+  constructor(storage: () => ImportStateStorage | undefined = importStorage, slot: Slot = activeSlot) {
+    this.stored = new ImportStateSlot(storage, HYBRID_STATE_KEY, HYBRID_OLD_KEY, slot);
+  }
 
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   getStatus = () => this.status;
@@ -95,20 +92,20 @@ export class HybridImportManager {
 
   savedState(): HybridImportState | undefined {
     try {
-      const raw = this.storage()?.getItem(HYBRID_STATE_KEY);
+      const raw = this.stored.read();
       const s = raw ? (JSON.parse(raw) as HybridImportState) : undefined;
       return s && s.version === 1 ? s : undefined;
     } catch { return undefined; }
   }
 
   private saveState(s: HybridImportState) {
-    try { this.storage()?.setItem(HYBRID_STATE_KEY, JSON.stringify(s)); } catch { /* voller Speicher: der Lauf geht weiter, nur der Bericht fehlt nach einem Neustart */ }
+    this.stored.write(JSON.stringify(s)); // voller Speicher: der Lauf geht weiter, nur der Bericht fehlt nach einem Neustart
   }
 
   /** Den gemerkten Stand vergessen (die Seiten bleiben; wartende Seiten bleiben gesperrt, bis ein Lauf sie lädt). */
   forget() {
     this.turn += 1;
-    try { this.storage()?.removeItem(HYBRID_STATE_KEY); } catch { /* nichts zu tun */ }
+    this.stored.clear();
     if (!this.running) this.set({ k: "idle", structureReady: false, remaining: 0, waitingForZip: 0 });
   }
 

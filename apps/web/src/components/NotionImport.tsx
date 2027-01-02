@@ -7,6 +7,8 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { hybridDeviationWarnings, NotionWorkspaceImport, parseNotionTargets, type HybridMode } from "@based/core";
 import { useEffect, useRef, useState } from "react";
 import { hybridImport } from "../worker/notionHybridClient.js";
+import { CommentsOption, CommentsStatusNote } from "./NotionComments.js";
+import { notionComments } from "../worker/notionCommentsClient.js";
 import { HybridReport, HybridRunning, useHybridImport } from "./NotionHybrid.js";
 import { describeNotionError, notionBaseURL, notionTestRate, notionToken, notionTransport } from "../shell/notionTransport.js";
 import type { StoreClient } from "../worker/client.js";
@@ -45,6 +47,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
   const [subpages, setSubpages] = useState(true);
   const [files, setFiles] = useState(true);
   const [rowContent, setRowContent] = useState(true);
+  const [comments, setComments] = useState(() => notionComments.wanted);
   const [check, setCheck] = useState<{ k: "idle" } | { k: "busy" } | { k: "ok"; who: string } | { k: "bad"; message: string }>({ k: "idle" });
   const job = useRef<NotionImportJob | undefined>(undefined);
   /** Der eine laufende Versuch: er sperrt sofort, noch bevor die Verbindung steht, und lässt sich auch davor abbrechen. */
@@ -123,7 +126,9 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
       const transport = await notionTransport();
       if (run.stopped) return;
       setPhase({ k: "form" });
+      notionComments.want(comments);
       hybridImport.start({ client, token: t, mode, zips, zipName: zipsLabel(zips), transport, baseURL: base, downloadFiles: files });
+      if (comments) notionComments.afterHybrid({ client, token: t, transport, baseURL: base, requestsPerSecond: notionTestRate(), begin: { scope: comments } });
     } catch (e) {
       if (alive.current && !run.stopped) setPhase({ k: "error", message: describeNotionError(e, { customBase: base !== undefined }) });
     } finally { if (attempt.current === run) attempt.current = undefined; }
@@ -162,6 +167,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
       if (!alive.current) return;
       setPhase({ k: "writing" });
       const summary = await stored.commit(done.payload);
+      if (comments) void notionComments.start({ client, token: t, transport, baseURL: base, requestsPerSecond: notionTestRate(), begin: { scope: comments, pageIDs: done.pageIDs } });
       if (alive.current) onDone(summary, done.report);
     } catch (e) {
       job.current = undefined;
@@ -172,7 +178,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
   };
 
   if (hybridRunning) return <HybridRunning status={hybrid} onClose={onClose} />;
-  if (hybrid.k === "done") return <HybridReport status={hybrid} onClose={onClose} deviationWarnings={hybridDeviationWarnings} copyReport={(report) => <CopyReport report={report} />} />;
+  if (hybrid.k === "done") return <HybridReport status={hybrid} onClose={onClose} comments={<CommentsStatusNote client={client} token={token} />} deviationWarnings={hybridDeviationWarnings} copyReport={(report) => <CopyReport report={report} />} />;
 
   if (busy) {
     const fraction = phase.k === "running" ? phase.fraction : 1;
@@ -209,6 +215,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
           <button type="button" className="btn" disabled={!token.trim() && !saved} onClick={() => void startHybrid("delta")}>Update from Notion</button>
         </div>
       ) : null}
+      <CommentsStatusNote client={client} token={token} />
       {hybrid.k === "error" ? (
         <div className="dialog-report" role="alert" data-testid="hybrid-error">
           <p className="dialog-error">Import stopped: {describeNotionError(new Error(hybrid.error ?? ""), { customBase: base !== undefined })}{hybrid.structureReady ? " Nothing is lost — continue when you’re ready." : ""}</p>
@@ -263,6 +270,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
         {zip ? null : <CheckboxInput label="Include sub-pages" value={subpages} onChange={setSubpages} />}
         <CheckboxInput label="Copy images and files" value={files} onChange={setFiles} />
         {zip ? null : <CheckboxInput label="Content inside database rows" value={rowContent} onChange={setRowContent} />}
+        <CommentsOption scope={comments} onChange={setComments} />
       </div>
       {phase.k === "error" ? (
         <div className="dialog-report" role="alert">
