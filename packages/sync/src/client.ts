@@ -1861,11 +1861,11 @@ export class SyncClient {
       return own !== undefined && list.some((s) => compareStamps(s, own) === 0);
     };
     // Danach kann noch etwas über Yjs angekommen sein; das nennt `had` nicht, nur der Inhalt zeigt es.
-    const contained = all.findLastIndex((b) => among(had, b));
-    if (contained >= 0) return nearest(theirs, all[contained]!, all.slice(contained + 1).filter((b) => !b.record.data.stamp && !b.before), all[contained]!);
+    const contained = all.findLastIndex((b) => among(had, b)), unsaved = this.persistence.isUnsaved(theirs.data.id);
+    if (contained >= 0) return nearest(theirs, all[contained]!, all.slice(contained + 1).filter((b) => !b.record.data.stamp && !b.before && (unsaved || !b.older)), all[contained]!);
     const bases = all.filter((b) => !b.before), sure = Math.max(0, bases.findLastIndex((b) => !b.open)), last = bases[sure];
     if (!last || (bases.length < all.length && last.open)) return undefined;
-    if (this.namesSeen && !among(blind, last)) return nearest(theirs, last, bases.slice(sure + 1), last, this.persistence.isUnsaved(theirs.data.id));
+    if (this.namesSeen && !among(blind, last)) return nearest(theirs, last, bases.slice(sure + 1).filter((b) => unsaved || !b.older), last, unsaved);
     // Ein älterer Server oder ein älteres Gerät: der letzte Stand, den es damals haben konnte. Im Zweifel hat es ihn
     // gesehen, sonst führten zwei Geräte ihre Ergebnisse immer wieder zusammen. Gehen die Uhren auseinander, zeigt der
     // Inhalt, dass es ein späterer war.

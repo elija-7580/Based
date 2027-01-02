@@ -127,6 +127,32 @@ it.each([
   expect(texts[0]).toBe(texts[1]);
 });
 
+// #781: Beim Trennen nennt das Fenster auch, was schon vor dem zuletzt Bestätigten bestätigt war (für einen Neustart des Servers).
+it.each([
+  ["ein Zeichen", ["14milk tea", "14milk !tea"], "milk2 !tea", "14milk !3tea"],
+  ["absichtlich zweimal dasselbe", ["145milk tea", "145milk !!tea"], "milk2 !!tea", "145milk !!3tea"],
+])("ein Stand von vor dem bestätigten gilt nicht als späterer: Das Zeichen steht nicht doppelt da (%s)", async (_, sent, record, here) => {
+  const app = await startApp();
+  cleanup.push(() => app.close());
+  const store = app.sync.store, page = createPage(store, { title: "Liste" }), now = store.now();
+  store.transact("t", (tx) => tx.put({ kind: "block", data: { id: "x", type: "text", parent: "b:" + page, sk: "a0", text: "milk tea", createdAt: now, updatedAt: now } as Block }));
+  const ws = openWorkspace(openNodeDatabase(":memory:"), { node: "AAAA0001" });
+  const sync = new SyncClient(ws.store, ws.persistence, { baseURL: app.url, token: TOKEN });
+  await sync.syncOnce();
+  for (const text of sent) {
+    ws.store.setText("x", text);
+    ws.persistence.sentLive([["x", text]], true);
+  }
+  // Danach löscht dort jemand den Anfang und schreibt daneben; hier geht es ohne Netz weiter
+  store.setText("x", record);
+  ws.store.setText("x", here);
+  ws.persistence.sentLive(["milk tea", ...sent, here].map((text) => ["x", text] as const), false);
+  await sync.syncOnce();
+  await sync.syncOnce();
+  const want = record.replace("tea", "3tea");
+  expect([ws.store, store].map((s) => plainText(s.blocks.get("x")?.text))).toEqual([want, want]);
+});
+
 for (const { name, from, record, here, sent, want } of [
   { name: "Der Text gilt nicht als dort gelöscht", from: "milk", record: "apples and pears and milk", here: "apples and pears and milk tea", sent: ["milk", "milk tea"], want: "apples and pears and milk tea" },
   { name: "Was davon doch ankam, steht nicht doppelt da", from: "milk", record: "milk tea bread", here: "milk with lots of soda tea", sent: ["milk"], want: "milk with lots of soda tea bread" },
