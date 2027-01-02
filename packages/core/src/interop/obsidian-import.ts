@@ -116,10 +116,18 @@ export function parseWikiTarget(inner: string): { target: string; alias: string 
   return { target, alias: alias === "" ? undefined : alias, heading: heading === "" ? undefined : heading };
 }
 
+const INLINE_CODE = "`+[^`]*`+";
+
 /** Text außerhalb von Inline-Code bearbeiten (`code` bleibt unberührt). */
 function outsideCode(line: string, f: (s: string) => string): string {
-  const parts = line.split(/(`+[^`]*`+)/);
+  const parts = line.split(new RegExp(`(${INLINE_CODE})`));
   return parts.map((p, i) => (i % 2 === 1 ? p : f(p))).join("");
+}
+
+/** Stelle, an der ein `%%Kommentar` aufgeht, oder -1; `%%` in Inline-Code ist Text. */
+function commentStart(line: string): number {
+  for (const m of line.matchAll(new RegExp(`${INLINE_CODE}|%%`, "g"))) if (m[0] === "%%") return m.index;
+  return -1;
 }
 
 /**
@@ -301,7 +309,7 @@ export class ObsidianImporter {
       let line = "";
       let rest = raw;
       while (rest !== "") {
-        const i = rest.indexOf("%%");
+        const i = inComment ? rest.indexOf("%%") : commentStart(rest);
         if (i < 0) { if (!inComment) line += rest; break; }
         if (!inComment) line += rest.slice(0, i);
         inComment = !inComment;

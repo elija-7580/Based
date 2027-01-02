@@ -69,7 +69,9 @@ export function uniqueNamer(): (name: string) => string {
   const seen = new Map<string, number>();
   return (name) => {
     const k = name.toLowerCase();
-    const n = (seen.get(k) ?? 0) + 1;
+    let n = (seen.get(k) ?? 0) + 1;
+    // „Titel (2)“ kann schon eine eigene Seite sein: die nächste freie Zahl nehmen
+    while (n > 1 && seen.has(`${k} (${n})`)) n++;
     seen.set(k, n);
     if (n === 1) return name;
     const next = `${name} (${n})`;

@@ -96,6 +96,24 @@ test("Rücktaste am Zeilenanfang macht Überschrift und Listenpunkt zu Text", as
   await expect.poll(() => blocks(page)).toEqual(["paragraph:intro", "paragraph:Head", "paragraph:item"]);
 });
 
+test("Rücktaste in der leeren ersten Zeile geht in den Titel, Eingerücktes darunter bleibt", async ({ page }) => {
+  await open(page, "Empty first");
+  await focusEditorEnd(page);
+  await page.keyboard.type("x");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("kept");
+  await page.keyboard.press("Tab");
+  await expect(editor(page).locator(".bx2-block .bx2-block")).toHaveCount(1);
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => editor(page).locator("[data-editable-id]").allTextContents()).toEqual(["", "kept"]);
+  await page.keyboard.press("Backspace");
+  await expect(titleField(page)).toBeFocused();
+  await expect(titleField(page)).toHaveValue("Empty first");
+  await expect.poll(() => blocks(page)).toEqual(["paragraph:kept"]);
+});
+
 test("Klick unter den Inhalt setzt die Schreibmarke ans Ende", async ({ page }) => {
   await open(page, "Below");
   await focusEditorEnd(page);
