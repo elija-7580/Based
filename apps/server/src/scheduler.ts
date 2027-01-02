@@ -10,7 +10,7 @@ import { ProjectPlacement, type DeviceProbe } from "./device-placement.js";
 import { randomUUID } from "node:crypto";
 import { workspaceEvents } from "@based/brain/calendar";
 import { isToolRequest, readBriefing, AGENT_TYPE, PLAN_TYPE, PROJECT_TYPE, AgentBrain, onAgentDevice, TaskRowAgents, RunRows, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFacts, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, pagePathCandidates, calendarFires, nextCalendarFire, toMs, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
-import { isTaskTracker, parseKey, type StoreChange, type WorkspaceStore } from "@based/core";
+import { derivedID, isTaskTracker, parseKey, type StoreChange, type WorkspaceStore } from "@based/core";
 import { RoutineQuota, type RoutineUsage } from "./routine-quota.js";
 import { configuredReplays } from "./replay.js";
 import { BackgroundProjects } from "./background.js";
@@ -36,10 +36,14 @@ export interface SchedulerOptions {
   runAllowed?: (id: string) => boolean;
   /** Runs what the server does on its own after a change, so that it does not count as a request by whoever made it. */
   unasked?: (work: () => void) => void;
+  /** Runs what the server writes because of a run in the name of whoever asked for that run. */
+  onBehalf?: <T>(runID: string, work: () => T) => T;
   /** May the one who agreed allow this tool for this run? */
   approverValid?: (runID: string, tool: string) => boolean;
   /** Nobody but the owner had a say in this run or routine. Others never see mail that arrives. */
   personalRun?: (id: string) => boolean;
+  /** Routines that lost the owner's connections with an update, for a reason nobody can tell any more. Named once. */
+  unclearRoutines?: (ids: readonly string[]) => string[];
   journal?: RoutineJournal;
   projectModel?: import("@based/brain").ModelEngine | undefined;
   /** Teil 2: Engine für Läufe auf dem Server (ohne: Läufe warten auf die App). */
@@ -102,6 +106,9 @@ const PROJECT_STOP_MS = 2_000;
 /** Why a run ended before it began. Names nobody: everyone who sees the run can read it. */
 export const RUN_NOT_ALLOWED = "Not started. The account that asked for this cannot run agents here. The owner can ask for it in a new run.";
 
+/** Written once into the history of such a routine, where its owner looks when something is missing. */
+export const ROUTINE_UNCLEAR = "Another account created or changed this routine before the last update, so it runs without your personal connections, such as mail and calendar. If it should use them, create it again.";
+
 export class Scheduler {
   private readonly owner: string;
   private readonly placement?: ProjectPlacement;
@@ -146,7 +153,7 @@ export class Scheduler {
     this.runRows = new RunRows(store, this.agents, { onError: () => opts.log?.warning("scheduler: run row failed") });
     this.projects = !opts.pinnedOnly && opts.projectModel && opts.ledger ? new BackgroundProjects(this.agents, opts.projectModel, opts.ledger, this.now, opts.log) : undefined;
     this.tasks = opts.engine ? new TaskRowAgents(store, this.agents, {
-      server: true, wake: () => this.wakeRunner(), onError: () => opts.log?.warning("scheduler: task assignment failed"),
+      server: true, ...(opts.onBehalf ? { onBehalf: opts.onBehalf } : {}), wake: () => this.wakeRunner(), onError: () => opts.log?.warning("scheduler: task assignment failed"),
     }) : undefined;
     const quota = opts.routineUsage && new RoutineQuota(this.agents, opts.routineUsage, this.now,
       () => this.wakeRunner("quota"), at => this.recheckQuotaAt(at));
@@ -197,6 +204,18 @@ export class Scheduler {
     }
   }
 
+  private nameUnclearRoutines() {
+    if (!this.opts.unclearRoutines || this.opts.pinnedOnly || this.store.isReadOnly) return;
+    const schedules = new Map(this.agents.schedules().map(s => [s.id, s]));
+    for (const id of this.opts.unclearRoutines([...schedules.keys()])) {
+      const s = schedules.get(id)!;
+      try {
+        this.agents.createRun({ kind: "schedule", scheduleID: id, agentID: s.data.agentID, title: s.name, instructions: s.data.prompt, status: "failed", loopGuard: true, result: ROUTINE_UNCLEAR,
+          ...(s.data.deviceID !== undefined ? { deviceID: s.data.deviceID } : {}), ...(s.data.projectID ? { projectID: s.data.projectID } : {}) }, derivedID("routine-unclear", id));
+      } catch { this.opts.log?.warning("scheduler: could not note a changed routine"); }
+    }
+  }
+
   private ownedSchedules() {
     return this.agents.schedules().filter(({ id, data }) => this.opts.runAllowed?.(id) !== false && onAgentDevice(data, this.opts.deviceID, this.opts.pinnedOnly));
   }
@@ -228,6 +247,7 @@ export class Scheduler {
     if (this.timer || this.shutdown.signal.aborted) return;
     if (!this.opts.pinnedOnly && !this.store.isReadOnly) this.agents.reconcileDelegations();
     if (this.executes) this.agents.announceDevice();
+    this.nameUnclearRoutines();
     this.routines.prime();
     this.watchCalendars(true);
     const tasks = this.tasks;

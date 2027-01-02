@@ -3,9 +3,10 @@
 
 import type { SqlDatabase, SqlitePersistence } from "@based/sync";
 import type { AuditActor } from "./audit.js";
-import { isWork, WorkOrigins } from "./work-origin.js";
-import { combineToolHosts, dataOf, RUN_TYPE, SCHEDULE_TYPE, type RunData, type ScheduleData, type ToolHost, COMPANY_POLICY_ID, MAIN_AGENT_ID, WORKFLOW_ASSIGNEE, type AgentData, type AgentRunner, type AgentStore } from "@based/brain";
-import { canonicalEqual, type Block } from "@based/core";
+import { isWork, schemaTexts, WorkOrigins, workflowTexts } from "./work-origin.js";
+import { isRow } from "./work-text.js";
+import { combineToolHosts, dataOf, RUN_TYPE, SCHEDULE_TYPE, TASK_TYPE, type RunData, type ScheduleData, type ToolHost, COMPANY_POLICY_ID, MAIN_AGENT_ID, type AgentData, type AgentRunner, type AgentStore } from "@based/brain";
+import { canonicalEqual, plainText, type Block, type Database, type WireRecord } from "@based/core";
 
 /** What another account may change without having a say in what the run does. Everything else counts. */
 const RUN_NEUTRAL = ["status", "paused", "priority", "queueRevision"] as const;
@@ -21,77 +22,140 @@ export function steeringAccount(actor: AuditActor): string | undefined {
   return actor.account ?? (actor.kind === "guest" || actor.kind === "link" ? `${actor.kind}:${actor.id ?? ""}` : undefined);
 }
 
+/** As deep as a task's text goes into its request (taskRows.ts). */
+const TASK_DEPTH = 8;
 const text = (x: unknown): x is string => typeof x === "string";
 
 /** Local to this server. Never infer a member from synced author, provider or lease fields.
  * Keep revocation across restarts, audit expiry and later promotion of the same account. */
 export class RunAccess {
   private readonly origins: WorkOrigins;
+  private tracker: (databaseID: string) => Database | undefined = () => undefined;
+  private committed: (id: string) => Block | undefined = () => undefined;
 
   constructor(private readonly db: SqlDatabase) {
     // Who asked for a run: without an account that may, it never starts.
     db.exec("CREATE TABLE IF NOT EXISTS server_run_access (id TEXT NOT NULL, account TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(id, account))");
     db.exec("CREATE INDEX IF NOT EXISTS server_run_account ON server_run_access(account, revoked)");
     // Whose text a run works from, whoever asked for it. That only decides about personal connections.
+    const older = !db.all("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'server_run_source'").length;
     db.exec("CREATE TABLE IF NOT EXISTS server_run_source (id TEXT NOT NULL, account TEXT NOT NULL, PRIMARY KEY(id, account))");
+    // Older versions noted every change to a routine alike, also a moved date. What happened cannot be told any more, so the
+    // owner hears about these routines once (`takeUnclear`).
+    db.exec("CREATE TABLE IF NOT EXISTS server_routine_unclear (id TEXT PRIMARY KEY)");
+    if (older) db.exec("INSERT OR IGNORE INTO server_routine_unclear(id) SELECT DISTINCT id FROM server_run_access WHERE revoked = 0");
     this.origins = new WorkOrigins(db);
   }
 
-  watch(persistence: SqlitePersistence, actor: () => AuditActor) {
+  /** `tracker`: the current schema of a database, to tell a choice from text. */
+  watch(persistence: SqlitePersistence, actor: () => AuditActor, tracker: (databaseID: string) => Database | undefined = () => undefined) {
     if (persistence.db !== this.db) throw new Error("Run access must share the workspace transaction");
+    this.tracker = tracker;
+    // Read the committed version directly, even when the workspace cache already has the new state.
+    this.committed = id => persistence.lazy.loadBlocks([id])[0];
     return persistence.onBeforeUpserts(records => {
       const blocks = records.flatMap(record => record.kind === "block" ? [record.data] : []);
-      const who = actor(), account = steeringAccount(who);
-      // Read the committed version directly, even when the workspace cache already has the new state.
-      const committed = (id: string) => persistence.lazy.loadBlocks([id])[0];
-      this.noteWork(blocks.filter(isWork), who, account, committed);
-      this.noteRuns(blocks.filter(block => block.parent === "w" && (block.type === RUN_TYPE || block.type === SCHEDULE_TYPE)), who, account, committed);
+      const who = actor();
+      this.noteTexts(records, who);
+      this.noteRuns(blocks.filter(block => block.parent === "w" && (block.type === RUN_TYPE || block.type === SCHEDULE_TYPE)), blocks, who, steeringAccount(who), this.committed);
     });
   }
 
-  private noteWork(blocks: readonly Block[], who: AuditActor, account: string | undefined, committed: (id: string) => Block | undefined) {
-    const sources = [...new Set([...(account ? [account] : []), ...who.sources ?? []])];
-    if (sources.length) {
-      for (const now of blocks) this.origins.changed({ now, before: committed(now.id) }, account, sources);
-      return;
-    }
-    // What the server does by itself, such as moving a task on, neither asks for work nor makes text the owner's.
-    if (who.kind === "server") return;
-    const known = this.origins.known(blocks.map(block => block.id));
-    for (const now of blocks) if (known.has(now.id)) this.origins.changedByOwner({ now, before: committed(now.id) });
+  /** Text a guest typed in a shared document. The server saves it in its own name. */
+  noteTyped(who: string, blocks: readonly Block[]) {
+    const guest: AuditActor = { kind: who.startsWith("link:") ? "link" : "guest", id: who.slice(who.indexOf(":") + 1), label: "Guest" };
+    this.noteTexts(blocks.map(data => ({ kind: "block", data })), guest);
   }
 
-  private noteRuns(blocks: readonly Block[], who: AuditActor, account: string | undefined, committed: (id: string) => Block | undefined) {
+  private noteTexts(records: readonly WireRecord[], who: AuditActor) {
+    const account = steeringAccount(who), sources = [...new Set([...(account ? [account] : []), ...who.sources ?? []])];
+    // A run, also the owner's, never turns somebody's text into the owner's by writing in the record.
+    const own = account !== undefined || (who.kind !== "server" && who.asked === undefined);
+    const askers = who.asked ?? (account ? [account] : who.kind === "server" ? undefined : []);
+    const blocks = records.flatMap(record => record.kind === "block" ? [record.data] : []);
+    const known = sources.length ? undefined : this.origins.known(blocks.map(block => block.id));
+    const touched = known ? blocks.filter(block => known.has(block.id)) : blocks;
+    const work = touched.filter(isWork);
+    // Requests first: they name what comes out of them, which may be in the same batch.
+    const requests = work.filter(block => !isRow(block) && block.type === TASK_TYPE);
+    this.noteWork(requests, sources, askers, own);
+    const made = known && requests.length ? this.origins.known(blocks.map(block => block.id)) : undefined;
+    this.noteWork((made ? blocks.filter(block => isWork(block) && made.has(block.id)) : work).filter(block => !requests.includes(block)), sources, askers, own);
+    this.noteInside(touched.filter(block => !isWork(block) && block.parent !== "w"), blocks, sources, own);
+    if (sources.length) this.noteTrackers(records, sources);
+  }
+
+  private noteWork(blocks: readonly Block[], sources: readonly string[], askers: readonly string[] | undefined, own: boolean) {
+    for (const now of blocks) {
+      this.origins.changed({ now, before: this.committed(now.id), db: isRow(now) ? this.tracker(now.parent.slice(2)) : undefined }, sources, askers, own);
+    }
+  }
+
+  /** The text of a task is part of the request to its agent. */
+  private noteInside(blocks: readonly Block[], batch: readonly Block[], sources: readonly string[], own: boolean) {
+    if (!blocks.length || (!sources.length && !own)) return;
+    const arriving = new Map(batch.map(block => [block.id, block]));
+    for (const block of blocks) {
+      const before = this.committed(block.id);
+      if (!plainText(block.text).trim() && !before) continue;
+      let at: Block | undefined = block;
+      for (let depth = 0; at && !isRow(at) && depth < TASK_DEPTH; depth++) {
+        const parent: string = at.parent;
+        at = parent.startsWith("b:") ? arriving.get(parent.slice(2)) ?? this.committed(parent.slice(2)) : undefined;
+      }
+      const task = at && isRow(at) ? at.id : undefined;
+      if (task || this.origins.known([block.id]).size) this.origins.inside(block, before, task, sources, own);
+    }
+  }
+
+  private noteTrackers(records: readonly WireRecord[], sources: readonly string[]) {
+    for (const record of records) {
+      if (record.kind === "database" || record.kind === "property") {
+        const stored = this.db.all("SELECT data FROM records WHERE kind = ? AND id = ?", [record.kind, record.data.id])[0]?.data;
+        const before = stored === undefined ? undefined : { kind: record.kind, data: JSON.parse(typeof stored === "string" ? stored : new TextDecoder().decode(stored as Uint8Array)) } as WireRecord;
+        this.origins.named(record.kind === "property" ? record.data.databaseID : record.data.id, sources, schemaTexts(record), schemaTexts(before));
+      } else if (record.kind === "block" && record.data.props && "taskWorkflow" in record.data.props) {
+        this.origins.named(record.data.id, sources, workflowTexts(record.data), workflowTexts(this.committed(record.data.id)));
+      }
+    }
+  }
+
+  /** Accounts whose text this run works from. */
+  private textsFor(run: RunData, batch: readonly Block[]): string[] {
+    const row = text(run.taskRowID) ? batch.find(block => block.id === run.taskRowID) ?? this.committed(run.taskRowID) : undefined;
+    const db = row && isRow(row) ? this.tracker(row.parent.slice(2)) : undefined;
+    return [...[run.taskRowID, run.taskID, run.planID].filter(text).flatMap(id => this.origins.sources(id)),
+      ...(row && db ? this.origins.inTracker(row, db, this.committed(db.blockID), run.assignee) : [])];
+  }
+
+  private noteRuns(blocks: readonly Block[], all: readonly Block[], who: AuditActor, account: string | undefined, committed: (id: string) => Block | undefined) {
     const inherits: [parent: string, child: string, sourceOnly: number][] = [];
+    // Nobody is asking right now: whoever asked for the work this server takes up by itself.
+    const alone = who.kind === "server" && !account && who.asked === undefined;
     for (const block of blocks) {
       const id = block.id;
       const run = dataOf<RunData>(block, RUN_TYPE);
-      const before = run || account || who.sources ? committed(id) : undefined;
+      const before = committed(id);
       const old = run && dataOf<RunData>(before, RUN_TYPE);
       if (run) {
-        if (account && (!old || (run.status === "queued" && old.status !== "queued") || steers({ ...run }, { ...old }, RUN_NEUTRAL))) this.grant(id, account);
+        if (account && (!old || (run.status === "queued" && old.status !== "queued") || steers({ ...run }, { ...old }, RUN_NEUTRAL))) this.grant(id, [account]);
       } else {
         const now = dataOf<ScheduleData>(block, SCHEDULE_TYPE), prior = dataOf<ScheduleData>(before, SCHEDULE_TYPE);
         const steered = !now || !prior || (now.enabled && !prior.enabled) || steers(now, prior, SCHEDULE_NEUTRAL);
-        if (account && steered) this.grant(id, account);
+        if (account && steered) this.grant(id, [account]);
         if (steered) this.addSources(id, who.sources ?? []);
+        if (now && !prior && text(now.taskID)) {
+          this.addSources(id, this.origins.sources(now.taskID));
+          if (alone) this.grant(id, this.origins.askedBy(now.taskID, "task"));
+        }
       }
       if (!run || old) continue;
-      const work = [run.taskRowID, run.taskID, run.planID].filter(text);
-      this.addSources(id, [...who.sources ?? [], ...work.flatMap(source => this.origins.sources(source))]);
-      const by = who.kind === "server" && !account ? this.askedBy(run) : undefined;
-      if (by) this.grant(id, by);
+      this.addSources(id, [...who.sources ?? [], ...this.textsFor(run, all)]);
+      this.grant(id, alone ? this.origins.askedFor(run) : who.asked ?? []);
       if (text(run.parentID)) inherits.push([run.parentID, id, Number(this.ownerStarted(run, who, account, blocks, committed))]);
       if (text(run.scheduleID)) inherits.push([run.scheduleID, id, 0]);
     }
     if (inherits.length) this.inherit(JSON.stringify(inherits));
-  }
-
-  /** Nobody is asking right now: who asked for the work this server takes up by itself? */
-  private askedBy(run: RunData): string | undefined {
-    const automatic = run.fromPersonField === true || run.assignee?.startsWith(WORKFLOW_ASSIGNEE) === true;
-    return (automatic && text(run.taskRowID) ? this.origins.askedBy(run.taskRowID) : undefined)
-      ?? (text(run.taskID) ? this.origins.askedBy(run.taskID) : undefined);
   }
 
   /** The owner started a plan, or asked again for a request, that came from another account's run. */
@@ -103,8 +167,8 @@ export class RunAccess {
     return parent?.kind === "main" && parent.taskID === run.taskID;
   }
 
-  private grant(id: string, account: string) {
-    this.db.run("INSERT OR IGNORE INTO server_run_access(id, account) VALUES (?, ?)", [id, account]);
+  private grant(id: string, accounts: readonly string[]) {
+    for (const account of accounts) this.db.run("INSERT OR IGNORE INTO server_run_access(id, account) VALUES (?, ?)", [id, account]);
   }
 
   private addSources(id: string, accounts: readonly string[]) {
@@ -161,10 +225,24 @@ export class RunAccess {
     return !this.accounts(id).length;
   }
 
-  /** In whose name a run creates something. `undefined`: it is the owner's alone. */
-  actor(id: string, server: AuditActor): AuditActor | undefined {
-    const sources = this.accounts(id), account = this.askers(id)[0];
-    return sources.length ? { ...server, ...(account ? { account } : {}), sources } : undefined;
+  /**
+   * In whose name a run writes: for the accounts that asked for it, with the text it works from. The owner's own run stays
+   * under the name of `current`, and what it starts is the owner's again.
+   */
+  actor(id: string, current: AuditActor, server: AuditActor): AuditActor {
+    const sources = this.accounts(id), asked = this.askers(id);
+    return sources.length ? { ...server, ...(asked[0] ? { account: asked[0] } : {}), sources, asked } : { ...current, asked };
+  }
+
+  /** Routines from before this version that another account created or changed in some way. Each is named once. */
+  takeUnclear(routines: readonly string[]): string[] {
+    const found = new Set(this.db.all("DELETE FROM server_routine_unclear RETURNING id").map(row => String(row.id)));
+    return routines.filter(id => found.has(id) && this.allowed(id));
+  }
+
+  /** Nobody but the owner has ever had a say in what an agent does here. */
+  get untouched(): boolean {
+    return this.origins.untouched && !this.db.all("SELECT 1 FROM server_run_access UNION ALL SELECT 1 FROM server_run_source LIMIT 1").length;
   }
 
   revoke(account: string) {

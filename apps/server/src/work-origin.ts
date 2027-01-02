@@ -1,166 +1,188 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Which accounts besides the owner wrote in a task, a request or a plan, and who last asked for work on it. Both stay on
-// this server (docs/architecture/workspace-scope.md). Text is kept as fingerprints only, so that a rewrite by the
-// owner can be told from an edit that leaves somebody else's words standing.
-import { createHash } from "node:crypto";
+// Which accounts besides the owner wrote in a task, a request or a plan, and who asked for work on it. Both stay on this
+// server (docs/architecture/workspace-scope.md). The one rule: who asks is whose change starts the work, and the server
+// passes that on when it goes on by itself; whose text it is stays with the text, also in a copy.
 import type { SqlDatabase } from "@based/sync";
-import { dataOf, MAIN_AGENT_ID, PLAN_TYPE, TASK_TYPE } from "@based/brain";
-import { canonicalEqual, plainText, valueCase, type Block } from "@based/core";
+import { dataOf, PLAN_TYPE, repeatSuccessorID, rowAgents, statusProperty, taskClosed, TASK_TYPE, type RunData, type TaskData } from "@based/brain";
+import { canonicalEqual, plainText, valueCase, type Block, type Database } from "@based/core";
+import { isRow, marksOf, schemaTexts, stands, textsOf, trackerTexts, workflowTexts, type Mark, type Words } from "./work-text.js";
 
-type Fields = Readonly<Record<string, unknown>>;
-
-/** Progress, structure and where the work belongs. Anything not listed, also a field of a later version, is content. */
-const PLAN_NEUTRAL = new Set(["v", "id", "status", "createdAt", "startedAt", "taskID", "runID", "projectID", "dependsOn", "wave", "role", "budgetEUR", "foreign"]);
-const TASK_NEUTRAL = new Set(["v", "id", "state", "source", "createdAt", "updatedAt", "attempts", "decisions", "targets", "question", "proposal",
-  "waiting", "planRetry", "confirmed", "applied", "delegatedRunIDs", "goalReview", "serverRequest", "undo", "answer", "result", "error", "noteID",
-  "projectID", "runID", "lease", "usage", "log", "personalIssue"]);
 /** What a person sets to get work on a request going. A device that only works on it changes none of these. */
 const TASK_ASKS = ["input", "answers", "confirmed", "serverRequest"] as const;
-/** Values that hand a row to an agent or move it to another step. */
-const ROW_ASKS: ReadonlySet<string | undefined> = new Set(["person", "status", "select"]);
-/** The owner in `server_work_trigger`. Only stored where another account asked before. */
+/** The owner in `server_work_trigger`. Only stored for a request another account asked for before. */
 const OWNER = "";
+/** Older texts of one account are forgotten beyond this, unless they still stand in the record. */
+const MARKS_MAX = 200;
 
-/** Words in a row that count as the same text. Shorter texts count as a whole. */
-const PHRASE = 3;
-const WORDS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]|[\p{L}\p{N}\p{M}]+/gu;
+/** What a change can start: a request, the agents in a task, the step of its status, the task after a repeating one. */
+type Cause = "task" | "field" | "status" | "any";
+const ROW_CAUSES: readonly Cause[] = ["field", "status", "any"];
+/** `next` repeats a task, `made` comes out of a request, `text` is written inside a task. */
+type LinkKind = "next" | "made" | "text";
 
-const isRow = (block: Block) => block.parent.startsWith("d:");
 /** Can an agent get its instructions from this record? */
-export const isWork = (block: Block) => isRow(block) || block.type === TASK_TYPE || block.type === PLAN_TYPE;
+export const isWork = (block: Block): boolean => isRow(block) || block.type === TASK_TYPE || block.type === PLAN_TYPE;
 
-function content(block: Block): { value: unknown; neutral: ReadonlySet<string> } {
-  if (block.type === TASK_TYPE) return { value: dataOf<Fields>(block, TASK_TYPE), neutral: TASK_NEUTRAL };
-  if (block.type === PLAN_TYPE) return { value: [plainText(block.text), dataOf<Fields>(block, PLAN_TYPE)], neutral: PLAN_NEUTRAL };
-  return { value: [plainText(block.text), block.values ?? {}], neutral: new Set() };
-}
+const closed = (row: Block) => row.trashedAt !== undefined || row.props?.isTemplate === true || !plainText(row.text).trim();
+const shownStatus = (row: Block, db: Database | undefined): unknown => {
+  const status = db && statusProperty(db);
+  return status ? row.values?.[status.id] ?? null : Object.values(row.values ?? {}).filter(value => ["status", "select"].includes(valueCase(value)?.[0] ?? ""));
+};
+const agentsIn = (row: Block, db: Database | undefined): readonly string[] => db ? rowAgents(row, db)
+  : Object.values(row.values ?? {}).flatMap(value => { const [kind, x] = valueCase(value) ?? []; return kind === "person" && Array.isArray(x) ? x.map(String) : []; });
 
-/** Every text of a record as its words; a number or a switch counts together with its field. */
-function texts(block: Block | undefined): string[][] {
-  const out: string[][] = [];
-  if (!block) return out;
-  const { value, neutral } = content(block);
-  const walk = (x: unknown, field: string) => {
-    if (typeof x === "string") {
-      const text = x.trim();
-      if (text && text !== MAIN_AGENT_ID) out.push(text.toLowerCase().match(WORDS) ?? [text]);
-    } else if (Array.isArray(x)) for (const item of x) walk(item, field);
-    else if (x && typeof x === "object") {
-      for (const [key, item] of Object.entries(x)) if (!neutral.has(key)) walk(item, key);
-    } else if (x !== undefined && x !== null) out.push([`${field}=${String(x)}`]);
-  };
-  walk(value, "");
-  return out;
-}
-
-const fingerprint = (words: readonly string[]) => createHash("sha256").update(words.join(" ")).digest("base64url").slice(0, 16);
-
-function runsOfWords(words: readonly string[], length: number): string[] {
-  return Array.from({ length: Math.max(0, words.length - length + 1) }, (_, i) => fingerprint(words.slice(i, i + length)));
-}
-
-const phrases = (words: readonly string[]) => runsOfWords(words, Math.min(PHRASE, words.length));
-
-/** What a change puts into a record. Leaving something out changes the meaning of what remains, so that counts too. */
-function added(now: Block, before: Block | undefined): string[] {
-  const prior = texts(before), old = new Set(prior.flatMap(phrases)), whole = new Set(prior.map(fingerprint));
-  const parts = texts(now).filter(words => !whole.has(fingerprint(words))).flatMap(words => {
-    const all = phrases(words), fresh = all.filter(part => !old.has(part));
-    return fresh.length ? fresh : all;
-  });
-  return [...new Set(parts.length ? parts : texts(now).flatMap(phrases))];
-}
-
-/** Everything `added` could have stored for text that still stands in this record, also inside a longer sentence. */
-const standing = (block: Block) => new Set(texts(block).flatMap(words =>
-  Array.from({ length: PHRASE }, (_, i) => runsOfWords(words, i + 1)).flat()));
-
-const sameContent = (a: Block, b: Block | undefined) => !!b && canonicalEqual(content(a).value ?? null, content(b).value ?? null);
-
-function asksForWork(now: Block, before: Block | undefined): boolean {
-  if (isRow(now)) {
-    const values = now.values ?? {}, old = before?.values ?? {};
-    return [...new Set([...Object.keys(values), ...Object.keys(old)])].some(id =>
-      (ROW_ASKS.has(valueCase(values[id])?.[0]) || ROW_ASKS.has(valueCase(old[id])?.[0])) && !canonicalEqual(values[id] ?? null, old[id] ?? null));
+/** What this change to a task or a request would start. */
+function causes(now: Block, before: Block | undefined, db: Database | undefined): readonly Cause[] {
+  if (now.type === PLAN_TYPE) return []; // A plan never starts by itself.
+  if (!isRow(now)) {
+    const data = dataOf<Record<string, unknown>>(now, TASK_TYPE), prior = dataOf<Record<string, unknown>>(before, TASK_TYPE);
+    return data && TASK_ASKS.some(key => !canonicalEqual(data[key] as never ?? null, prior?.[key] as never ?? null)) ? ["task"] : [];
   }
-  const data = dataOf<Fields>(now, TASK_TYPE), prior = dataOf<Fields>(before, TASK_TYPE);
-  return !!data && TASK_ASKS.some(key => !canonicalEqual(data[key] ?? null, prior?.[key] ?? null));
+  // A task nobody could work on until now: no title, in the trash, a template, or in another database.
+  if (!before || before.parent !== now.parent || (closed(before) && !closed(now))) return ROW_CAUSES;
+  const moved = !canonicalEqual(shownStatus(now, db) as never, shownStatus(before, db) as never);
+  const held = agentsIn(before, db), given = agentsIn(now, db).some(agent => !held.includes(agent));
+  const reopened = moved && (!db || taskClosed(before, db));
+  const any = moved || !canonicalEqual(now.values ?? {}, before.values ?? {}) || !canonicalEqual(now.text ?? null, before.text ?? null);
+  return [...(given || reopened ? ["field" as const] : []), ...(moved ? ["status" as const] : []), ...(any ? ["any" as const] : [])];
 }
 
 export interface WorkChange {
   now: Block;
   before: Block | undefined;
+  /** The tracker of a task. */
+  db?: Database | undefined;
 }
 
 export class WorkOrigins {
-  constructor(private readonly db: SqlDatabase) {
+  constructor(private readonly sql: SqlDatabase) {
     // `active`: some of this account's text still stands in the record. Kept after that, so putting it back counts again.
-    db.exec("CREATE TABLE IF NOT EXISTS server_work_source (id TEXT NOT NULL, account TEXT NOT NULL, parts TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(id, account))");
-    db.exec("CREATE TABLE IF NOT EXISTS server_work_trigger (id TEXT PRIMARY KEY, account TEXT NOT NULL)");
+    sql.exec("CREATE TABLE IF NOT EXISTS server_work_source (id TEXT NOT NULL, account TEXT NOT NULL, parts TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(id, account))");
+    sql.exec("CREATE TABLE IF NOT EXISTS server_work_trigger (id TEXT NOT NULL, cause TEXT NOT NULL, account TEXT NOT NULL, PRIMARY KEY(id, cause, account))");
+    // What comes out of a record another account had a hand in, noted before it exists.
+    sql.exec("CREATE TABLE IF NOT EXISTS server_work_link (child TEXT PRIMARY KEY, source TEXT NOT NULL, kind TEXT NOT NULL)");
+    sql.exec("CREATE INDEX IF NOT EXISTS server_work_links ON server_work_link(source, kind)");
   }
 
-  /** Records another account had a hand in. For all others a change by the owner needs no work here. */
+  /** Has no account but the owner ever had a hand in anything here? */
+  get untouched(): boolean {
+    return !this.sql.all("SELECT 1 FROM server_work_source UNION ALL SELECT 1 FROM server_work_trigger LIMIT 1").length;
+  }
+
+  /** Records another account had a hand in, or that come out of one. For all others a change by the owner needs no work here. */
   known(ids: readonly string[]): ReadonlySet<string> {
     if (!ids.length) return new Set();
-    return new Set(this.db.all(`WITH asked(id) AS (SELECT value FROM json_each(?))
-      SELECT id FROM asked WHERE id IN (SELECT id FROM server_work_source) OR id IN (SELECT id FROM server_work_trigger)`, [JSON.stringify(ids)])
+    return new Set(this.sql.all(`WITH asked(id) AS (SELECT value FROM json_each(?))
+      SELECT id FROM asked WHERE id IN (SELECT id FROM server_work_source) OR id IN (SELECT id FROM server_work_trigger) OR id IN (SELECT child FROM server_work_link)`, [JSON.stringify(ids)])
       .map(row => String(row.id)));
   }
 
-  /** `account`: who made the change. `sources`: whose text shaped it, such as a run that read a guest's task. */
-  changed({ now, before }: WorkChange, account: string | undefined, sources: readonly string[]) {
-    if (sameContent(now, before)) return;
-    const parts = sources.length ? added(now, before) : [];
-    for (const source of sources) this.add(now.id, source, parts);
-    this.refresh(now);
-    if (now.type === PLAN_TYPE) return; // A plan never starts by itself.
-    if (account !== undefined && (isRow(now) || asksForWork(now, before))) this.trigger(now.id, account);
+  /**
+   * `sources`: whose text shaped this change, such as a run that read a guest's task. `askers`: who asked for it, none for
+   * the owner, `undefined` when the server acts on its own and passes on who asked before. `own`: written by a person, so
+   * that foreign text can be gone afterwards.
+   */
+  changed({ now, before, db }: WorkChange, sources: readonly string[], askers: readonly string[] | undefined, own: boolean) {
+    const link = before ? undefined : this.link(now.id);
+    const from = link?.kind === "next" ? this.copy(link.source, now.id) : link?.kind === "made" ? this.sources(link.source) : [];
+    const writers = [...new Set([...sources, ...(link?.kind === "made" ? from : [])])];
+    const texts = writers.length || from.length || own ? textsOf(now, db) : [];
+    if (writers.length) this.write(now.id, writers, marksOf(texts, textsOf(before, db)));
+    if (own || writers.length || from.length) this.refresh(now.id, texts);
+    const asked = askers ?? (link && link.kind !== "text" ? this.askedBy(link.source, link.kind === "next" ? "any" : "task") : undefined);
+    if (asked) for (const cause of causes(now, before, db)) this.ask(now.id, cause, asked);
+    this.follow(now);
   }
 
-  /** The owner changed a record another account had a hand in. */
-  changedByOwner({ now, before }: WorkChange) {
-    if (!sameContent(now, before)) this.refresh(now);
-    if (now.type !== PLAN_TYPE && asksForWork(now, before)) this.db.run("UPDATE server_work_trigger SET account = ? WHERE id = ?", [OWNER, now.id]);
+  /** Names in a tracker and instructions of its workflow. They count where a run reads them (`inTracker`). */
+  named(id: string, sources: readonly string[], now: readonly Words[], before: readonly Words[]) {
+    if (sources.length) this.write(id, sources, marksOf(now, before));
   }
 
+  /** Text written inside a task. `task`: the task it is in now. */
+  inside(block: Block, before: Block | undefined, task: string | undefined, sources: readonly string[], own: boolean) {
+    const texts = textsOf(block);
+    if (sources.length) this.write(block.id, sources, marksOf(texts, textsOf(before)));
+    if (own) this.refresh(block.id, texts);
+    if (task) this.sql.run("INSERT INTO server_work_link(child, source, kind) VALUES (?, ?, 'text') ON CONFLICT(child) DO UPDATE SET source = excluded.source WHERE kind = 'text'", [block.id, task]);
+    else this.sql.run("DELETE FROM server_work_link WHERE child = ? AND kind = 'text'", [block.id]);
+  }
+
+  /** Accounts whose text stands in this record, for a task also inside it. */
   sources(id: string): string[] {
-    return this.db.all("SELECT account FROM server_work_source WHERE id = ? AND active = 1", [id]).map(row => String(row.account));
+    return this.sql.all(`SELECT account FROM server_work_source WHERE id = ?1 AND active = 1
+      UNION SELECT s.account FROM server_work_link l JOIN server_work_source s ON s.id = l.child AND s.active = 1
+        WHERE l.source = ?1 AND l.kind = 'text' AND EXISTS (SELECT 1 FROM records r WHERE r.kind = 'block' AND r.id = l.child)`, [id]).map(row => String(row.account));
   }
 
-  /** The account whose change makes this server start work on its own. */
-  askedBy(id: string): string | undefined {
-    return this.asked(id) || undefined;
+  /** Accounts whose names or instructions a run on this task reads from its tracker. */
+  inTracker(row: Block, db: Database, holder: Block | undefined, assignee: string | undefined): string[] {
+    const found = this.sql.all("SELECT account, parts FROM server_work_source WHERE id = ? OR id = ?", [db.id, db.blockID]);
+    if (!found.length) return [];
+    const texts = trackerTexts(row, db, holder, assignee);
+    return found.filter(({ parts }) => stands(JSON.parse(String(parts)) as Mark[], texts)).map(({ account }) => String(account));
+  }
+
+  /** The accounts whose change makes this server start work on its own. */
+  askedBy(id: string, cause: Cause): string[] {
+    return this.sql.all("SELECT account FROM server_work_trigger WHERE id = ? AND cause = ? AND account <> ?", [id, cause, OWNER]).map(row => String(row.account));
+  }
+
+  /** Who asked for a run this server adds by itself? */
+  askedFor(run: RunData): string[] {
+    const automatic = run.assignee?.startsWith("workflow:") ? "status" : run.fromPersonField === true ? "field" : undefined;
+    if (automatic && typeof run.taskRowID === "string") return this.askedBy(run.taskRowID, automatic);
+    return typeof run.taskID === "string" ? this.askedBy(run.taskID, "task") : [];
   }
 
   /** Did the owner ask again after another account had? */
   ownerAsked(id: string): boolean {
-    return this.asked(id) === OWNER;
+    return this.sql.all("SELECT 1 FROM server_work_trigger WHERE id = ? AND cause = 'task' AND account = ?", [id, OWNER]).length > 0;
   }
 
-  private asked(id: string): string | undefined {
-    const account = this.db.all("SELECT account FROM server_work_trigger WHERE id = ?", [id])[0]?.account;
-    return typeof account === "string" ? account : undefined;
+  private ask(id: string, cause: Cause, accounts: readonly string[]) {
+    const had = this.sql.all("DELETE FROM server_work_trigger WHERE id = ? AND cause = ? RETURNING account", [id, cause]).length > 0;
+    for (const account of accounts.length ? accounts : had && cause === "task" ? [OWNER] : []) {
+      this.sql.run("INSERT OR IGNORE INTO server_work_trigger(id, cause, account) VALUES (?, ?, ?)", [id, cause, account]);
+    }
   }
 
-  private trigger(id: string, account: string) {
-    this.db.run("INSERT INTO server_work_trigger(id, account) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET account = excluded.account", [id, account]);
+  /** Note what will come out of this record, so that it keeps its origin whoever adds it. */
+  private follow(now: Block) {
+    const children: [string, LinkKind][] = isRow(now) ? [[repeatSuccessorID(now.id), "next"]]
+      : Object.values(dataOf<TaskData>(now, TASK_TYPE)?.targets ?? {}).map(id => [id, "made"]);
+    if (!children.length || !this.known([now.id]).size) return;
+    for (const [child, kind] of children) this.sql.run("INSERT OR IGNORE INTO server_work_link(child, source, kind) VALUES (?, ?, ?)", [child, now.id, kind]);
   }
 
-  private add(id: string, account: string, parts: readonly string[]) {
-    const old = this.db.all("SELECT parts FROM server_work_source WHERE id = ? AND account = ?", [id, account])[0]?.parts;
-    const all = new Set([...(typeof old === "string" ? JSON.parse(old) as string[] : []), ...parts]);
-    this.db.run("INSERT INTO server_work_source(id, account, parts) VALUES (?, ?, ?) ON CONFLICT(id, account) DO UPDATE SET parts = excluded.parts", [id, account, JSON.stringify([...all])]);
+  private link(child: string): { source: string; kind: LinkKind } | undefined {
+    const row = this.sql.all("SELECT source, kind FROM server_work_link WHERE child = ?", [child])[0];
+    return row && { source: String(row.source), kind: String(row.kind) as LinkKind };
   }
 
-  private refresh(now: Block) {
-    const rows = this.db.all("SELECT account, parts FROM server_work_source WHERE id = ?", [now.id]);
-    if (!rows.length) return;
-    const here = standing(now);
-    for (const { account, parts } of rows) {
-      const active = (JSON.parse(String(parts)) as string[]).some(part => here.has(part));
-      this.db.run("UPDATE server_work_source SET active = ? WHERE id = ? AND account = ?", [Number(active), now.id, String(account)]);
+  private copy(source: string, id: string): string[] {
+    return this.sql.all(`INSERT INTO server_work_source(id, account, parts, active) SELECT ?, account, parts, active FROM server_work_source WHERE id = ?
+      ON CONFLICT(id, account) DO NOTHING RETURNING account`, [id, source]).map(row => String(row.account));
+  }
+
+  private write(id: string, accounts: readonly string[], marks: readonly Mark[]) {
+    if (!marks.length) return;
+    for (const account of accounts) {
+      const old = this.sql.all("SELECT parts FROM server_work_source WHERE id = ? AND account = ?", [id, account])[0]?.parts;
+      const all = new Map([...(typeof old === "string" ? JSON.parse(old) as Mark[] : []), ...marks].map(mark => [JSON.stringify(mark), mark]));
+      this.sql.run("INSERT INTO server_work_source(id, account, parts) VALUES (?, ?, ?) ON CONFLICT(id, account) DO UPDATE SET parts = excluded.parts, active = 1", [id, account, JSON.stringify([...all.values()])]);
+    }
+  }
+
+  private refresh(id: string, texts: readonly Words[]) {
+    for (const { account, parts } of this.sql.all("SELECT account, parts FROM server_work_source WHERE id = ?", [id])) {
+      const marks = JSON.parse(String(parts)) as Mark[], surplus = marks.length - MARKS_MAX;
+      const kept = surplus > 0 ? marks.filter((mark, i) => i >= surplus || stands([mark], texts)) : marks;
+      this.sql.run("UPDATE server_work_source SET active = ?, parts = ? WHERE id = ? AND account = ?", [Number(stands(kept, texts)), JSON.stringify(kept), id, String(account)]);
     }
   }
 }
+
+export { schemaTexts, workflowTexts };
