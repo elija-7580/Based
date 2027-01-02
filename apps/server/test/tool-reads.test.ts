@@ -7,7 +7,7 @@ import { AgentStore } from "@based/brain";
 import { createPage, type Block, type WorkspaceStore } from "@based/core";
 import { expect, it, vi } from "vitest";
 import { auth, post, startApp } from "./helpers.js";
-import { access, apps, callTool, device, RUN, say, setup, sharer, tasks, type App } from "./run-helpers.js";
+import { access, apps, callTool, device, RUN, setup, sharer, tasks, type App } from "./run-helpers.js";
 
 vi.mock("node:crypto", async original => (await import("./scrypt-once.js")).scryptOnce(await original()));
 
@@ -56,7 +56,7 @@ it("asks after a tool returned what others wrote", async () => {
 });
 
 it("does not ask after the owner's own text, also next to text of others", async () => {
-  const { app, store, own, theirs, page, ownRow } = await shared();
+  const { app, own, theirs, page, ownRow } = await shared();
   for (const [tool, input] of [["read_page", { id: own }], ["read_blocks", { id: own }], ["read_page", { id: ownRow }], ["search", { query: "plants balcony" }], ["recall", { query: "plants balcony" }]] as const) {
     const { text, foreign } = await read(app, tool, input);
     expect(text, tool).toContain("plants");
