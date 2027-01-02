@@ -6,4 +6,16 @@
   background: var(--surface-raised); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-float);
   animation: fade-in var(--duration-fast) var(--ease-out);
 }
-.app-notice > span { flex: 1; min-width: 0; line-height: 1.4; }
+/* Was stehen bleibt, darf nichts sperren: neben der Seitenleiste statt über ihrem Fuß, über „Ask about this page“. */
+:root:not([data-sidebar], [data-phone]) .sidebar:not([hidden]) ~ .app-notice {
+  --beside: var(--sidebar-current, var(--shell-sidebar));
+  left: calc(50% + var(--beside) / 2); bottom: var(--space-8); max-width: min(36rem, calc(100vw - var(--beside) - var(--space-4) * 2));
+}
+.app-notice > span { flex: 1; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.app-notice-actions { flex: none; display: flex; gap: var(--space-2); }
+/* Neben zwei Knöpfen bliebe dem Text am Telefon nur eine schmale Spalte. */
+@media (max-width: 30rem) {
+  .app-notice.with-page { flex-wrap: wrap; width: 100%; }
+  .app-notice.with-page > span { flex-basis: 100%; }
+  .app-notice.with-page > .app-notice-actions { margin-inline-start: auto; }
+}

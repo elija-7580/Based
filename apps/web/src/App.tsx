@@ -846,7 +846,7 @@ export function App({ client, history }: { client: StoreClient; history: History
         openPage={openPage} openInbox={() => navigate({ name: "notifications" })} />) : null}
       <VoiceNote client={client} enabled={ready && !readOnly && !isGuest()} recover={!phone && !isIdeaWindow()} onSaved={openPage} />
       {ai ? <ChatHost client={client} history={history} route={route} homePage={homePage} quiet={!!failure} /> : null}
-      <Notice notice={assignmentError ?? notice} onDismiss={assignmentError ? dismissAssignmentError : client.dismissNotice} />
+      <Notice notice={assignmentError ?? notice} onDismiss={assignmentError ? dismissAssignmentError : client.dismissNotice} onOpen={openPage} />
       <PromptHost />
       {phone && nativeScreens() ? <NativeDialogs /> : null}
       {ready && !isGuest() ? <EventReminders client={client} enabled onOpen={(event) => navigate({ name: "calendar", event: event.id })} /> : null}
