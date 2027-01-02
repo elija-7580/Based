@@ -642,3 +642,11 @@ Neue Unteraufträge übernehmen die Zuordnungen ihrer Eltern und Zeitpläne in d
 Records. Die Tabelle gehört zur Serversicherung. Sie wird weder an Geräte synchronisiert noch aus übertragenen
 Autorennamen rekonstruiert. Für alte Aufträge ohne Zuordnung gelten die bisherigen Prüfungen. Die Records und die
 Version der Workspace-Datei bleiben unverändert.
+
+### Quellen eines Auftrags · 02.01.2027
+
+Ein neuer Lauf kann in `props.run.textOrigins` zu `instructions` und `system` nennen, aus welchen Records der Text stammt:
+`{ refs: ["b:<Block>", "d:<Datenbank>", "said", "outside", "unknown"], parts: [[Länge, Stelle in refs, …], …] }`. Die
+Abschnitte decken den Text lückenlos ab; einer ohne Stelle ist fester Text von Based. Das Feld ist optional. Fehlt es oder
+passt es nicht mehr zum Text, gilt die Herkunft als nicht angegeben. Die Felder `instructions` und `system` bleiben
+gewöhnlicher Text, und ältere Apps lassen `textOrigins` unangetastet. Vorhandene Läufe werden nicht ergänzt.

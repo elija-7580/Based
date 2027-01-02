@@ -1,4 +1,5 @@
 // Der TS-based-server als Ganzes: Routen (Sync v2, v1-Kompatibilität, MCP, Health) über einem SyncService.
+import { surroundingsOf } from "@based/brain";
 import { randomUUID } from "node:crypto";
 import type { PlanUsage } from "./plan-usage.js";
 import { createReadStream, mkdtempSync } from "node:fs";
@@ -14,7 +15,7 @@ import { openNodeDatabase } from "@based/sync/node";
 import { ASSET_CHUNK_LIMIT, ASSET_HASH, AssetError, AssetStore, assetHashesIn, parseRange, referencedAssets } from "./assets.js";
 import { Collab, YStateStore } from "./collab.js";
 import { createLogger, type Logger } from "./log.js";
-import { RunAccess, runRights, type RunRights } from "./run-access.js";
+import { NOBODY, RunAccess, runRights, type RunRights } from "./run-access.js";
 import { RunOwners } from "./run-owners.js";
 import { OnceRequests } from "./once.js";
 import { clientAddress } from "./auth-guard.js";
@@ -295,7 +296,7 @@ export function createApp(opts: AppOptions): App {
   const ledger = new EffectLedger(db, opts.nowMillis, opts.otherServerMs);
   // GitHub (github.ts): vor dem Scheduler, damit Läufe auf dem Server die Werkzeuge bekommen. Token und Webhook-Geheimnis
   // der in Connections eingerichteten Verbindung liegen neben der Datenbank (`<db>.github.json`, versiegelt).
-  const github = createGithub(sync.store, { projects: {}, ...githubFiles(typeof opts.db === "string" ? opts.db : undefined), ...(opts.shareURL ? { publicURL: opts.shareURL } : {}), ...opts.github },
+  const github = createGithub(sync.store, { projects: {}, ...githubFiles(typeof opts.db === "string" ? opts.db : undefined), ...(opts.shareURL ? { publicURL: opts.shareURL } : {}), ...opts.github, fromOthers: work => audit.during(() => ({ ...SERVER_ACTOR, sources: [NOBODY] }), work) },
     opts.nowMillis ?? Date.now, ledger, !opts.agentPinnedOnly && opts.scheduleEvery !== false, db);
   const shared = opts.shared ?? new SharedAccounts(sharedAccountFiles(typeof opts.db === "string" ? opts.db : undefined));
   if (opts.mail !== false) shared.google = (input, signal) => mail.workspaceTool(input as Parameters<MailService["workspaceTool"]>[0], signal);
@@ -343,6 +344,7 @@ export function createApp(opts: AppOptions): App {
       (opts.caldav !== false && caldav.accounts().length) || shared.calendars().some(c => !c.paused)),
     effectInput: (name, args) => effectInput(name, args),
     runAllowed: id => runAccess.allowed(id),
+    runSources: { note: (id, brief) => runAccess.noteBrief(id, brief), personal: id => runAccess.personal(id) },
     unasked: work => audit.during(() => SERVER_ACTOR, work),
     onBehalf: (id, work) => audit.during(() => runAccess.actor(id, SERVER_ACTOR, SERVER_ACTOR), work),
     unclearRoutines: ids => runAccess.takeUnclear(ids),
@@ -871,8 +873,19 @@ export function createApp(opts: AppOptions): App {
   });
   // Zwei offene Geräte, ein Lauf: Wer zuerst fragt, führt ihn aus (docs/architecture/automation-reliability.md).
   const claims = new RunClaims((id) => getRecord<RunData>(sync.store, RUN_TYPE, id)?.data, opts.nowMillis, () => scheduler.executes || !!opts.agentPinnedOnly, db);
-  router.add("POST", "/agents/v1/runs/claim", ({ body, caller }) => handle(() => {
-    const input = parseJSON(body) as { run?: unknown; attempt?: unknown; limits?: unknown } | null;
+  // The app puts project, earlier results and conversation around the request itself. The server does the same with its own
+  // records, since an older app does not say where the text is from.
+  const noteAppReads = async (run: string) => {
+    if (runAccess.untouched || !requests.run(run)) return;
+    runAccess.noteBrief(run, await surroundingsOf(requests, run, (opts.nowMillis ?? Date.now)()));
+  };
+  router.add("POST", "/agents/v1/runs/claim", async ({ body, caller }) => {
+    const input = handle(() => ({ claim: parseJSON(body) as { run?: unknown; attempt?: unknown; limits?: unknown } | null }));
+    if (!input || !("claim" in input)) return input;
+    if (typeof input.claim?.run === "string") await noteAppReads(input.claim.run);
+    return handle(() => claimRun(input.claim, caller));
+  });
+  const claimRun = (input: { run?: unknown; attempt?: unknown; limits?: unknown } | null, caller: Caller<unknown> | undefined) => {
     if (typeof input?.run === "string" && !runAccess.allowed(input.run)) return json({ granted: false });
     // The app can ask before its run has arrived here. Once other accounts take part, "not seen yet" is not "unlimited":
     // the app asks again, an older one with its next round. Alone, nothing changes.
@@ -885,7 +898,7 @@ export function createApp(opts: AppOptions): App {
     if (run !== undefined && (others(runAccess.askers(run)) || (limited && input?.limits !== true))) return json({ granted: false });
     const answer = claims.claim(input);
     return json({ granted: answer === true, ...(answer === "uncertain" ? { uncertain: true } : {}), ...(limited ? { personal: false } : {}) });
-  }));
+  };
   pictures.register(router, () => scheduler.executes && !opts.agentPinnedOnly && !sync.store.isReadOnly, async () => {
     const choice = resolveServerModel(await providerStatus());
     return choice.ready ? choice.ref : undefined;

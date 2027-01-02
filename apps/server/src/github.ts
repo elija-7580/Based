@@ -40,6 +40,8 @@ export interface GitHubConfig {
   keyFile?: string | undefined;
   /** Öffentliche Adresse des Freigabetors (BASED_SHARE_URL): daraus entsteht die Webhook-Adresse zum Kopieren. */
   publicURL?: string | undefined;
+  /** Hält fest, dass der Text, den `work` schreibt, nicht vom Besitzer ist (run-access.ts). */
+  fromOthers?: (<T>(work: () => T) => T) | undefined;
 }
 
 export function githubFiles(db: string | undefined): { file?: string; keyFile?: string } {
@@ -273,6 +275,9 @@ const fail = (status: number, message: string): Outcome<never> => ({ ok: false, 
  * Die Verbindung kann sich zur Laufzeit ändern (Connections): alle Routen prüfen den aktuellen Stand.
  */
 export function createGithub(store: WorkspaceStore, config: GitHubConfig | undefined, now: () => number, ledger: EffectLedger, background: boolean, db: SqlDatabase) {
+  // Was von GitHub kommt, hat dort irgendwer geschrieben.
+  const fromOthers = config?.fromOthers ?? (<T>(work: () => T) => work());
+  const bringIn = (...issue: Parameters<typeof importIssue>) => fromOthers(() => importIssue(...issue));
   const vault = new MailVault(config?.keyFile);
   const api = (config?.api ?? "https://api.github.com").replace(/\/+$/, "");
   const validRepo = (repo: string) => repoName.test(repo) && ![".", ".."].includes(repo.split("/")[1]!);
@@ -386,7 +391,7 @@ export function createGithub(store: WorkspaceStore, config: GitHubConfig | undef
           if (object(item) && typeof item.updated_at === "string") newest = Math.max(newest, Date.parse(item.updated_at) || 0);
           const issue = readIssue(item, repo, now(), stored?.login);
           if (!issue) continue;
-          if (importIssue(store, projectID, issue, true, undefined, undefined, asTask(repo), readLabels(item))) imported++;
+          if (bringIn(store, projectID, issue, true, undefined, undefined, asTask(repo), readLabels(item))) imported++;
         }
         if (entries.length < 100) {
           current.etag = newest === current.since && page === 1 ? etag : "";
@@ -611,7 +616,7 @@ export function createGithub(store: WorkspaceStore, config: GitHubConfig | undef
       const pendingNow = pendingClose(id);
       if (!pendingNow || revision(pendingNow.issue) !== revision(issue)) return;
       if (latest.state === "closed" || latest.updatedAt !== issue.updatedAt || latest.title !== issue.title) {
-        importIssue(store, projectID, latest, true, undefined, undefined, asTask(issue.repo), readLabels(raw));
+        bringIn(store, projectID, latest, true, undefined, undefined, asTask(issue.repo), readLabels(raw));
         current.closeError = latest.state === "closed" ? "" : "The issue changed. Review the new version before closing.";
         return;
       }
@@ -631,7 +636,7 @@ export function createGithub(store: WorkspaceStore, config: GitHubConfig | undef
       if (!updated || updated.number !== issue.number || updated.state !== "closed" || signal.aborted) throw new Error();
       ledger.finish(key, "done");
       claimed = false;
-      importIssue(store, projectID, updated, false, undefined, undefined, asTask(issue.repo));
+      bringIn(store, projectID, updated, false, undefined, undefined, asTask(issue.repo));
       current.closeError = "";
     } catch {
       current.closeError = "Closure not confirmed. Check the issue on GitHub before another attempt.";
@@ -734,7 +739,7 @@ export function createGithub(store: WorkspaceStore, config: GitHubConfig | undef
       const allowed = () => !signal?.aborted && !!linkedIssue(id) && canWrite(issue) && projects.get(issue.repo) === projectID;
       if (!allowed()) return fail(403, NO_WRITE);
       if (latest.state === "closed") {
-        importIssue(store, projectID, latest, true, undefined, undefined, asTask(issue.repo), readLabels(raw));
+        bringIn(store, projectID, latest, true, undefined, undefined, asTask(issue.repo), readLabels(raw));
         return { ok: true, already: true };
       }
       if (comment?.trim()) {
@@ -747,7 +752,7 @@ export function createGithub(store: WorkspaceStore, config: GitHubConfig | undef
       const updated = res.ok ? readIssue(await res.json(), issue.repo, now(), stored?.login) : undefined;
       if (!updated || updated.state !== "closed") return fail(504, "Closing was not confirmed. Check the issue on GitHub before trying again.");
       new AgentStore(store, now).completeIssue(id);
-      importIssue(store, projectID, updated, false, undefined, undefined, asTask(issue.repo));
+      bringIn(store, projectID, updated, false, undefined, undefined, asTask(issue.repo));
       return { ok: true, already: false };
     } catch { return fail(504, "Closing was not confirmed. Check the issue on GitHub before trying again."); }
   }
@@ -884,7 +889,7 @@ export function createGithub(store: WorkspaceStore, config: GitHubConfig | undef
         // Ein Kommentar an einem Pull Request gehört zu keinem Issue.
         const issue = readIssue(data.issue, repo, now(), stored?.login);
         if (!issue) return event === "issues" ? error("invalid issue", 400) : json({ accepted: false });
-        const accepted = importIssue(store, projectID, issue, false, event === "issues" ? data.action : "edited", req.headers["x-github-delivery"], asTask(repo), readLabels(data.issue));
+        const accepted = bringIn(store, projectID, issue, false, event === "issues" ? data.action : "edited", req.headers["x-github-delivery"], asTask(repo), readLabels(data.issue));
         if (event === "issues") return json({ accepted });
         const comment = readComment(data.comment);
         if (!comment || !asTask(repo) || !getRecord(store, TASK_TYPE, requestID({ projectID, repo, number: issue.number }))) return json({ accepted: false });

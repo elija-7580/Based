@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { briefText } from "@based/brain";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { WORKSPACE_TASKS_DATABASE_ID, addRow, ensureWorkspaceTasks, isTrashed, type WorkspaceStore } from "@based/core";
@@ -60,7 +61,7 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
     const currentRoutine = () => {
       const schedule = agents.schedules().find(s => s.id === run.data.scheduleID)?.data;
       if (!schedule?.enabled || schedule.agentID !== run.data.agentID || schedule.projectID !== run.data.projectID ||
-        run.data.instructions !== routineInstructions(schedule.prompt, schedule.condition, cause, schedule.targetPageID))
+        run.data.instructions !== briefText(routineInstructions({ id: run.data.scheduleID!, ...schedule }, cause)))
         throw new Error("The mail routine has changed. Check its agent and project.");
       return schedule;
     };
