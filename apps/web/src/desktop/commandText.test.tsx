@@ -3,7 +3,7 @@
 // @vitest-environment jsdom
 // #608: Befehle stehen in den Einstellungen in Mono, nie mit Backticks aus Markdown.
 import { afterEach, expect, it, vi } from "vitest";
-import { settingsRegistry, type SettingsPageID, type SettingsSectionProps } from "../screens/settings/registry.js";
+import { settingsRegistry, type SettingsSectionProps } from "../screens/settings/registry.js";
 import { mount, settle } from "../shell/testDom.js";
 import { ConnectAIAppsDialog } from "./AIAppsSection.js";
 import "./LocalServerSection.js";
@@ -14,7 +14,7 @@ afterEach(() => { ui?.unmount(); ui = undefined; vi.restoreAllMocks(); });
 
 const commands = () => [...document.querySelectorAll('[data-testid="command"]')].map((e) => e.textContent);
 
-async function openSection(page: SettingsPageID, id: string) {
+async function openSection(page: string, id: string) {
   const ls = localServer();
   vi.spyOn(ls, "cliStatus").mockResolvedValue();
   ls.testPatch({ status: "running", enabled: true, url: "http://127.0.0.1:47822", unsaved: false, cli: { installed: false, target: undefined, message: undefined, busy: false } });

@@ -25,7 +25,7 @@ import type { ShellState, StoreClient } from "../worker/client.js";
 import { isGuest } from "../shell/guest.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import { NARROW_WINDOW } from "../components/Sidebar.js";
-import { SYNC_LABEL } from "../shell/syncText.js";
+import { syncLabel } from "../shell/syncText.js";
 const AstryxKit = sidePart("Design kit", () => import("./settings/AstryxKit.js").then((m) => m.AstryxKit));
 const UxUpgradeDemo = sidePart("UX demo", () => import("./settings/uxDemo/UxUpgradeDemo.js").then((m) => m.UxUpgradeDemo));
 import { LinkRows, SYNC_PROBLEM } from "./settings/parts.js";
@@ -220,7 +220,7 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   );
 
   // Am Telefon steht an der Zeile nur, was vom Normalen abweicht.
-  const phoneHints: Record<string, string> = narrow && !isGuest() && SYNC_PROBLEM.has(state.status.state) ? { sync: SYNC_LABEL[state.status.state] } : {};
+  const phoneHints: Record<string, string> = narrow && !isGuest() && SYNC_PROBLEM.has(state.status.state) ? { sync: syncLabel(state.status) } : {};
   // Wer von einem anderen Schirm hierher geführt wurde („Set up a model“ im Chat), kommt in der iPhone-App dorthin zurück.
   const direct = nativeScreens() && !!pageID && pageID === entered.current && page.id === asked.id;
   const backTo = parent && !direct ? { label: parent.title, page: parent.id } : { label: "Settings", page: undefined };

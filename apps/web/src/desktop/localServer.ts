@@ -182,8 +182,11 @@ export function failureLine(log: readonly string[]): string {
   return error ?? [...lines].reverse().find((l) => !noise(l)) ?? "";
 }
 
+/** Eigenen Server aktualisieren: apps/desktop/sidecar/server-update, hier aufgerufen von desktop/serverUpdate.ts. */
+export type ServerUpdateAction = "server-update-check" | "server-update-start" | "server-update-status";
+
 /** Umgebung für einen Aufruf des Bundles (BASED_* und der Cache von Node; PATH usw. liefert die Login-Shell). */
-export function actionEnv(bundle: string, action: "local" | "install-cli" | "uninstall-cli" | "cli-status", extra: Record<string, string> = {}, channel: DesktopChannel = DESKTOP_CHANNEL): Record<string, string> {
+export function actionEnv(bundle: string, action: "local" | "install-cli" | "uninstall-cli" | "cli-status" | ServerUpdateAction, extra: Record<string, string> = {}, channel: DesktopChannel = DESKTOP_CHANNEL): Record<string, string> {
   return { BASED_BUNDLE: bundle, BASED_ACTION: action, BASED_CHANNEL: channel, ...extra };
 }
 
@@ -318,7 +321,7 @@ class LocalServer {
     }
   }
 
-  private async action(action: "install-cli" | "uninstall-cli" | "cli-status", extra: Record<string, string> = {}) {
+  private async action(action: "install-cli" | "uninstall-cli" | "cli-status" | ServerUpdateAction, extra: Record<string, string> = {}) {
     const { Command } = await import("@tauri-apps/plugin-shell");
     const run = await this.runner();
     const r = await Command.create(run.name, [...run.args], { env: { ...actionEnv(await this.bundle(), action, extra), ...run.env } }).execute();
@@ -330,6 +333,13 @@ class LocalServer {
     const node = this.state.node;
     if (node?.bundled && node.path) return { ...BUNDLED_RUN, env: { BASED_NODE: node.path } };
     return { ...RUN, env: {} };
+  }
+
+  /** `undefined`: keine Mac-App oder keine Node. */
+  async serverUpdate(action: ServerUpdateAction, extra: Record<string, string> = {}): Promise<unknown> {
+    if (!isTauri()) return undefined;
+    const node = this.state.node ?? (await this.probeNode());
+    return node?.ok ? this.action(action, extra) : undefined;
   }
 
   /** Ist `based` installiert (am Standardort bzw. `target`)? */
