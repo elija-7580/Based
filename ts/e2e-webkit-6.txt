@@ -1,4 +1,16 @@
-failure 8f016803e7465dc48659a9ae5e4b880f9d9d6f34
+success 62f2cff843ff12ef6dba5ba366c18d3d8dd322fe
+  -  271 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  272 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  273 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
+  -  274 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
+  -  275 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  276 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  277 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  278 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  279 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  280 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  281 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  282 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
   -  283 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
   -  284 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
   -  285 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
@@ -11,51 +23,39 @@ failure 8f016803e7465dc48659a9ae5e4b880f9d9d6f34
   -  292 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
   -  293 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
   -  294 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-(node:26697) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:26692) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  237 [webkit] › e2e/two-devices.spec.ts:137:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.5m)
+  ✓  238 [webkit] › e2e/two-devices.spec.ts:137:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.5m)
 
 
   1) [webkit] › e2e/drive.spec.ts:638:1 › viele Dateien: Rollen und Tasten erreichen jede Zeile, ohne dass alle im DOM stehen 
 
-    Error: Test timeout of 30000ms exceeded
+    Test timeout of 30000ms exceeded.
 
-      656 |   for (let i = 1; i <= 12; i++) {
-      657 |     await page.mouse.wheel(0, 1300);
-    > 658 |     await expect.poll(moved).toBe(1300 * i);
-          |                              ^
-      659 |     await expect.poll(() => page.evaluate(() => [200, 400, 600].every((y) => { const r = document.querySelector("[data-testid=drive-rows]")!.getBoundingClientRect(); return y < r.top || y > r.bottom || !!document.elementFromPoint(r.left + 200, y)?.closest("[data-drive-row]"); }))).toBe(true);
-      660 |   }
-      661 |   await page.mouse.wheel(0, 4000);
-        at /home/runner/work/Based/Based/apps/web/e2e/drive.spec.ts:658:30
+    Error: expect(locator).toBeFocused() failed
+
+    Locator: locator('[data-drive-row][data-name="Scan 399.zip"]').locator('a.drive-open')
+    Expected: focused
+    Error: Test timeout of 30000ms exceeded.
+
+    Call log:
+      - Expect "toBeFocused" locator('[data-drive-row][data-name="Scan 399.zip"]').locator('a.drive-open') with timeout 5000ms
+      - waiting for locator('[data-drive-row][data-name="Scan 399.zip"]').locator('a.drive-open')
+      - Test timeout of 30000ms exceeded.
+
+
+      667 |   await expect(row(page, "Scan 000.zip")).toBeInViewport();
+      668 |   await page.keyboard.press("End");
+    > 669 |   await expect(row(page, "Scan 399.zip").locator("a.drive-open")).toBeFocused();
+          |                                                                   ^
+      670 |   await expect(row(page, "Scan 399.zip")).toBeInViewport();
+      671 | });
+      672 |
+        at /home/runner/work/Based/Based/apps/web/e2e/drive.spec.ts:669:67
 
     Error Context: test-results/drive-viele-Dateien-Rollen-9cb29-hne-dass-alle-im-DOM-stehen-webkit/error-context.md
 
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: 15600
-    Received: 14333
-
-    Call Log:
-    - Test timeout of 30000ms exceeded
-
-      656 |   for (let i = 1; i <= 12; i++) {
-      657 |     await page.mouse.wheel(0, 1300);
-    > 658 |     await expect.poll(moved).toBe(1300 * i);
-          |                              ^
-      659 |     await expect.poll(() => page.evaluate(() => [200, 400, 600].every((y) => { const r = document.querySelector("[data-testid=drive-rows]")!.getBoundingClientRect(); return y < r.top || y > r.bottom || !!document.elementFromPoint(r.left + 200, y)?.closest("[data-drive-row]"); }))).toBe(true);
-      660 |   }
-      661 |   await page.mouse.wheel(0, 4000);
-        at /home/runner/work/Based/Based/apps/web/e2e/drive.spec.ts:658:30
-
-    Error Context: test-results/drive-viele-Dateien-Rollen-9cb29-hne-dass-alle-im-DOM-stehen-webkit-retry1/error-context.md
-
-  1 failed
+  1 flaky
     [webkit] › e2e/drive.spec.ts:638:1 › viele Dateien: Rollen und Tasten erreichen jede Zeile, ohne dass alle im DOM stehen 
   54 skipped
-  238 passed (15.7m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --workers=2 --grep-invert @perf /e2e/daily-flows\.spec\.ts$ /e2e/drive\.spec\.ts$ /e2e/home\.spec\.ts$ /e2e/editor-notion\.spec\.ts$ /e2e/two-devices\.spec\.ts$ /e2e/a11y\.spec\.ts$ /e2e/buchung-abnahme\.spec\.ts$ /e2e/contacts-sales\.spec\.ts$ /e2e/tailnet\.spec\.ts$ /e2e/chat-journey\.spec\.ts$ /e2e/review-library\.spec\.ts$ /e2e/calls\.spec\.ts$ /e2e/templates\.spec\.ts$ /e2e/phone-writing\.spec\.ts$ /e2e/abnahme-datenbanken\.spec\.ts$ /e2e/verbindungen-abnahme\.spec\.ts$ /e2e/screen-keys\.spec\.ts$ /e2e/chat-project\.spec\.ts$ /e2e/admin\.spec\.ts$ /e2e/first-load\.spec\.ts$ /e2e/phone-native-talk\.spec\.ts$ /e2e/sweep\.spec\.ts$ /e2e/peek-resize\.spec\.ts$ /e2e/composer-context\.spec\.ts$ /e2e/area-column-head\.spec\.ts$ /e2e/phone-gestures\.spec\.ts$ /e2e/mail-saved\.spec\.ts$ /e2e/empty-page\.spec\.ts$ /e2e/notion-exit\.spec\.ts$ /e2e/agent-memory\.spec\.ts$ /e2e/ipad-touch\.spec\.ts$ /e2e/phase2\.spec\.ts$ /e2e/phone-page\.spec\.ts$ /e2e/mcp-rights\.spec\.ts$ /e2e/crm-native\.spec\.ts$ /e2e/semantic-search\.spec\.ts$ /e2e/old-webkit-esc\.spec\.ts$ /e2e/connected-link\.spec\.ts$ /e2e/task-tracker\.spec\.ts$ /e2e/plan-usage\.spec\.ts$ /e2e/server-change\.spec\.ts$
+  238 passed (15.1m)

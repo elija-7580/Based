@@ -1,61 +1,61 @@
-success 8f016803e7465dc48659a9ae5e4b880f9d9d6f34
-  ✓  231 [webkit] › e2e/phone-panel.spec.ts:301:1 › Import und Export sind Blätter von iOS (2.3s)
-  ✓  232 [webkit] › e2e/phone-panel.spec.ts:326:1 › Modelle: mit Abo steht da, womit der Chat antwortet, und jede Angabe nur einmal (2.3s)
-  ✓  233 [webkit] › e2e/phone-panel.spec.ts:341:1 › Einstellungen: jede Zeile hat ihre eigene Kennung, und das iPhone ist kein Browser (2.0s)
-  ✓  234 [webkit] › e2e/phone-panel.spec.ts:364:1 › Drive führt am Telefon in den Papierkorb und zurück (1.3s)
-  ✓  235 [webkit] › e2e/phone-panel.spec.ts:380:1 › Der freie Platz in der Leiste bietet nur an, was ihn ändert (1.1s)
-  ✓  236 [webkit] › e2e/phone-panel.spec.ts:390:1 › Ein Dialog und ein Hinweis mit Undo stehen nicht noch einmal in der Liste dahinter (2.4s)
-  ✓  237 [webkit] › e2e/settings-region.spec.ts:12:1 › Wochenbeginn: Sonntag bzw. Montag als erste Kalenderspalte, bleibt nach dem Neuladen (4.4s)
-  ✓  228 [webkit] › e2e/second-tab.spec.ts:103:52 › Der zweite Tab wurde ohne Verbindung neu geladen: der Satz steht vorwärts und vollständig da, auch danach (22.6s)
-  ✓  238 [webkit] › e2e/settings-region.spec.ts:43:1 › Workspace-Name in Einstellungen → General (2.6s)
-  ✓  240 [webkit] › e2e/settings-region.spec.ts:55:1 › Workspace-Icon bleibt in Einstellungen → General gespeichert und lässt sich entfernen (BSD-205) (3.4s)
-(node:23418) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 62f2cff843ff12ef6dba5ba366c18d3d8dd322fe
+  ✓  239 [webkit] › e2e/settings-region.spec.ts:43:1 › Workspace-Name in Einstellungen → General (2.5s)
+  ✓  240 [webkit] › e2e/settings-region.spec.ts:55:1 › Workspace-Icon bleibt in Einstellungen → General gespeichert und lässt sich entfernen (BSD-205) (2.1s)
+  ✓  237 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 400 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (13.7s)
+(node:23729) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  239 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 400 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (14.2s)
-  ✓  241 [webkit] › e2e/sharing.spec.ts:100:1 › Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404 (9.0s)
-  ✓  242 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 900 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (11.1s)
-  ✓  243 [webkit] › e2e/sharing.spec.ts:171:1 › dunkel: Panel und veröffentlichte Seite; ohne Server ein ehrlicher Hinweis (12.8s)
-  ✓  245 [webkit] › e2e/shortcut-toggle.spec.ts:30:1 › ⌘F zweimal: Suchleiste zu, Schreibmarke zurück (2.6s)
-  ✓  246 [webkit] › e2e/shortcut-toggle.spec.ts:41:31 › ⌘K zweimal: Quick Find zu, Schreibmarke zurück (2.7s)
-  ✓  247 [webkit] › e2e/shortcut-toggle.spec.ts:41:31 › ⌘P zweimal: Quick Find zu, Schreibmarke zurück (1.9s)
-  ✓  244 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 1500 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (12.5s)
-  ✓  248 [webkit] › e2e/shortcut-toggle.spec.ts:52:1 › ⌘N zweimal: Neu-Palette zu, Schreibmarke zurück (2.4s)
-  ✓  249 [webkit] › e2e/startup-perf.spec.ts:132:1 › Tippen zeichnet nur das eigene Textfeld neu (3.8s)
-  ✓  250 [webkit] › e2e/shortcut-toggle.spec.ts:62:1 › ⌘, zweimal: Einstellungen auf und zurück zur Seite (3.2s)
-  ✓  252 [webkit] › e2e/shortcut-toggle.spec.ts:73:1 › Quick Find: Seite öffnen lässt den Fokus nicht in die Seitenleiste springen (3.1s)
-  ✓  251 [webkit] › e2e/sub-items.spec.ts:63:1 › Unterzeilen: einschalten, einklappen, per Tastatur, anlegen, neu laden (4.6s)
-  -  254 [webkit] › e2e/sub-items.spec.ts:113:3 › Unterzeilen: Bilder in vier Breiten (light)
-  -  255 [webkit] › e2e/sub-items.spec.ts:113:3 › Unterzeilen: Bilder in vier Breiten (dark)
-  ✓  253 [webkit] › e2e/shortcut-toggle.spec.ts:93:1 › ⌘N: „New page“ lässt den Fokus nicht in die Seitenleiste springen (2.2s)
-  ✓  257 [webkit] › e2e/shortcut-toggle.spec.ts:110:1 › Quick Find: nach Weitertippen ist der erste Eintrag ausgewählt, Enter öffnet ihn (2.7s)
-  ✓  258 [webkit] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (2.9s)
-  ✓  259 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (2.6s)
-  ✓  256 [webkit] › e2e/tasks.spec.ts:41:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (11.0s)
-  ✓  260 [webkit] › e2e/tasks.spec.ts:117:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (2.1s)
-  ✓  261 [webkit] › e2e/tasks.spec.ts:150:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (1.4s)
+  ✓  241 [webkit] › e2e/sharing.spec.ts:100:1 › Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404 (10.3s)
+  ✓  242 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 900 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (14.5s)
+  ✓  243 [webkit] › e2e/sharing.spec.ts:171:1 › dunkel: Panel und veröffentlichte Seite; ohne Server ein ehrlicher Hinweis (11.2s)
+  ✓  245 [webkit] › e2e/shortcut-toggle.spec.ts:30:1 › ⌘F zweimal: Suchleiste zu, Schreibmarke zurück (3.1s)
+  ✓  246 [webkit] › e2e/shortcut-toggle.spec.ts:41:31 › ⌘K zweimal: Quick Find zu, Schreibmarke zurück (2.3s)
+  ✓  244 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 1500 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (14.0s)
+  ✓  247 [webkit] › e2e/shortcut-toggle.spec.ts:41:31 › ⌘P zweimal: Quick Find zu, Schreibmarke zurück (3.0s)
+  ✓  248 [webkit] › e2e/startup-perf.spec.ts:132:1 › Tippen zeichnet nur das eigene Textfeld neu (4.3s)
+  ✓  249 [webkit] › e2e/shortcut-toggle.spec.ts:52:1 › ⌘N zweimal: Neu-Palette zu, Schreibmarke zurück (3.0s)
+  ✓  251 [webkit] › e2e/shortcut-toggle.spec.ts:62:1 › ⌘, zweimal: Einstellungen auf und zurück zur Seite (3.6s)
+  ✓  250 [webkit] › e2e/sub-items.spec.ts:63:1 › Unterzeilen: einschalten, einklappen, per Tastatur, anlegen, neu laden (5.3s)
+  -  253 [webkit] › e2e/sub-items.spec.ts:113:3 › Unterzeilen: Bilder in vier Breiten (light)
+  -  254 [webkit] › e2e/sub-items.spec.ts:113:3 › Unterzeilen: Bilder in vier Breiten (dark)
+  ✓  252 [webkit] › e2e/shortcut-toggle.spec.ts:73:1 › Quick Find: Seite öffnen lässt den Fokus nicht in die Seitenleiste springen (3.2s)
+  ✓  256 [webkit] › e2e/shortcut-toggle.spec.ts:93:1 › ⌘N: „New page“ lässt den Fokus nicht in die Seitenleiste springen (2.6s)
+  ✓  257 [webkit] › e2e/shortcut-toggle.spec.ts:110:1 › Quick Find: nach Weitertippen ist der erste Eintrag ausgewählt, Enter öffnet ihn (2.6s)
+  ✓  258 [webkit] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (3.4s)
+  ✓  255 [webkit] › e2e/tasks.spec.ts:41:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (12.8s)
+  ✓  259 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (3.6s)
+  ✓  260 [webkit] › e2e/tasks.spec.ts:117:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (3.2s)
+  ✓  261 [webkit] › e2e/tasks.spec.ts:150:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (1.7s)
 
 
-  1) [webkit] › e2e/board.spec.ts:416:3 › Zeichnen light: Werkzeugleiste mit Optionen passt in 1280 × 820, 900 × 600 und 390 × 760 
+  1) [webkit] › e2e/area-keys.spec.ts:144:1 › Whiteboard tool keys match the shortcut sheet and the tool badges 
 
-    Error: Optionen über der Leiste 390
+    Error: expect(locator).toBeFocused() failed
 
-    expect(received).toBeLessThanOrEqual(expected)
+    Locator:  getByTestId('board').and(getByRole('application'))
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
 
-    Expected: <= 585.15625
-    Received:    604
+    Call log:
+      - Expect "toBeFocused" getByTestId('board').and(getByRole('application')) with timeout 5000ms
+      - waiting for getByTestId('board').and(getByRole('application'))
+        14 × locator resolved to <div tabindex="0" class="wb-root" data-objects="0" data-selected="0" role="application" aria-label="Board" data-tool="select" data-testid="board" aria-roledescription="whiteboard">…</div>
+           - unexpected value "inactive"
 
-      466 |       }
-      467 |       const tools = (await page.locator(".wb-tools").boundingBox())!, options = (await page.locator(".wb-options").boundingBox())!;
-    > 468 |       expect(options.y + options.height, `Optionen über der Leiste ${w}`).toBeLessThanOrEqual(tools.y);
-          |                                                                           ^
-      469 |       if (w === 390) {
-      470 |         for (const sel of [".wb-history", ".wb-corner"]) {
-      471 |           const controls = (await board.locator(sel).boundingBox())!;
-        at /home/runner/work/Based/Based/apps/web/e2e/board.spec.ts:468:75
 
-    Error Context: test-results/board-Zeichnen-light-Werkz-0fa42-820-900-×-600-und-390-×-760-webkit/error-context.md
+       9 |     await page.keyboard.press(back ? "Shift+Tab" : "Tab");
+      10 |   }
+    > 11 |   await expect(target).toBeFocused();
+         |                        ^
+      12 | }
+      13 | async function library(page: Page) {
+      14 |   await page.goto("/#library");
+        at tabTo (/home/runner/work/Based/Based/apps/web/e2e/area-keys.spec.ts:11:24)
+        at /home/runner/work/Based/Based/apps/web/e2e/area-keys.spec.ts:151:3
+
+    Error Context: test-results/area-keys-Whiteboard-tool--598bc-t-sheet-and-the-tool-badges-webkit/error-context.md
 
   1 flaky
-    [webkit] › e2e/board.spec.ts:416:3 › Zeichnen light: Werkzeugleiste mit Optionen passt in 1280 × 820, 900 × 600 und 390 × 760 
+    [webkit] › e2e/area-keys.spec.ts:144:1 › Whiteboard tool keys match the shortcut sheet and the tool badges 
   17 skipped
-  242 passed (9.5m)
+  242 passed (10.6m)
