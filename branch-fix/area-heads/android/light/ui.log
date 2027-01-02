@@ -2,19 +2,19 @@ TAP version 13
 # Subtest: A second tap on the same field cannot cancel the pending choice
 ok 1 - A second tap on the same field cannot cancel the pending choice
   ---
-  duration_ms: 50.593537
+  duration_ms: 48.140032
   type: 'test'
   ...
 # Subtest: Cancel and a failed stream leave the field available for another choice
 ok 2 - Cancel and a failed stream leave the field available for another choice
   ---
-  duration_ms: 14.992911
+  duration_ms: 7.112074
   type: 'test'
   ...
 # Subtest: An active WebView tap uses its own chooser
 ok 3 - An active WebView tap uses its own chooser
   ---
-  duration_ms: 2.841585
+  duration_ms: 8.464956
   type: 'test'
   ...
 1..3
@@ -25,7 +25,7 @@ ok 3 - An active WebView tap uses its own chooser
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 180.913069
+# duration_ms 200.812905
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
 > Task :app:preBuild UP-TO-DATE
@@ -109,9 +109,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1798855449392.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1798860231201.json
 
-BUILD SUCCESSFUL in 23s
+BUILD SUCCESSFUL in 25s
 68 actionable tasks: 1 executed, 67 up-to-date
 Performing Streamed Install
 Success
@@ -121,9 +121,3 @@ Night mode: no
 == firstStart (light)
 == start (light)
 == walk (light)
-== views (light)
-== lanes (light)
-== drawnViews (light)
-== peers (light)
-== page (light)
-== things (light)
