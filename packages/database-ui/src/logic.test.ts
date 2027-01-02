@@ -404,8 +404,31 @@ describe("Zahlen in Diagrammen", () => {
     expect(make({ ...chart, aggregate: "count" }, db, years).fmt(2027)).toBe("2,027");
   });
 
+  it("gruppiert auch eine Achse aus berechneten Zahlen, aber keine Zahl in einem Namen", () => {
+    const computed = { ...chart, xPropertyID: "f" };
+    const points = (...ns: number[]) => make(computed, db, ns.map((n, i) => row(String(i), { n: pv("number", n) }))).points.map(p => p.label);
+    expect(points(6172.5, 12345)).toEqual(["12,345", "24,690"]);
+    expect(points(999, 1013)).toEqual(["1998", "2026"]);
+    const named = { ...db, properties: db.properties.map(p => p.id === "st" ? { ...p, options: p.options!.map(o => ({ ...o, name: "2400 plan" })) } : p) };
+    const rows = [row("0", { st: pv("status", "a"), n: pv("number", 1) })];
+    expect(make({ ...chart, xPropertyID: "st" }, named, rows).points.map(p => p.label)).toEqual(["2400 plan"]);
+  });
+
+  it("zählt ohne Einheit, auch wenn die Zahl eine hat", () => {
+    for (const numberFormat of ["euro", "percent", "number"]) {
+      const source = { ...db, properties: db.properties.map(p => p.id === "n" ? { ...p, numberFormat } : p) };
+      for (const aggregate of ["count", "unknown"]) expect(make({ ...chart, aggregate }, source).fmt(1234), `${numberFormat} ${aggregate}`).toBe("1,234");
+      expect(describeChart(make({ ...chart, aggregate: "count", kind: "number" }, source)).number?.text, numberFormat).toBe("3");
+    }
+  });
+
   it("zeigt gerundet keine negative Null", () => {
     expect(make().fmt(-0.001)).toBe("0");
+    for (const [numberFormat, text] of [["percent", "0%"], ["euro", "€0.00"], ["yen", "¥0"]] as const) {
+      expect(make(chart, { ...db, properties: db.properties.map(p => p.id === "n" ? { ...p, numberFormat } : p) }).fmt(-0.00001), numberFormat).toBe(text);
+    }
+    expect(make(chart, { ...db, properties: db.properties.map(p => p.id === "n" ? { ...p, numberFormat: "yen" } : p) }).fmt(-0.4)).toBe("¥0");
+    expect(make(chart, { ...db, properties: db.properties.map(p => p.id === "n" ? { ...p, numberFormat: "euro" } : p) }).fmt(-0.5)).toBe("-€0.50");
     expect(make().fmt(Number.NaN)).toBe(formatNumber(Number.NaN, "numberWithCommas"));
   });
 

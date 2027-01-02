@@ -154,6 +154,14 @@ describe("Blöcke ohne Text", () => {
     expect(htmlTitle(`<svg><title>Open</title><h1>Winter garden</h1>`)).toBe("Open");
   });
 
+  it("hält nur ein echtes <svg> für eine Zeichnung", () => {
+    expect(htmlTitle("<svg-icon><h1>Garden</h1></svg-icon>")).toBe("Garden");
+    expect(htmlTitle('<div title="<svg>"><h1>Garden</h1></div><svg></svg>')).toBe("Garden");
+    expect(htmlTitle("<svg/><h1>Garden</h1><svg></svg>")).toBe("Garden");
+    expect(htmlTitle('<svg viewBox="0 0 9 9" /><h1>Garden</h1><svg><title>Icon</title></svg>')).toBe("Garden");
+    expect(htmlTitle("<title-bar>Menu</title><h1-big>Large</h1><h1>Garden</h1>")).toBe("Garden");
+  });
+
   it("liest an spitzen Klammern in Attributen vorbei", () => {
     expect(htmlTitle('<h1 title="a<b">Text</h1>')).toBe("Text");
     expect(htmlTitle("<h1 title='a>b'>One <a title=\"c<d\">two</a></h1>")).toBe("One two");
@@ -162,11 +170,28 @@ describe("Blöcke ohne Text", () => {
 
   it("sucht den Titel auch in kaputten großen Dateien schnell", () => {
     // Je Form quadratisch gesucht dauerte 1 MB mehrere Sekunden.
-    for (const piece of ["<script>", "<script ", "<!-- ", "<title", "<title>", "<h1>", "<svg>", "<svg></svg>", '<h1 "', `<h1 "'`, "<h1 '\"' ", '<h1 a="b" ', "</svg>"]) {
+    for (const piece of ["<script>", "<script ", "<!-- ", "<title", "<title>", "<h1>", "<svg>", "<svg></svg>", '<h1 "', `<h1 "'`, "<h1 '\"' ", '<h1 a="b" ', "</svg>", "<svg/>", '<svg "', `<svg "'`, "<svg-", '<a b="<svg>">']) {
       const since = performance.now();
       htmlTitle("<p>" + piece.repeat(1_000_000 / piece.length));
       expect(performance.now() - since, piece).toBeLessThan(2000);
     }
+  });
+
+  it("liest den Titel einer HTML-Seite nur neu, wenn sie sich ändert", async () => {
+    const read = vi.spyOn(DOMParser.prototype, "parseFromString");
+    try {
+      const html = (title: string) => `<title>${title} &amp; co</title>`;
+      const a = open([block("c", "code", "a0", { language: "html" }, html("Plants")), block("t", "text", "a1", undefined, "One")]);
+      expect(a.thing("c")!.title).toBe("Plants & co");
+      const before = read.mock.calls.length;
+      cmd.setBlockText(a.store, "t", "Two");
+      await Promise.resolve();
+      expect(a.thing("c")!.title).toBe("Plants & co");
+      expect(read.mock.calls.length, "andere Zeile geändert").toBe(before);
+      cmd.setBlockText(a.store, "c", html("Trees"));
+      await Promise.resolve();
+      expect(a.sent.at(-1)!.lines[0]!.thing!.title).toBe("Trees & co");
+    } finally { read.mockRestore(); }
   });
 
   it("führt im Inhaltsverzeichnis zu jeder Überschrift und folgt ihren Namen", async () => {

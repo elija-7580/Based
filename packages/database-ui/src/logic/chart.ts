@@ -30,29 +30,37 @@ export interface ChartData {
 
 const YEAR = /^(19|20)\d{2}$/;
 
-/** Beschriftungen einer Zahlenachse: nur Jahreszahlen ohne Komma, sonst alle gruppiert. „Empty“ und „Other“ zählen nicht. */
+/** Diese Typen liefern Zahlen zum Gruppieren. Eine laufende Nummer oder ein Name mit Ziffern bleibt, wie er ist. */
+const NUMBER_AXES = ["number", "formula", "rollup"];
+const AMOUNTS = ["sum", "average", "min", "max", "median"];
+const isNumber = (p: ChartPoint) => p.key.startsWith("n:");
+
+/** Beschriftungen einer Zahlenachse: nur Jahreszahlen ohne Komma, sonst alle gruppiert. „Empty“, „Other“ und Texte einer Formel zählen nicht. */
 function groupedLabels(points: ChartPoint[]): ChartPoint[] {
-  if (points.every((p) => YEAR.test(p.label) || !/^-?\d/.test(p.label))) return points;
-  return points.map((p) => ({ ...p, label: p.label.replace(/^-?\d+/, (n) => n.replace(/\B(?=(\d{3})+$)/g, ",")) }));
+  if (points.every((p) => !isNumber(p) || YEAR.test(p.label))) return points;
+  return points.map((p) => (isNumber(p) ? { ...p, label: p.label.replace(/^-?\d+/, (n) => n.replace(/\B(?=(\d{3})+$)/g, ",")) } : p));
 }
+
+/** Was gerundet null ergibt, steht ohne Minus da, auch mit Einheit („-€0.00“). */
+const withoutNegativeZero = (text: string) => (/^-\D*0(\.0+)?\D*$/.test(text) ? text.slice(1) : text);
 
 export function chartData(engine: QueryEngine, rows: Block[], db: Database, view: DatabaseView): ChartData {
   const config = view.chart ?? DEFAULT_CHART;
   const yProp = config.yPropertyID ? propertyOf(db, config.yPropertyID) : undefined;
-  const format = yProp?.numberFormat ?? "numberWithCommas";
+  // Eine Anzahl trägt nicht die Einheit dessen, was sie zählt: drei Zeilen, nicht „€3.00“.
+  const format = (AMOUNTS.includes(config.aggregate) ? yProp?.numberFormat : undefined) ?? "numberWithCommas";
   const raw = config.kind === "number" ? [] : chartPoints(engine, rows, db, config);
   const number = config.kind === "number" ? chartNumber(engine, rows, db, config) : undefined;
   const xProp = config.xPropertyID ? propertyOf(db, config.xPropertyID) : undefined;
   // Erst nach dem Sortieren gruppieren. Die Dezimalstellen unterscheiden benachbarte Gruppen.
-  const points = xProp?.type === "number" && !xProp.numberFormat ? groupedLabels(raw) : raw;
+  const points = xProp && NUMBER_AXES.includes(xProp.type) && !xProp.numberFormat ? groupedLabels(raw) : raw;
   // Das kleinste, größte oder mittlere aus lauter Jahren ist wieder ein Jahr, eine Summe oder Anzahl nicht.
   const values = number === undefined ? points.map((p) => p.value) : [number];
   const years = !!yProp && !yProp.numberFormat && ["min", "max", "median"].includes(config.aggregate) && values.every((n) => YEAR.test(String(n)));
   return {
     config, yProp, calm: (config.colorTheme ?? "auto") === "auto", height: HEIGHTS[config.height ?? "medium"] ?? 300,
     // Prozent wird in der Anzeige gerundet (der Wert ist ein Anteil – vorab auf zwei Stellen runden schnitte ihn ab)
-    // `+ 0` macht aus der negativen Null, die beim Runden kleiner Werte entsteht, eine gewöhnliche.
-    fmt: (n) => formatNumber(format === "percent" ? n : Math.round(n * 100) / 100 + 0, years && YEAR.test(String(n)) ? "number" : format),
+    fmt: (n) => withoutNegativeZero(formatNumber(format === "percent" ? n : Math.round(n * 100) / 100, years && YEAR.test(String(n)) ? "number" : format)),
     points: themedPoints(points, config.colorTheme),
     number,
   };

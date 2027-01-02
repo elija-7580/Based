@@ -92,7 +92,9 @@ test("Lock database in einem anderen Fenster nimmt beim Umbenennen im Seitenbaum
   await expect(field).toHaveValue("Winter reading");
   await expect(field).toBeFocused();
   await field.press("Enter");
-  await expect(page.getByTestId("copy-toast")).toContainText("“Winter reading” was not saved");
+  // Der Name bleibt länger stehen als ein gewöhnlicher Hinweis und steht der Seite dabei nicht im Weg.
+  const note = page.getByTestId("copy-toast");
+  await expect(note).toContainText("Couldn’t rename to “Winter reading”");
   await expect(row).toBeVisible();
   // Entsperrt geht das Feld nicht von selbst wieder auf und fängt keine Eingaben ab.
   await toggleLock(other, false);
@@ -104,6 +106,10 @@ test("Lock database in einem anderen Fenster nimmt beim Umbenennen im Seitenbaum
   await expect(title).toHaveValue("Notes abc");
   await expect(field).toHaveCount(0);
   await expect(row).toBeVisible();
+  await page.waitForTimeout(4500);
+  await expect(note).toContainText("“Winter reading”");
+  await note.getByRole("button", { name: "Dismiss" }).click();
+  await expect(note).toHaveCount(0);
 });
 
 test("Lock database weist ein Umbenennen im Worker auch ohne erwarteten Namen ab", async ({ page }) => {

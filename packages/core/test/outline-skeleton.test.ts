@@ -57,21 +57,25 @@ describe("Gliederung aus dem Gerüst (ADR 0017 Stufe B)", () => {
   it("meldet „Lock database“ an jeder Stelle, an der man den Namen ändern kann", () => {
     const stamp = { millis: 1, counter: 0, node: "s" }, base = { createdAt: 0, updatedAt: 0, stamp };
     const records = (locked: boolean) => [
-      { kind: "workspace", data: { id: "workspace", name: "W", favorites: ["inline"], teamspaces: [], ...base } },
+      { kind: "workspace", data: { id: "workspace", name: "W", favorites: ["nested"], teamspaces: [], ...base } },
       { kind: "block", data: { id: "full", type: "databasePage", parent: "w", sk: "a0", text: "Books", props: { databaseID: "db-full" }, ...base } },
       { kind: "block", data: { id: "page", type: "page", parent: "w", sk: "a1", text: "Notes", ...base } },
       { kind: "block", data: { id: "inline", type: "databaseInline", parent: "b:page", sk: "a0", text: "Plants", props: { databaseID: "db-inline" }, ...base } },
+      // Eingebettet auf der Seite eines Datenbank-Eintrags: im Baum nicht zu sehen, als Favorit schon.
+      { kind: "block", data: { id: "row", type: "page", parent: "d:db-full", sk: "a0", text: "Row", ...base } },
+      { kind: "block", data: { id: "nested", type: "databaseInline", parent: "b:row", sk: "a0", text: "Seeds", props: { databaseID: "db-nested" }, ...base } },
       { kind: "block", data: { id: "other", type: "databasePage", parent: "w", sk: "a2", text: "Open", props: { databaseID: "db-other" }, ...base } },
-      ...["full", "inline"].map((id) => ({ kind: "database", data: { id: "db-" + id, blockID: id, title: id, properties: [], ...(locked ? { locked } : {}), ...base } })),
+      ...["full", "inline", "nested"].map((id) => ({ kind: "database", data: { id: "db-" + id, blockID: id, title: id, properties: [], ...(locked ? { locked } : {}), ...base } })),
       { kind: "database", data: { id: "db-other", blockID: "other", title: "other", properties: [], ...base } },
     ] as never as WireRecord[];
     for (const lazy of [false, true]) {
       const of = (locked: boolean) => {
         const o = buildOutline(new WorkspaceStore({ persistence: new MemoryPersistence(records(locked)), node: "n", lazy, propertyRecords: false }));
-        return Object.fromEntries(Object.entries({ ...o.starred, ...o.nodes }).map(([id, n]) => [id, n.nameLocked]));
+        const locks = (nodes: typeof o.nodes) => Object.fromEntries(Object.entries(nodes).map(([id, n]) => [id, n.nameLocked]));
+        return { nodes: locks(o.nodes), starred: locks(o.starred) };
       };
-      expect(of(true)).toMatchObject({ full: true, inline: true, page: undefined, other: undefined });
-      expect(of(false)).toMatchObject({ full: undefined, inline: undefined });
+      expect(of(true)).toMatchObject({ nodes: { full: true, inline: true, page: undefined, other: undefined }, starred: { nested: true } });
+      expect(of(false)).toMatchObject({ nodes: { full: undefined, inline: undefined }, starred: { nested: undefined } });
     }
   });
 

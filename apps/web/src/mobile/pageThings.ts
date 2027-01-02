@@ -96,14 +96,19 @@ const web = (url: string) => (/^[a-z][a-z0-9+.-]*:/i.test(url) ? url : "https://
 
 /** Attribute eines Starttags: In Anführungszeichen dürfen auch „<“ und „>“ stehen. */
 const ATTRIBUTES = `(?:[^<>"']|"[^"]*"|'[^']*')*`;
-const TITLE = new RegExp(`<title\\b${ATTRIBUTES}>([^<]+)</title\\s*>`, "i");
-const HEADING_START = new RegExp(`<h[1-3]\\b${ATTRIBUTES}>`, "i");
+/** Hier endet ein Tagname. `\b` genügte nicht: `<svg-icon>` ist keine Zeichnung. */
+const NAME_END = "(?=[\\s/>])";
+const TITLE = new RegExp(`<title${NAME_END}${ATTRIBUTES}>([^<]+)</title\\s*>`, "i");
+const HEADING_START = new RegExp(`<h[1-3]${NAME_END}${ATTRIBUTES}>`, "i");
+/** Jedes Tag samt Attributen, damit ein „<svg>“ in einem Attribut nicht zählt. Gruppe 2 nur bei Zeichnungen. */
+const SVG_OR_OTHER = new RegExp(`<(/?)(?:(svg)${NAME_END}|[a-z])${ATTRIBUTES}>`, "gi");
 const TAG = new RegExp(`<[^<>"']${ATTRIBUTES}>`, "g");
 
 /** HTML ohne Zeichnungen: Der `<title>` eines Symbols benennt das Symbol. Ein `<svg>` ohne Ende bleibt stehen. */
 function withoutSvg(code: string): string {
   let depth = 0, from = 0, start = 0, out = "";
-  for (const tag of code.matchAll(/<(\/?)svg\b/gi)) {
+  for (const tag of code.matchAll(SVG_OR_OTHER)) {
+    if (!tag[2] || tag[0].endsWith("/>")) continue;
     if (!tag[1]) { if (!depth++) start = tag.index; continue; }
     if (!depth || --depth) continue;
     out += code.slice(from, start);
@@ -138,6 +143,8 @@ export class PageThings {
   private asked = new Map<string, "loading" | "missing">();
   private firstRows: FirstRows | undefined;
   private holding: { id: string; file: Blob } | undefined;
+  /** Titel je Fassung eines HTML-Blocks: Die Karten entstehen bei jeder Änderung der Seite neu. */
+  private htmlNames = new WeakMap<Block, string>();
   /** Was gerade ankommt, je Block: Zwei Dateien können zugleich unterwegs sein. `kind`: die Art des Blocks, für den gewählt wurde. */
   private taking = new Map<string, { pieces: FilePieces; kind: string | undefined }>();
   private running = new Set<string>();
@@ -170,6 +177,12 @@ export class PageThings {
     return menu.length ? { ...made, card: { ...made.card, menu } } : made;
   }
 
+  private htmlName(b: Block, code: string): string {
+    const known = this.htmlNames.get(b) ?? htmlTitle(code) ?? "HTML";
+    this.htmlNames.set(b, known);
+    return known;
+  }
+
   private card(b: Block, lines: readonly cmd.FlatLine[]): NativeThing | undefined {
     if (b.type === "meeting" || cmd.isMeetingPart(b)) return this.meetings.describe(b);
     const still = this.host.readOnly(), url = typeof b.props?.url === "string" ? b.props.url : "";
@@ -196,7 +209,7 @@ export class PageThings {
       case "code": {
         const code = plainText(b.text), kind = codePreviewKind(b.props?.language);
         if (!code.trim()) return kind === "html" ? empty("Add HTML", "globe", "Empty HTML") : empty("Add a diagram", "point.3.connected.trianglepath.dotted", "Empty diagram");
-        if (kind === "html") return { title: htmlTitle(code) ?? "HTML", detail: "HTML page", lead: { symbol: "globe" }, card: { look: "row", taps: true } };
+        if (kind === "html") return { title: this.htmlName(b, code), detail: "HTML page", lead: { symbol: "globe" }, card: { look: "row", taps: true } };
         return this.drawn(code, diagramSource(code), "point.3.connected.trianglepath.dotted", !still, "Diagram");
       }
       case "databaseInline": return this.database(b);
@@ -343,7 +356,7 @@ export class PageThings {
       case "code": {
         const code = plainText(b.text);
         if (!code.trim()) { if (!still) host.form({ kind: "code", id: b.id }); return {}; }
-        if (codePreviewKind(b.props?.language) === "html") return { html: host.html(code), name: htmlTitle(code) ?? "HTML" };
+        if (codePreviewKind(b.props?.language) === "html") return { html: host.html(code), name: this.htmlName(b, code) };
         const source = diagramSource(code), image = painted(source, () => host.later());
         if (image && "size" in image) return { image: source, name: "Diagram" };
         if (!still) host.form({ kind: "code", id: b.id });

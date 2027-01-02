@@ -53,7 +53,7 @@ import { noteDragStart, releasedAsClick } from "../shell/clickSlop.js";
 import { openOverlay } from "@based/ui/native";
 import { linkOf } from "../shell/objects.js";
 import { composing } from "../shell/composing.js";
-import { copyNote, copyWithNote } from "./CopyNote.js";
+import { copyNote, copyWithNote, keepName } from "./CopyNote.js";
 
 /** Nur geschlossene Formen werden im aktiven Zustand gefüllt (Lupe und Zahnrad nicht). */
 const FILLABLE = new Set<IconName>(["home", "graph", "trash", "chat", "settings", "library", "search", "bulb", "bell", "inbox", "template"]);
@@ -337,7 +337,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
     if (title === (client.getState().titles.get(id) ?? "")) return;
     // Seit das Feld offen ist, kann die Datenbank gesperrt worden sein: Dann steht das Getippte noch im Hinweis.
     const saved = runUndoable(client, { op: "rename", id, title }).catch(() => false);
-    void saved.then((ok) => { if (!ok) copyNote(`“${title}” was not saved. This name can’t be edited now.`); });
+    void saved.then((ok) => { if (!ok) keepName(title); });
   }, [client]);
 
   const dropAllowed = (id: string, row: SidebarRow, zone: "before" | "inside" | "after") => mayDrop(outline, id, row, zone, (x) => guestAccess(x) !== "read");
