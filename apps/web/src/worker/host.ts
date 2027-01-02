@@ -13,7 +13,7 @@ import {
   deleteTeamspace,
   duplicatePages,
   fold,
-  libraryItems, libraryTypeFor, setLibraryType,
+  libraryTypeFor, setLibraryType,
   buildRowMatcher, rowMatch, setRowMatch, clearRowMatch,
   renameTeamspace,
   setTeamspaceIcon,
@@ -43,9 +43,8 @@ import {
   renamePage,
   renameWorkspace,
   setWorkspaceIcon,
-  unlinkedMentions,
   restorePages,
-  SearchIndex,
+  type SearchIndex,
   setFavorite,
   subtree,
   structureSignature,
@@ -449,7 +448,7 @@ export class StoreHost {
         case "customers": reply(await this.f.customersRequest(this.store, msg.q)); break;
         // ADR 0017 Stufe B: Mit Laden nach Bedarf müsste jede Seitenöffnung die ganze Datei absuchen (gemessen 1 s bei
         // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
-        case "unlinkedMentions": reply(this.store.isPartial ? [] : unlinkedMentions(this.store, msg.pageID).map((m) => ({ ...m, pageTitle: titleOf(this.store, m.pageID) || "Untitled" }))); break;
+        case "unlinkedMentions": reply(this.store.isPartial ? [] : this.f.unlinkedMentions(this.store, msg.pageID).map((m) => ({ ...m, pageTitle: titleOf(this.store, m.pageID) || "Untitled" }))); break;
         case "applyLocal":
           this.history?.finishOpened(msg.pageID); // der Stand vor der Änderung steht im Verlauf, bevor sie gespeichert ist
           if (this.held.length || !this.edit(msg)) this.held.push(msg);
@@ -480,7 +479,7 @@ export class StoreHost {
         case "exportPage": reply(await (await transfer()).exportPage(this.store, msg.pageID, msg.format, this.exportAssets(), msg.html)); break;
         case "exportWorkspace": later(transfer().then((t) => t.exportWorkspace(this.store, msg.format, this.exportAssets(), msg.html, (work) => this.inSlices(op, work)))); break;
         case "printPage": reply(await (await transfer()).printPage(this.store, msg.pageID, this.exportAssets(), msg.css)); break;
-        case "library": reply(libraryItems(this.store, msg.includeCRM)); break;
+        case "library": reply(this.f.libraryItems(this.store, msg.includeCRM)); break;
         case "graph": answer(this.graphWork(msg.filter)); break;
         case "history": reply(this.historyAction(msg.action)); break;
         case "assetPut": reply(await this.assetPut(msg.bytes, msg.name, msg.mime)); break;
@@ -2372,7 +2371,7 @@ export class StoreHost {
   /** Den Index beginnen, falls es noch keinen gibt. Ab hier sammelt `onChange`, was sich seitdem ändert. */
   private startIndex(): SearchIndex {
     if (!this.index) {
-      this.index = new SearchIndex();
+      this.index = new this.f.SearchIndex();
       this.indexSteps = this.index.loadSteps(this.store, INDEX_BLOCKS);
       this.indexDirty.clear();
     }
@@ -2443,7 +2442,8 @@ export class StoreHost {
     // Gerade kam eine Anfrage (Seite öffnen, Tippen): erst Ruhe abwarten. Der Abgleich hat ebenso Vorrang.
     if (!urgent && performance.now() - this.lastRequest < QUIET_MS) return this.prepareSoon(QUIET_MS);
     if (!urgent && this.syncState === "syncing") return this.prepareSoon(1000);
-    if (!urgent && !this.features) return void this.loadFeatures().then(() => this.prepareSoon(0), () => undefined);
+    // Der Index selbst liegt in features.ts. Lädt es nicht, erfahren Wartende das sofort: Ihre Suche meldet den Fehler.
+    if (!this.features) return void this.loadFeatures().then(() => this.prepareSoon(0), () => this.answerPrepared());
     const end = performance.now() + SLICE_MS;
     let done = true;
     try {
@@ -2468,6 +2468,10 @@ export class StoreHost {
       done = true; // Datei gerade nicht lesbar: die erste Suche versucht es wieder und meldet den Fehler
     }
     if (!done) return this.prepareSoon(0);
+    this.answerPrepared();
+  }
+
+  private answerPrepared(): void {
     for (const ready of this.preparedWaiters.splice(0)) ready();
   }
 
