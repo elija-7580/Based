@@ -193,6 +193,10 @@ export class BoardSession {
   get canUndo(): boolean {
     return this.undoManager.undoStack.length > 0;
   }
+  /** Der Schritt, den ⌘Z als nächstes zurücknimmt; nur zum Vergleichen. */
+  get lastStep(): unknown {
+    return this.undoManager.undoStack.at(-1);
+  }
   get canRedo(): boolean {
     return this.undoManager.redoStack.length > 0;
   }

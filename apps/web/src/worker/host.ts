@@ -45,6 +45,7 @@ import {
   renameWorkspace,
   setWorkspaceIcon,
   restorePages,
+  stepBoardPage,
   type SearchIndex,
   setFavorite,
   subtree,
@@ -936,6 +937,9 @@ export class StoreHost {
         if (store.isReadOnly || !isUntouchedPage(store, c.id)) return false;
         // Kein Undo-Schritt: ⌘Z nimmt weiter das Letzte zurück, das jemand selbst getan hat.
         return store.atomic("Move to Trash", () => trashPages(store, this.brain.guardDelete([c.id]).allowed).length > 0, { undoable: false });
+      case "boardPage":
+        if (c.step.do === "trash" && !this.brain.guardDelete([c.id]).allowed.length) return "kept";
+        return stepBoardPage(store, c.id, c.step);
       case "restoreUntouched": return isClearedPage(store, c.id) ? restorePages(store, [c.id]) : undefined;
       case "restore": return restorePages(store, c.ids);
       case "deleteForever": { const ids = this.guardDelete(c.trashedOnly ? c.ids.filter((id) => store.blocks.get(id)?.trashedAt !== undefined) : c.ids, true); return this.deleteForever(ids); }

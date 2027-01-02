@@ -39,6 +39,9 @@ export function validChatImages(input: unknown): input is ChatImage[] {
   return true;
 }
 
+/** Geht mit diesen Nachrichten ein Bild hinaus? Dann folgt der Aufruf keiner Umleitung. */
+export const hasImages = (messages: readonly Pick<ChatMessage, "images" | "jpeg">[]): boolean => messages.some((m) => !!m.images?.length || m.jpeg !== undefined);
+
 export interface ChatMessage {
   images?: readonly ChatImage[];
   jpeg?: string;

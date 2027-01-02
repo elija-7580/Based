@@ -882,6 +882,13 @@ export class AiConfig {
     });
   }
 
+  /** Wohin Anfragen an dieses Modell gehen. Bei einem Modell des Based-Servers ist das der Server. */
+  addressOf(choice: ModelChoice): string {
+    if (choice.source || providerInfo(choice.kind).viaServer) return this.server()?.url ?? "";
+    const { baseURL } = this.state.settings.providers[choice.kind];
+    return modelServer(baseURL) ?? baseURL.trim();
+  }
+
   isLocal(choice: ModelChoice): boolean {
     if (choice.source || providerInfo(choice.kind).viaServer) return false;
     try {
