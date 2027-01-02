@@ -88,7 +88,13 @@ function distinctLabels(points: ChartPoint[], format: string | undefined): Chart
     return current.map((p) => (isNumber(p) && twice.has(p.label) && numberOf(p) !== 0 ? { ...p, label: exactLabel(numberOf(p), format, grouped, exponent) } : p));
   }, points);
   const numbers = new Set(named.filter(isNumber).map((p) => p.label)), taken = new Set(named.map((p) => p.label));
-  return named.map((p) => (!isNumber(p) && numbers.has(p.label) ? { ...p, label: quoted(p.label, taken) } : p));
+  return named.map((p) => {
+    if (isNumber(p) || !numbers.has(p.label)) return p;
+    const label = quoted(p.label, taken);
+    // Ein Datum und ein Text können beide so heißen wie die Zahl.
+    taken.add(label);
+    return { ...p, label };
+  });
 }
 
 export function chartData(engine: QueryEngine, rows: Block[], db: Database, view: DatabaseView): ChartData {

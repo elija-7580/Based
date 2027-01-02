@@ -477,6 +477,16 @@ describe("Zahlen in Diagrammen", () => {
     expect(points.map(p => p.label).sort()).toEqual(["¥1.1", "¥1.2", "““¥1.1””", "“¥1.1”"].sort());
   });
 
+  it("hält Datum und Text auseinander, die beide wie die Zahl daneben heißen", () => {
+    const formula = 'if(prop("Points") == 1, prop("Due"), if(prop("Points") == 2, "2026", if(prop("Points") == 3, "“2026”", 2026)))';
+    const source = { ...db, properties: db.properties.map(p => p.id === "f" ? { ...p, formula } : p) };
+    const rows = [1, 2, 3, 4].map(n => row(String(n), { n: pv("number", n), d: pv("date", { start: fromInputValue("2026-06-01")!, includeTime: false }) }));
+    const labels = make({ ...chart, xPropertyID: "f", aggregate: "count", dateBucket: "year" }, source, rows).points.map(p => p.label);
+    expect(labels).toHaveLength(4);
+    expect(new Set(labels).size).toBe(4);
+    expect(labels).toEqual(expect.arrayContaining(["2026", "“2026”"]));
+  });
+
   it("bewahrt das ausdrücklich gewählte Format auf beiden Achsen", () => {
     for (const numberFormat of ["number", "numberWithCommas", "euro", "percent"]) {
       const data = make(chart, { ...db, properties: db.properties.map(p => p.id === "n" ? { ...p, numberFormat } : p) });
