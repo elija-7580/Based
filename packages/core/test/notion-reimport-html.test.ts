@@ -93,7 +93,7 @@ describe("HTML: Zeilen nur aus der CSV", () => {
     const { r } = load(rest, s);
     expect(titles(s, "d:" + d.id).sort()).toEqual(["Fern", "Ivy", "Moss"]);
     expect(s.blocks.get(ivy)!.values![bed]).toEqual(mine);
-    expect(r.warnings.some((w) => w.includes("doesn't list completely"))).toBe(true);
+    expect(r.warnings.some((w) => w.startsWith("Not in this export, kept:") && w.includes("“Ivy”"))).toBe(true);
   });
 
   it("nennt die CSV lauter andere Zeilen, bleibt Geändertes und jede ihrer Zeilen kommt dazu", () => {
@@ -189,15 +189,18 @@ describe("HTML: zwei Quellen mit Zeilenseiten in einem Ordner", () => {
     }
   });
 
-  it("über einen Bestand, in dem beide Quellen in einer Tabelle standen: nichts geht verloren", () => {
+  // Eine Zeile zieht nur um, wenn „…_all.csv“ beweist, dass sie in die andere Quelle gehört (GitHub #622).
+  it.each([["_all.csv", ["Fern", "Moss", "North"], ["North", "South", "West"]], [".csv", ["Fern", "Moss", "North", "North"], ["South", "West"]]] as const)("über einen Bestand, in dem beide Quellen in einer Tabelle standen: nichts geht verloren (%s)", (end, plants, beds) => {
     const e = earlierImport("html", [...ROWS, { id: uuid(30), title: "North", bed: "South", body: "A bed" }]);
     setValue(e.store, uuid(3), e.bed, "Mine");
     CHANGES.at(-1)!.apply(e);
     for (let n = 0; n < 2; n++) {
-      load(sources("Zones"), e.store);
-      expect(titles(e.store, "d:" + e.db).sort()).toEqual(["Fern", "Moss", "North"]);
+      const { r } = load(Object.fromEntries(Object.entries(sources("Zones")).map(([k, v]) => [k.replace(/\.csv$/, end), v])), e.store);
+      expect(titles(e.store, "d:" + e.db).sort()).toEqual(plants);
       expect(row(e.store, e.db, "Fern").values![e.bed]).toEqual({ text: { _0: "Mine" } });
-      expect(titles(e.store, "d:" + byTitle(e.store, "Beds").id).sort()).toEqual(["North", "South", "West"]);
+      expect(titles(e.store, "d:" + byTitle(e.store, "Beds").id).sort()).toEqual(beds);
+      expect(e.store.blocks.get(uuid(30))!.trashedAt).toBeUndefined();
+      expect(r.warnings.some((w) => w.startsWith("Kept 1 row in its database"))).toBe(end === ".csv");
       expect(reachable(e.store).texts).toContain("My note");
     }
   });
@@ -244,7 +247,7 @@ describe("HTML: eine Tabelle, die früher als Kopie gelesen wurde und die Zeilen
       expect(s.databases.size).toBe(1);
       expect(s.blocks.get(BLOCK)!.props?.databaseID).toBe(plants);
       const d = s.databases.get(plants)!, mine = s.blocks.get(derivedID(COPY, "row", "0"))!;
-      expect(titles(s, "d:" + plants).sort()).toEqual(["Fern", "Fern", "Ivy", "Moss", "Own"]);
+      expect(titles(s, "d:" + plants).sort()).toEqual(["Fern", "Fern", "Gone", "Ivy", "Moss", "Own"]);
       expect(mine.trashedAt).toBeUndefined();
       expect(d.properties.map((p) => p.name)).toEqual(expect.arrayContaining(["Name", "Bed", "Own", "Note"]));
       expect([mine.values![column(d, "Own")], mine.values![column(d, "Note")]]).toEqual([text("Mine"), text("My note")]);
@@ -254,13 +257,14 @@ describe("HTML: eine Tabelle, die früher als Kopie gelesen wurde und die Zeilen
     }
   });
 
-  it("unverändert: die Zeilen der Kopie gehen in den Papierkorb, keine steht doppelt da", () => {
+  it("unverändert, aber mit eigenen Angaben: die Zeilen der Kopie bleiben im Original stehen, und der Bericht nennt sie", () => {
     const s = withCopy(), plants = s.blocks.get(PAGE)!.props!.databaseID!;
     const { r } = load(withOverview, s);
-    expect(r.warnings.filter((w) => w.startsWith("Moved"))).toEqual(["Moved 2 unchanged rows to the Trash because the complete list of their database no longer has them: “Fern”, “Gone”."]);
+    expect(r.warnings.filter((w) => w.startsWith("Moved"))).toEqual([]);
+    expect(r.warnings.filter((w) => w.startsWith("Not in this export, kept:"))).toEqual([expect.stringMatching(/“Fern”, “Gone”/)]);
     expect(s.databases.size).toBe(1);
-    expect(titles(s, "d:" + plants).sort()).toEqual(["Fern", "Ivy", "Moss"]);
-    expect(s.blocks.get(derivedID(COPY, "row", "0"))!.trashedAt).toBeDefined();
+    expect(titles(s, "d:" + plants).sort()).toEqual(["Fern", "Fern", "Gone", "Ivy", "Moss"]);
+    expect(s.blocks.get(derivedID(COPY, "row", "0"))!.trashedAt).toBeUndefined();
   });
 
   it("dieselbe Zeile mit denselben Werten steht im Original: der Bericht nennt sie und den Grund", () => {

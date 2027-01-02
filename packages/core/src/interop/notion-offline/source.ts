@@ -16,12 +16,15 @@ import { ImportBuilder } from "../builder.js";
 import { derivedID, notionIDInFileName, notionUUID, removingPercentEncoding } from "../importids.js";
 import { decodeCSV } from "../markdown.js";
 import { rowsOnlyInCSV } from "../csv-rows.js";
+import { listsEveryRow } from "../row-files.js";
 import { plainMentions } from "../notion-markdown-layout.js";
+import { inferCSVType } from "../notion-import.js";
+import { written, type Place } from "../same-value.js";
 import type { NotionTransport } from "../notion-api/client.js";
 import { at, jarr, jstr } from "../notion-api/crawler.js";
-import { convertNotionFormula } from "../notion-api/mapper.js";
+import { convertNotionFormula, SOME_COLUMNS } from "../notion-api/mapper.js";
 import { Formula, referencedProperties, type FormulaExpr } from "../../query/formula.js";
-import { cleanTitle, guessType, NotionHTMLImporter, numberFormat, optionValues, parseNotionNumber, people } from "../notion-html.js";
+import { cleanTitle, csvText, guessType, NotionHTMLImporter, numberFormat, optionValues, parseNotionNumber, people } from "../notion-html.js";
 import type { NotionExportIndex } from "../notion-hybrid/export-index.js";
 import { plain, type Run } from "../runs.js";
 import { columnFromName, describedIcon, describedID, describedProperties, finishIDs, OfflineFindings, propertyJSON, propertyNamed, sourceName, squash, viewJSON,
@@ -40,6 +43,8 @@ interface Source {
   rows: Map<string, Row>;
   /** Spaltennamen aus dem Export, in ihrer Reihenfolge, mit dem dort genannten Typ. */
   columns: Map<string, string | undefined>;
+  /** „X_all.csv“ liegt vor: sie nennt jede Spalte. */
+  wholeCSV?: boolean;
 }
 interface Container { id: string; kind: "own" | "linked"; sources: string[]; table: ScannedTable | undefined; described: boolean; title: string; parent: string | undefined }
 
@@ -141,7 +146,7 @@ function relationIDs(c: Cell): { ids: string[]; unlinked: number } {
 }
 
 /** Werte einer Zeile, so geschrieben wie in der CSV. */
-const rowText = (r: Row) => (h: string): string => { const c = r.cells.get(h); return c === undefined ? "" : hasCheckbox(c) ? (checked(c) ? "Yes" : "No") : cellText(c); };
+const rowText = (r: Row, place: (file: string) => Place) => (h: string): string => { const c = r.cells.get(h); return c === undefined ? "" : hasCheckbox(c) ? (checked(c) ? "Yes" : "No") : written(csvText(c.node), place(c.file)); };
 
 /** Spalten anderer Seiten, die ein Ausdruck nennt: `current.prop("…")`. */
 function pageProperties(e: FormulaExpr, out = new Set<string>()): Set<string> {
@@ -406,7 +411,7 @@ class Assembly {
   // MARK: CSV
 
   private csvFiles: Map<string, { all: string | undefined; other: string | undefined }> | undefined;
-  private csv(container: string): { header: string[]; rows: string[][]; file: string } | undefined {
+  private csv(container: string): { header: string[]; rows: string[][]; file: string; /** „X_all.csv“: nennt jede Zeile */ complete: boolean } | undefined {
     if (!this.csvFiles) {
       this.csvFiles = new Map();
       for (const f of this.index.files.walk("")) {
@@ -414,7 +419,7 @@ class Assembly {
         const m = /([0-9a-f]{32})(_.*)?$/i.exec(basename(stripExtension(f)));
         if (!m) continue;
         const id = notionUUID(m[1]!)!, had = this.csvFiles.get(id) ?? { all: undefined, other: undefined };
-        if (m[2]?.toLowerCase() === "_all") had.all ??= f; else had.other ??= f;
+        if (listsEveryRow(f)) had.all ??= f; else had.other ??= f;
         this.csvFiles.set(id, had);
       }
     }
@@ -422,7 +427,7 @@ class Assembly {
     if (file === undefined) return undefined;
     const t = decodeCSV(this.index.files.readText(file) ?? "").filter((r) => r.some((x) => x !== ""));
     this.index.release();
-    return t[0] ? { header: t[0].map((h) => squash(h.replace(/^\uFEFF/, ""))), rows: t.slice(1), file } : undefined;
+    return t[0] ? { header: t[0].map((h) => squash(h.replace(/^\uFEFF/, ""))), rows: t.slice(1), file, complete: hit?.all !== undefined } : undefined;
   }
 
   /**
@@ -435,9 +440,11 @@ class Assembly {
       const blocks = [c.id, ...[...this.aliases].filter(([, db]) => db === c.id).map(([block]) => block)];
       const csv = s === undefined ? undefined : blocks.map((x) => this.csv(x)).find((x) => x !== undefined);
       if (!s || !csv) continue;
-      const name = (t: string) => squash(t) || "Untitled";
+      if (csv.complete) s.wholeCSV = true;
+      const name = (t: string) => squash(t) || "Untitled", place = (file: string): Place => ({ dir: dirname(file), isFile: (path) => this.index.files.isFile(path) });
       const shown = (raw: string) => plainMentions(raw, (path) => { const id = notionIDInFileName(basename(removingPercentEncoding(path) ?? path)); return id === undefined || !this.scan.pages.has(id) ? undefined : this.titleOf(id); });
-      const { only, unsure, unlisted } = rowsOnlyInCSV(csv.rows, csv.header, [...s.rows.values()].map((r) => ({ title: plain(r.title), text: rowText(r) })), shown);
+      const { only, unsure, unlisted } = rowsOnlyInCSV({ rows: csv.rows, header: csv.header, kinds: csv.header.map((h, i) => inferCSVType(h, csv.rows.map((r) => r[i] ?? ""))), place: place(csv.file), complete: csv.complete },
+        [...s.rows.values()].map((r) => ({ title: plain(r.title), text: rowText(r, place) })), shown);
       if (only.length > 0 && unlisted > 0) this.findings.add(KIND.rowCount, `${s.title || "Untitled"}: ${csv.rows.length} rows in the CSV file, ${s.rows.size} found, ${unlisted} of them not in the CSV file under their title`);
       const seen = new Map<string, number>();
       for (const r of only) {
@@ -724,6 +731,8 @@ class Assembly {
         const values: [string, JSONValue][] = [];
         for (const [n, c] of r.cells) {
           const p = this.byName.get(s.id)!.get(n)!;
+          // Im Export leer, nicht: nicht genannt. Nur ein leeres Feld leert den Wert in Based.
+          if (p.type !== "title" && p.type !== "checkbox" && isBlank(c)) { values.push([p.name, { id: p.id, type: p.type }]); continue; }
           const v = this.valueJSON(p, c, r.id, `${s.title || "Untitled"} / ${plain(r.title) || "Untitled"} / ${p.name}`);
           if (v === undefined) continue;
           values.push([p.name, v]);
@@ -736,7 +745,7 @@ class Assembly {
       }
       api.rows.set(s.id, rows);
       const icon = describedIcon(line?.state.icon, this.findings);
-      api.sources.set(s.id, { object: "data_source", id: s.id, parent: { type: "database_id", database_id: s.database }, title: text(s.title), icon,
+      api.sources.set(s.id, { object: "data_source", id: s.id, ...(s.described || s.wholeCSV ? {} : { [SOME_COLUMNS]: true }), parent: { type: "database_id", database_id: s.database }, title: text(s.title), icon,
         properties: Object.fromEntries(s.properties.map((p) => [p.name, schemaJSON(p)])) });
     }
     for (const c of this.containers.values()) {

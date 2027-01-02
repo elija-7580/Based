@@ -20,12 +20,13 @@ import { collapse, decodeEntities, HTMLNode, parseHTML, trimSpaces, trimWS, urlS
 import { derivedID, notionIDInFileName, notionIDInName, notionUUID, removingPercentEncoding } from "./importids.js";
 import { decodeCSV } from "./markdown.js";
 import { csvCell, rowsOnlyInCSV } from "./csv-rows.js";
-import { comparable } from "./identity.js";
-import { inferCSVType } from "./notion-import.js";
+import { listsEveryRow } from "./row-files.js";
+import { inferCSVType, plainCommas } from "./notion-import.js";
 import { plainMentions } from "./notion-markdown-layout.js";
 import { notionPageLink } from "./notion-api/client.js";
 import { normalize, PLAIN, plain, slice, toRichText, isAtomic, type Marks, type Run } from "./runs.js";
 import { exactTitle, groupBy, MAX_NAMESAKES, plainTitle } from "./row-titles.js";
+import { written, type Place } from "./same-value.js";
 import { ImportCancelled } from "./zip.js";
 
 const TITLE_PROPERTY_ID = "title";
@@ -525,7 +526,7 @@ export class NotionHTMLImporter {
     this.titles.set(id, plain(title));
 
     // Ganzseitige Datenbank: Kopf, dann die Tabelle.
-    const { table, page: isDatabase, embedded } = databasePageTable(article, id);
+    const { table, page: isDatabase, embedded, tableID } = databasePageTable(article, id);
     const shown = table && embedded ? this.rowFolder(table, ctx) : undefined;
     if (table && isDatabase && !(embedded && (this.shallow || (shown !== undefined && this.isForeign(shown, k))))) {
       if (this.shallow) return undefined;
@@ -537,7 +538,9 @@ export class NotionHTMLImporter {
       const rowsIn = this.ownFolder(k);
       const { shown: shownSource, others } = this.otherSources(k, id, headerNames(table), rowsIn);
       for (const td of table.all((n) => n.tag === "td" && n.has("cell-title"))) { const f = this.rowFile(td, ctx.dir); if (f !== undefined && this.rowSource.has(f)) this.rowSource.set(f, id); }
-      this.importDatabase(table, title, desc, id, parent, false, ctx, props, this.files.isDirectory(rowsIn) && !this.files.isFile(rowsIn) ? rowsIn : undefined);
+      this.importDatabase(table, title, desc, id, parent, false, ctx, props, this.files.isDirectory(rowsIn) && !this.files.isFile(rowsIn) ? rowsIn : undefined,
+        // Eingebettet trägt die CSV daneben die ID der Tabelle, nicht die der Seite: sonst fehlten Zeilen ohne eigene Seite.
+        embedded && tableID !== undefined ? this.csvTwin(id, rowsIn, ctx.dir) ?? this.csvTwin(tableID, rowsIn, ctx.dir) : undefined);
       for (const o of others) {
         this.importDatabase(new HTMLNode("table", new Map(), [new HTMLNode("thead", new Map(), o.header.map((h) => new HTMLNode("th", new Map(), [new HTMLNode("", new Map(), [], h)])))]), textRuns(o.name), undefined, o.id, parent, false, ctx, {}, o.hasPages ? rowsIn : undefined);
         this.builder.markComplete("b:" + o.id);
@@ -1476,11 +1479,11 @@ export class NotionHTMLImporter {
       if (!doc) continue;
       const title = doc.first((n) => n.has("page-title"))?.textContent ?? "";
       const values = (doc.first((n) => n.tag === "table" && n.has("properties"))?.all((n) => n.tag === "tr") ?? [])
-        .map((tr) => [tr.first((n) => n.tag === "th")?.textContent ?? "", plainTitle(csvText(tr.first((n) => n.tag === "td")))] as const);
+        .map((tr) => [tr.first((n) => n.tag === "th")?.textContent ?? "", written(csvText(tr.first((n) => n.tag === "td")), this.place(dirname(file)))] as const);
       const scores = sources.map((x, i) => {
         const foreign = values.filter(([name]) => !x.header.includes(name)).length;
         const exact = byTitle[i]!.exact.get(exactTitle(title)), rows = exact ?? byTitle[i]!.plain.get(plainTitle(title)) ?? [];
-        const equal = Math.max(0, ...rows.slice(0, MAX_NAMESAKES).map((r) => values.filter(([name, v]) => v !== "" && plainTitle(r[x.header.indexOf(name)] ?? "") === v).length));
+        const equal = Math.max(0, ...rows.slice(0, MAX_NAMESAKES).map((r) => values.filter(([name, v]) => v !== "" && written(r[x.header.indexOf(name)] ?? "", this.place(dirname(x.files[0]!))) === v).length));
         return -foreign * 1e6 + (exact ? 2e4 : rows.length > 0 ? 1e4 : 0) + equal * 100 + values.length - foreign;
       });
       const top = Math.max(...scores), at = scores.indexOf(top);
@@ -1493,16 +1496,20 @@ export class NotionHTMLImporter {
 
   /**
    * Zeilen, die nur die CSV neben der Datenbank nennt (die exportierte Ansicht war gefiltert und sie haben keine Seite).
-   * Sie kommen dazu; was nicht sicher verschieden ist, nennt der Bericht. Die Werte folgen mit dem Schema.
+   * Sie kommen dazu; was nicht sicher verschieden ist, nennt der Bericht. Die Werte folgen mit dem Schema. Das Ergebnis nennt
+   * jede Zeile mit ihrer CSV-Zeile.
    */
-  private csvOnlyRows(csv: CSVTwin, dbID: string, title: Run[], rows: RowSource[]): { header: string[]; dir: string; rows: { row: RowSource; raw: string[] }[] } | undefined {
+  private csvOnlyRows(csv: CSVTwin, dbID: string, title: Run[], rows: RowSource[]): { header: string[]; dir: string; rows: { row: RowSource; raw: string[] }[] } {
     const titleOf = (raw: string) => plainMentions(raw, (path) => this.titles.get(this.idInName(basename(removingPercentEncoding(path) ?? path)) ?? ""));
-    const had = rows.map((r) => ({ title: plain(r.title), text: (h: string) => csvText(r.cells.get(h)) }));
-    const { only, unsure, unlisted } = rowsOnlyInCSV(csv.rows, csv.header, had, titleOf);
-    // Passen CSV und Tabelle nicht zusammen, heißt eine fehlende Zeile nicht, dass es sie in Notion nicht mehr gibt.
-    if (unlisted > 0 || unsure.size > 0) this.builder.partialRows.set(dbID, "csv");
+    const text = (r: RowSource) => { const known = new Map<string, string>(); return (h: string) => { let t = known.get(h); if (t === undefined) known.set(h, (t = written(csvText(r.cells.get(h)), this.place(r.cellDirs.get(h) ?? "")))); return t; }; };
+    const had = rows.map((r) => ({ title: plain(r.title), text: text(r) }));
+    const kinds = csv.header.map((h, i) => inferCSVType(h, csv.rows.map((r) => r[i] ?? "")));
+    const { only, unsure, unlisted, pairs } = rowsOnlyInCSV({ rows: csv.rows, header: csv.header, kinds, place: this.place(csv.dir), complete: csv.complete }, had, titleOf);
+    // Nur „X_all.csv“ nennt jede Zeile, und nur, wenn jede Zeile der Tabelle darin steht (`reimport-clear.ts`).
+    if (csv.complete && unlisted === 0 && unsure.size === 0) this.builder.markProven(dbID);
+    // Die Seite einer Zeile lässt manche gefüllte Spalte weg; ihre Zeile in der CSV nennt sie.
+    const known = rows.flatMap((row, i) => { const raw = pairs.get(i); return raw === undefined ? [] : [{ row, raw }]; });
     const name = plain(title) || "Untitled", count = only.length;
-    if (count === 0) return undefined;
     const seen = new Map<string, number>();
     const added = only.map((raw) => {
       const label = trimSpaces(titleOf(raw[0] ?? "")), n = (seen.get(label) ?? 0) + 1;
@@ -1512,10 +1519,13 @@ export class NotionHTMLImporter {
       this.rowDatabase.set(row.id, dbID);
       return { row, raw };
     });
-    this.builder.warnings.push(`“${name}”: ${count} row${count === 1 ? " is" : "s are"} only in the CSV file of the export (the exported view was filtered) — added with the values listed there${unsure.size > 0 ? `; ${unsure.size} of them may already be there under the same title: compare them` : ""}`);
-    if (unlisted > 0) this.builder.warnings.push(`“${name}”: ${unlisted} row${unlisted === 1 ? " of the table is" : "s of the table are"} not in the CSV file under ${unlisted === 1 ? "its" : "their"} title — compare ${unlisted === 1 ? "it" : "them"} with the added ones`);
-    return { header: csv.header, dir: csv.dir, rows: added };
+    if (count > 0) this.builder.warnings.push(`“${name}”: ${count} row${count === 1 ? " is" : "s are"} only in the CSV file of the export (the exported view was filtered) — added with the values listed there${unsure.size > 0 ? `; ${unsure.size} of them may already be there under the same title: compare them` : ""}`);
+    if (count > 0 && unlisted > 0) this.builder.warnings.push(`“${name}”: ${unlisted} row${unlisted === 1 ? " of the table is" : "s of the table are"} not in the CSV file under ${unlisted === 1 ? "its" : "their"} title — compare ${unlisted === 1 ? "it" : "them"} with the added ones`);
+    return { header: csv.header, dir: csv.dir, rows: [...known, ...added] };
   }
+
+  /** Ordner, von dem aus die Pfade einer Datei gelten. */
+  private place(dir: string): Place { return { dir, isFile: (path) => this.files.isFile(this.local(path)) }; }
 
   /** Datei, auf die die Titelzelle einer Zeile verweist. */
   private rowFile(cell: HTMLNode | undefined, dir: string): string | undefined {
@@ -1535,16 +1545,19 @@ export class NotionHTMLImporter {
         const name = basename(f);
         if (extname(f).toLowerCase() !== "csv" || !name.toLowerCase().includes(hex)) continue;
         if ((this.sourceFiles.get(f) ?? blockID) !== blockID) continue;
-        out ??= { header: [], titles: [], rows: [], dir, view: undefined };
+        out ??= { header: [], titles: [], rows: [], dir, view: undefined, complete: false };
         const suffix = /[0-9a-f]{32}_(.+)\.csv$/i.exec(name)?.[1];
         if (suffix !== undefined && suffix.toLowerCase() !== "all") out.view ??= suffix;
-        if (suffix === undefined || suffix.toLowerCase() === "all" || out.header.length === 0) {
+        const whole = listsEveryRow(name);
+        if (suffix === undefined || whole || out.header.length === 0) {
           const table = decodeCSV(this.files.readText(f) ?? "");
-          if (table[0] && (suffix?.toLowerCase() === "all" || out.header.length === 0)) {
+          if (table[0] && (whole || out.header.length === 0)) {
             out.header = table[0].map((h) => h.replace(/^\uFEFF/, ""));
             out.rows = table.slice(1).filter((r) => r.some((x) => x !== ""));
             out.titles = out.rows.map((r) => trimSpaces(r[0] ?? ""));
             out.dir = dir;
+            // Auch bei mehreren Quellen: „X <id>_Quelle <id>_all.csv“.
+            out.complete = whole;
           }
         }
       }
@@ -1560,9 +1573,10 @@ export class NotionHTMLImporter {
       if (!own || own.rows.length !== csv.rows.length) return false;
       const at = wanted.map(([h, i]) => (i === 0 ? 0 : own.header.indexOf(h)));
       if (at.includes(-1)) return false;
-      const key = (row: readonly string[], columns: readonly number[]) => columns.map((i) => comparable(row[i] ?? "")).join("\u001f");
-      const open = groupBy(own.rows, (row) => key(row, at));
-      return csv.rows.every((row) => open.get(key(row, wanted.map(([, i]) => i)))?.pop() !== undefined);
+      // Jede Spalte zählt, mit ihrem genauen Wert; Pfade mit ihrem Ort, denn die Dateien liegen in verschiedenen Ordnern.
+      const key = (t: CSVTwin, row: readonly string[], columns: readonly number[]) => { const place = this.place(t.dir); return columns.map((i) => written(row[i] ?? "", place)).join("\u001f"); };
+      const open = groupBy(own.rows, (row) => key(own, row, at));
+      return csv.rows.every((row) => open.get(key(csv, row, wanted.map(([, i]) => i)))?.pop() !== undefined);
     });
     return hits.length === 1 ? hits[0]!.blockID : undefined;
   }
@@ -1718,8 +1732,6 @@ export class NotionHTMLImporter {
     trs.forEach((tr, ri) => addRow(tr, ri));
     unlisted.forEach((page, i) => addRow(new HTMLNode("tr"), trs.length + i, page));
     const csvRows = csv && this.csvOnlyRows(csv, dbID, title, rows);
-    // Was der Export über die Zeilen nicht sagt, räumt ein erneuter Import nicht weg.
-    if (!csv || csv.header.length === 0) this.builder.partialRows.set(dbID, "csv");
     for (const name of csvRows?.header.slice(1) ?? []) if (name !== "" && !columns.some((c) => c.name === name) && !extraNames.includes(name)) extraNames.push(name);
 
     // Schema
@@ -1744,8 +1756,9 @@ export class NotionHTMLImporter {
       let type = (best ? rowType(best[0]) : undefined) ?? hint ?? (cells.length === 0 && csvRows && column > 0 ? inferCSVType(name, csvRows.rows.map(({ raw }) => raw[column] ?? "")) : guessType(cells));
       if (type === "title") type = "text";
       if (csvRows && column > 0) {
-        for (const { row, raw } of csvRows.rows) { row.cells.set(name, csvCell(type, raw[column] ?? "")); row.cellDirs.set(name, csvRows.dir); }
-        cells = [...cells, ...csvRows.rows.map(({ row }) => row.cells.get(name)!)];
+        const silent = csvRows.rows.filter(({ row }) => !row.cells.has(name));
+        for (const { row, raw } of silent) { row.cells.set(name, csvCell(type, raw[column] ?? "")); row.cellDirs.set(name, csvRows.dir); }
+        cells = [...cells, ...silent.map(({ row }) => row.cells.get(name)!)];
       }
       const p: PropertySchema = { id: derivedID(dbID, "property", name), name, type: type as PropertySchema["type"] };
       if (type === "formula" || type === "rollup") {
@@ -1826,6 +1839,8 @@ export class NotionHTMLImporter {
           }
         }
       }
+      const open = schema.filter((p) => p.type !== "title" && !row.cells.has(p.name)).map((p) => p.id);
+      if (open.length > 0) this.builder.unnamed.set(row.id, new Set(open));
       const b = makeBlock({ id: row.id, type: "page", parent: "d:" + dbID, sk: "", text: toRichText(row.title), values,
         createdAt: created ?? now, createdBy: createdBy ?? this.builder.createdBy }, now);
       b.updatedAt = edited ?? created ?? b.createdAt;
@@ -2044,7 +2059,7 @@ export class NotionHTMLImporter {
  * (BSD-317): die Tabelle trägt eine andere ID als die Seite – sie ist deren einziger Block (eine eingebettete oder
  * verknüpfte Datenbank), nicht die Seite selbst.
  */
-export function databasePageTable(article: HTMLNode, id: string): { table: HTMLNode | undefined; page: boolean; embedded: boolean } {
+export function databasePageTable(article: HTMLNode, id: string): { table: HTMLNode | undefined; page: boolean; embedded: boolean; tableID: string | undefined } {
   const bodyNode = article.first((n) => n.has("page-body"));
   // Neuere Exporte stellen die Tabelle in „<div class="collection-content-wrapper">“ (ohne ID).
   const unwrap = (n: HTMLNode) => (n.has("collection-content-wrapper") ? n.elements.find((e) => e.tag === "table" && e.has("collection-content")) ?? n : n);
@@ -2061,7 +2076,7 @@ export function databasePageTable(article: HTMLNode, id: string): { table: HTMLN
     }
   }
   const table = looseTable ?? bodyOnly;
-  return { table, page: table !== undefined && (looseTable === undefined || (bodyNode?.elements.length ?? 0) === 0), embedded: looseTable === undefined && bodyID !== undefined && bodyID !== id };
+  return { table, page: table !== undefined && (looseTable === undefined || (bodyNode?.elements.length ?? 0) === 0), embedded: looseTable === undefined && bodyID !== undefined && bodyID !== id, tableID: bodyID };
 }
 
 /** Swift `BlockType.supportsChildren`. */
@@ -2093,7 +2108,7 @@ function split(nodes: HTMLNode[]): { inline: HTMLNode[]; blocks: HTMLNode[] } {
 interface NotionSource { id: string; name: string; header: string[]; rows: string[][]; files: string[] }
 
 /** Was die CSV neben einer Datenbank im HTML-Export über sie sagt. */
-interface CSVTwin { header: string[]; titles: string[]; rows: string[][]; dir: string; view: string | undefined }
+interface CSVTwin { header: string[]; titles: string[]; rows: string[][]; dir: string; view: string | undefined; /** aus „X_all.csv“: jede Zeile, jede Spalte */ complete: boolean }
 
 const headerNames = (table: HTMLNode) => (table.first((n) => n.tag === "thead")?.all((n) => n.tag === "th") ?? []).map((th) => th.textContent);
 
@@ -2156,14 +2171,32 @@ export function people(node: HTMLNode): string[] {
   return t === "" ? [] : t.split(",").filter((s) => s.length > 0).map((s) => stripAt(trimSpaces(s)));
 }
 
-/** Eine Zelle so, wie die CSV-Datei denselben Wert nennt: Personen ohne Bildchen, mehrere Werte mit Komma, Kästchen als Yes/No. */
-function csvText(cell: HTMLNode | undefined): string {
+/**
+ * Eine Zelle so, wie die CSV-Datei denselben Wert nennt: Personen ohne Bildchen, mehrere Werte mit Komma, Kästchen als Yes/No,
+ * ein Link auf eine Seite mit Titel und Pfad, einer ins Netz mit seiner Adresse, ein Umbruch als Umbruch.
+ */
+export function csvText(cell: HTMLNode | undefined): string {
   if (!cell) return "";
   const box = cell.first((n) => n.has("checkbox"));
   if (box) return box.has("checkbox-on") ? "Yes" : "No";
   if (cell.first((n) => n.has("user"))) return people(cell).join(", ");
   const chips = cell.all((n) => n.has("selected-value"));
-  return chips.length > 1 ? chips.map((n) => n.textContent).join(", ") : cell.textContent;
+  if (chips.length > 0) return chips.map((n) => n.textContent).join(", ");
+  const shown = (n: HTMLNode): string => {
+    if (n.tag === "") return n.text;
+    if (n.tag === "br") return "\n";
+    if (n.has("icon")) return "";
+    const href = n.tag === "a" ? n.attr("href") : undefined, name = n.children.map(shown).join("");
+    if (href === undefined) return name;
+    if (!/^(?:[a-z][a-z0-9+.-]*:\/\/|mailto:|tel:)/i.test(href)) return /\.html$/i.test(href) ? `${name} (${href})` : removingPercentEncoding(href) ?? href;
+    return alone ? href.replace(/^(?:mailto|tel):/i, "") : href;
+  };
+  /** Nur ein Link, auch in einer Hülle. */
+  const isLink = (n: HTMLNode): boolean => n.tag === "a" || ((n.tag === "span" || n.tag === "div") && n.children.length === 1 && isLink(n.children[0]!));
+  const links = cell.children.every(isLink);
+  // Eine Spalte für Adressen nennt „ada@…“, ein Link mitten im Text „mailto:ada@…“.
+  const alone = links && cell.children.length === 1;
+  return links && cell.children.length > 1 ? cell.children.map(shown).join(", ") : cell.children.map(shown).join("");
 }
 
 /** (Name, Farbe) der Auswahl-Chips einer Zelle. */
@@ -2212,8 +2245,9 @@ export function parseNotionNumber(raw: string): number | undefined {
   const t = trimSpaces(raw);
   if (t === "") return undefined;
   const pct = t.endsWith("%");
-  const digits = [...t].filter((c) => /\p{N}/u.test(c) || c === "." || c === "-" || c === "e" || c === "E").join("");
-  const d = parseSwiftDouble(digits);
+  const digits = [...t].filter((c) => /\p{N}/u.test(c) || ".,-eE".includes(c)).join("");
+  // „1,500“ ist tausendfünfhundert, „1,5“ aber nicht fünfzehn.
+  const d = parseSwiftDouble(plainCommas(digits));
   if (d === undefined) return undefined;
   return pct ? d / 100 : d;
 }

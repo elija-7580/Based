@@ -147,7 +147,7 @@ describe("csv-rows", () => {
   const text = (r: string[], header: string[]) => ({ title: r[0]!, text: (h: string) => r[header.indexOf(h)] ?? "" });
   it("gleiche Titel: die Werte entscheiden, welche Zeile fehlt", () => {
     const header = ["Name", "Bed"], rows = [["Fern", "North"], ["Fern", "South"], ["Moss", ""]];
-    expect(rowsOnlyInCSV(rows, header, [text(["Fern", "South"], header)], (t) => t)).toEqual({ only: [["Fern", "North"], ["Moss", ""]], unsure: new Set(), unlisted: 0 });
+    expect(rowsOnlyInCSV({ rows, header, kinds: [], place: { dir: "", isFile: () => false }, complete: true }, [text(["Fern", "South"], header)], (t) => t)).toEqual({ only: [["Fern", "North"], ["Moss", ""]], unsure: new Set(), unlisted: 0, pairs: new Map([[0, ["Fern", "South"]]]) });
   });
   it("Relation aus der CSV: Links auf die Zeilen, sonst Text", () => {
     const links = csvCell("relation", `Fern (Plants/Fern%20${id(3)}.html), Moss (Plants/Moss%20${id(4)}.html)`).all((n) => n.tag === "a");

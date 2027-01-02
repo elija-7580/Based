@@ -75,8 +75,32 @@ export function plainMentions(text: string, titleOf: (path: string) => string | 
 
 export interface FileToken { path?: string; name?: string; url?: string }
 
-/** Zelle einer Datei-Eigenschaft: Pfade im Export und „Name (https://…)“ gemischt. Etwas anderes → `undefined`. */
-export function fileTokens(cell: string): FileToken[] | undefined {
+/** Pfade, in denen selbst ein Komma steht („Reise%20Mai,%202026/a.jpg“): Teile zusammen, bis es die Datei gibt. */
+function joinedPaths(list: readonly FileToken[], isFile: (path: string) => boolean): FileToken[] {
+  const out: FileToken[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const t = list[i]!;
+    if (t.path === undefined || isFile(t.path)) { out.push(t); continue; }
+    let found: { path: string; end: number } | undefined;
+    // Im Pfad steht „,%20“, in einem schon gelesenen „, “: das Leerzeichen davor ist dann weg.
+    for (const comma of [",", ", "]) {
+      for (let j = i + 1, path = t.path; found === undefined && j < list.length && list[j]!.path !== undefined; j++) {
+        path += comma + list[j]!.path!;
+        if (isFile(path)) found = { path, end: j };
+      }
+    }
+    if (found === undefined) { out.push(t); continue; }
+    out.push({ path: found.path });
+    i = found.end;
+  }
+  return out;
+}
+
+/**
+ * Zelle einer Datei-Eigenschaft: Pfade im Export und „Name (https://…)“ gemischt. Etwas anderes → `undefined`. Mit `isFile`
+ * bleibt ein Pfad mit Komma ganz.
+ */
+export function fileTokens(cell: string, isFile?: (path: string) => boolean): FileToken[] | undefined {
   const out: FileToken[] = [];
   const re = /\s*(?:([^,]*?)\s*\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)|([^,]+?))\s*(?:,|$)/gy;
   let end = 0;
@@ -88,7 +112,7 @@ export function fileTokens(cell: string): FileToken[] | undefined {
     if (path === undefined) return undefined;
     out.push({ path });
   }
-  return trimSpaces(cell.slice(end)) === "" ? out : undefined;
+  return trimSpaces(cell.slice(end)) !== "" ? undefined : isFile && out.length > 1 ? joinedPaths(out, isFile) : out;
 }
 
 /**
@@ -101,7 +125,7 @@ export function linkPropertyFiles(body: string, exists: (path: string) => boolea
   const head = end < 0 ? lines : lines.slice(0, end), files: string[] = [];
   const out = head.map((l) => {
     const colon = l.indexOf(": ");
-    const tokens = colon > 0 && l.includes("attachments/") ? fileTokens(l.slice(colon + 2)) : undefined;
+    const tokens = colon > 0 && l.includes("attachments/") ? fileTokens(l.slice(colon + 2), exists) : undefined;
     if (!tokens?.some((t) => t.path !== undefined) || !tokens.every((t) => t.path === undefined || exists(t.path))) return l;
     for (const t of tokens) if (t.path !== undefined) files.push(`[${basename(t.path)}](<${t.path.split("/").map(encodeURIComponent).join("/")}>)`);
     return l.slice(0, colon + 2) + tokens.map((t) => (t.path !== undefined ? basename(t.path) : `[${t.name}](<${t.url}>)`)).join(", ");

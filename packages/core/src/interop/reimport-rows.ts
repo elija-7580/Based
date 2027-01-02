@@ -9,33 +9,47 @@
 import { canonicalStringify } from "../json.js";
 import type { Block, Database, PropertyValue } from "../model/records.js";
 import { plainText } from "../richtext.js";
-import { convertValue } from "../store/conversion.js";
 import type { WorkspaceStore } from "../store/store.js";
-import type { ImportBuilderWire } from "./builder.js";
+import type { ImportBuilderWire, RowHead } from "./builder.js";
 import { contentFingerprint, derivedID, IMPORT_FINGERPRINT_KEY, IMPORT_SOURCE_KEY, importFingerprint, isDerivedID } from "./importids.js";
 import { identify, type Proof } from "./identity.js";
+import { writtenOnPage } from "./reimport-clear.js";
 import { onlyOnce, renameImport } from "./reimport-adopt.js";
 import { blockChanged, importedSchema, unchangedInside } from "./reimport-merge.js";
-import { exactTitle, groupBy } from "./row-titles.js";
+import { exactTitle, groupBy, sameHeading } from "./row-titles.js";
+import { differs, valueKey, written } from "./same-value.js";
+import { convertShown, shownText } from "./shown-value.js";
 
 /** Notion-ID der Seite, deren Inhalt eine Zeile mit abgeleiteter Kennung bekommen hat. */
 const sourceOf = (b: Block): string | undefined => { const v = (b as unknown as Record<string, unknown>)[IMPORT_SOURCE_KEY]; return typeof v === "string" ? v : undefined; };
 const titleOf = (b: Block): string => exactTitle(plainText(b.text));
-const valuesKey = (b: Block): string => canonicalStringify(b.values ?? {});
+/** Werte als Schlüssel. Eine Datei bekommt bei jedem Import eine neue Kennung: es zählen Name, Art und Größe. */
+const keyOfValues = (values: Block["values"]): string => canonicalStringify(Object.fromEntries(Object.entries(values ?? {}).map(([id, v]) => {
+  const files = (v as { files?: { _0?: unknown } }).files?._0;
+  return [id, Array.isArray(files) ? files.map((f: { asset?: object }) => (f.asset ? { ...f, asset: { ...f.asset, id: "" } } : f)) : v];
+})));
+const valuesKey = (b: Block): string => keyOfValues(b.values);
 
 /**
  * Zeilen der Quelle, mit Werten in den Spaltentypen des letzten Imports. Den Typ einer CSV-Spalte errät der Import aus ihren
  * Werten: eine Zeile mehr, und aus einer Auswahl wird Text. Verglichen werden muss trotzdem derselbe Wert.
  */
-function inStoredTypes(store: WorkspaceStore, next: Database, old: Database, rows: readonly Block[]): Block[] {
-  const before = new Map((importedSchema(old)?.properties ?? old.properties).map((p) => [p.id, p]));
+function inStoredTypes(store: WorkspaceStore, next: Database, old: Database, rows: readonly Block[], stored: readonly Block[]): Block[] {
+  const before = new Map([...old.properties, ...(importedSchema(old)?.properties ?? [])].map((p) => [p.id, p]));
   const changed = next.properties.flatMap((p) => { const was = before.get(p.id); return was && was.type !== p.type ? [[p, was] as const] : []; });
   if (changed.length === 0) return [...rows];
+  // Steht derselbe Wert schon als Text in Based („01/02/2026“), zählt dessen Schreibweise.
+  const spelled = new Map(changed.filter(([, was]) => was.type === "text").map(([p]) => [p.id, new Map(stored.flatMap((b) => {
+    const v = b.values?.[p.id], text = v && "text" in v ? shownText(v, undefined) : "", key = valueKey(text, p.type);
+    return key === undefined ? [] : [[key, v!] as const];
+  }))]));
   return rows.map((row) => {
     const converted = changed.flatMap(([p, was]) => {
       const v = row.values?.[p.id];
       if (v === undefined) return [];
-      const { value, added } = convertValue(store, v, p, was.type, structuredClone(was.options ?? []), () => "");
+      const key = valueKey(shownText(v, p), p.type), had = key === undefined ? undefined : spelled.get(p.id)?.get(key);
+      if (had !== undefined) return [[p.id, had] as const];
+      const { value, added } = convertShown(store, v, p, was.type, structuredClone(was.options ?? []), () => "");
       return value === null || added.length > 0 ? [] : [[p.id, value] as const];
     });
     return converted.length === 0 ? row : { ...row, values: { ...row.values, ...Object.fromEntries(converted) } };
@@ -97,7 +111,7 @@ function labelled(origin: string, rows: readonly Block[], known: (id: string) =>
  * Was stand in der Quelle, als diese Zeile importiert wurde? In Based Geändertes verrät es über den Fingerabdruck: passt er
  * mit Titel oder Werten einer Zeile der Quelle wieder, war es diese. Lässt es sich nicht beweisen, gilt der heutige Titel.
  */
-function originsOf(stored: readonly Block[], rows: readonly Block[], labels: ReadonlyMap<string, string>): Map<Block, Origin> {
+function originsOf(stored: readonly Block[], rows: readonly Block[], asRead: ReadonlyMap<string, Block>, labels: ReadonlyMap<string, string>): Map<Block, Origin> {
   const byTitle = groupBy(rows, titleOf), byID = new Map(rows.map((r) => [r.id, r]));
   const taken = new Set(stored.filter((b) => !blockChanged(b)).map(titleOf));
   const distinct = (list: readonly Block[]) => [...new Map(list.map((r) => [valuesKey(r), r])).values()];
@@ -113,7 +127,7 @@ function originsOf(stored: readonly Block[], rows: readonly Block[], labels: Rea
   for (const old of stored) {
     const now = titleOf(old), label = labels.get(old.id);
     if (!blockChanged(old)) { out.set(old, { title: label ?? now, values: old.values ?? {} }); continue; }
-    const test = (row: Block, title: string): Origin | undefined => (proven(old, row.text, row.values) ? { title, values: row.values ?? {} } : undefined);
+    const test = (row: Block, title: string): Origin | undefined => (proven(old, row.text, row.values) || (asRead.get(row.id) !== row && proven(old, row.text, asRead.get(row.id)?.values)) ? { title, values: row.values ?? {} } : undefined);
     const among = (title: string) => { for (const row of variants(title)) { const hit = test(row, title); if (hit) return hit; } return undefined; };
     const renamed = (row: Block): Origin | undefined => (proven(old, row.text, old.values) ? { title: titleOf(row), values: old.values ?? {} } : test(row, titleOf(row)));
     const same = byID.get(old.id);
@@ -132,21 +146,55 @@ function originsOf(stored: readonly Block[], rows: readonly Block[], labels: Rea
   return out;
 }
 
-function planRows(store: WorkspaceStore, next: Database, origin: string, source: readonly Block[], complete: ReadonlySet<string>, plan: Plan) {
-  const dbID = next.id, rows = inStoredTypes(store, next, store.databases.get(dbID)!, source), asRead = new Map(source.map((r) => [r.id, r]));
+/**
+ * Alle Werte je Zeile in Based als Schlüssel. Nennt der Export für eine Zeile nicht jede Spalte (ausgeblendet), zählen nur die
+ * übrigen, wenn damit auf beiden Seiten genau eine Zeile dieses Titels gemeint ist und sie keinen Inhalt mitbringt: dann gibt
+ * es nichts zu vermischen.
+ */
+function storedKeys(rows: readonly Block[], stored: readonly Block[], origins: ReadonlyMap<Block, Origin>, hidden: (row: Block) => ReadonlySet<string>): Map<Block, string> {
+  const keyed = (title: string, values: Block["values"], without?: ReadonlySet<string>) => title + "\u001f" + keyOfValues(Object.fromEntries(Object.entries(values ?? {}).filter(([id]) => !without?.has(id))));
+  const known = stored.flatMap((old) => { const { title, values } = origins.get(old)!; return values ? [{ old, title, values }] : []; });
+  const keys = new Map(known.map(({ old, values }) => [old, keyOfValues(values)])), exact = new Set(rows.map((r) => keyed(titleOf(r), r.values)));
+  for (const some of groupBy(rows.filter((r) => hidden(r).size > 0), (r) => [...hidden(r)].sort().join()).values()) {
+    const without = hidden(some[0]!), inBased = groupBy(known, (k) => keyed(k.title, k.values, without)), inExport = groupBy(rows, (r) => keyed(titleOf(r), r.values, without));
+    for (const row of some) {
+      const key = keyed(titleOf(row), row.values), [hit, more] = inBased.get(key) ?? [];
+      if (hit && !more && inExport.get(key)?.length === 1 && !exact.has(keyed(hit.title, hit.values))) keys.set(hit.old, valuesKey(row));
+    }
+  }
+  return keys;
+}
+
+function planRows(store: WorkspaceStore, next: Database, origin: string, source: readonly Block[], complete: ReadonlySet<string>, heads: ReadonlyMap<string, RowHead>, shown: ReadonlyMap<string, Block>, unnamed: ReadonlyMap<string, readonly string[]>, plan: Plan) {
+  const dbID = next.id, here = importedRows(store, dbID), rows = inStoredTypes(store, next, store.databases.get(dbID)!, source, here), asRead = new Map(source.map((r) => [r.id, r]));
   const mine = new Set(rows.map((r) => r.id));
   // Steht die Zeile aus Based an anderer Stelle selbst in diesem Import, ist sie hier keine andere.
   const elsewhere = (id: string | undefined) => id !== undefined && plan.own.has(id) && !mine.has(id);
-  const here = importedRows(store, dbID), stored = here.filter((b) => !elsewhere(b.id) && !elsewhere(sourceOf(b)));
+  const stored = here.filter((b) => !elsewhere(b.id) && !elsewhere(sourceOf(b)));
   const labels = labelled(origin, rows, (id) => store.blocks.has(id));
   const hasPage = (b: Block) => complete.has("b:" + b.id);
   /** Trägt keinen Inhalt einer importierten Seite. */
   const pageless = (b: Block) => sourceOf(b) === undefined && store.children("b:" + b.id).every((c) => importFingerprint(store.blocks.get(c)!) === undefined);
-  const origins = originsOf(stored, rows, labels);
+  const origins = originsOf(stored, rows, asRead, labels);
   // Frühere Fassungen gaben Zeilen ohne Seite zufällige Kennungen: die sehen aus wie die von Notion, beweisen aber nichts.
   const random = !isDerivedID(dbID);
   const notionID = (old: Block) => sourceOf(old) ?? (mine.has(old.id) || !(isDerivedID(old.id) || (random && pageless(old))) ? old.id : undefined);
   const changed = (old: Block) => !unchangedInside(store, old.id);
+  const columns = [...(importedSchema(store.databases.get(dbID)!)?.properties ?? []), ...store.databases.get(dbID)!.properties];
+  /** Eine Spalte, die dem Export fehlt, steht auf der Seite der Zeile noch als Text: auch sie darf nicht widersprechen. */
+  const wasText = next.properties.filter((p) => p.type !== "title" && p.type !== "relation" && p.type !== "files" && !columns.some((x) => x.name === p.name));
+  /** Ebenso umgekehrt: fehlte die Spalte beim letzten Mal, steht ihr Wert in Based als Text auf der Seite. */
+  const textContradicts = (row: Block, old: Block) => wasText.some((p) => {
+    const v = row.values?.[p.id], line = v && writtenOnPage(store, old.id, p.name);
+    return line !== undefined && differs(written(line), written(shownText(v!, p)), p.type);
+  });
+  const headContradicts = (row: Block, old: Block) => textContradicts(row, old) || (heads.get(row.id)?.lines ?? []).some(([name, value]) => {
+    const p = columns.find((x) => x.name === name && x.type !== "relation" && x.type !== "files"), v = p && (origins.get(old)!.values ?? old.values)?.[p.id];
+    return v !== undefined && differs(value, written(shownText(v, p)), p!.type);
+  });
+  const named = new Set(next.properties.map((p) => p.id)), absent = columns.map((p) => p.id).filter((id) => !named.has(id)), none = new Set<string>();
+  const hidden = new Map(rows.filter((r) => !hasPage(r)).map((r) => [r, new Set([...absent, ...(unnamed.get(r.id) ?? [])])]));
+  const keys = storedKeys(rows, stored, origins, (row) => hidden.get(row) ?? none);
   const { pairs, openA, openB } = identify(rows, stored, {
     idA: (row) => (isDerivedID(row.id) ? undefined : row.id),
     idB: (old) => (isDerivedID(old.id) && sourceOf(old) === undefined ? undefined : notionID(old)),
@@ -155,19 +203,21 @@ function planRows(store: WorkspaceStore, next: Database, origin: string, source:
     contradicts: (row, old) => {
       const was = origins.get(old)!.values;
       // Was die Quelle beim letzten Mal nannte, ist nicht mehr zu beweisen: dann muss alles, was sie heute nennt, schon dastehen.
+      if (headContradicts(row, old)) return true;
       return was ? contradicts(row, was) : contradicts(row, old.values ?? {}) || Object.keys(row.values ?? {}).some((k) => old.values?.[k] === undefined);
     },
-    values: { a: valuesKey, b: (old) => { const v = origins.get(old)!.values; return v && canonicalStringify(v); } },
+    values: { a: valuesKey, b: (old) => keys.get(old) },
     // Eine Zeile mit Seite nimmt nur eine, die noch keine hat (ohne Notion-ID ist ihr früherer Inhalt kein Gegenbeweis), und
     // keine, wenn ihre Seite schon in Based steht: dann ist sie diese.
-    allowed: (row, old) => (!hasPage(row) || pageless(old) || (isDerivedID(row.id) && isDerivedID(old.id) && sourceOf(old) === undefined))
+    // Zeigt in Based schon eine Zeile einer anderen Datenbank diese Seite, ist sie jene (`adoptShownPages`).
+    allowed: (row, old) => !(shown.has(row.id) && shown.get(row.id) !== old && shown.get(row.id)!.parent !== "d:" + dbID) && (!hasPage(row) || pageless(old) || (isDerivedID(row.id) && isDerivedID(old.id) && sourceOf(old) === undefined))
       && (isDerivedID(row.id) || store.blocks.get(row.id)?.trashedAt !== undefined || !store.blocks.has(row.id)),
-    simplified: (row, old) => hasPage(row) === pageless(old),
+    simplified: (row, old) => hasPage(row) === pageless(old) && sameHeading(plainText(row.text), origins.get(old)!.title, [row, old].some((b) => Array.isArray(b.text) && b.text.some((r) => r.mention !== undefined))),
   });
 
   const count = (by: Proof, row: Block, old: Block) => {
     if (by === "id" || row.id === old.id) return;
-    plan.found[by === "title" && valuesKey(row) === canonicalStringify(origins.get(old)!.values ?? {}) ? "values" : by] += 1;
+    plan.found[by === "title" && valuesKey(row) === keyOfValues(origins.get(old)!.values) ? "values" : by] += 1;
   };
   for (const { a: row, b: old, by } of pairs) {
     const read = asRead.get(row.id)!;
@@ -177,8 +227,8 @@ function planRows(store: WorkspaceStore, next: Database, origin: string, source:
     // Die geänderte Zeile bleibt, wie sie ist. Liest der Import ihre Spalten jetzt als anderen Typ, merkt sie sich die Werte
     // der Quelle in diesem, sonst wäre beim nächsten Mal nicht mehr zu beweisen, welche Zeile sie ist.
     const was = origins.get(old)!.values;
-    if (by !== "id" && read !== row && blockChanged(old) && was && canonicalStringify(was) === valuesKey(row)) {
-      const mark = contentFingerprint({ ...old, ...(read.text !== undefined ? { text: read.text } : {}), values: read.values ?? {} } as Block);
+    if (by !== "id" && read !== row && blockChanged(old) && was && keyOfValues(was) === valuesKey(row)) {
+      const { text: _t, ...rest } = old, mark = contentFingerprint({ ...rest, ...(read.text !== undefined ? { text: read.text } : {}), values: read.values ?? {} } as Block);
       plan.rows.set(row.id, { ...(plan.rows.get(row.id) ?? read), [IMPORT_FINGERPRINT_KEY]: mark } as Block);
     }
     if (row.id !== old.id) plan.ids.set(row.id, old.id);
@@ -203,6 +253,28 @@ function planRows(store: WorkspaceStore, next: Database, origin: string, source:
   }
 }
 
+const isLive = (store: WorkspaceStore, id: string): boolean => { const b = store.blocks.get(id); return b !== undefined && b.trashedAt === undefined; };
+
+/** Notion-ID der Seite → Zeile in Based, die sie unter einer abgeleiteten Kennung zeigt. */
+export const rowsBySource = (store: WorkspaceStore): Map<string, Block> => new Map([...store.blocks.values()].flatMap((b) => {
+  const source = b.trashedAt === undefined && b.parent.startsWith("d:") ? sourceOf(b) : undefined;
+  return source === undefined ? [] : [[source, b] as const];
+}));
+
+/**
+ * Die Seite einer Zeile, die in Based unter einer abgeleiteten Kennung steht, kommt allein oder mit einer anderen Datenbank:
+ * sie ist trotzdem diese Zeile. Als neue Seite nähme sie ihr die Absätze weg, denn deren Kennungen sind dieselben.
+ */
+export function adoptShownPages(store: WorkspaceStore, w: ImportBuilderWire): ImportBuilderWire {
+  const open = w.blocks.filter((b) => b.type === "page" && !isDerivedID(b.id) && !isLive(store, b.id));
+  if (open.length === 0) return w;
+  const own = new Set(w.blocks.map((b) => b.id)), shown = rowsBySource(store);
+  const ids = new Map(open.flatMap((b) => { const row = shown.get(b.id); return row && !own.has(row.id) ? [[b.id, row.id] as const] : []; }));
+  if (ids.size === 0) return w;
+  const out = renameImport(w, ids), sources = new Map([...ids].map(([page, row]) => [row, page]));
+  return { ...out, blocks: out.blocks.map((b) => (sources.has(b.id) ? { ...b, [IMPORT_SOURCE_KEY]: sources.get(b.id) } : b)) };
+}
+
 const rowsText = (n: number) => `${n} row${n === 1 ? "" : "s"}`;
 
 /** Zeilen je Datenbank eines Imports. */
@@ -213,9 +285,9 @@ export const rowsByDatabase = (w: ImportBuilderWire): Map<string, Block[]> => gr
  * Datenbanken (gleiche Reihenfolge), aus denen der Import die Kennungen seiner Zeilen abgeleitet hat.
  */
 export function adoptRows(store: WorkspaceStore, w: ImportBuilderWire, origins: readonly string[]): ImportBuilderWire {
-  const rows = rowsByDatabase(w), complete = new Set(w.complete);
+  const rows = rowsByDatabase(w), complete = new Set(w.complete), heads = new Map((w.rowHeads ?? []).map((h) => [h.page, h])), shown = rowsBySource(store), unnamed = new Map(w.unnamed ?? []);
   const plan: Plan = { ids: new Map(), rows: new Map(), found: { values: 0, title: 0, simplified: 0 }, unsure: [], own: new Set(w.blocks.map((b) => b.id)) };
-  w.databases.forEach((d, i) => { if (store.databases.has(d.id)) planRows(store, d, origins[i] ?? d.id, rows.get(d.id) ?? [], complete, plan); });
+  w.databases.forEach((d, i) => { if (store.databases.has(d.id)) planRows(store, d, origins[i] ?? d.id, rows.get(d.id) ?? [], complete, heads, shown, unnamed, plan); });
   // Wer seine Kennung behält, übernimmt auch nichts von der Zeile, die er sonst getroffen hätte.
   const ids = onlyOnce(w, plan.ids);
   for (const id of plan.ids.keys()) if (!ids.has(id)) plan.rows.delete(id);
