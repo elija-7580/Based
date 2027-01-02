@@ -9,21 +9,39 @@ const at = (x: number, y: number): PictureStroke => ({ width: 2, sim: false, poi
 
 /** Ablage auf dem Gerät, wie apps/web/src/shell/penInk.ts sie führt: `kept` überlebt das Schließen der Seite. */
 function device(room = true) {
-  const box: { kept: readonly PenBatch[]; clear: () => void } = { kept: [], clear: () => undefined };
+  type Session = Parameters<PenInkStore["open"]>[0] & { away: boolean };
+  const open = new Set<Session>();
+  const box = {
+    kept: [] as readonly PenBatch[],
+    clear: () => { box.kept = []; for (const s of [...open]) s.cleared(); },
+    /** Das Fenster ist weg, ohne dass die Seite zuging. */
+    crash: () => open.clear(),
+  };
   const ink: PenInkStore = {
-    open: ({ found, cleared }) => {
-      box.clear = () => { box.kept = []; cleared(); };
-      if (box.kept.length) found(box.kept);
-      return { save: (b) => { if (room) box.kept = b; return room; }, close: () => undefined };
+    open: (on) => {
+      for (const s of [...open]) if (s.away) s.reopened();
+      const me: Session = { ...on, away: false };
+      if (box.kept.length && !open.size) on.found(box.kept);
+      open.add(me);
+      return {
+        save: (b) => { if (room && open.has(me)) box.kept = b; return room; },
+        away: (is) => { me.away = is; return [...open].some((s) => s !== me && !s.away); },
+        close: () => {
+          open.delete(me);
+          const other = [...open].find((s) => !s.away);
+          if (other && box.kept.length) other.found(box.kept);
+        },
+      };
     },
     keep: (b) => { box.kept = [...box.kept, ...b]; },
   };
   return { box, ink };
 }
 
-function setup(answers: (string | Error | Promise<string>)[], o: { approved?: string[]; ready?: Awaited<ReturnType<HandwritingReader["readiness"]>> | Promise<never>; ink?: PenInkStore; picture?: () => never } = {}) {
+function setup(answers: (string | Error | Promise<string>)[], o: { approved?: string[]; ready?: Awaited<ReturnType<HandwritingReader["readiness"]>> | Promise<never>; ink?: PenInkStore; picture?: () => never; writable?: () => boolean } = {}) {
   const undos: { undo: () => void; valid: () => boolean }[] = [];
   const sent: { id: string; strokes: number; signal: AbortSignal }[] = [], inserted: [string | undefined, string][] = [], approved = o.approved ?? ["m1"];
+  const watching = new Set<() => void>();
   let strokes = 0, idle = 0;
   const reader: HandwritingReader = {
     readiness: async () => o.ready ?? { ready: true, id: "m1", model: "Model A", local: false },
@@ -34,10 +52,12 @@ function setup(answers: (string | Error | Promise<string>)[], o: { approved?: st
       return next;
     },
   };
-  const pen = new PenWriting({ reader, approved: (id) => approved.includes(id), approve: (id) => void approved.push(id), ink: o.ink, discarded: (undo, valid) => void undos.push({ undo, valid }) },
+  const pen = new PenWriting({ reader, approved: (id) => approved.includes(id), approve: (id) => void approved.push(id), ink: o.ink, writable: o.writable, watch: (f) => { watching.add(f); return () => { watching.delete(f); }; }, discarded: (undo, valid) => void undos.push({ undo, valid }) },
     (s) => { o.picture?.(); strokes = s.length; return { mimeType: "image/png", data: "x" }; }, (target, text) => void inserted.push([target, text]), () => { idle++; });
   const write = (s: PictureStroke, target?: string) => { pen.begin(); pen.end(s, target); };
-  return { pen, sent, inserted, undos, approved, write, idle: () => idle };
+  /** Die Zustimmung gilt ab jetzt nur noch für `models`. */
+  const allowOnly = (...models: string[]) => { approved.splice(0, approved.length, ...models); for (const f of [...watching]) f(); };
+  return { pen, sent, inserted, undos, approved, write, allowOnly, idle: () => idle };
 }
 const pause = () => vi.advanceTimersByTimeAsync(PEN_PAUSE_MS);
 
@@ -189,6 +209,7 @@ describe("Mit dem Stift in Text schreiben", () => {
     first.pen.enter();
     first.write(at(0, 0), "b1");
     await pause(); // und jetzt weg, ohne `leave`
+    box.crash();
     expect(box.kept).toHaveLength(1);
     const back = setup([], { ink });
     back.pen.enter();
@@ -264,5 +285,187 @@ describe("Mit dem Stift in Text schreiben", () => {
     write(at(0, 0), "b1");
     await pause();
     expect(pen.state).toEqual({ step: "stuck", message: "This is too much handwriting for one picture. Write less before you pause." });
+  });
+});
+
+/**
+ * Die Tabelle aus dem PR (BSD-268): was mit der Tinte geschieht, wenn sich die Seite oder die Zustimmung ändert, während
+ * sie wartet, gelesen wird, unklar gelesen ist oder nicht gelesen werden konnte. Jede Zeile läuft durch alle vier Stände.
+ */
+describe("Übergänge der Seite", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  const STANDS = ["wartend", "beim Lesen", "unklar", "nach Fehler"] as const;
+  type Stand = (typeof STANDS)[number];
+  const TEXT = "Ruf [?] an";
+  /** Eine offene Seite mit Tinte in diesem Stand. `answer`: Das Modell antwortet jetzt doch. */
+  async function at4(stand: Stand) {
+    const page = { open: true }, { box, ink } = device();
+    let answer: (t: string) => void = () => undefined;
+    const held = new Promise<string>((r) => { answer = r; });
+    const first = { wartend: "Hallo", "beim Lesen": held, unklar: TEXT, "nach Fehler": new Error("HTTP 529") }[stand];
+    const w = setup([first, "Zweite Antwort"], { ink, writable: () => page.open });
+    w.pen.enter();
+    w.write(at(0, 0), "b1");
+    if (stand !== "wartend") await pause();
+    expect(w.pen.state.step).toBe({ wartend: "idle", "beim Lesen": "reading", unklar: "unclear", "nach Fehler": "stuck" }[stand]);
+    const before = w.sent.length;
+    /** Alles zu Ende laufen lassen, auch eine späte Antwort. */
+    const settle = async () => { await vi.runAllTimersAsync(); answer("Hallo"); await vi.runAllTimersAsync(); };
+    /** Die Seite geht (wieder) auf. */
+    const back = () => { const b = setup([], { ink, writable: () => page.open }); b.pen.enter(); return b; };
+    return { ...w, page, box, settle, back, sentSince: () => w.sent.length - before };
+  }
+  /** Die Tinte steht da und wartet auf eine Entscheidung; gesendet wurde dafür nichts. */
+  const shown = (b: ReturnType<typeof setup>, stand: Stand) => {
+    expect(b.pen.batches).toMatchObject([{ target: "b1", strokes: [at(0, 0)] }]);
+    expect(b.pen.state).toEqual(stand === "unklar" ? { step: "unclear", model: "Model A", text: TEXT } : { step: "stuck", message: "This handwriting is not text yet." });
+    expect(b.sent).toHaveLength(0);
+  };
+
+  for (const stand of STANDS) describe(stand, () => {
+    it.each(["gesperrt und entsperrt", "Papierkorb und wiederhergestellt"])("%s: nichts geht hinaus oder hinein, danach steht die Tinte wieder da", async () => {
+      const w = await at4(stand);
+      w.page.open = false;
+      w.pen.leave(); // die Schicht verschwindet mit dem Recht zu schreiben
+      await w.settle();
+      expect([w.sentSince(), w.inserted, w.pen.pending, w.box.kept.length]).toEqual([0, [], false, 1]);
+      if (stand === "beim Lesen") expect(w.sent[0]!.signal.aborted).toBe(true);
+      w.page.open = true;
+      shown(w.back(), stand);
+    });
+
+    it("gesperrt, während die Schicht noch steht: ebenso, und danach ohne zweites Senden", async () => {
+      const w = await at4(stand);
+      w.page.open = false;
+      if (stand === "unklar") w.pen.accept();
+      if (stand === "nach Fehler") w.pen.again();
+      if (stand === "beim Lesen") await w.settle(); else await pause();
+      expect([w.inserted, w.pen.batches.length, w.box.kept.length]).toEqual([[], 1, 1]);
+      expect(w.sentSince()).toBe(0);
+      if (stand === "beim Lesen") return; // ohne Antwort abgelaufen
+      expect(w.pen.state).toEqual({ step: "stuck", message: "This page cannot be changed right now. Your handwriting is still here." });
+      w.page.open = true;
+      w.pen.again();
+      await vi.runAllTimersAsync();
+      if (stand === "unklar") { // gelesen ist es schon
+        expect([w.sentSince(), w.pen.state.step]).toEqual([0, "unclear"]);
+        w.pen.accept();
+      }
+      expect(w.inserted).toEqual([["b1", { wartend: "Hallo", unklar: TEXT, "nach Fehler": "Zweite Antwort" }[stand]]]);
+    });
+
+    it("endgültig gelöscht oder abgemeldet: alles weg", async () => {
+      const w = await at4(stand);
+      w.page.open = false;
+      w.box.clear();
+      expect([w.pen.pending, w.pen.state.step]).toEqual([false, "idle"]);
+      w.pen.leave();
+      await w.settle();
+      expect([w.sentSince(), w.inserted, w.box.kept]).toEqual([0, [], []]);
+      expect(w.back().pen.pending).toBe(false);
+    });
+
+    it("verlassen: Geschriebenes wird Text, nach einem Fehler bleibt es auf dem Gerät", async () => {
+      const w = await at4(stand);
+      w.pen.leave();
+      if (stand === "beim Lesen") expect(w.pen.pending).toBe(true);
+      await vi.advanceTimersByTimeAsync(10);
+      if (stand === "beim Lesen") await w.settle(); else await vi.runAllTimersAsync();
+      if (stand === "nach Fehler") { expect([w.inserted, w.box.kept.length]).toEqual([[], 1]); return shown(w.back(), stand); }
+      if (stand === "beim Lesen") return; // siehe „gleich zurück“ und den Test darunter
+      expect([w.inserted, w.box.kept]).toEqual([[["b1", stand === "unklar" ? TEXT : "Hallo"]], []]);
+    });
+
+    it("verlassen und gleich zurück: Die Tinte ist sofort da, oder ihr Text", async () => {
+      const w = await at4(stand);
+      w.pen.leave();
+      const b = w.back();
+      if (stand === "unklar") { // beim Verlassen eingesetzt
+        expect([w.inserted, b.pen.pending]).toEqual([[["b1", TEXT]], false]);
+        return;
+      }
+      shown(b, stand);
+      await w.settle(); // eine späte Antwort ändert nichts mehr
+      expect([w.inserted, w.pen.pending, w.box.kept.length]).toEqual([[], false, 1]);
+      shown(b, stand);
+      if (stand === "beim Lesen") expect(w.sent[0]!.signal.aborted).toBe(true);
+    });
+
+    it("dieselbe Seite steht im Fenster noch einmal offen: dort geht es weiter", async () => {
+      const w = await at4(stand), other = w.back();
+      expect(other.pen.pending).toBe(false); // solange die erste Seite sie hat
+      w.pen.leave();
+      await w.settle();
+      if (stand === "unklar") return void expect([w.inserted, other.pen.pending]).toEqual([[["b1", TEXT]], false]);
+      shown(other, stand);
+      expect(w.inserted).toEqual([]);
+    });
+
+    it("neu geladen oder abgestürzt: Die Tinte steht wieder da, ohne dass etwas gesendet wird", async () => {
+      const w = await at4(stand);
+      w.box.crash();
+      shown(w.back(), stand);
+    });
+
+    it("ausgeschaltet: kein Bild mehr, Gelesenes wird noch Text", async () => {
+      const w = await at4(stand);
+      w.allowOnly();
+      w.pen.leave(); // die Schicht verschwindet mit der Einstellung
+      await w.settle();
+      expect(w.sentSince()).toBe(0);
+      if (stand === "beim Lesen") expect(w.sent[0]!.signal.aborted).toBe(true);
+      if (stand === "unklar") return void expect([w.inserted, w.box.kept]).toEqual([[["b1", TEXT]], []]);
+      expect([w.inserted, w.box.kept.length]).toEqual([[], 1]);
+      shown(w.back(), stand);
+    });
+
+    it("Zustimmung widerrufen: Vor dem nächsten Bild fragt Based wieder", async () => {
+      const w = await at4(stand);
+      w.allowOnly("m2");
+      await pause();
+      expect(w.sentSince()).toBe(0);
+      if (stand === "beim Lesen") expect(w.sent[0]!.signal.aborted).toBe(true);
+      if (stand === "unklar" || stand === "nach Fehler") {
+        expect(w.pen.state.step).toBe(stand === "unklar" ? "unclear" : "stuck");
+        w.pen.again();
+        await pause();
+      }
+      expect([w.pen.state.step, w.sentSince(), w.inserted, w.pen.batches.length]).toEqual(["ask", 0, [], 1]);
+    });
+  });
+
+  it("gelesen, aber die Seite nimmt es nicht mehr: Der Text bleibt bei der Tinte und wird nicht noch einmal gesendet", async () => {
+    for (const left of [false, true]) {
+      const page = { open: true }, { box, ink } = device();
+      let answer!: (t: string) => void;
+      const w = setup([new Promise((r) => { answer = r; })], { ink, writable: () => page.open });
+      w.pen.enter();
+      w.write(at(0, 0), "b1");
+      await pause();
+      if (left) w.pen.leave(); // erst verlassen, dann sperrt jemand
+      page.open = false;
+      answer("Tee kaufen");
+      await vi.advanceTimersByTimeAsync(0);
+      expect([w.inserted, box.kept]).toMatchObject([[], [{ read: { text: "Tee kaufen" } }]]);
+      page.open = true;
+      let now = w;
+      if (left) { now = setup([], { ink, writable: () => page.open }); now.pen.enter(); now.pen.accept(); } else w.pen.again();
+      await vi.advanceTimersByTimeAsync(0);
+      expect([now.inserted, now.sent.length, box.kept]).toEqual([[["b1", "Tee kaufen"]], left ? 0 : 1, []]);
+    }
+  });
+  it("beim Lesen verlassen und weggeblieben: Der Text steht in der Seite", async () => {
+    const { box, ink } = device();
+    let answer!: (t: string) => void;
+    const w = setup([new Promise((r) => { answer = r; })], { ink });
+    w.pen.enter();
+    w.write(at(0, 0), "b1");
+    await pause();
+    w.pen.leave();
+    answer("Hallo");
+    await vi.runAllTimersAsync();
+    expect([w.inserted, box.kept]).toEqual([[["b1", "Hallo"]], []]);
   });
 });

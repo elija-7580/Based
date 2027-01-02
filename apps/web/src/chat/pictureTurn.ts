@@ -9,7 +9,7 @@ import { maskingOn } from "../brain/mask.js";
 import { providerInfo, type AiConfig, type ModelChoice } from "./aiConfig.js";
 import { modelText } from "./modelChoices.js";
 
-export type PictureModel = { ready: true; id: string; model: string; local: boolean; choice: ModelChoice } | { ready: false; reason: string };
+export type PictureModel = { ready: true; id: string; model: string; local: boolean; server: boolean; choice: ModelChoice } | { ready: false; reason: string };
 
 /** Antwort auf ein Bild: genug für eine dicht beschriebene Seite. */
 const MAX_TOKENS = 4096;
@@ -37,7 +37,7 @@ export function pictureModel(config: AiConfig): PictureModel {
   const others = config.models().filter((m) => m.usable && m.ref !== active.ref && images(m) === true && (!config.isLocal(active) || config.isLocal(m)));
   const able = [...(images(active) === false ? [] : [active]), ...others].filter((m) => !isSession(m));
   const choice = able.find((m) => !maskingOn() || config.isLocal(m));
-  if (choice) return { ready: true, id: idOf(config, choice), model: modelText(config, choice).title, local: config.isLocal(choice), choice };
+  if (choice) return { ready: true, id: idOf(config, choice), model: modelText(config, choice).title, local: config.isLocal(choice), server: choice.source !== undefined, choice };
   return { ready: false, reason: able.length ? HIDING : isSession(active) ? NO_TOOLS : NO_PICTURES };
 }
 

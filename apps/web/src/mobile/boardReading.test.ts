@@ -37,6 +37,14 @@ it("„Stop“ bricht ab, ohne Nachfrage und ohne Tausch", async () => {
   expect(prompts.current()).toBeUndefined();
 });
 
+it("bei einem Modell des Based-Servers steht da, wer das Ziel bestimmt", async () => {
+  const read = vi.fn(async () => "");
+  const done = readOnBoard({ readiness: async () => ({ ready: true, id: "m", model: "Model A", local: false, server: true }), read }, picture, () => true);
+  prompts.settle(await shown("Read handwriting", /to your Based server\. The server provides Model A and decides where the picture goes\.$/), false);
+  await done;
+  expect(read).not.toHaveBeenCalled();
+});
+
 it("ohne passendes Modell kommt der Grund", async () => {
   const done = readOnBoard({ readiness: async () => ({ ready: false, reason: "Add a model." }), read: async () => "" }, picture, () => true);
   prompts.settle(await shown("Read handwriting", /Add a model/), true);

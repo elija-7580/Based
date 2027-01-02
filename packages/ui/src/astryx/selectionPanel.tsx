@@ -4,6 +4,7 @@
 // Fenster an einer Auswahl auf einer Fläche (docs/design/elements.md, „Fenster an der Auswahl“, BSD-268): ein Satz, auf
 // Wunsch gelesener Text, Knöpfe. Anders als BasedPopover hat es keinen Auslöser, sondern einen Ort, den die Fläche nennt.
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { BasedKeys } from "./keys.js";
 
 export interface BasedSelectionPanelProps {
   label: string;
@@ -15,8 +16,8 @@ export interface BasedSelectionPanelProps {
   /** Wechselt der Schritt, geht der Fokus auf den ersten Knopf: Enter und Esc wirken weiter. */
   step: string;
   /**
-   * `false`: Das Fenster erscheint, während jemand schreibt, und nimmt keinen Fokus. F6 führt hinein, Esc zurück in den
-   * Text, und geht es zu, steht der Fokus wieder dort.
+   * `false`: Das Fenster erscheint, während jemand schreibt, und nimmt keinen Fokus. F6 führt hinein (steht im
+   * Fenster), Esc zurück in den Text, und geht es zu, steht der Fokus wieder dort.
    */
   takesFocus?: boolean;
   at: Pick<CSSProperties, "left" | "top" | "bottom" | "maxHeight">;
@@ -52,6 +53,7 @@ export function BasedSelectionPanel({ label, note, text, actions, step, at, onCl
       <p className="based-selection-note" role="status">{note}</p>
       {text ? <div className="based-selection-text" tabIndex={0} role="document" aria-label={text.label}>{text.value}</div> : null}
       <div className="based-selection-actions">{actions}</div>
+      {takesFocus ? null : <p className="based-selection-keys" aria-hidden="true"><BasedKeys keys="F6" />moves to these buttons</p>}
     </div>
   );
 }

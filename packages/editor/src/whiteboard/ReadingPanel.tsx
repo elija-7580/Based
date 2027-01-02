@@ -6,7 +6,7 @@
 // die Zeichnung inzwischen geändert, wird nichts getauscht, aber der Text bleibt da und lässt sich kopieren.
 import { BasedButton, BasedSelectionPanel, type BasedSelectionPanelProps } from "@based/ui/astryx";
 import { useSyncExternalStore, type ReactNode } from "react";
-import { UNREADABLE } from "../handwriting/reader.js";
+import { serverSays, UNREADABLE } from "../handwriting/reader.js";
 import type { InkReading, ReadingState } from "../handwriting/reading.js";
 
 function said(s: ReadingState, changed: boolean): string {
@@ -14,7 +14,7 @@ function said(s: ReadingState, changed: boolean): string {
   switch (s.step) {
     case "checking": return "Checking which model can read this…";
     case "blocked": return s.reason;
-    case "ready": return s.local ? `${s.model} reads the selected strokes on this device.` : `Based sends a picture of the selected strokes to ${s.model}.`;
+    case "ready": return s.local ? `${s.model} reads the selected strokes on this device.` : s.server ? `Based sends a picture of the selected strokes to your Based server. ${serverSays(s.model)}` : `Based sends a picture of the selected strokes to ${s.model}.`;
     case "reading": return `${s.model} is reading…`;
     case "done": return s.unclear ? `Reads as · ${UNREADABLE} marks what ${s.model} could not read` : "Reads as";
     case "empty": return `${s.model} found no handwriting in this selection.`;

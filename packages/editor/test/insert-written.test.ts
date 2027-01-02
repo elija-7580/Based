@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { blockCommands as cmd, createPage, MemoryPersistence, plainText, WorkspaceStore } from "@based/core";
+import { blockCommands as cmd, createPage, deleteForever, MemoryPersistence, plainText, restorePages, setPageFormat, trashPages, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { insertWritten } from "../src/handwriting/insertWritten.js";
+import { insertWritten, takesText } from "../src/handwriting/insertWritten.js";
 
 function page(...lines: { type?: string; text: string }[]) {
   const store = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "local" }), pageID = createPage(store, { title: "Notes" });
@@ -44,6 +44,22 @@ describe("Gelesenes in die Seite setzen", () => {
     cmd.deleteBlocks(store, [ids[0]!]);
     insertWritten(store, pageID, ids[0], "Neu");
     expect(read()).toEqual(["text: bleibt", "text: Neu"]);
+  });
+  it("nimmt auf einer gesperrten, weggeworfenen oder gelöschten Seite nichts an", () => {
+    const { store, pageID, ids, read } = page({ text: "Morgen" });
+    const refuses = () => {
+      expect(takesText(store, pageID)).toBe(false);
+      expect(() => insertWritten(store, pageID, ids[0], "Nein")).toThrow("This page cannot be changed right now.");
+    };
+    setPageFormat(store, pageID, { locked: true });
+    refuses();
+    setPageFormat(store, pageID, { locked: false });
+    trashPages(store, [pageID]);
+    refuses();
+    restorePages(store, [pageID]);
+    expect([takesText(store, pageID), read()]).toEqual([true, ["text: Morgen"]]);
+    deleteForever(store, [pageID]);
+    refuses();
   });
   it("in Code bleibt Markdown, was es ist", () => {
     const { store, pageID, ids, read } = page({ type: "code", text: "x =" });

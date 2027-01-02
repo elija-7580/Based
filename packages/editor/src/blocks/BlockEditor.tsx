@@ -1814,6 +1814,8 @@ export function BlockEditor(props: PageEditorProps) {
     run(cmd.insertBlock(store, { inside: parent }, "text"));
   };
   const onTailClick = () => focusEndOf(pageID);
+  const mayEdit = useRef(editable);
+  mayEdit.current = editable;
   const onPenTap = (id: string | undefined, x: number, y: number) => {
     if (!id) return onTailClick();
     const field = ctrl.editable(id), at = field ? offsetAt(field, x, y) ?? textLen(store, id) : undefined;
@@ -1876,7 +1878,7 @@ export function BlockEditor(props: PageEditorProps) {
         <BlockList parent={pageID} depth={0} />
         {editable ? <div className="bx2-tail" onClick={onTailClick} data-testid="block-editor-tail" data-hint={document.documentElement.hasAttribute("data-phone") ? "Write something…" : "Write something, or press / for commands"} /> : null}
         {presence ? <PresenceLayer presence={presence} ctrl={ctrl} store={store} root={rootRef.current} me={props.me} shown={peerShown} /> : null}
-        {editable && props.pen ? <PenLayer host={props.pen} store={store} pageID={pageID} root={rootRef} keepOpen={props.keepOpen} onTap={onPenTap} /> : null}
+        {editable && props.pen ? <PenLayer host={props.pen} store={store} pageID={pageID} root={rootRef} keepOpen={props.keepOpen} editable={() => mayEdit.current} onTap={onPenTap} /> : null}
       </div>
       {props.outline === false ? null : <PageOutline store={store} pageID={pageID} container={rootEl} />}
       {slash && (slashItems.length || slash.query) ? <SlashMenu items={slashItems} state={slash} onChoose={chooseSlash} onHover={(i) => setSlash({ ...slash, index: i })} /> : null}

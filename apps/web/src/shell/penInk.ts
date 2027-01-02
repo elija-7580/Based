@@ -4,10 +4,11 @@
 // BSD-268: Tinte, die noch kein Text ist, bleibt auf diesem Gerät (localStorage), bis sie gelesen oder verworfen ist. Sie
 // gehört nicht zur Seite, wird nicht synchronisiert und ändert das Datenformat nicht.
 //
-// Ein Eintrag je offener Seite und Fenster. Zwei Fenster nehmen einander nichts weg: Jedes hält eine Sperre, solange es
+// Ein Eintrag je Stapel: Was schon Text ist, verschwindet für sich, auch wenn neben ihm kein Platz mehr ist. Zwei Fenster nehmen einander nichts weg: Jedes hält eine Sperre, solange es
 // lebt, und übernommen wird nur, was ein geschlossenes hinterlassen hat. Der Eintrag nennt die Kennung des Geräts; ein neu
 // angelegter Workspace sieht also nichts vom alten. Weg ist er mit dem Löschen der Seite, mit dem Trennen vom Server und
 // nach 30 Tagen. Gäste haben hier nichts.
+import { makeRecordID } from "@based/core";
 import type { PenBatch, PenInkSession, PenInkStore } from "@based/editor";
 import type { StoreClient } from "../worker/client.js";
 import { isGuest } from "./guest.js";
@@ -42,7 +43,7 @@ function unpack(v: unknown): PenBatch | undefined {
   if (!strokes.length) return undefined;
   const origin = Array.isArray(b.o) && finite(b.o[0]) && finite(b.o[1]) ? { x: b.o[0], y: b.o[1] } : undefined;
   const read = typeof b.r?.model === "string" && typeof b.r.text === "string" ? { model: b.r.model, text: b.r.text } : undefined;
-  return { target: typeof b.t === "string" ? b.t : undefined, strokes, ...(origin ? { origin } : {}), ...(read ? { read } : {}) };
+  return { id: makeRecordID(), target: typeof b.t === "string" ? b.t : undefined, strokes, ...(origin ? { origin } : {}), ...(read ? { read } : {}) };
 }
 function readEntry(raw: string | null): { at: number; batches: PenBatch[] } | undefined {
   try {
@@ -73,12 +74,13 @@ function holdLock() {
   void globalThis.navigator?.locks?.request(lockOf(doc), () => new Promise<void>(() => undefined)).catch(() => undefined);
 }
 
-interface Live { key: string; page: string; found: (b: readonly PenBatch[]) => void; cleared: () => void; kept: boolean }
+/** `batch`: der Stand, der dort liegt; `at`: wann der Stapel entstand. */
+interface Slot { key: string; at: number; batch: PenBatch }
+interface Live { page: string; slots: Map<string, Slot>; away: boolean; found: (b: readonly PenBatch[]) => void; cleared: () => void; reopened: () => void }
 const live = new Set<Live>();
 
-function write(key: string, batches: readonly PenBatch[]): boolean {
-  if (!batches.length) { drop(key); return true; }
-  const raw = JSON.stringify({ at: Date.now(), b: batches.map(pack) });
+function write({ key, at, batch }: Slot): boolean {
+  const raw = JSON.stringify({ at, b: [pack(batch)] });
   try {
     const others = entries().reduce((n, e) => n + (e.key === key ? 0 : localStorage.getItem(e.key)?.length ?? 0), 0);
     if (raw.length > MAX_ENTRY || others + raw.length > MAX_ALL) return false;
@@ -87,25 +89,36 @@ function write(key: string, batches: readonly PenBatch[]): boolean {
   } catch { return false; }
 }
 
-/** Einen verwaisten Eintrag in die offene Seite holen. Passt er dort nicht mehr hin, liegt er weiter, wo er war. */
-function take(key: string, to: Live) {
-  if (!live.has(to)) return;
-  let raw: string | null = null;
-  try { raw = localStorage.getItem(key); } catch { return; }
-  const entry = raw === null ? undefined : readEntry(raw);
-  if (raw === null) return;
-  drop(key);
-  if (!entry?.batches.length || Date.now() - entry.at > KEEP_MS) return;
-  to.found(entry.batches);
-  if (!to.kept) try { localStorage.setItem(key, raw); } catch { /* steht noch auf der Seite, die sagt es */ }
+/** Verwaiste Einträge in die offene Seite holen, die ältesten zuerst. Ab jetzt gehören sie ihr. */
+function take(from: readonly Entry[], to: Live, newKey: () => string) {
+  if (!live.has(to) || to.away) return;
+  const old = from.flatMap(({ key }) => {
+    try {
+      const entry = readEntry(localStorage.getItem(key));
+      if (entry && Date.now() - entry.at <= KEEP_MS) return [{ key, ...entry }];
+    } catch { return []; }
+    drop(key);
+    return [];
+  }).sort((a, b) => a.at - b.at);
+  const batches = old.flatMap(({ key, at, batches }) => {
+    drop(key);
+    for (const batch of batches) {
+      const slot = { key: newKey(), at, batch };
+      if (write(slot)) to.slots.set(batch.id, slot);
+    }
+    return batches;
+  });
+  if (batches.length) to.found(batches);
 }
-function takeAll(device: string, to: Live) {
-  for (const e of entries()) {
-    if (e.device !== device || e.page !== to.page || [...live].some((l) => l.key === e.key)) continue;
-    const locks = globalThis.navigator?.locks;
+function takeAll(device: string, to: Live, newKey: () => string) {
+  const owned = new Set([...live].flatMap((l) => [...l.slots.values()].map((s) => s.key)));
+  const free = entries().filter((e) => e.device === device && e.page === to.page && !owned.has(e.key));
+  const locks = globalThis.navigator?.locks;
+  for (const id of new Set(free.map((e) => e.doc))) {
+    const own = free.filter((e) => e.doc === id), now = () => take(own, to, newKey);
     // Ohne Sperren (alter Browser) lässt sich ein offenes Fenster nicht erkennen.
-    if (e.doc === doc || !locks) take(e.key, to);
-    else void whenReleased(locks, lockOf(e.doc), async () => take(e.key, to)).catch(() => undefined);
+    if (id === doc || !locks) now();
+    else void whenReleased(locks, lockOf(id), async () => now()).catch(() => undefined);
   }
 }
 
@@ -114,28 +127,52 @@ export function penInk(page: string): PenInkStore | undefined {
   const device = deviceNode.get();
   if (isGuest() || !device) return undefined;
   const newKey = () => `${PREFIX}${device}:${page}:${doc}.${++count}`;
+  const here = (but?: Live) => [...live].find((l) => l !== but && l.page === page && !l.away);
   return {
-    open({ found, cleared }): PenInkSession {
+    open({ found, cleared, reopened }): PenInkSession {
       holdLock();
-      const me: Live = { key: newKey(), page, found, cleared, kept: true };
+      // Liest die verlassene Seite noch, hört sie auf und gibt ihre Tinte her.
+      for (const l of [...live]) if (l.page === page && l.away) l.reopened();
+      const me: Live = { page, slots: new Map(), away: false, found, cleared, reopened };
       live.add(me);
       // Nicht mitten im Öffnen: Die Blöcke der Seite stehen erst danach.
-      void Promise.resolve().then(() => { if (live.has(me)) takeAll(device, me); });
+      void Promise.resolve().then(() => takeAll(device, me, newKey));
       return {
-        save: (batches) => (me.kept = live.has(me) && write(me.key, batches)),
-        close: () => {
+        save(batches) {
+          if (!live.has(me)) return false;
+          const ids = new Set(batches.map((b) => b.id));
+          for (const [id, { key }] of [...me.slots]) if (!ids.has(id)) { drop(key); me.slots.delete(id); }
+          let kept = true;
+          for (const batch of batches) {
+            const old = me.slots.get(batch.id);
+            if (old?.batch === batch) continue;
+            const next = { key: old?.key ?? newKey(), at: old?.at ?? Date.now(), batch };
+            if (write(next)) me.slots.set(batch.id, next);
+            else kept = false;
+          }
+          return kept;
+        },
+        away(on) {
+          me.away = on;
+          return here(me) !== undefined;
+        },
+        close() {
           live.delete(me);
           // Dieselbe Seite steht hier noch einmal offen: dort weiter.
-          const other = [...live].find((l) => l.page === page);
-          if (other) takeAll(device, other);
+          const other = here();
+          if (other) takeAll(device, other, newKey);
         },
       };
     },
     keep(batches) {
       holdLock();
-      if (!write(newKey(), batches)) throw new Error("There is no room for this handwriting on this device.");
-      const open = [...live].find((l) => l.page === page);
-      if (open) takeAll(device, open);
+      const made = batches.map((batch) => ({ key: newKey(), at: Date.now(), batch }));
+      if (!made.every(write)) {
+        for (const { key } of made) drop(key);
+        throw new Error("There is no room for this handwriting on this device.");
+      }
+      const open = here();
+      if (open) takeAll(device, open, newKey);
     },
   };
 }
@@ -143,7 +180,7 @@ export function penInk(page: string): PenInkStore | undefined {
 /** Alles vergessen: beim Trennen vom Server. */
 export function clearPenInk(pages?: ReadonlySet<string>): void {
   for (const e of entries()) if (!pages || pages.has(e.page)) drop(e.key);
-  for (const l of [...live]) if (!pages || pages.has(l.page)) l.cleared();
+  for (const l of [...live]) if (!pages || pages.has(l.page)) { l.slots.clear(); l.cleared(); }
 }
 
 /** Beim Start: Altes wegräumen und mitgehen, wenn jemand trennt oder eine Seite endgültig löscht. */

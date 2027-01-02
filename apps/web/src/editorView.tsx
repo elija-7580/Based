@@ -132,8 +132,14 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
   const marked = useAskChat(pageID, client, aiOn);
   const reader = useHandwriting(client);
   const penOn = useSyncExternalStore(penWriting.subscribe, penWriting.get);
-  const pen = useMemo(() => (reader && penOn ? { reader, approved: penWriting.approved, approve: penWriting.approve, ink: penInk(pageID),
-    discarded: (undo: () => void, valid: () => boolean) => void offerUndo("Handwriting discarded", async () => undo(), { valid }) } : undefined), [reader, penOn, pageID]);
+  const pen = useMemo(() => (client && reader && penOn ? {
+    reader, ink: penInk(pageID),
+    // Ohne AI gilt keine Zustimmung mehr, auch nicht für ein Bild, das gerade unterwegs ist.
+    approved: (id: string) => aiSetting.get() && penWriting.approved(id), approve: penWriting.approve,
+    watch: (changed: () => void) => { const off = [penWriting.subscribe(changed), aiSetting.subscribe(changed)]; return () => { for (const f of off) f(); }; },
+    writable: () => client.getState().status.state !== "readonly",
+    discarded: (undo: () => void, valid: () => boolean) => void offerUndo("Handwriting discarded", async () => undo(), { valid }),
+  } : undefined), [client, reader, penOn, pageID]);
   const copyPages = useMemo(() => (client ? (ids: string[]) => client.command({ op: "duplicate", ids }) : undefined), [client]);
   const hideBacklinks = store.blocks.get(pageID)?.props?.format?.hideBacklinks === true;
   const fetchLinkPreview = useMemo(() => linkPreviewFetcher(), []);

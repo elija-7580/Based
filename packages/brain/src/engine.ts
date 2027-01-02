@@ -638,7 +638,8 @@ function imageFailure(e: unknown): string {
   if (code === 413) return "The picture is too large for this model.";
   if (code === 400 || code === 404 || code === 415 || code === 422) return "This model did not accept the picture. Choose one that can read pictures in Settings → Models.";
   if (code >= 500) return "The provider is busy or unavailable. Try again in a moment.";
-  if (kind === "network") return "The model could not be reached. Check your connection and try again.";
+  // Ob es eine Umleitung war, verrät der Browser nicht.
+  if (kind === "network" || e instanceof TypeError) return "The model could not be reached. Check your connection and the model’s address in Settings → Models. Based never follows a redirect with a picture.";
   return "Image request failed. Check image support and the conversation before retrying.";
 }
 

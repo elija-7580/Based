@@ -8,7 +8,7 @@
 export interface InkPicture { mimeType: "image/png"; data: string }
 
 /** Wer läse gerade? `id` bindet die Zusage an dieses Modell: Was angezeigt wurde, bekommt das Bild, sonst niemand. */
-export type HandwritingReadiness = { ready: true; id: string; model: string; local: boolean } | { ready: false; reason: string };
+export type HandwritingReadiness = { ready: true; id: string; model: string; local: boolean; /** Ein Based-Server stellt das Modell. */ server?: boolean | undefined } | { ready: false; reason: string };
 
 export interface HandwritingReader {
   /** Sendet nichts. */
@@ -16,6 +16,9 @@ export interface HandwritingReader {
   /** Liest das Bild mit dem Modell `id`. Ergebnis als Markdown, leer ohne lesbare Schrift. */
   read(picture: InkPicture, id: string, signal: AbortSignal): Promise<string>;
 }
+
+/** Bei einem Based-Server entscheidet dessen Betreiber, wohin das Bild weitergeht. */
+export const serverSays = (model: string): string => `The server provides ${model} and decides where the picture goes.`;
 
 /** So kennzeichnet das Modell, was es nicht lesen kann. */
 export const UNREADABLE = "[?]";

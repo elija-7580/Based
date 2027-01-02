@@ -3,7 +3,7 @@
 //
 // BSD-268: „Read handwriting“ in den Apps. Dieselben Schritte wie am Board im Web (ReadingPanel), als Dialoge: erst wer
 // das Bild bekommt, dann der gelesene Text, dann erst der Tausch.
-import { InkReading, type HandwritingReader, type InkPicture } from "@based/editor";
+import { InkReading, serverSays, type HandwritingReader, type InkPicture } from "@based/editor";
 import { copyWithNote } from "../components/CopyNote.js";
 import { askUser, prompts, showMessage } from "../shell/prompts.js";
 
@@ -16,7 +16,7 @@ export async function readOnBoard(reader: HandwritingReader, picture: () => InkP
     const first = run.state;
     if (first.step === "blocked") return void (await showMessage(first.reason, { title: TITLE }));
     if (first.step !== "ready") return;
-    const where = first.local ? `${first.model} reads the selected strokes on this device.` : `Based sends a picture of the selected strokes to ${first.model}.`;
+    const where = first.local ? `${first.model} reads the selected strokes on this device.` : first.server ? `Based sends a picture of the selected strokes to your Based server. ${serverSays(first.model)}` : `Based sends a picture of the selected strokes to ${first.model}.`;
     if (!(await askUser(where, { title: TITLE, okLabel: "Read" }))) return;
     await whileOpen(`${first.model} is reading…`, () => run.start(), () => run.close());
     const read = run.state;

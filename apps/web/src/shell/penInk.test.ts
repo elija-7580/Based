@@ -10,7 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 let held: Set<string>;
 const device = (node: string) => localStorage.setItem("based.device", JSON.stringify(node));
 const stored = () => Object.keys(localStorage).filter((k) => k.startsWith("based.pen.ink:"));
-const ink = (target: string, n = 2): PenBatch => ({ target, origin: { x: 4, y: 20 }, strokes: [{ width: 2.4, sim: false, points: Array.from({ length: n }, (_, i) => ({ x: i * 1.5, y: 10, p: 0.5 })) }] });
+const ink = (target: string, n = 2): PenBatch => ({ id: "ink-" + target, target, origin: { x: 4, y: 20 }, strokes: [{ width: 2.4, sim: false, points: Array.from({ length: n }, (_, i) => ({ x: i * 1.5, y: 10, p: 0.5 })) }] });
 const settle = () => new Promise((r) => setTimeout(r, 30));
 
 async function tab(o: { guest?: boolean } = {}) {
@@ -26,8 +26,9 @@ async function tab(o: { guest?: boolean } = {}) {
   if (o.guest) (await import("./guest.js")).setGuestAccess(undefined);
   const open = (page: string) => {
     const found: PenBatch[] = [], cleared = vi.fn(() => { found.length = 0; });
-    const session = own.penInk(page)?.open({ found: (b) => { found.push(...b); session!.save(found); }, cleared });
-    return { session: session!, found, cleared };
+    const reopened = vi.fn(() => session?.close());
+    const session = own.penInk(page)?.open({ found: (b) => { found.push(...b); session!.save(found); }, cleared, reopened });
+    return { session: session!, found, cleared, reopened };
   };
   return { ...own, open, kill: () => { for (const l of mine) held.delete(l); } };
 }
@@ -42,7 +43,7 @@ it("bringt Tinte nach einem Absturz auf ihre Seite zurück, und nur dorthin", as
   const b = await tab(), other = b.open("p2"), same = b.open("p1");
   await settle();
   expect(other.found).toEqual([]);
-  expect(same.found).toEqual([{ ...ink("b1"), read: { model: "M", text: "Ruf [?] an" } }]);
+  expect(same.found).toEqual([{ ...ink("b1"), id: expect.any(String) as string, read: { model: "M", text: "Ruf [?] an" } }]);
   same.session.save([]);
   expect(stored()).toEqual([]);
 });
@@ -67,6 +68,62 @@ it("ist begrenzt: ein zu großer Eintrag wird abgelehnt, und der vorige Stand bl
   // Zusammen: fremde Einträge zählen mit.
   localStorage.setItem("based.pen.ink:one:p9:other.1", "x".repeat(a.MAX_ALL));
   expect(session.save([ink("b2")])).toBe(false);
+});
+
+it("passt alte und neue Tinte nicht zusammen hinein, kommt Eingesetztes trotzdem nicht wieder", async () => {
+  const a = await tab(), half = Math.floor(a.MAX_ENTRY / 20);
+  a.open("p1").session.save([ink("old", half)]);
+  a.kill();
+  const b = await tab(), page = b.open("p1");
+  await settle();
+  const fresh = ink("new", half);
+  expect(page.session.save([...page.found, fresh])).toBe(true);
+  expect(stored()).toHaveLength(2);
+  page.session.save([fresh]); // die alte ist jetzt Text
+  b.kill();
+  const c = (await tab()).open("p1");
+  await settle();
+  expect(c.found.map((x) => x.target)).toEqual(["new"]);
+});
+
+it("hält die Reihenfolge, auch wenn der erste Stapel später noch einmal gesichert wird", async () => {
+  const a = await tab(), { session } = a.open("p1");
+  const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000_000_000);
+  session.save([ink("b1")]);
+  now.mockReturnValue(1_000_000_000_500);
+  session.save([ink("b1"), ink("b2")]);
+  now.mockReturnValue(1_000_000_000_900);
+  session.save([{ ...ink("b1"), read: { model: "M", text: "a [?]" } }, ink("b2")]);
+  a.kill();
+  const b = (await tab()).open("p1");
+  await settle();
+  expect(b.found.map((x) => x.target)).toEqual(["b1", "b2"]);
+  now.mockRestore();
+});
+
+it("kommt jemand zurück, während die verlassene Seite noch liest, gehört die Tinte gleich der neuen", async () => {
+  const a = await tab(), first = a.open("p1");
+  first.session.save([ink("b1")]);
+  expect(first.session.away(true)).toBe(false);
+  const back = a.open("p1");
+  expect(first.reopened).toHaveBeenCalledOnce();
+  await settle();
+  expect(back.found.map((x) => x.target)).toEqual(["b1"]);
+  expect(first.session.save([])).toBe(false); // wer fort ist, nimmt nichts mehr weg
+  expect(stored()).toHaveLength(1);
+});
+
+it("steht die Seite im Fenster zweimal offen, bekommt die andere die Tinte beim Schließen, aber keine, die selbst schon fort ist", async () => {
+  const a = await tab(), first = a.open("p1"), second = a.open("p1");
+  await settle();
+  first.session.save([ink("b1")]);
+  expect(first.session.away(true)).toBe(true);
+  first.session.close();
+  expect(second.found.map((x) => x.target)).toEqual(["b1"]);
+  second.session.away(true);
+  a.penInk("p1")!.keep([ink("b2")]);
+  expect(second.found).toHaveLength(1);
+  expect(stored()).toHaveLength(2);
 });
 
 it("verschwindet beim Trennen vom Server, auch von der offenen Seite", async () => {

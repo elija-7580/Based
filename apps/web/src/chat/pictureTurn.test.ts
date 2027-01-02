@@ -29,6 +29,10 @@ describe("Wer bekommt das Bild?", () => {
       expect(pictureModel(config(pick(kind, "auto"), [pick("mistral", "x")]))).toMatchObject({ ready: false, reason: expect.stringContaining("own tools") });
     }
   });
+  it("sagt, ob ein Based-Server das Modell stellt", () => {
+    expect(pictureModel(config(SEES))).toMatchObject({ server: false });
+    expect(pictureModel(config(pick("openai", "gpt-4.1", { source: "server" })))).toMatchObject({ local: false, server: true });
+  });
   it("von einem Modell auf dem Gerät geht es nie nach außen", () => {
     expect(pictureModel(config(pick("ollama", "llava"), [SEES]))).toMatchObject({ ready: true, model: "llava · Local", local: true });
   });

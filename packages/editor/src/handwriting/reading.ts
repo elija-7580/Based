@@ -8,7 +8,7 @@ import { UNREADABLE, type HandwritingReader, type InkPicture } from "./reader.js
 export type ReadingState =
   | { step: "checking" }
   | { step: "blocked"; reason: string }
-  | { step: "ready"; model: string; local: boolean }
+  | { step: "ready"; model: string; local: boolean; server?: boolean | undefined }
   | { step: "reading"; model: string }
   | { step: "done"; model: string; text: string; unclear: boolean }
   | { step: "empty"; model: string }
@@ -35,7 +35,7 @@ export class InkReading {
     if (this.closed) return;
     if (!r.ready) { this.set({ step: "blocked", reason: r.reason }); return; }
     this.id = r.id;
-    this.set({ step: "ready", model: r.model, local: r.local });
+    this.set({ step: "ready", model: r.model, local: r.local, server: r.server });
   }
 
   async start(): Promise<void> {

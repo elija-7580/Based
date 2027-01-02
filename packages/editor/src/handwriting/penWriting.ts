@@ -4,6 +4,7 @@
 // BSD-268: mit dem Stift in Textblöcke schreiben. Nach einer Pause liest das Modell die Striche, und der Text steht im
 // Block. Hier der Ablauf ohne DOM: Striche sammeln, zu Stapeln je Block teilen, der Reihe nach lesen. Die Tinte bleibt
 // stehen, bis ihr Text eingefügt ist oder jemand sie verwirft; bis dahin liegt sie auch auf dem Gerät.
+import { makeRecordID } from "@based/core";
 import { TooMuchInk, type PictureStroke } from "./picture.js";
 import { CutOffReading, UNREADABLE, type HandwritingReader, type InkPicture } from "./reader.js";
 
@@ -16,20 +17,27 @@ const NEAR = 28;
 
 /**
  * `target`: Block, in dem der erste Strich begann; `undefined`: unter dem letzten Block. `origin`: wo der Block beim
- * Schreiben stand. `read`: schon gelesen, wartet auf „Use text“.
+ * Schreiben stand. `read`: schon gelesen, wartet auf „Use text“. `id`: bleibt gleich, solange der Stapel lebt.
  */
-export interface PenBatch { target: string | undefined; strokes: readonly PictureStroke[]; origin?: { x: number; y: number } | undefined; read?: { model: string; text: string } | undefined }
+export interface PenBatch { id: string; target: string | undefined; strokes: readonly PictureStroke[]; origin?: { x: number; y: number } | undefined; read?: { model: string; text: string } | undefined }
 
 /** Offene Tinte einer Seite auf diesem Gerät. Sie ist kein Teil der Seite und wird nicht synchronisiert. */
 export interface PenInkStore {
   /** `found`: liegen gebliebene Tinte dieser Seite, auch später noch. `cleared`: abgemeldet oder Seite gelöscht. */
-  open(on: { found: (batches: readonly PenBatch[]) => void; cleared: () => void }): PenInkSession;
+  open(on: {
+    found: (batches: readonly PenBatch[]) => void;
+    cleared: () => void;
+    /** Dieselbe Seite geht wieder auf, während hier nach dem Verlassen noch gelesen wird: Die Tinte gehört jetzt dorthin. */
+    reopened: () => void;
+  }): PenInkSession;
   /** Ablegen, ohne dass die Seite offen ist. */
   keep(batches: readonly PenBatch[]): void;
 }
 export interface PenInkSession {
   /** `false`: kein Platz, es gilt der vorige Stand. */
   save(batches: readonly PenBatch[]): boolean;
+  /** Seite verlassen oder wieder da. `true`: Sie steht in diesem Fenster noch einmal offen. */
+  away(on: boolean): boolean;
   /** Was gesichert ist, bleibt für das nächste Öffnen. */
   close(): void;
 }
@@ -38,6 +46,10 @@ export interface PenWritingHost {
   /** Hat der Mensch zugestimmt, dass dieses Modell laufend Bilder bekommt? Ein anderes Modell fragt neu. */
   approved(id: string): boolean;
   approve(id: string): void;
+  /** Meldet jede Änderung der Zustimmung, auch das Ausschalten. */
+  watch?: ((changed: () => void) => () => void) | undefined;
+  /** `false`: Die Seite nimmt gerade keinen Text an. Dann geht nichts hinaus und nichts hinein, die Tinte bleibt. */
+  writable?: (() => boolean) | undefined;
   ink?: PenInkStore | undefined;
   /** „Discard“ wurde gewählt; `undo` holt die Tinte zurück, solange `valid`. */
   discarded?: ((undo: () => void, valid: () => boolean) => void) | undefined;
@@ -45,12 +57,16 @@ export interface PenWritingHost {
 export type PenState =
   | { step: "idle" }
   | { step: "checking" }
-  | { step: "ask"; id: string; model: string; local: boolean }
+  | { step: "ask"; id: string; model: string; local: boolean; server?: boolean | undefined }
   | { step: "reading"; model: string }
   | { step: "unclear"; model: string; text: string }
   | { step: "stuck"; message: string };
 
 const NOT_YET = "This handwriting is not text yet.";
+/** Seite gesperrt, im Papierkorb, ohne Rechte oder Speicher voll. */
+class PageClosed extends Error {
+  constructor() { super("This page cannot be changed right now. Your handwriting is still here."); }
+}
 class TookTooLong extends Error {
   constructor() { super("The model did not answer in time. Your handwriting is still here."); }
 }
@@ -86,6 +102,9 @@ export class PenWriting {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private stop: AbortController | undefined;
   private ink: PenInkSession | undefined;
+  private unwatch: (() => void) | undefined;
+  /** Dieses Modell liest gerade. */
+  private asked: string | undefined;
   private down = false;
   private left = false;
   /** Zählt Abmelden und Löschen: Was davor verworfen wurde, kommt nicht wieder. */
@@ -119,7 +138,7 @@ export class PenWriting {
     const first = stroke?.points[0];
     if (stroke && first) {
       const open = this.open, same = open && (open.target === target || this.near(first.x, first.y));
-      this.put(same ? [...this.batches.slice(0, -1), { ...open, strokes: [...open.strokes, stroke] }] : [...this.batches, { target, strokes: [stroke], origin }]);
+      this.put(same ? [...this.batches.slice(0, -1), { ...open, strokes: [...open.strokes, stroke] }] : [...this.batches, { id: makeRecordID(), target, strokes: [stroke], origin }]);
       this.emit();
     }
     this.wait();
@@ -134,12 +153,13 @@ export class PenWriting {
   again(): void {
     if (this.state.step !== "stuck" && this.state.step !== "unclear") return;
     const [batch, ...rest] = this.batches;
-    if (batch?.read) this.put([{ ...batch, read: undefined }, ...rest]);
+    // Gelesenes, das nicht hineinging, wird nicht noch einmal gesendet.
+    if (batch?.read && this.state.step === "unclear") this.put([{ ...batch, read: undefined }, ...rest]);
     void this.read();
   }
   /** Text mit `[?]` trotzdem übernehmen. */
   accept(): void {
-    if (this.state.step === "unclear") this.done(this.state.text);
+    if (this.state.step === "unclear") this.done({ model: this.state.model, text: this.state.text });
   }
   /** „Stop“: nicht weiter lesen, die Tinte bleibt. */
   halt(): void {
@@ -152,22 +172,39 @@ export class PenWriting {
     const [batch] = this.batches, when = this.cleared;
     if (!batch) return;
     this.abort();
-    this.done("");
+    this.done();
     this.host.discarded?.(() => this.bringBack(batch), () => this.cleared === when);
   }
 
   /** Die Schicht steht (wieder): ab jetzt kann jemand antworten. */
   enter(): void {
     this.left = false;
-    this.ink ??= this.host.ink?.open({ found: (b) => this.found(b), cleared: () => this.clear() });
+    this.ink ??= this.host.ink?.open({ found: (b) => this.found(b), cleared: () => this.clear(), reopened: () => { if (this.left) this.finish(); } });
+    this.ink?.away(false);
+    this.unwatch ??= this.host.watch?.(() => this.approvalChanged());
   }
-  /** Die Seite geht zu: Geschriebenes noch lesen und Gelesenes einsetzen. Was eine Antwort bräuchte, bleibt auf dem Gerät. */
+  /**
+   * Die Seite geht zu: Geschriebenes noch lesen und Gelesenes einsetzen. Was eine Antwort bräuchte, bleibt auf dem Gerät,
+   * ebenso alles, wenn die Seite keinen Text mehr annimmt. Steht sie nebenan noch offen, geht es dort weiter.
+   */
   leave(): void {
     this.left = true;
     clearTimeout(this.timer);
-    if (!this.pending || this.state.step === "ask" || this.state.step === "stuck") return this.finish();
-    if (this.state.step === "unclear") this.accept();
-    else if (this.state.step === "idle") void this.read();
+    const shared = this.ink?.away(true) === true, { step } = this.state;
+    if (!this.pending || !this.writable || step === "ask" || step === "stuck") return this.finish();
+    if (step === "unclear") return this.accept();
+    if (shared) return this.finish();
+    if (step === "idle") void this.read();
+  }
+
+  private get writable(): boolean { return this.host.writable?.() !== false; }
+
+  /** Ausgeschaltet oder ein anderes Modell erlaubt, während dieses liest: abbrechen, dann gilt wieder die Frage. */
+  private approvalChanged() {
+    if (this.asked === undefined || this.host.approved(this.asked)) return;
+    this.abort();
+    if (this.left) return this.finish();
+    void this.read();
   }
 
   /** Stapel, an dem weitergeschrieben werden darf: nie der, der gerade gelesen wird oder auf eine Antwort wartet. */
@@ -184,21 +221,25 @@ export class PenWriting {
   private async read(): Promise<void> {
     const batch = this.batches[0];
     if (!batch) return;
-    if (batch.read) return this.left ? this.done(batch.read.text) : this.set({ step: "unclear", ...batch.read });
+    if (!this.writable) return this.set({ step: "stuck", message: messageOf(new PageClosed()) });
+    if (batch.read) return this.left || !batch.read.text.includes(UNREADABLE) ? this.done(batch.read) : this.set({ step: "unclear", ...batch.read });
     const stop = (this.stop = new AbortController()), gone = () => this.stop !== stop;
     this.set({ step: "checking" });
     try {
       const ready = await within(this.host.reader.readiness(), CHECK_LIMIT_MS, stop.signal);
       if (gone()) return;
       if (!ready.ready) return this.set({ step: "stuck", message: ready.reason });
-      if (!this.host.approved(ready.id)) return this.set({ step: "ask", id: ready.id, model: ready.model, local: ready.local });
+      if (!this.host.approved(ready.id)) return this.set({ step: "ask", id: ready.id, model: ready.model, local: ready.local, server: ready.server });
+      if (!this.writable) throw new PageClosed();
+      this.asked = ready.id;
       this.set({ step: "reading", model: ready.model });
       const picture = this.picture(batch.strokes);
       const text = picture ? (await within(this.host.reader.read(picture, ready.id, stop.signal), ready.local ? LOCAL_READ_LIMIT_MS : READ_LIMIT_MS, stop.signal)).trim() : "";
       if (gone()) return;
       if (!text) return this.set({ step: "stuck", message: `${ready.model} found no handwriting here.` });
-      if (!text.includes(UNREADABLE) || this.left) return this.done(text);
       const read = { model: ready.model, text };
+      this.asked = undefined;
+      if (!text.includes(UNREADABLE) || this.left) return this.done(read);
       this.put([{ ...batch, read }, ...this.batches.slice(1)]);
       this.set({ step: "unclear", ...read });
     } catch (e) {
@@ -208,16 +249,23 @@ export class PenWriting {
     }
   }
 
-  private done(text: string) {
+  /** Ohne `read` nur wegnehmen. */
+  private done(read?: NonNullable<PenBatch["read"]>) {
     const [batch, ...rest] = this.batches;
     if (!batch) return;
-    if (text) {
-      // Kann der Text nicht hinein, bleibt die Tinte.
-      try { this.insert(batch.target, text); } catch (e) { return this.set({ step: "stuck", message: messageOf(e) }); }
+    if (read) {
+      // Kann der Text nicht hinein, bleiben Tinte und Gelesenes.
+      try {
+        if (!this.writable) throw new PageClosed();
+        this.insert(batch.target, read.text);
+      } catch (e) {
+        this.put([{ ...batch, read }, ...rest]);
+        return this.set({ step: "stuck", message: messageOf(e) });
+      }
     }
     this.put(rest);
     this.set({ step: "idle" });
-    if (this.left) void (rest.length ? this.read() : this.finish());
+    if (this.left) void (rest.length && this.ink?.away(true) !== true ? this.read() : this.finish());
     else if (rest.length) this.wait();
     else this.onIdle();
   }
@@ -264,6 +312,8 @@ export class PenWriting {
     this.abort();
     this.ink?.close();
     this.ink = undefined;
+    this.unwatch?.();
+    this.unwatch = undefined;
     this.batches = [];
     this.state = { step: "idle" };
     this.onIdle();
@@ -272,6 +322,7 @@ export class PenWriting {
   private abort() {
     this.stop?.abort();
     this.stop = undefined;
+    this.asked = undefined;
   }
 
   private put(batches: readonly PenBatch[]) {

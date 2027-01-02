@@ -491,3 +491,7 @@
 .based-selection-note { margin: 0; color: var(--muted); font-size: var(--type-meta-size); line-height: var(--type-meta-leading); }
 .based-selection-panel > .based-selection-text { flex: 0 1 auto; min-height: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .based-selection-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.based-selection-keys { display: flex; align-items: center; gap: var(--space-1); margin: 0; color: var(--muted); font-size: var(--type-meta-size); line-height: var(--type-meta-leading); }
+.based-selection-panel:focus-within > .based-selection-keys { visibility: hidden; }
+/* Auch am Tablet: Der Stift schreibt dort oft neben einer Tastatur. Am Telefon nicht. */
+:root[data-phone] .based-selection-keys { display: none; }

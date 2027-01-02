@@ -19,7 +19,7 @@ export function handwritingReader(client: StoreClient): HandwritingReader {
       const model = (await chat()).pictureModel();
       if (!model.ready) return model;
       if (!model.local && offline()) return { ready: false, reason: "You’re offline. Your handwriting stays as it is. Try again when you’re connected." };
-      return { ready: true, id: model.id, model: model.model, local: model.local };
+      return { ready: true, id: model.id, model: model.model, local: model.local, server: model.server };
     },
     async read(picture, id, signal) {
       try {

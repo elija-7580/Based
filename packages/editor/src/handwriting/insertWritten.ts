@@ -3,13 +3,19 @@
 //
 // BSD-268: Gelesenes (Markdown) in die Seite setzen, als ein Undo-Schritt. Ein Wort oder Satz hängt sich an den Text des
 // Blocks; Listen, Titel und mehrere Zeilen werden eigene Blöcke darunter. In Code bleibt alles Text.
-import { blockCommands as cmd, plainText, type Block, type WorkspaceStore } from "@based/core";
+import { blockCommands as cmd, pageFormat, plainText, type Block, type WorkspaceStore } from "@based/core";
 
 /** Eine Antwort des Modells lädt nichts nach und verlinkt nichts: `![a](https://…)` bleibt, was dasteht. */
 const AS_TEXT = { addressesAsText: true } as const;
 const alive = (b: Block | undefined): b is Block => b !== undefined && b.trashedAt === undefined;
 
+/** Nimmt die Seite gerade Text an? Nicht gesperrt, nicht im Papierkorb oder gelöscht, und der Speicher schreibt. */
+export function takesText(store: WorkspaceStore, pageID: string): boolean {
+  return alive(store.blocks.get(pageID)) && !store.isReadOnly && !pageFormat(store, pageID).locked;
+}
+
 export function insertWritten(store: WorkspaceStore, pageID: string, target: string | undefined, text: string): void {
+  if (!takesText(store, pageID)) throw new Error("This page cannot be changed right now.");
   store.atomic("Handwriting", () => {
     const at = target === undefined ? undefined : store.blocks.get(target);
     const last = store.children("b:" + pageID).filter((id) => alive(store.blocks.get(id))).at(-1);

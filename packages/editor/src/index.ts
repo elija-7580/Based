@@ -44,7 +44,7 @@ export { BoardSession } from "./whiteboard/session.js";
 // Für die Hülle, die das Board selbst zeichnet (apps/web/src/mobile/NativeBoard.tsx).
 export { FILL_COLORS, isEditTool, PEN_COLORS, PEN_WIDTHS, HIGHLIGHT_WIDTHS, SNAP_HOLD_MS, STROKE_COLORS } from "./whiteboard/controller.js";
 export type { BoardEdit, ColorRow } from "./whiteboard/controller.js";
-export { HANDWRITING_PROMPT, HANDWRITING_SYSTEM, parseReading, type HandwritingReader, type HandwritingReadiness, type InkPicture } from "./handwriting/reader.js";
+export { HANDWRITING_PROMPT, HANDWRITING_SYSTEM, parseReading, serverSays, type HandwritingReader, type HandwritingReadiness, type InkPicture } from "./handwriting/reader.js";
 export { renderInkPicture } from "./handwriting/picture.js";
 export type { PenBatch, PenInkSession, PenInkStore, PenWritingHost } from "./handwriting/penWriting.js";
 export { InkReading, type ReadingState } from "./handwriting/reading.js";

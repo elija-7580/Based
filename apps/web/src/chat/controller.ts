@@ -1219,7 +1219,7 @@ export class ChatController {
   }
 
   /** Wer ein Bild bekäme (BSD-268). Sendet nichts. */
-  pictureModel(): { ready: true; id: string; model: string; local: boolean } | { ready: false; reason: string } {
+  pictureModel(): { ready: true; id: string; model: string; local: boolean; server?: boolean } | { ready: false; reason: string } {
     if (this.override) return { ready: true, id: "test", model: "Test model", local: false };
     return this.o.config ? pictureModel(this.o.config) : { ready: false, reason: this.modelHint() };
   }

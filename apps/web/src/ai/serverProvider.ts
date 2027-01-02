@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { waitForServer, type AIProvider, type AIResponse, type ProviderEvent } from "@based/brain";
+import { hasImages, waitForServer, type AIProvider, type AIResponse, type ProviderEvent } from "@based/brain";
 
 const gone = (message: string) => Object.assign(new Error(message), { status: 503 });
 /** Antwort des Anbieters mit Status. Nicht als `status`: daran erkennt `waitForServer` einen Based-Server, der neu startet. */
@@ -31,7 +31,7 @@ export function serverProvider(server: { url: string; token: string }, ref: stri
         const path = messages.some(m => m.images !== undefined) ? "/agents/v1/model-images" : "/agents/v1/model";
         const response = await request(server.url.replace(/\/+$/, "") + path, {
           method: "POST", headers: { Authorization: "Bearer " + server.token, "Content-Type": "application/json" },
-          body: JSON.stringify({ ref, messages, tools, maxTokens, ...(cache ? { cache } : {}) }), ...(signal ? { signal } : {}),
+          body: JSON.stringify({ ref, messages, tools, maxTokens, ...(cache ? { cache } : {}) }), ...(signal ? { signal } : {}), ...(hasImages(messages) ? { redirect: "error" as const } : {}),
         });
         if (response.status === 409) throw new Error("Model changed. Refresh the connection and retry.");
         if (response.status >= 502 && response.status <= 504) throw gone("Model request failed (HTTP " + response.status + ").");
