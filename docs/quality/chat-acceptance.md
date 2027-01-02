@@ -9,8 +9,8 @@ Die neue Spec ist in diesem Lauf noch nicht enthalten.
 ## Webvergleich
 
 ```sh
-BASED_E2E_PORT=48492 ci/typecheck/run-ts.sh --fast --e2e-area chat-journey
-BASED_SCREENSHOTS=1 BASED_E2E_PORT=48492 pnpm --filter @based/web exec playwright test chat-journey --trace off --output="test-results/$(git rev-parse --short HEAD)"
+BASED_E2E_PORT=18492 ci/typecheck/run-ts.sh --fast --e2e-area chat-journey
+BASED_SCREENSHOTS=1 BASED_E2E_PORT=18492 pnpm --filter @based/web exec playwright test chat-journey --trace off --output="test-results/$(git rev-parse --short HEAD)"
 ```
 
 Der [Vorher-Lauf](https://github.com/elija-7580/Based/actions/runs/52612220959) auf `43084c6b`
@@ -69,8 +69,8 @@ git status --short
 pnpm --filter @based/server exec vitest run test/workday-handoff.test.ts
 pnpm --filter @based/web exec vitest run src/screens/homeReview.test.tsx src/components/workdayComposer.test.tsx
 node --test --test-name-pattern Dauertest ci/release.test.mjs
-BASED_E2E_PORT=48806 ci/typecheck/run-ts.sh --fast --e2e-area 'chat-journey|daily-home|home-assign-approve|composer-draft|chat-mail-approval'
-BASED_E2E_PORT=48806 ci/typecheck/run-ts.sh --e2e
+BASED_E2E_PORT=18806 ci/typecheck/run-ts.sh --fast --e2e-area 'chat-journey|daily-home|home-assign-approve|composer-draft|chat-mail-approval'
+BASED_E2E_PORT=18806 ci/typecheck/run-ts.sh --e2e
 node ci/deps-audit.mjs
 ```
 

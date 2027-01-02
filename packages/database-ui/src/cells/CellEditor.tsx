@@ -10,7 +10,7 @@ import {
 } from "@based/core";
 import { ShellSlots, useDB } from "../context.js";
 import {
-  editText, fromInputValue, parseTextInput, personSuggestions, storedDate, storedFiles, type StoredFile, storedIDs, toInputValue, withDate,
+  editedTitle, editText, fromInputValue, parseTextInput, personSuggestions, storedDate, storedFiles, type StoredFile, storedIDs, storedText, toInputValue, withDate,
 } from "../logic/values.js";
 import { canEdit } from "../logic/appRows.js";
 import { dropDraft } from "../logic/draftRow.js";
@@ -142,13 +142,14 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
     if (done.current) return true;
     // Buffered input and Enter can arrive together, before React has rendered the new title.
     const value = now !== undefined ? now : taskTitle ? field.current?.value ?? text : text;
-    const stored = editText(store.blocks.get(row.id) ?? row, asOpened);
+    const live = store.blocks.get(row.id) ?? row;
+    const stored = editText(live, asOpened);
     if (!mayWrite() || (value === opened && initialText === undefined) || value === stored) { done.current = true; return true; }
-    const v = parseTextInput(prop.type, value, format);
+    const v = parseTextInput(prop.type, value, format, storedText(live, prop));
     if (v === undefined) { refused.current = "unreadable"; setInvalid(true); return false; }
     if (!leaving && !keepMine.current && stored !== opened && stored !== written.current) { refused.current = "conflict"; setTheirs(stored); return false; }
     done.current = true;
-    if (prop.type === "title") store.setText(row.id, value);
+    if (prop.type === "title") store.setText(row.id, editedTitle(live, value));
     else setValue(store, row.id, prop.id, v);
     return true;
   };

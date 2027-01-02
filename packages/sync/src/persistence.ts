@@ -668,9 +668,9 @@ export class SqlitePersistence implements Persistence {
   /**
    * Echtzeit-Text: Diese Texte gingen über Yjs hinaus. `confirmed`: Der Server hat sie, von hier aus wird
    * zusammengeführt, falls die Verbindung abbricht und der Rest nur noch als Record hinausgeht. Sonst brach sie vorher
-   * ab, und es bleibt offen, wie viel davon ankam.
+   * ab, und es bleibt offen, wie viel davon ankam. `at`: wann das war, falls es erst später notiert wird.
    */
-  sentLive(texts: readonly LiveText[], confirmed: boolean): void {
+  sentLive(texts: readonly LiveText[], confirmed: boolean, at = Date.now()): void {
     const next = new Map<string, readonly BlockBase[]>();
     for (const [id, text] of texts) {
       const list = next.get(id) ?? this.bases(id), sure = Math.max(0, list.findLastIndex((b) => !b.open));
@@ -679,7 +679,7 @@ export class SqlitePersistence implements Persistence {
       const { stamp: _, text: __, ...rest } = from.data;
       const record = { kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord;
       if (confirmed) {
-        this.confirmedLive.set(id, Date.now());
+        this.confirmedLive.set(id, at);
         this.unsaved.delete(id);
         next.set(id, [{ at: 0, record }, ...list.slice(sure + 1)]);
         const [first, ...later] = this.duringRequest.get(id) ?? list;
@@ -691,7 +691,7 @@ export class SqlitePersistence implements Persistence {
         next.set(id, [...list.filter((b) => !(b.open && !b.record.data.stamp && over-- > 0)), { at: 0, record, open: true }]);
       }
     }
-    this.saveBases(next);
+    this.saveBasesSoon(next);
   }
 
   /** Wann der Server zuletzt Echtzeit-Text dieses Blocks bestätigte. */
@@ -719,7 +719,7 @@ export class SqlitePersistence implements Persistence {
       this.unsaved.add(id);
       this.duringRequest.delete(id);
     }
-    this.saveBases(next);
+    this.saveBasesSoon(next);
   }
 
   /** Je Block: Ausgangsstände von vor der laufenden Anfrage, dazu als offen, was der Server seither über Yjs bestätigte. */
@@ -785,6 +785,19 @@ export class SqlitePersistence implements Persistence {
     for (const [id, list] of all) values[BASE_PREFIX + id] = encodeBases(list);
     this.setMetas(values);
     this.trackBases(all);
+  }
+
+  /**
+   * Wie `saveBases`. Nimmt die Datei gerade nichts an (Platte voll), gilt es im Speicher weiter und geht mit dem nächsten
+   * `setMetas` hinaus: Vergessen hielte der Abgleich den bestätigten Text danach für eine Änderung von beiden Seiten.
+   */
+  private saveBasesSoon(all: ReadonlyMap<string, readonly BlockBase[]>): void {
+    try {
+      this.saveBases(all);
+    } catch (e) {
+      if (!(e instanceof PersistenceError)) throw e;
+      this.saveBasesLater(all);
+    }
   }
 
   /** Wartet auf das nächste `setMetas`. Geht es bei einem Absturz verloren, gilt der Stand weiter als unbestätigt. */

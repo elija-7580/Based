@@ -17,7 +17,7 @@ import ts from "typescript";
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const LIST = join(ROOT, "ci/language-allowlist.json");
 const NATIVE = ["apps/desktop/src-tauri", "apps/mobile/src-tauri"];
-const SCOPES = ["apps/web/src", "apps/server/src", "apps/cli/src", "apps/desktop/sidecar", "apps/desktop/portable",
+const SCOPES = ["apps/web/src", "apps/server/src", "apps/cli/src", "apps/clipper/src", "apps/desktop/sidecar", "apps/desktop/portable",
   "packages/brain/src", "packages/core/src", "packages/database-ui/src", "packages/design-tokens/src",
   "packages/editor/src", "packages/sync/src", "packages/ui/src"];
 

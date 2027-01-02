@@ -203,6 +203,16 @@ export class NotionClient {
     return r.results;
   }
 
+  /** Vorlagen einer Datenquelle, die die Verbindung sehen darf. Die Liste heißt hier `templates`, nicht `results`. */
+  async templates(dataSource: string): Promise<JSONValue[]> {
+    const path = `data_sources/${dataSource}/templates`;
+    const { results } = await this.collect(path, async (c) => {
+      const r = obj(await this.get(path, { page_size: "100", ...(c ? { start_cursor: c } : {}) }));
+      return r === undefined ? null : { ...r, results: r.templates ?? null };
+    });
+    return results;
+  }
+
   /** Alle `results` eines seitenweisen POST-Endpunkts (Query, Suche). */
   async paginatePost(path: string, body: Obj = {}, limit = Infinity): Promise<JSONValue[]> {
     const r = await this.collect(path, (c) => this.post(path, { ...body, page_size: 100, ...(c ? { start_cursor: c } : {}) }), limit);
