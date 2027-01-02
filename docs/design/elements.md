@@ -702,7 +702,7 @@ Compose. Aufbau, Maße, Farben, Zeichen und Figuren sind die der iPhone-App. Abw
 - Schrift ist die des Systems und folgt der eingestellten Schriftgröße.
 - Vibration nutzt die vordefinierten Muster des Geräts, mit denselben Bedeutungen (`Haptics.kt`).
 - Zeilen und Karten verschiebt das Menü der Zeile.
-- Was man antippt, ist mindestens 48 × 48 dp groß (`Finger` in `Pieces.kt`), am iPhone 44 pt. Gezeichnet bleibt es in den Maßen des iPhones: Kapseln 38 dp hoch, mehrere nebeneinander ohne Lücke zwischen den Zielen. Die Zeichen im Kopf wachsen bis 125 % der Schrift mit, darüber nicht, sonst passt das letzte nicht mehr daneben (#682).
+- Was man antippt, ist mindestens 48 × 48 dp groß (`Finger` in `Pieces.kt`), am iPhone 44 pt. Gezeichnet bleibt es in den Maßen des iPhones: Kapseln 38 dp hoch, mehrere nebeneinander ohne Lücke zwischen den Zielen. Die Zeichen im Kopf wachsen bis 125 % der Schrift mit, darüber nicht, sonst passt das letzte nicht mehr daneben (#682). Ausnahme sind die Tage eines Monats: Sie teilen sich die Breite. In den Blättern sind sie ab 360 dp Breite 48 dp breit, in der Karte einer Liste oder des Kalenders mit ihrem Rand von 16 dp dort 45 dp; hoch sind sie immer 48 dp.
 - Die Woche beginnt überall am selben Tag, in der Datumsauswahl wie im Kalender: wie in den Einstellungen gewählt, sonst nach der Region.
 - Seiten mit Text sind ein einziges Textfeld von Android (`PageField.kt`). Regeln und Befehle bleiben im Web, das Feld meldet nur, was sich geändert hat. Die Leiste steht über der Tastatur, „Turn into“ und „Color“ an ihrer Stelle.
 - Schreibmarken der anderen (`PagePeers.kt`): Maße, Farben und Zeiten wie am iPhone. Sie liegen über dem Text und nehmen keinen Tipp an.

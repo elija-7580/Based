@@ -158,7 +158,12 @@ fun Modifier.press(enabled: Boolean = true, label: String? = null, role: Role = 
 
 @Composable
 fun SignButton(name: String, label: String, modifier: Modifier = Modifier, size: Dp = 23.dp, color: Color = LocalContentColor.current, on: Boolean = false, enabled: Boolean = true, act: () -> Unit) {
-    Box(modifier.size(Finger).clip(CircleShape).clickable(enabled, role = Role.Button, onClick = act).semantics { contentDescription = label }.alpha(if (enabled) 1f else 0.4f), Alignment.Center) { ControlSign(name, on, size, color) }
+    val source = remember { MutableInteractionSource() }
+    Box(modifier.size(Finger).clickable(source, null, enabled, role = Role.Button, onClick = act).semantics { contentDescription = label }.alpha(if (enabled) 1f else 0.4f), Alignment.Center) {
+        // Only the sign of a touch is round. Cut off like this, the dot beside a large sign would be gone.
+        Box(Modifier.matchParentSize().clip(CircleShape).indication(source, LocalIndication.current))
+        ControlSign(name, on, size, color)
+    }
 }
 /** A sign to press. On, it carries a small blue dot instead of turning into another sign. */
 @Composable

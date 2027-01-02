@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -261,7 +262,7 @@ private fun Activity(shell: Shell, doc: PageDoc, model: TalkModel, ask: (Asked) 
                     Row(Modifier.heightIn(min = 28.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                         Words(post.who, style = Type.sub.semi(), lines = 1)
                         Words(post.`when`, Modifier.weight(1f), Type.sub, palette.quiet, 1)
-                        if (post.source != null) MenuBox({ listOf(Entry("Edit", "pencil") { soft { ask(Asked.Edit(post)) } }, Entry("Delete", "trash", danger = true) { ask(Asked.Remove(post)) }) }) { SignButton("ellipsis", "Comment actions", Modifier.height(28.dp), color = palette.quiet, act = it) }
+                        if (post.source != null) MenuBox({ listOf(Entry("Edit", "pencil") { soft { ask(Asked.Edit(post)) } }, Entry("Delete", "trash", danger = true) { ask(Asked.Remove(post)) }) }) { SignButton("ellipsis", "Comment actions", Modifier.height(28.dp).requiredHeight(Finger), color = palette.quiet, act = it) }
                     }
                     AnswerView(post.text.orEmpty(), store = store, part = Part.talk)
                 }
@@ -475,15 +476,18 @@ private fun FieldDays(shell: Shell, doc: PageDoc, field: PropertyModel, close: (
     }
     val today = Day.now
     Sheeted(field.label, "", close, { TextButton("Done", style = Type.body.semi(), act = close) }) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+        val edge = Modifier.padding(horizontal = 20.dp)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
             // The calendar always marks a day, and choosing that one would look like no change to it.
-            if (!has) Row(Modifier.fillMaxWidth().press { start = Day.iso(today); save() }.heightIn(min = 48.dp).semantics { testTag = "date-today" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { SignView("star", color = palette.quiet); Words("Today", Modifier.weight(1f)); Words("No date yet", style = Type.sub, color = palette.quiet) }
-            MonthView(shell, chooser(shell, Day.of(start) ?: today, today), Modifier.background(palette.well, CardShape), knows = null) { start = Day.iso(it); save() }
-            SwitchLine(timed, { timed = it; save() }, Modifier.padding(top = 8.dp)) { Words("Time") }
-            if (timed) DayField(shell, "Starts", start, clock) { next -> start = next.take(10); clock = next.drop(11); save() }
-            SwitchLine(end != null, { on -> end = if (on) start else null; save() }) { Words("End date") }
-            if (end != null) DayField(shell, "Ends", end, if (timed) endClock else null, start) { next -> end = next.take(10); if (timed) endClock = next.drop(11); save() }
-            if (has) TextButton("Clear", color = palette.danger) { shell.haptics.play(Haptics.Kind.Soft); shell.store.act(Part.fields, "date", field.id, "", "", false, seat = doc.id); close() }
+            if (!has) Row(edge.fillMaxWidth().press { start = Day.iso(today); save() }.heightIn(min = 48.dp).semantics { testTag = "date-today" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { SignView("star", color = palette.quiet); Words("Today", Modifier.weight(1f)); Words("No date yet", style = Type.sub, color = palette.quiet) }
+            MonthView(shell, chooser(shell, Day.of(start) ?: today, today), Modifier.padding(horizontal = MonthEdge).background(palette.well, CardShape), knows = null) { start = Day.iso(it); save() }
+            Column(edge) {
+                SwitchLine(timed, { timed = it; save() }, Modifier.padding(top = 8.dp)) { Words("Time") }
+                if (timed) DayField(shell, "Starts", start, clock) { next -> start = next.take(10); clock = next.drop(11); save() }
+                SwitchLine(end != null, { on -> end = if (on) start else null; save() }) { Words("End date") }
+                if (end != null) DayField(shell, "Ends", end, if (timed) endClock else null, start) { next -> end = next.take(10); if (timed) endClock = next.drop(11); save() }
+                if (has) TextButton("Clear", color = palette.danger) { shell.haptics.play(Haptics.Kind.Soft); shell.store.act(Part.fields, "date", field.id, "", "", false, seat = doc.id); close() }
+            }
         }
     }
 }

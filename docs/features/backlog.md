@@ -77,6 +77,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#644](https://github.com/elija-7580/Based/issues/644) Datenbanken aus Feeds und anderen Quellen füllen | [database-create.spec.ts](../../apps/web/e2e/database-create.spec.ts) | Zielablauf unbelegt | Denselben Feed zweimal einlesen und doppelte Zeilen ausschließen. |
 | [#645](https://github.com/elija-7580/Based/issues/645) Persönliche Ansichten in geteilten Datenbanken | [database-views.spec.ts](../../apps/web/e2e/database-views.spec.ts) | Teilnachweis | Zwei Nutzer mit unabhängigen Filtern in derselben Datenbank prüfen. |
 | [#666](https://github.com/elija-7580/Based/issues/666) Karten als Stapel durchgehen | [database-views.spec.ts](../../apps/web/e2e/database-views.spec.ts) | Zielablauf unbelegt | Karten einer Datenbank nacheinander durchgehen und an derselben Stelle fortsetzen. |
+| [#980](https://github.com/elija-7580/Based/issues/980) „Lock database“ verhindert das Umbenennen auf der Vollseite nicht | [PageView.tsx](../../apps/web/src/screens/PageView.tsx) | Entscheidung offen | Klären, ob die Sperre auch den Namen schützt, dann alle Wege zum Umbenennen angleichen. |
 
 ## Formulare und Vorlagen
 
@@ -368,7 +369,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#613](https://github.com/elija-7580/Based/issues/613) Android-Chat: Stop und angefangene Eingaben | [DraftsTest.kt](../../apps/android/app/src/test/java/com/friedrichulrich/based/DraftsTest.kt) | Teilnachweis | Zwei Läufe stoppen und angefangene Tastatureingabe bei Wechsel prüfen. |
 | [#619](https://github.com/elija-7580/Based/issues/619) Android-App fertigstellen | [README.md](../../apps/android/README.md) | Praxisnachweis offen | Physisches Android-Gerät und Store-Voraussetzungen getrennt prüfen. |
 | [#626](https://github.com/elija-7580/Based/issues/626) Android: Sprachnotiz nimmt manchmal nicht auf und nennt keinen Grund | [BasedUITest.kt](../../apps/android/app/src/androidTest/java/com/friedrichulrich/based/BasedUITest.kt) | Praxisnachweis offen | Aufnahme im Emulator und am Gerät mit erlaubtem und verweigertem Mikrofon prüfen. |
-| [#682](https://github.com/elija-7580/Based/issues/682) Android: Datenbank umbenennen, /table und Anzeige bei 200 % Schrift | [BasedUITest.kt](../../apps/android/app/src/androidTest/java/com/friedrichulrich/based/BasedUITest.kt) | Praxisnachweis offen | Umbenennen, /table, Wochenbeginn, Tippflächen und 200 Prozent Schrift sind im Emulator abgedeckt. Am Gerät mit TalkBack wiederholen. |
+| [#682](https://github.com/elija-7580/Based/issues/682) Android: Datenbank umbenennen, /table und Anzeige bei 200 % Schrift | [BasedUITest.kt](../../apps/android/app/src/androidTest/java/com/friedrichulrich/based/BasedUITest.kt) | Praxisnachweis offen | Wochenbeginn, Vorlesetext, 200 Prozent Schrift und die Tippflächen der gemessenen Ansichten sind abgedeckt. Umbenennen und /table kommen mit #945. Am Gerät mit TalkBack wiederholen. |
 
 ## Watch und Widgets
 

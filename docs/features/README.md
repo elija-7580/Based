@@ -66,7 +66,7 @@ Einträge, Eigenschaften, Relationen und Rollups bearbeiten. Ansichten sortieren
 
 Einstieg und Belege · [database-ui](../../packages/database-ui) · [database-views.spec.ts](../../apps/web/e2e/database-views.spec.ts) · [database-relations.spec.ts](../../apps/web/e2e/database-relations.spec.ts) · [database-inline.spec.ts](../../apps/web/e2e/database-inline.spec.ts) · [database-columns.spec.ts](../../apps/web/e2e/database-columns.spec.ts) · [database-order.spec.ts](../../apps/web/e2e/database-order.spec.ts) · [property-records.spec.ts](../../apps/web/e2e/property-records.spec.ts)
 
-Tickets · [#644](https://github.com/elija-7580/Based/issues/644) · [#645](https://github.com/elija-7580/Based/issues/645) · [#666](https://github.com/elija-7580/Based/issues/666)
+Tickets · [#644](https://github.com/elija-7580/Based/issues/644) · [#645](https://github.com/elija-7580/Based/issues/645) · [#666](https://github.com/elija-7580/Based/issues/666) · [#980](https://github.com/elija-7580/Based/issues/980)
 
 ## Formulare und Vorlagen
 
@@ -350,7 +350,7 @@ Seiten, Datenbanken, Kalender und Chat mobil verwenden, Sprache erfassen. Native
 
 Einstieg und Belege · [src](../../apps/android/app/src) · [androidTest](../../apps/android/app/src/androidTest) · [test](../../apps/android/app/src/test) · [phone-writing.spec.ts](../../apps/web/e2e/phone-writing.spec.ts) · [phone-voice-server.spec.ts](../../apps/web/e2e/phone-voice-server.spec.ts)
 
-Mit 200 % Schrift und Vorleser bedienen. Ziele ab 48 dp, ein Wochenbeginn in Kalender und Datumsauswahl. Belege · `looks` und `row` in BasedUITest.kt, [DaysTest.kt](../../apps/android/app/src/test/java/com/friedrichulrich/based/DaysTest.kt), [nativeBars.test.ts](../../apps/web/src/mobile/nativeBars.test.ts). TalkBack am Gerät offen.
+Mit 200 % Schrift und Vorleser bedienen. Ziele ab 48 dp, ein Wochenbeginn in Kalender und Datumsauswahl. Gemessen sind Home mit 200 % Schrift, eine Datenbank, das Blatt für ein Datum (auch 360 dp breit) und das Menü eines Kommentars; die übrigen Ansichten nicht. Belege · `looks`, `narrow`, `row` und `views` in BasedUITest.kt, [DaysTest.kt](../../apps/android/app/src/test/java/com/friedrichulrich/based/DaysTest.kt), [nativeBars.test.ts](../../apps/web/src/mobile/nativeBars.test.ts). TalkBack am Gerät offen.
 
 Tickets · [#613](https://github.com/elija-7580/Based/issues/613) · [#619](https://github.com/elija-7580/Based/issues/619) · [#626](https://github.com/elija-7580/Based/issues/626) · [#682](https://github.com/elija-7580/Based/issues/682)
 
