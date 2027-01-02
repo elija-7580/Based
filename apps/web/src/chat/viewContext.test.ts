@@ -78,6 +78,10 @@ describe("viewContext", () => {
     expect(many.label).toBe("“Goals” and 2 more objects");
     expect(many.prompt).toContain("object ids: o1, o2, o3");
     expect(many.prompt).toContain("Handwriting in the selection is not included");
+    expect(many.prompt).not.toContain("only the beginning");
+    const part = markedBoardContext({ id: "w1", title: "Plan" }, { blocks: ["o1", "o2"], text: "Goals", cut: true, ink: true });
+    expect(part.label).toBe("“Goals” and 1 more object (first part only, without handwriting)");
+    expect(part.prompt).toContain("only the beginning");
   });
 
   it("keeps the page left out after a passage on it was marked", () => {
