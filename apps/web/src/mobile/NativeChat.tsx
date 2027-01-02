@@ -50,6 +50,7 @@ import type { StoreClient } from "../worker/client.js";
 import { NativeChatRequests } from "./NativeChatRequests.js";
 import { useNativeDraft } from "./nativeDraft.js";
 import { useNativeForm, useNativePicks } from "./nativeForm.js";
+import { NativeName, type NativeNameProps } from "./NativeName.js";
 import { picture } from "./nativePicture.js";
 import { nativeRows, sendPart, symbolLead, useNativePart, type NativeApproval, type NativeBlock, type NativeChoice, type NativeNote, type NativePiece, type NativeStep, type NativeTurn, type TurnsPatch } from "./nativeScreens.js";
 
@@ -113,20 +114,8 @@ export function NativeChats({ client, chats, list, active, current, actions, onT
 }
 
 /** Ein Gespräch umbenennen. */
-export function NativeChatName({ title, onSave, onClose }: { title: string; onSave: (name: string) => Promise<unknown>; onClose: () => void }) {
-  const [name, setName] = useState(title), [error, setError] = useState<string>(), [busy, setBusy] = useState(false);
-  useNativeForm({
-    id: "chat-name", title: "Rename chat", half: true, save: { label: "Save", ...(name.trim() ? {} : { disabled: true as const }) }, ...(busy ? { busy: true as const } : {}), ...(error ? { error } : {}),
-    sections: [{ id: "name", items: [{ kind: "text", id: "name", label: "Name", value: name, focus: true }] }],
-  }, {
-    close: onClose, set: (_, value) => setName(String(value)),
-    save: async () => {
-      if (busy || !name.trim()) return;
-      setBusy(true);
-      try { await onSave(name.trim()); onClose(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); setBusy(false); }
-    },
-  });
-  return null;
+export function NativeChatName(name: Omit<NativeNameProps, "id" | "heading">) {
+  return <NativeName id="chat-name" heading="Rename chat" {...name} />;
 }
 
 /** „Save as skill…“: den Entwurf prüfen und ändern, dann speichern. */

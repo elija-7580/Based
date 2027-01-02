@@ -6,6 +6,7 @@ import type { BlockProps, WireRecord } from "../../model/records.js";
 import { makeBlock } from "../../interop/builder.js";
 import { ClipboardHTMLImporter, type ImportedBlock } from "../../interop/clipboard.js";
 import { MarkdownImporter } from "../../interop/markdown.js";
+import { toRichText } from "../../interop/runs.js";
 import { pasteKind } from "../paste.js";
 import { copyTree, isPageLike, sortKeys, subtree } from "../../store/pages.js";
 import { MemoryPersistence, WorkspaceStore, type Tx } from "../../store/store.js";
@@ -64,10 +65,37 @@ export interface PasteContent {
 export interface PasteOptions {
   /** Gibt es diese Seite? Notion-/Based-Links auf vorhandene Seiten werden dann zur Erwähnung. */
   pageExists?: (id: string) => boolean;
+  /** Bilder, Einbettungen und Links bleiben Text, wie sie dastehen: für Text von einem Modell, der nichts nachladen und nirgendwohin führen soll. */
+  addressesAsText?: boolean;
 }
 
 /** Inhalt der Zwischenablage → Parser-Blöcke (ohne IDs). Based-intern wird nicht hier, sondern als Records eingefügt. */
 export function parsePaste(content: PasteContent, opts: PasteOptions = {}): ImportedBlock[] {
+  const blocks = parseContent(content, opts);
+  return opts.addressesAsText ? blocks.map(withoutAddresses) : blocks;
+}
+
+/** Blöcke, die nur Text tragen. Alles andere (Bild, Datei, Einbettung …) wird zu einer Textzeile. */
+const TEXT_ONLY: ReadonlySet<string> = new Set(["text", "heading1", "heading2", "heading3", "heading4", "bulletedList", "numberedList", "todo", "toggle", "quote", "callout", "code", "divider", "equation", "table", "tableRow"]);
+/** Links wieder so, wie sie im Text standen: `[Name](Adresse)`, eine bloße Adresse bleibt eine. */
+function plainLinks(runs: readonly Run[]): Run[] {
+  return runs.flatMap((r, i) => {
+    const { link, ...m } = r.m;
+    if (!link) return [r];
+    const first = runs[i - 1]?.m.link !== link, last = runs[i + 1]?.m.link !== link;
+    if (first && last && r.t === link) return [{ ...r, m }];
+    return [...(first ? [{ t: "[", m: {} }] : []), { ...r, m }, ...(last ? [{ t: `](${link})`, m: {} }] : [])];
+  });
+}
+function withoutAddresses(b: ImportedBlock): ImportedBlock {
+  const { type, props } = b, children = b.children.map(withoutAddresses);
+  if (TEXT_ONLY.has(type)) return { type, text: plainLinks(b.text), props: props.cells ? { ...props, cells: props.cells.map((c) => toRichText(plainLinks(runsOf(c)))) } : props, children };
+  const caption = plainRuns(runsOf(props.caption)).map((r) => r.t).join("") || b.text.map((r) => r.t).join("");
+  const line = !props.url ? caption : type === "image" ? `![${caption}](${props.url})` : caption || props.url;
+  return { type: "text", text: line ? [{ t: line, m: {} }] : [], props: {}, children };
+}
+
+function parseContent(content: PasteContent, opts: PasteOptions): ImportedBlock[] {
   const kind = pasteKind({ html: content.html, text: content.text, plainOnly: content.plainOnly });
   if (kind === "html") {
     const exists = opts.pageExists ?? (() => false);

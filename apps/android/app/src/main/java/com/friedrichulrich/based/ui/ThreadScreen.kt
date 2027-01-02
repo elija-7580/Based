@@ -195,7 +195,7 @@ private fun MessageCard(shell: Shell, page: String, message: ThreadModel.Message
         Row(Modifier.padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(12.dp)) {
             Box(Modifier.padding(top = 14.dp)) { LetterMark(message.letter) }
             Column(Modifier.weight(1f)) {
-                Column(Modifier.press { store.haptics.play(Haptics.Kind.Selection); store.act(Part.thread, "toggle", message.id) }.fillMaxWidth().heightIn(min = 44.dp).padding(top = 14.dp, end = if (message.open) 0.dp else 12.dp, bottom = if (message.open) 2.dp else 12.dp)
+                Column(Modifier.press { store.haptics.play(Haptics.Kind.Selection); store.act(Part.thread, "toggle", message.id) }.fillMaxWidth().heightIn(min = Finger).padding(top = 14.dp, end = if (message.open) 0.dp else 12.dp, bottom = if (message.open) 2.dp else 12.dp)
                     .semantics { stateDescription = if (message.open) "Expanded" else "Collapsed"; testTag = "message-head" }, Arrangement.spacedBy(2.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Words(if (message.who == "me") "Me" else message.who, Modifier.weight(1f), Type.body.semi(), lines = 1)
@@ -222,7 +222,7 @@ private fun MessageCard(shell: Shell, page: String, message: ThreadModel.Message
                 if (large) Column { Words(it.label, style = style, color = palette.quiet); Words(it.value, style = style) }
                 else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Words(it.label, Modifier.width(first), style, palette.quiet, 1); Words(it.value, Modifier.weight(1f), style) }
             } } }
-            Row(Modifier.press { store.haptics.play(Haptics.Kind.Soft); store.act(Part.thread, "write", message.address, seat = page) }.heightIn(min = 44.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { SignView("square.and.pencil", size = 19.dp); Words("Write to ${message.address}", style = Type.sub.medium()) }
+            Row(Modifier.press { store.haptics.play(Haptics.Kind.Soft); store.act(Part.thread, "write", message.address, seat = page) }.heightIn(min = Finger), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { SignView("square.and.pencil", size = 19.dp); Words("Write to ${message.address}", style = Type.sub.medium()) }
         }
         message.notes.orEmpty().forEach { note ->
             NoteCard(store, note, Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp).background(palette.well, Inner).padding(12.dp)) { button ->
@@ -252,7 +252,7 @@ private fun MessageCard(shell: Shell, page: String, message: ThreadModel.Message
 }
 
 @Composable
-fun QuoteButton(open: Boolean, act: () -> Unit) = Box(Modifier.press(act = act).heightIn(min = 44.dp).semantics { contentDescription = if (open) "Hide quoted text" else "Show quoted text"; testTag = "message-quote" }, Alignment.Center) {
+fun QuoteButton(open: Boolean, act: () -> Unit) = Box(Modifier.press(act = act).heightIn(min = Finger).semantics { contentDescription = if (open) "Hide quoted text" else "Show quoted text"; testTag = "message-quote" }, Alignment.Center) {
     Box(Modifier.background(palette.raised, CircleShape).padding(horizontal = 12.dp, vertical = 3.dp)) { SignView("ellipsis", size = 18.dp, color = palette.quiet) }
 }
 
@@ -330,7 +330,7 @@ private fun ThreadLinks(store: Store, model: ConnectedModel) {
             }
             rows.forEach { row -> key(row.id) { HoldBox(store, Part.connected, row, seat = model.page) { RowLine(row, Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp)) } } }
         }
-        model.note?.let { note -> Row(Modifier.padding(horizontal = 16.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Words(note.text, Modifier.weight(1f, false), Type.sub, palette.quiet); note.button?.let { TextButton(it, style = Type.sub.semi()) { store.haptics.play(Haptics.Kind.Light); store.act(Part.connected, "note", seat = model.page) } } } }
+        model.note?.let { note -> Row(Modifier.padding(horizontal = 16.dp).heightIn(min = Finger), verticalAlignment = Alignment.CenterVertically) { Words(note.text, Modifier.weight(1f, false), Type.sub, palette.quiet); note.button?.let { TextButton(it, style = Type.sub.semi()) { store.haptics.play(Haptics.Kind.Light); store.act(Part.connected, "note", seat = model.page) } } } }
     }
 }
 

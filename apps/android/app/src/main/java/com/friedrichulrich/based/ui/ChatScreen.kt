@@ -178,7 +178,7 @@ fun ChatScreen(shell: Shell, name: String) {
                 }
                 // At the edge, where lines end: in the middle it lay on the words.
                 androidx.compose.animation.AnimatedVisibility(!near && turns.all.isNotEmpty(), Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 10.dp), fadeIn(), fadeOut()) {
-                    Box(Modifier.size(44.dp).floats().clickable { store.haptics.play(Haptics.Kind.Soft); scope.launch { toEnd(true) } }.semantics { contentDescription = "Scroll to latest"; testTag = "chat-latest" }, Alignment.Center) { SignView("arrow.down") }
+                    Box(Modifier.size(Finger).floats().clickable { store.haptics.play(Haptics.Kind.Soft); scope.launch { toEnd(true) } }.semantics { contentDescription = "Scroll to latest"; testTag = "chat-latest" }, Alignment.Center) { SignView("arrow.down") }
                 }
             }
             model?.field?.let { Composer(shell, it, speaker::stop) { follows = true; scope.launch { toEnd(true) } } }
@@ -237,7 +237,7 @@ private fun Asked(store: Store, model: TurnModel, use: (String) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.End) {
         model.about?.let { about ->
-            Row(Modifier.padding(start = 48.dp).press(label = "About $about") { store.haptics.play(Haptics.Kind.Soft); store.act(Part.chat, "about", model.id) }.heightIn(min = 36.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Row(Modifier.padding(start = 48.dp).press(label = "About $about") { store.haptics.play(Haptics.Kind.Soft); store.act(Part.chat, "about", model.id) }.heightIn(min = Finger), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 SignView("doc.text", size = 17.dp, color = palette.quiet); Words(about, style = Type.sub, color = palette.quiet, lines = 1)
             }
         }
@@ -274,7 +274,7 @@ private fun Quietly(content: @Composable () -> Unit) = CompositionLocalProvider(
 @Composable
 fun Unfold(open: Boolean, act: () -> Unit, modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     val turn by animateFloatAsState(if (open) 180f else 0f, label = "unfold")
-    Row(modifier.press(act = act).heightIn(min = 44.dp).semantics { stateDescription = if (open) "Expanded" else "Collapsed" }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Row(modifier.press(act = act).heightIn(min = Finger).semantics { stateDescription = if (open) "Expanded" else "Collapsed" }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         content()
         SignView("chevron.down", Modifier.rotate(turn), 14.dp, palette.quiet)
     }
@@ -364,7 +364,7 @@ private fun Steps(store: Store, turn: String, steps: List<TurnModel.Step>) {
                     step.count?.let { Words(it.toString(), style = Type.sub.digits(), color = quiet) }
                 }
                 if (more) Unfold(shown, { store.haptics.play(Haptics.Kind.Selection); open = if (shown) open - step.id else open + step.id }) { line() }
-                else Row(Modifier.heightIn(min = 44.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { line() }
+                else Row(Modifier.heightIn(min = Finger), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { line() }
                 val inside = Modifier.padding(start = 34.dp)
                 step.failed?.let { Words(it, inside, Type.sub, palette.danger, if (shown) Int.MAX_VALUE else 2) }
                 if (shown) {
@@ -388,7 +388,7 @@ internal fun folds(failed: String, large: Boolean) = failed.length > (if (large)
 /** A small capsule at the end of a row. */
 @Composable
 fun QuietButton(label: String, modifier: Modifier = Modifier, color: Color = palette.text, enabled: Boolean = true, act: () -> Unit) =
-    Box(modifier.press(enabled, act = act).alpha(if (enabled) 1f else 0.4f).heightIn(min = 44.dp), Alignment.Center) { Words(label, Modifier.background(palette.raised, CircleShape).padding(horizontal = 14.dp, vertical = 7.dp), Type.sub.semi(), color, 1) }
+    Box(modifier.press(enabled, act = act).alpha(if (enabled) 1f else 0.4f).heightIn(min = Finger), Alignment.Center) { Words(label, Modifier.background(palette.raised, CircleShape).padding(horizontal = 14.dp, vertical = 7.dp), Type.sub.semi(), color, 1) }
 
 // Field
 
@@ -432,13 +432,13 @@ private fun Composer(shell: Shell, field: ChatModel.Field, hush: () -> Unit, sen
                 SignButton("at", "Mention", size = 21.dp, enabled = field.write) { store.haptics.play(Haptics.Kind.Soft); line.insert("@", typed); focus.requestFocus() }
                 // The box takes the free room, so that a long name may use all of it.
                 Box(Modifier.weight(1f)) { field.model?.let { model ->
-                    Row(Modifier.press(label = "Model") { store.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); store.act(Part.chat, "model") }.heightIn(min = 44.dp).padding(horizontal = 4.dp).semantics { testTag = "chat-model" }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                    Row(Modifier.press(label = "Model") { store.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); store.act(Part.chat, "model") }.heightIn(min = Finger).padding(horizontal = 4.dp).semantics { testTag = "chat-model" }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                         field.logo?.let { SignView(it, size = 18.dp) }; Words(model, Modifier.weight(1f, false), Type.sub, palette.quiet, 1); SignView("chevron.down", size = 13.dp, color = palette.quiet)
                     }
                 } }
                 DictateButton(shell, dictation, line, field.write, hush, typed)
                 // While Based answers and nothing is written, it stops the answer.
-                if (field.running == true && line.empty) Box(Modifier.size(44.dp).press { if (!line.justSent()) { store.haptics.play(Haptics.Kind.Medium); store.act(Part.chat, "stop", seat = field.draft.id) } }.semantics { contentDescription = "Stop"; testTag = "chat-send" }, Alignment.Center) {
+                if (field.running == true && line.empty) Box(Modifier.size(Finger).press { if (!line.justSent()) { store.haptics.play(Haptics.Kind.Medium); store.act(Part.chat, "stop", seat = field.draft.id) } }.semantics { contentDescription = "Stop"; testTag = "chat-send" }, Alignment.Center) {
                     Box(Modifier.size(36.dp).background(palette.text, CircleShape), Alignment.Center) { SignView("stop.fill", size = 17.dp, color = palette.ground) }
                 } else Box(Modifier.semantics { testTag = "chat-send" }) {
                     SendButton(!line.empty && field.send && field.write, label = if (field.running == true) "Queue message" else "Send") {

@@ -2,7 +2,7 @@
 // ModelEngine. Portiert aus Swift `AnthropicProvider` / `AnthropicStream` (BasedBrain/AI/Anthropic.swift) – Request-
 // und Event-Format sind von dort übernommen, nicht geraten. Modelle trägt der Nutzer ein.
 import type { JSONValue } from "@based/core";
-import { AIError, type AIProvider, type AIResponse, type ChatMessage, type ProviderEvent, type StreamOptions, type ToolCall, type Usage } from "../messages.js";
+import { AIError, hasImages, type AIProvider, type AIResponse, type ChatMessage, type ProviderEvent, type StreamOptions, type ToolCall, type Usage } from "../messages.js";
 import { HTTPFailure, RetryPolicy, streamSSE, type FetchLike } from "../retry.js";
 import type { SSEEvent } from "../sse.js";
 
@@ -107,7 +107,7 @@ export class AnthropicProvider implements AIProvider {
     const { url, headers, body } = this.request(messages, opts);
     const onEvent = opts.onEvent ?? (() => undefined);
     return streamSSE({
-      fetch: this.fetch, url, headers, body: { ...body, stream: true }, policy: this.retry, signal: opts.signal,
+      fetch: this.fetch, url, headers, body: { ...body, stream: true }, policy: this.retry, signal: opts.signal, stay: hasImages(messages),
       makeState: () => new AnthropicStream(),
       handle: (state, e) => state.apply(e, onEvent),
       finish: state => state.response(),

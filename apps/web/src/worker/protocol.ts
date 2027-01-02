@@ -152,6 +152,8 @@ export type Command =
   | { op: "trashUntouched"; id: string }
   /** Zurückholen, was `trashUntouched` weggeräumt hat; hat inzwischen jemand etwas an der Seite getan, bleibt sie liegen. */
   | { op: "restoreUntouched"; id: string }
+  /** Die Seite aus „Turn into page“ geht mit ⌘Z und ⇧⌘Z des Boards mit (core `stepBoardPage`). */
+  | { op: "boardPage"; id: string; step: import("@based/core").BoardPageStep }
   | { op: "restore"; ids: string[] }
   /** `trashedOnly`: nur, was noch im Papierkorb liegt; ein anderes Gerät kann die Seite eben zurückgeholt haben. */
   | { op: "deleteForever"; ids: string[]; trashedOnly?: boolean }

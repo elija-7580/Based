@@ -109,7 +109,7 @@ private val Gap = 12.dp
 
 @Composable
 private fun LaneColumn(section: Section, width: Dp) =
-    Row(Modifier.width(width).heightIn(min = 44.dp).padding(horizontal = 12.dp).semantics(mergeDescendants = true) { heading() }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    Row(Modifier.width(width).heightIn(min = Finger).padding(horizontal = 12.dp).semantics(mergeDescendants = true) { heading() }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         section.state?.let { StateDisc(it, 15.dp) }
         Words(section.title ?: "", Modifier.weight(1f, false), Type.sub.semi(), lines = 1)
         Words((section.count ?: 0).toString(), style = Type.sub.digits(), color = palette.quiet)
