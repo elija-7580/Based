@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
 //
-// #850, Aufgabenlisten: `data-glide` steht genau dann an der Liste, wenn sich die Reihenfolge geändert hat. Die Bewegung
-// selbst ist CSS (apps/web/src/tasks/tasks.css) und wird im Browser geprüft (apps/web/e2e/task-motion.spec.ts).
+// Issue 850, Aufgabenlisten: Zeilen gleiten genau dann, wenn sich die Reihenfolge geändert hat, und beginnen dort, wo sie
+// gerade stehen. jsdom kennt `animate` nicht, hier steht ein Ersatz, der mitschreibt. Die Bewegung selbst wird im
+// Browser gemessen (apps/web/e2e/task-motion.spec.ts).
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +12,7 @@ import {
   createDatabase, deleteRows, MemoryPersistence, pv, setGroupBy, setValue, valueCase, WorkspaceStore, type DatabaseView as View, type PropertySchema,
 } from "@based/core";
 import { DatabaseView } from "./DatabaseView.js";
-import { GLIDE_HOLD_MS, sameOrder } from "./layouts/glide.js";
+import { FADE, GLIDE, sameOrder } from "./layouts/glide.js";
 
 const PROPS = [
   { id: "a", name: "Alpha", type: "text" }, { id: "n", name: "Number", type: "number" },
@@ -39,78 +40,99 @@ function make(type: string) {
 }
 type Made = ReturnType<typeof make>;
 
-let host: HTMLElement, root: Root, measured: { row: string | undefined; gliding: boolean }[];
+/** Eine angestoßene Bewegung. `progress` stellt der Test: 0 am Anfang, `null` nach dem Ende. */
+interface Move { row: string | undefined; from: Keyframe | undefined; options: unknown; progress: number | null; cancelled: boolean }
+
+let host: HTMLElement, root: Root, moves: Move[];
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  measured = [];
+  moves = [];
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
   vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1400);
   vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
   vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(1400);
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
-    if (this.matches(".dbui-vitem, .dbui-card-slot")) measured.push({ row: this.querySelector<HTMLElement>("[data-row-id]")?.dataset.rowId, gliding: !!this.closest("[data-glide]") });
-    return /scroll/.test(this.className) ? 600 : 32;
-  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return /scroll/.test(this.className) ? 600 : 32; });
   HTMLElement.prototype.scrollIntoView = () => undefined;
+  Element.prototype.animate = function (this: Element, frames, options) {
+    const move: Move = { row: rowOf(this), from: (frames as Keyframe[])[0], options, progress: 0, cancelled: false };
+    moves.push(move);
+    const cancel = () => { move.cancelled = true; move.progress = null; };
+    return { effect: { getComputedTiming: () => ({ progress: move.progress }) }, cancel } as unknown as Animation;
+  };
   host = document.createElement("main");
   document.body.append(host);
   root = createRoot(host);
 });
-afterEach(() => { flushSync(() => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+afterEach(() => {
+  flushSync(() => root.unmount());
+  host.remove();
+  Reflect.deleteProperty(Element.prototype, "animate");
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 const act = (f: () => void) => { flushSync(f); flushSync(() => undefined); };
 const show = (m: Made, noun: readonly [string, string] | undefined = TASKS) =>
   act(() => root.render(<DatabaseView store={m.store} databaseID={m.dbID} viewID={m.viewID} noun={noun} />));
-const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 const order = () => [...new Set([...host.querySelectorAll<HTMLElement>("[data-row-id]")].map((el) => el.dataset.rowId))];
-const gliding = () => !!host.querySelector("[data-glide]");
 const rank = (m: Made, row: string, n: number) => act(() => setValue(m.store, row, "n", pv("number", n)));
 
+const PLACE = ".dbui-vrow, .dbui-vitem, .dbui-card-slot";
+const rowOf = (el: Element) => (el.matches("[data-row-id]") ? el : el.querySelector("[data-row-id]"))?.getAttribute("data-row-id") ?? undefined;
+/** Wo der Virtualisierer jede Aufgabe hingestellt hat. */
+const tops = (): Record<string, number> => Object.fromEntries([...host.querySelectorAll<HTMLElement>(PLACE)]
+  .filter((el) => rowOf(el)).map((el) => [rowOf(el)!, Number.parseFloat(el.style.transform.replace("translateY(", ""))]));
+/** Die Bewegungen seit dem letzten Aufruf, je Aufgabe die erste Stelle. */
+const taken = () => Object.fromEntries(moves.splice(0).map((move) => [move.row, { from: move.from, options: move.options }]));
+const glideFrom = (top: number) => ({ from: { transform: `translateY(${top}px)`, offset: 0 }, options: GLIDE });
+const fadeIn = { from: { opacity: 0, offset: 0 }, options: FADE };
+
 describe.each(["table", "list", "board"])("Aufgaben als %s", (type) => {
-  it("nur eine neue Reihenfolge lässt die Zeilen gleiten, und nur kurz", () => {
+  it("nur eine neue Reihenfolge lässt die Zeilen gleiten", () => {
     const m = make(type);
     show(m);
     expect(order()).toEqual([m.a, m.b, m.c]);
-    expect(gliding()).toBe(false);
-
     act(() => setValue(m.store, m.a, "a", pv("text", "later")));
     rank(m, m.c, 4);
     expect(order()).toEqual([m.a, m.b, m.c]);
-    expect(gliding()).toBe(false);
+    // Auch das Nachmessen der Karten nach dem Öffnen (geschätzt höher als 32) bewegt nichts.
+    expect(moves).toEqual([]);
 
+    const before = tops();
     rank(m, m.a, 9);
     expect(order()).toEqual([m.b, m.c, m.a]);
-    expect(gliding()).toBe(true);
-    wait(GLIDE_HOLD_MS - 1);
-    expect(gliding()).toBe(true);
-    wait(1);
-    expect(gliding()).toBe(false);
-    expect(order()).toEqual([m.b, m.c, m.a]);
+    expect(moves).toHaveLength(3);
+    expect(taken()).toEqual({ [m.a]: glideFrom(before[m.a]!), [m.b]: glideFrom(before[m.b]!), [m.c]: glideFrom(before[m.c]!) });
   });
 
-  it("eine zweite Änderung mitten in der Bewegung bekommt ihre volle Zeit", () => {
+  it("eine zweite Änderung beginnt dort, wo die Zeilen gerade stehen", () => {
     const m = make(type);
     show(m);
+    const first = tops();
     rank(m, m.a, 9);
-    wait(GLIDE_HOLD_MS - 50);
+    const second = tops();
+    const running = moves.splice(0);
+    for (const move of running) move.progress = 0.25;
     rank(m, m.a, 0);
     expect(order()).toEqual([m.a, m.b, m.c]);
-    wait(GLIDE_HOLD_MS - 1);
-    expect(gliding()).toBe(true);
-    wait(1);
-    expect(gliding()).toBe(false);
+    expect(running.every((move) => move.cancelled)).toBe(true);
+    const seen = (id: string) => glideFrom(first[id]! + (second[id]! - first[id]!) * 0.25);
+    expect(taken()).toEqual({ [m.a]: seen(m.a), [m.b]: seen(m.b), [m.c]: seen(m.c) });
   });
 
-  it("Rückgängig bringt die Zeile an ihren Platz zurück", () => {
+  it("Rückgängig blendet die Zeile an ihrem Platz ein, die anderen machen ihr Platz", () => {
     const m = make(type);
     show(m);
+    const all = tops();
     act(() => { deleteRows(m.store, [m.b]); });
     expect(order()).toEqual([m.a, m.c]);
-    expect(gliding()).toBe(true);
-    wait(GLIDE_HOLD_MS);
+    for (const move of moves) move.progress = null;
+    expect(taken()).toEqual({ [m.c]: glideFrom(all[m.c]!) });
+
+    const closed = tops();
     act(() => { m.store.undo(); });
     expect(order()).toEqual([m.a, m.b, m.c]);
-    expect(gliding()).toBe(true);
+    expect(taken()).toEqual({ [m.b]: fadeIn, [m.c]: glideFrom(closed[m.c]!) });
+    expect(tops()).toEqual(all);
   });
 
   it("andere Datenbanken bleiben, wie sie sind", () => {
@@ -118,18 +140,28 @@ describe.each(["table", "list", "board"])("Aufgaben als %s", (type) => {
     show(m, ["page", "pages"]);
     rank(m, m.a, 9);
     expect(order()).toEqual([m.b, m.c, m.a]);
-    expect(gliding()).toBe(false);
+    expect(moves).toEqual([]);
+  });
+
+  it("mit „Bewegung reduzieren“ steht alles sofort richtig", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)", addEventListener() {}, removeEventListener() {} }));
+    const m = make(type);
+    show(m);
+    rank(m, m.a, 9);
+    expect(order()).toEqual([m.b, m.c, m.a]);
+    expect(moves).toEqual([]);
   });
 });
 
-it.each(["list", "board"])("%s: eine neue Zeile findet das Attribut schon vor, wenn sie gemessen wird", (type) => {
-  const m = make(type);
-  // Vor dem Öffnen gelöscht: Die Höhe einer schon gezeigten Zeile hätte der Virtualisierer sich gemerkt.
+it("Board: eine noch nie gemessene Karte stößt beim Messen keine zweite Bewegung an", () => {
+  const m = make("board");
+  // Vor dem Öffnen gelöscht: Die Höhe einer schon gezeigten Karte hätte der Virtualisierer sich gemerkt.
   deleteRows(m.store, [m.b]);
   show(m);
-  measured = [];
   act(() => { m.store.undo(); });
-  expect(measured.filter((x) => x.row === m.b)[0]).toEqual({ row: m.b, gliding: true });
+  const step = tops()[m.b]! - tops()[m.a]!;
+  expect(tops()[m.c]! - tops()[m.b]!, "C steht nach dem Messen dicht unter B").toBe(step);
+  expect(moves.map((move) => move.row).sort()).toEqual([m.b, m.c].sort());
 });
 
 it("Tabelle: die aktive Zelle bleibt an der Aufgabe, die den Platz wechselt", () => {
@@ -146,7 +178,7 @@ it("Tabelle: die aktive Zelle bleibt an der Aufgabe, die den Platz wechselt", ()
   expect(document.activeElement).toBe(grid);
 });
 
-it("Board: abgebrochenes Ziehen nimmt die Markierung der fremden Spalte weg und ändert nichts", () => {
+it("Board: abgebrochenes Ziehen nimmt die Markierung der fremden Spalte weg und ändert nichts", async () => {
   const m = make("board");
   show(m);
   const card = host.querySelector<HTMLElement>(`.dbui-card[data-row-id="${m.a}"]`)!;
@@ -159,13 +191,16 @@ it("Board: abgebrochenes Ziehen nimmt die Markierung der fremden Spalte weg und 
   };
   drag(card, "dragstart");
   drag(target, "dragover");
-  expect(target.classList.contains("drop")).toBe(true);
+  // `dragover` kommt laufend: React zeichnet danach erst in der nächsten Runde, `flushSync` zieht das nicht vor.
+  await vi.waitFor(() => expect(target.classList.contains("drop")).toBe(true));
   // Esc: kein `drop`, und nicht jeder Browser schickt vorher noch ein `dragleave`.
-  drag(card, "dragend");
-  expect(host.querySelector(".dbui-board-col.drop, .drop-before")).toBeNull();
+  await vi.waitFor(() => {
+    drag(card, "dragend");
+    expect(host.querySelector(".dbui-board-col.drop, .drop-before")).toBeNull();
+  });
   expect(order()).toEqual([m.a, m.b, m.c]);
   expect(valueCase(m.store.blocks.get(m.a)?.values?.s)?.[1]).toBe("o1");
-  expect(gliding()).toBe(false);
+  expect(moves).toEqual([]);
 });
 
 it("sameOrder vergleicht Zeilen, nicht Listen", () => {

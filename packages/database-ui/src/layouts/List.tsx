@@ -182,7 +182,8 @@ function Scrolled({ items, estimate, render, label, testID, container, keepLast,
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const getItemKey = useItemKeys(items, SIZE_KINDS.map((kind) => estimate({ kind } as FlatItem)).join());
-  const glide = useGlide(getItemKey);
+  const listRef = useRef<HTMLDivElement>(null);
+  useGlide(listRef, getItemKey);
   const virtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => scrollRef.current,
@@ -198,7 +199,7 @@ function Scrolled({ items, estimate, render, label, testID, container, keepLast,
   const name = useNameNew(scrollRef, (id) => { const i = indexOfRow(items, id); if (i >= 0) virtualizer.scrollToIndex(i); return i >= 0; }, onEditTitle);
   return (
     <div className="dbui-scroll" ref={scrollRef} data-testid={testID}>
-      <div className="dbui-vlist" role="list" aria-label={label} data-glide={glide} style={{ height: virtualizer.getTotalSize() }} onKeyDown={cardKeys} {...container}>
+      <div className="dbui-vlist" ref={listRef} role="list" aria-label={label} style={{ height: virtualizer.getTotalSize() }} onKeyDown={cardKeys} {...container}>
         {virtualizer.getVirtualItems().map((vi) => (
           <div key={vi.key} className="dbui-vitem" data-index={vi.index} ref={virtualizer.measureElement} style={{ transform: `translateY(${vi.start}px)` }}>
             {render(items[vi.index]!, (e, add) => name(e, add()))}

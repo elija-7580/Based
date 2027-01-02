@@ -14,6 +14,8 @@ interface Held { before: Tops; start: Tops; moves: Move[] }
 interface TaskMotion {
   /** Jede Bewegung einer Aufgabe seit dem letzten Leeren. */
   moves: Move[];
+  /** Gleitet oder blendet gerade eine Aufgabe? */
+  busy(): boolean;
   set(title: string, property: string, option: string): void;
   /** Ändern und die neuen Bewegungen bei `at` Millisekunden anhalten. */
   hold(title: string, property: string, option: string, at: number): Promise<Held>;
@@ -40,15 +42,17 @@ const install = (page: Page) => page.evaluate(async () => {
   const places = () => [...document.querySelectorAll<HTMLElement>(place)].filter((el) => titled(el));
   const tops = () => Object.fromEntries(places().map((el) => [titled(el)!, el.getBoundingClientRect().top]));
   const running = () => places().flatMap((el) => el.getAnimations().map((move) => ({ el, move })));
-  // Die Kurve steht je nach Browser an der ganzen Bewegung oder am ersten Bild, am anderen Ort dann „linear“.
+  // Übergang aus dem CSS oder Bewegung aus dem Skript: Was sich bewegt, steht an anderer Stelle, ebenso die Kurve.
   const read = (el: Element, move: Animation) => {
-    const effect = move.effect as KeyframeEffect;
-    const easing = [effect.getTiming().easing, effect.getKeyframes()[0]?.easing].find((e) => e && e !== "linear") ?? "linear";
-    return { title: titled(el)!, property: (move as CSSTransition).transitionProperty, duration: Number(effect.getTiming().duration), easing: easing.replace(/\s/g, "") };
+    const effect = move.effect as KeyframeEffect, first = effect.getKeyframes()[0];
+    const property = move instanceof CSSTransition ? move.transitionProperty : ["transform", "opacity"].find((name) => first && name in first) ?? "";
+    const easing = [effect.getTiming().easing, first?.easing].find((e) => e && e !== "linear") ?? "linear";
+    return { title: titled(el)!, property, duration: Number(effect.getTiming().duration), easing: easing.replace(/\s/g, "") };
   };
 
   const motion: TaskMotion = {
     moves: [],
+    busy: () => running().length > 0,
     set(title, property, option) {
       const row = [...store.blocks.values()].find((b) => b.text === title)!;
       const prop = properties.find((p) => p.name === property)!;
@@ -71,6 +75,12 @@ const install = (page: Page) => page.evaluate(async () => {
       for (const { move } of fresh) move.currentTime = at;
       return { before, start, moves };
     },
+  };
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: Element, ...how: Parameters<Element["animate"]>) {
+    const move = animate.apply(this, how);
+    if (this.matches(place) && titled(this)) motion.moves.push(read(this, move));
+    return move;
   };
   document.addEventListener("transitionrun", (e) => {
     const el = e.target as Element;
@@ -105,7 +115,7 @@ async function open(page: Page, rows: string, prepare?: () => Promise<void>) {
   return tracker;
 }
 
-const settled = (page: Page) => expect(page.locator(".tasks-screen [data-glide]")).toHaveCount(0);
+const settled = (page: Page) => expect.poll(() => page.evaluate(() => (window as unknown as { __taskMotion: TaskMotion }).__taskMotion.busy())).toBe(false);
 
 /** Zelle einer Aufgabe in der Spalte mit diesem Namen. */
 async function cell(tracker: Locator, title: string, column: string) {

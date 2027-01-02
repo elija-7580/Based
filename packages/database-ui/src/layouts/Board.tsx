@@ -90,7 +90,8 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, onSorted, lane, t
   const hiddenCards = group.rows.length - rows.length;
   // Feste Funktion je Kartenliste: mit einer neuen je Rendern legt der Virtualisierer die Maße aller Karten neu an.
   const getItemKey = useCallback((i: number) => rows[i]?.id ?? i, [rows]);
-  const glide = useGlide(rows, sameOrder);
+  const cardsRef = useRef<HTMLDivElement>(null);
+  useGlide(cardsRef, rows, sameOrder);
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
@@ -171,7 +172,7 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, onSorted, lane, t
             ))}
           </div>
         ) : (
-        <div className="dbui-board-inner" data-glide={glide} style={{ height: virtualizer.getTotalSize() }}>
+        <div className="dbui-board-inner" ref={cardsRef} style={{ height: virtualizer.getTotalSize() }}>
           {virtualizer.getVirtualItems().map((vi) => {
             const row = rows[vi.index]!;
             return (

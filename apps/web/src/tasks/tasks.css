@@ -101,15 +101,4 @@
 .task-coding-line > *{flex:none}
 .task-coding-line > .task-coding-folder{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-/* Virtual rows keep their key while sorting. Only their position changes, never the active cell.
-   `data-glide` is only there right after the order changed: opening, scrolling and measuring place rows at once.
-   Rows that come back (undo) or change their group are new elements, so they fade in at their place. */
-@media (prefers-reduced-motion: no-preference) {
-  .tasks-screen [data-glide] > :is(.dbui-vrow, .dbui-vitem, .dbui-card-slot) {
-    transition: transform var(--duration) var(--ease-out), opacity var(--duration-fast) var(--ease-out);
-  }
-  @starting-style {
-    .tasks-screen [data-glide] > :is(.dbui-vrow, .dbui-vitem, .dbui-card-slot) { opacity: 0; }
-  }
-}
 .issues .runs-col-head > .t-meta { font-variant-numeric: tabular-nums; min-inline-size: 3ch; text-align: end; }
