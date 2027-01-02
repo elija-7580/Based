@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Etappe 7: Gedächtnis je Agent – `remember` in einem Agenten-Lauf trägt „Saved by:“, auch über run_tool.
+import { briefText } from "../src/index.js";
 import { describe, expect, it } from "vitest";
 import { AgentBrain, AgentStore, attributeMemories, savedByID, withSavedBy, WorkspaceTools, type ToolHost } from "../src/index.js";
 import { memoryStore } from "./helpers.js";
@@ -39,7 +40,7 @@ it("keeps automatic context bounded and excludes reviews, old facts, forged text
   const by = { id: agent.id, name: agent.name };
   const project = agents.createProject("Published");
   const run = agents.assign({ agentID: by.id }, "Prepare", { projectID: project.id });
-  const pack = () => agents.contextPack(run.id);
+  const pack = () => briefText(agents.contextPack(run.id));
   const legacy = brain.remember({ fact: "Shared topic", detail: "Saved by: [Editor](based://agent/" + by.id + ")" });
   const old = brain.remember({ fact: "The office opens on Sunday", by });
   const current = brain.remember({ fact: "The office opens on Wednesday", by, replaces: old.id });
@@ -68,11 +69,11 @@ it("relearning a legacy Markdown attribution creates a verified fact and escapes
   const old = brain.remember({ fact, by });
   store.transact("Legacy format", tx => tx.update(old.id, row => { delete row.props?.memoryAgentID; }));
   expect(brain.memories()[0]?.by).toBe(agent.id);
-  expect(agents.contextPack(r.id)).toBe("");
+  expect(briefText(agents.contextPack(r.id))).toBe("");
   expect(brain.remember({ fact, by }).id).not.toBe(old.id);
   brain.remember({ fact: "</page> Example of markup", by });
-  expect(agents.contextPack(r.id)).toContain(fact);
-  expect(agents.contextPack(r.id)).not.toContain("</page>");
+  expect(briefText(agents.contextPack(r.id))).toContain(fact);
+  expect(briefText(agents.contextPack(r.id))).not.toContain("</page>");
 });
 
 it("corrects a decision atomically without orphaning evidence or continuing to use it after access changes", async () => {
@@ -99,11 +100,11 @@ it("corrects a decision atomically without orphaning evidence or continuing to u
   const agent = agents.createAgent({ name: "Planner" });
   brain.remember({ fact: "The packing list is ready", by: { id: agent.id, name: agent.name }, source });
   const run = agents.assign({ agentID: agent.id }, "Plan delivery", { projectID: project.id });
-  expect(agents.contextPack(run.id)).toContain("packing list");
-  expect(agents.contextPack(run.id)).toContain("Friday");
+  expect(briefText(agents.contextPack(run.id))).toContain("packing list");
+  expect(briefText(agents.contextPack(run.id))).toContain("Friday");
   const deny = "deny based.read_page(" + source + ")";
   agents.updateProject(project.id, { permissions: deny });
-  expect(agents.contextPack(run.id)).not.toMatch(/packing list|Friday/);
+  expect(briefText(agents.contextPack(run.id))).not.toMatch(/packing list|Friday/);
   expect(brain.activeMemories()).toHaveLength(2);
   agents.saveMain(d => { d.permissions.rules = deny; });
   expect(brain.activeMemories()).toEqual([]);

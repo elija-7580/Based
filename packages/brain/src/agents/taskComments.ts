@@ -6,6 +6,7 @@
 // Agenten oder Squad mit @Name, bekommt der einen Lauf für die Aufgabe (`taskRowID`, Zuständiger `comment:<wert>`);
 // ist der fertig, antwortet er als Kommentar (Kennung aus der des Laufs abgeleitet, also auch mit zwei Geräten einmal).
 // Der Verlauf mischt Kommentare und Läufe der Aufgabe nach Zeit.
+import { fixed, from } from "./brief.js";
 import { makeRecordID, type WorkspaceStore } from "@based/core";
 import { getRecord, isPreparation, isRunFinished, listRecords, MAIN_AGENT_ID, PREPARE_ASSIGNEE, putRecord, removeRecord, toMs, updateRecord, type Rec, type RunData, type RunStatus } from "./records.js";
 import type { AgentStore, Assignee } from "./store.js";
@@ -82,7 +83,7 @@ export function addTaskComment(agents: AgentStore, rowID: string, body: string, 
   const runs: Rec<RunData>[] = [];
   const who = opts.mentions === false ? [] : mentions(text, agents);
   if (who.length) {
-    const brief = `${taskRowBrief(store, row, db)}\n\nA comment on this task mentions you:\n\n${text}\n\nAnswer the comment. Your reply is posted as a comment on the task.`;
+    const brief = fixed`${taskRowBrief(store, row, db)}\n\nA comment on this task mentions you:\n\n${from(id, text)}\n\nAnswer the comment. Your reply is posted as a comment on the task.`;
     for (const m of who) {
       // Gemeinsamer Befehl (taskAssignment.ts); jede Erwähnung ist eine eigene Bitte, also nie „duplicate“.
       const r = assignTask(store, agents, { type: "assignTask", rowID, assignee: m.value, source: { kind: "comment" }, brief: () => brief });

@@ -5,6 +5,7 @@
 // Einstellungen. `sync` gleicht den Eingang mit dem Workspace ab (neue Anlässe anlegen, Vergangenes von selbst
 // erledigen, Altes nach 30 Tagen entfernen) – jede App und der Server dürfen das beliebig oft tun: derselbe Anlass
 // hat dieselbe ID, nichts entsteht doppelt. Jede Methode schreibt in höchstens einer Transaktion, ohne Undo-Schritt.
+import { constant, from } from "../agents/brief.js";
 import type { WorkspaceStore } from "@based/core";
 import { derivedID, isGeneratedVoiceTitle, isTrashed, makeRecordID, plainText } from "@based/core";
 import { PAGE_COMMENT_TYPE, type PageCommentData } from "../agents/pageComments.js";
@@ -400,7 +401,7 @@ export class InboxStore {
     const s = this.suggestion(id);
     if (s.data.kind !== "prompt" || !s.data.prompt) throw new Error("This suggestion has nothing to run.");
     if (s.data.status === "running") return s;
-    const run = this.agents.assign({ agentID: MAIN_AGENT_ID }, s.data.prompt);
+    const run = this.agents.assign({ agentID: MAIN_AGENT_ID }, from(id, s.data.prompt));
     return this.setSuggestion(id, (d) => { d.status = "running"; d.runID = run.id; delete d.report; });
   }
 
@@ -464,7 +465,7 @@ export class InboxStore {
    */
   requestRefresh(): Rec<RunData> {
     if (this.refreshWaitMs() > 0) throw new Error("Suggestions can be refreshed once an hour.");
-    const run = this.agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "Refresh suggestions", instructions: SUGGESTION_BRIEF, purpose: "suggestions" });
+    const run = this.agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "Refresh suggestions", instructions: constant(SUGGESTION_BRIEF), purpose: "suggestions" });
     const at = fromMs(this.nowMs());
     this.savePrefs((d) => { d.refreshedAt = at; d.refreshRunID = run.id; });
     return run;

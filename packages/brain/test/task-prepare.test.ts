@@ -3,7 +3,7 @@
 // „Prepare it“ der Checkliste (#624): ein eigener Auftrag an den Main Agent, der die Aufgabe nicht verändert.
 import { addProperty, addRow, agentPerson, createTaskTracker, MemoryPersistence, plainText, pv, setValue, valueCase, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { AgentStore, fromMs, isRunFinished, MAIN_AGENT_ID, TaskRowAgents, taskActivity, taskResultBlockID } from "../src/index.js";
+import { AgentStore, fixed, fromMs, isRunFinished, MAIN_AGENT_ID, TaskRowAgents, taskActivity, taskResultBlockID } from "../src/index.js";
 import { assignTask } from "../src/agents/taskAssignment.js";
 import { prepareTask, taskDraft } from "../src/agents/prepareTask.js";
 
@@ -52,8 +52,8 @@ describe("prepareTask: kein Feld der Aufgabe ändert sich", () => {
   it("Main Agent in Assignee und Reviewer: beide Felder bleiben, auch wenn ein fertiger Auftrag da ist", async () => {
     const s = setup();
     const reviewer = addProperty(s.store, s.tracker.databaseID, "Reviewer", "person");
-    setValue(s.store, s.row, reviewer, pv("person", [MAIN]));
-    setValue(s.store, s.row, s.tracker.properties.assignee!, pv("person", [MAIN]));
+    setValue(s.store, s.row, reviewer!, pv("person", [MAIN]));
+    setValue(s.store, s.row, s.tracker.properties.assignee, pv("person", [MAIN]));
     await new Promise((r) => setTimeout(r, 0));
     await s.end(s.runs()[0]!.id, "done", "Finished work.");
     const before = s.values();
@@ -84,7 +84,7 @@ describe("prepareTask: höchstens ein Auftrag je Aufgabe", () => {
   it("läuft schon ein anderer Agent oder ein regulärer Auftrag, entsteht kein zweiter", () => {
     const s = setup();
     const ada = s.agents.createAgent({ name: "Ada" });
-    const other = assignTask(s.store, s.agents, { type: "assignTask", rowID: s.row, assignee: agentPerson(ada.id), source: { kind: "field" }, brief: () => "Do it." });
+    const other = assignTask(s.store, s.agents, { type: "assignTask", rowID: s.row, assignee: agentPerson(ada.id), source: { kind: "field" }, brief: () => fixed`Do it.` });
     if (other.status !== "assigned") throw new Error(other.status);
     expect(prepareTask(s.store, s.agents, s.row)).toMatchObject({ status: "duplicate", run: { id: other.run.id } });
     expect(s.runs()).toHaveLength(1);
@@ -105,7 +105,7 @@ describe("prepareTask: höchstens ein Auftrag je Aufgabe", () => {
 
   it("nach dem Abbrechen beginnt eine neue Vorbereitung, nie der reguläre Auftrag", () => {
     const s = setup();
-    const regular = assignTask(s.store, s.agents, { type: "assignTask", rowID: s.row, assignee: MAIN, source: { kind: "field" }, brief: () => "Do the work." });
+    const regular = assignTask(s.store, s.agents, { type: "assignTask", rowID: s.row, assignee: MAIN, source: { kind: "field" }, brief: () => fixed`Do the work.` });
     if (regular.status !== "assigned") throw new Error(regular.status);
     s.agents.stopRun(regular.run.id);
     const first = start(s);
@@ -131,7 +131,7 @@ describe("prepareTask: neben dem regulären Auftrag", () => {
   it("eine offene Vorbereitung hält den fertigen regulären Auftrag nicht in Arbeit", async () => {
     const s = setup();
     start(s);
-    setValue(s.store, s.row, s.tracker.properties.assignee!, pv("person", [MAIN]));
+    setValue(s.store, s.row, s.tracker.properties.assignee, pv("person", [MAIN]));
     await new Promise((r) => setTimeout(r, 0));
     const regular = s.runs().find((r) => r.data.assignee === MAIN)!;
     await s.end(regular.id, "done", "All done.");

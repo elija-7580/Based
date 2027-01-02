@@ -16,6 +16,7 @@
 // Ohne Gedächtnis: ob eine Zuweisung doppelt ist, sagen allein die gespeicherten Läufe. Deshalb gilt nach einem
 // Neustart (frischer Store, frische TaskRowAgents) dasselbe wie davor. Kein neues Feld, kein neuer Record-Typ
 // (docs/data-format.md). Bewusst nicht in index.ts: die öffentlichen Exporte von @based/brain bleiben, wie sie sind.
+import { briefText, trimmed, type Brief } from "./brief.js";
 import { derivedID, parseKey, personRef, plainText, type Block, type Database, type StoreChange, type WorkspaceStore } from "@based/core";
 import { taskGrant } from "./writeScope.js";
 import { AGENT_TYPE, getRecord, RUN_TYPE, SQUAD_TYPE, type SquadData, isRunFinished, MAIN_AGENT_ID, PREPARE_ASSIGNEE, type Rec, type RunData } from "./records.js";
@@ -59,7 +60,7 @@ export interface AssignTaskCommand {
   assignee: string;
   source: TaskAssignmentSource;
   /** Der Auftrag an den Agenten; wird nur gebaut, wenn wirklich ein Lauf entsteht. */
-  brief: (task: { row: Block; db: Database }) => string;
+  brief: (task: { row: Block; db: Database }) => Brief;
   orderSource?: { blocks: string[] } | { suffix: number };
   /** Agenten-Projekt, zu dem der Lauf zählt (Codex-Review F23: Kennung statt Name im Text). */
   projectID?: string;
@@ -207,8 +208,8 @@ export function assignTask(store: WorkspaceStore, agents: AgentStore, cmd: Assig
   const space = cmd.source.kind === "field" ? "task-assignment" : cmd.source.kind === "prepare" ? "task-prepare" : undefined;
   const before = space ? lookup.runsOf(cmd.rowID).find((r) => r.data.assignee === value) : undefined;
   const id = space ? derivedID(space, cmd.rowID, value, ...(before ? [before.id] : [])) : undefined;
-  const brief = cmd.brief({ row, db }).trim();
-  const orderSource = cmd.orderSource && "suffix" in cmd.orderSource ? { start: brief.length - cmd.orderSource.suffix } : cmd.orderSource;
+  const brief = trimmed(cmd.brief({ row, db }));
+  const orderSource = cmd.orderSource && "suffix" in cmd.orderSource ? { start: briefText(brief).length - cmd.orderSource.suffix } : cmd.orderSource;
   const run = agents.assign(who.to, brief, {
     ...(cmd.deviceID !== undefined ? { deviceID: cmd.deviceID } : {}),
     ...(cmd.selection ? { selection: cmd.selection } : {}),

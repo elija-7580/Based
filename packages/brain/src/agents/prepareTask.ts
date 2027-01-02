@@ -6,12 +6,13 @@
 // kein anderes Gerät und kein Server einen regulären Auftrag ableiten.
 import { agentPerson, isTrashed, type WorkspaceStore } from "@based/core";
 import { dueState, type DueState } from "../home/due.js";
+import { fixed } from "./brief.js";
 import { isPreparation, MAIN_AGENT_ID } from "./records.js";
 import type { AgentStore } from "./store.js";
 import { assignTask, type AssignTaskResult } from "./taskAssignment.js";
 import { taskOutputID, taskRowBrief } from "./taskRows.js";
 
-const PREPARE = "Only prepare this task, do not carry it out. Collect what this workspace already says about it, list the open questions, say plainly what you could not find, and write a short first draft the person can finish. Do not contact anyone and do not mark the task as done. Answer with the draft: Based adds your answer to the task.";
+const PREPARE = fixed`Only prepare this task, do not carry it out. Collect what this workspace already says about it, list the open questions, say plainly what you could not find, and write a short first draft the person can finish. Do not contact anyone and do not mark the task as done. Answer with the draft: Based adds your answer to the task.`;
 
 /** Einen Entwurf anfordern. `duplicate`: An der Aufgabe arbeitet schon jemand; dann entsteht kein zweiter Lauf. */
 export function prepareTask(store: WorkspaceStore, agents: AgentStore, rowID: string): AssignTaskResult {
