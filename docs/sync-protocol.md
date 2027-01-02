@@ -69,8 +69,9 @@ applies in both directions:
   those and counts without `had`, as before.
 - **Deleted here, edited there, brought back** (2 Jan 2027): a deletion still wins over an edit it didn't know about, and
   the server then has neither. The client that deleted keeps that edit for 24 hours (`meta sync.deleted.<id>`, see
-  `docs/data-format.md`). For this it pulls before it pushes a deletion, as it does for a waiting edit. When the record
-  comes back, by undo here or from another device, the edit is merged into it like any other edit of two devices. The
+  `docs/data-format.md`). For this it pulls before it pushes a deletion, as it does for a waiting edit, but not when the
+  record may never have reached the server: a device that connects for the first time would otherwise load the whole
+  workspace before it shows a page. When the record comes back, by undo here or from another device, the edit is merged into it like any other edit of two devices. The
   merged version gets a stamp just above the restored one, not a fresh one, so a later deletion by another device still
   counts. Nothing is sent before the record is back. It works for blocks, rows, databases and, with property records,
   columns; in the older format columns live in the database record. Older clients keep nothing and restore what they had.

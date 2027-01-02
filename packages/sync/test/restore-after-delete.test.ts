@@ -312,6 +312,28 @@ describe.each([
     for (const d of [a, b]) expect(d.persistence.metaKeys(DELETED)).toEqual([]);
   });
 
+  it("gelöscht, was nie beim Server war: Beim ersten Verbinden liest niemand vor dem Push erst den ganzen Workspace", async () => {
+    const { server } = await setup();
+    const { store, persistence } = openWorkspace(openNodeDatabase(), { node: "CCCCCCCC", propertyRecords });
+    store.clock.wallClock = () => (clock += 1);
+    store.transact("Start", (tx) => { for (const id of ["start", "hint"]) tx.put({ kind: "block", data: { id, type: "text", parent: "w", sk: id, text: id, createdAt: 0, updatedAt: 0 } } as WireRecord); });
+    const asked: string[] = [];
+    const sync = new SyncClient(store, persistence, {
+      baseURL: "https://based.test/", token: server.token, pageSize: 1,
+      // Mit dem ersten Server weicht die unberührte Startseite
+      beforePush: async () => { store.transact("Clear", (tx) => { for (const id of ["start", "hint"]) tx.remove(keyOf("block", id)); }, { undoable: false }); },
+      fetch: async (input, init) => {
+        asked.push(new URL(String(input)).pathname.split("/").at(-1)!);
+        return server.fetch(input, init);
+      },
+    });
+    await sync.syncOnce();
+    expect(persistence.metaKeys(DELETED).length).toBeGreaterThan(0);
+    expect(asked.indexOf("push")).toBeGreaterThan(-1);
+    expect(asked.slice(0, asked.indexOf("push"))).not.toContain("pull");
+    expect(cells({ store }, [...server.store.blocks.values()].find((b) => b.values)!.id)).toEqual({ C: 1 });
+  });
+
   it("ein anderer Server weiß von alldem nichts: Das Gemerkte ist weg", async () => {
     const { a, row } = await setup();
     remove(a, row);

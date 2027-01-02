@@ -6,7 +6,7 @@
 // Darum merkt sich die Datei eine Zeit lang, was zu einem gelöschten Record gehört (docs/data-format.md, „Gelöschte
 // Records“). Nichts davon geht an den Server.
 import type { WireRecord } from "@based/core";
-import { decodeBaseRecord, decodeBaseList, encodeBaseList, type BlockBase } from "./bases.js";
+import { decodeBaseRecord, decodeBaseList, encodeBaseList, needsProof, type BlockBase } from "./bases.js";
 import { setMeta } from "./migrations.js";
 import { asText, first, type SqlDatabase } from "./sql.js";
 
@@ -75,6 +75,15 @@ export class DeletedRecords {
   get(id: string): DeletedRecord | undefined {
     if (!this.load().has(id)) return undefined;
     return decode(id, asText(first(this.db, "SELECT value FROM meta WHERE key = ?", [DELETED_PREFIX + id])?.value));
+  }
+
+  /**
+   * Kann ein anderes Gerät ihn geändert haben? Bei einem Stand, der vielleicht nie hinausging (`needsProof`), ist nichts
+   * zu erwarten: Sonst läse das erste Verbinden den ganzen Workspace, nur weil die unberührte Startseite weicht.
+   */
+  knownElsewhere(id: string): boolean {
+    const d = this.get(id);
+    return d !== undefined && (d.lost !== undefined || !d.bases.every(needsProof));
   }
 
   put(id: string, value: DeletedRecord | undefined): void {

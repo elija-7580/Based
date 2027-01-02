@@ -818,12 +818,12 @@ export class SqlitePersistence implements Persistence {
   /** Records (`baseID`) mit Ausgangsstand, deren Änderung oder Löschung noch hinter dem Push-Cursor wartet. */
   waitingEdits(pushed: number): string[] {
     return this.guard("read bases", () => {
-      const ids = this.basedIDs, gone = this.deleted.ids;
-      if (ids.size === 0 && gone.size === 0) return [];
+      const ids = this.basedIDs;
+      if (ids.size === 0 && this.deleted.ids.size === 0) return [];
       // NOT INDEXED: hinter dem Cursor lesen. Sonst nimmt SQLite den Index über `kind` und geht bei jedem Push alle Blöcke durch.
       return this.db.all("SELECT kind, id FROM changes NOT INDEXED WHERE seq > ? AND local = 1", [pushed]).flatMap((r) => {
         const id = baseID(asText(r.kind) ?? "", asText(r.id) ?? "");
-        return id !== undefined && (ids.has(id) || gone.has(id)) ? [id] : [];
+        return id !== undefined && (ids.has(id) || this.deleted.knownElsewhere(id)) ? [id] : [];
       });
     });
   }
