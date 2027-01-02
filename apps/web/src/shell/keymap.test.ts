@@ -80,9 +80,9 @@ describe("Tastatur-Register", () => {
     expect(scopeOf(el("nav.sidebar"))).toBe("sidebar");
     expect(scopeOf(el("[data-editable-id]", "[data-testid=block-editor]"))).toBe("editor");
     expect(scopeOf(el("[data-testid=block-editor]"))).toBe("blocks");
-    expect(scopeOf(el("[role=grid]", "[data-testid=block-editor]"))).toBe("database");
+    expect(scopeOf(el("[role$=grid]", "[data-testid=block-editor]"))).toBe("database");
     expect(scopeOf(el(".bx2-cell", "[data-testid=block-editor]"))).toBe("table");
-    expect(scopeOf(el("[role=menu]", "[role=grid]"))).toBe("menu");
+    expect(scopeOf(el("[role=menu]", "[role$=grid]"))).toBe("menu");
     // Codex-Review F24: die Fläche des Graphen hat eigene Tasten in Übersicht und Kurzanzeige
     expect(scopeOf(el("[data-testid=graph-canvas]"))).toBe("graph");
     expect(hudFor("graph", { ai: false })[0]!.entries.map((e) => e.id)).toContain("graph.fit");
@@ -140,7 +140,7 @@ describe("Audit A-R4: Anzeige und Suche passen zur Stelle", () => {
   const at = (...sel: string[]) => ({ closest: (s: string) => (sel.some((x) => s.split(", ").includes(x)) ? {} : null) });
 
   it("A07: Balken im Kalender und in der Zeitleiste zeigen Öffnen, Menü und Datumstasten, keine Tabellenbefehle", () => {
-    const scope = scopeOf(at(".dbui-tl-bar", "[role=grid]", "[data-row-id]"));
+    const scope = scopeOf(at(".dbui-tl-bar", "[role$=grid]", "[data-row-id]"));
     expect(scope).toBe("dates");
     const ids = hudFor(scope, { ai: true })[0]!.entries.map((e) => e.id);
     expect(ids).toContain("dates.open");

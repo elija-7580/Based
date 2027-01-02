@@ -2353,6 +2353,7 @@ function BoardBlock({ block: b }: { block: Block }) {
           ) : null}
         </span>
         <span className="bx2-board-title"><BasedButton label={title || "Untitled"} variant="ghost" ariaLabel={`Open ${title || "Untitled"}`} onClick={() => props.onOpenPage?.(b.id)} /></span>
+        <span className="bx2-board-actions">
         {editable ? (
           <span className="bx2-board-tools">
             {entered ? <BasedButton label="Done" variant="ghost" onClick={() => setEntered(false)} /> : null}
@@ -2360,6 +2361,8 @@ function BoardBlock({ block: b }: { block: Block }) {
               icon={<MenuIcon name={locked ? "lock" : "unlock"} />} onClick={toggleLock} />
           </span>
         ) : null}
+        {props.onOpenPage ? <span className="bx2-board-open"><BasedButton label="Open as board" variant="ghost" onClick={() => props.onOpenPage?.(b.id)} /></span> : null}
+        </span>
       </div>
       <div className="bx2-board-frame">
         <div className="bx2-board-body" {...(frozen ? { inert: true } : {})}>{props.renderBoard?.({ blockID: b.id, pageID: b.id, embed })}</div>

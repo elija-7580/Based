@@ -37,7 +37,7 @@ function InlineHints({ ai, commands }: Props) {
     if (!host || host.closest("[contenteditable=true]") || !host.getClientRects().length) return;
     // Ein Knopf, der seine Taste selbst nennt (`keys`), zeigt schon eine Kappe
     if (host.querySelector(".based-button-keys")) return;
-    const row = id.startsWith("list.") || target.matches(".bx2-block, [data-editable-id], [role=gridcell], [role=treeitem], #home-ask, [data-testid=block-editor], [role=grid]");
+    const row = id.startsWith("list.") || target.matches(".bx2-block, [data-editable-id], [role=gridcell], [role=treeitem], #home-ask, [data-testid=block-editor], [role$=grid]");
     results.push(createPortal(<span className="command-hint" data-key-target={id} data-row={row || undefined} aria-hidden="true">
       <BasedKeys keys={keys} />
     </span>, host, String(results.length)));
@@ -116,7 +116,7 @@ function InlineHints({ ai, commands }: Props) {
   if (focus?.matches("[data-editable-id]")) add(focus, "editor.slash");
   else if (scope === "blocks") add(focus?.querySelector(".bx2-block[data-selected]") ?? focus, "blocks.edit");
   else if (scope === "sidebar" && focus?.matches("[role=treeitem]")) add(focus, "sidebar.menu");
-  else if (scope === "database" && focus?.matches("[role=grid], [role=gridcell]")) {
+  else if (scope === "database" && focus?.matches("[role$=grid], [role=gridcell]")) {
     const selected = focus.getAttribute("aria-activedescendant");
     add((selected && document.getElementById(selected)) || focus.querySelector('[role=gridcell][aria-selected=true]') || focus, "db.edit");
   }
