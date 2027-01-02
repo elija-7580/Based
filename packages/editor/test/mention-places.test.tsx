@@ -159,19 +159,24 @@ describe.each([["@tom"], ["[[Plan"], ["/divider"]])("Eingabehilfe bei offenem Me
 });
 
 describe("frühes Enter oder Tab, und die Suche findet nichts", () => {
-  const place = () => document.activeElement!.getAttribute("data-cell") ?? "below";
+  /** Die Zelle unter der Schreibmarke; „below“ ist nur der Block direkt unter der Tabelle. */
+  const place = (m: ReturnType<typeof make>) => {
+    const el = document.activeElement!, id = el.getAttribute("data-editable-id");
+    const page = m.store.children("b:" + m.page);
+    return el.getAttribute("data-cell") ?? (id && page.indexOf(id) === page.indexOf(m.table) + 1 ? "below" : `woanders: ${id ?? el.tagName}`);
+  };
 
   it.each([["Enter", "below"], ["Tab", "2:0"]])("in Zelle: %s geht danach weiter wie ohne Menü", async (key, to) => {
     const plain = make("Zelle");
     press(plain.field, key);
-    expect(place()).toBe(to);
+    expect(place(plain)).toBe(to);
     act(() => root.render(null));
     const m = make("Zelle", ["remind qqq"]);
     typeIn(m.field, " @remind qqq");
     press(m.field, key);
-    expect(place()).toBe("1:1");
+    expect(place(m)).toBe("1:1");
     await m.release("remind qqq");
-    expect(place()).toBe(to);
+    expect(place(m)).toBe(to);
     expect(m.text()).toBe("See @remind qqq");
   });
 
@@ -222,5 +227,156 @@ describe("frühes Enter oder Tab, und die Suche findet nichts", () => {
     atEnd(cellAt("0:0"));
     await left.release("remind qqq");
     expect(document.activeElement).toBe(cellAt("0:0"));
+  });
+
+  // Alles, was die Hand seitdem getan hat, lässt die aufgeschobene Taste verfallen; die Schreibmarke gilt, wie sie im DOM steht.
+  const elsewhere: readonly (readonly [string, (m: ReturnType<typeof make>) => void])[] = [
+    ["Fensterwechsel", () => { act(() => { window.dispatchEvent(new Event("blur")); }); act(() => { window.dispatchEvent(new Event("focus")); }); }],
+    ["Eingabehilfe", (m) => act(() => { m.field.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true })); })],
+    ["Klick an dieselbe Stelle", (m) => act(() => { m.field.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); })],
+    ["Schreibmarke versetzt, ohne selectionchange", (m) => document.getSelection()!.collapse(m.field.firstChild, 1)],
+  ];
+  it.each(elsewhere.flatMap(([name, meanwhile]) => (["Enter", "Tab"] as const).map((key) => [name, key, meanwhile] as const)))("in Zelle: %s, dann verfällt %s", async (_, key, meanwhile) => {
+    const m = make("Zelle", ["remind qqq"]);
+    typeIn(m.field, " @remind qqq");
+    press(m.field, key);
+    meanwhile(m);
+    await m.release("remind qqq");
+    expect(place(m)).toBe("1:1");
+    expect(m.text()).toBe("See @remind qqq");
+  });
+  it.each(elsewhere.flatMap(([name, meanwhile]) => [false, true].map((shiftKey) => [name, shiftKey ? "⇧Enter" : "Enter", meanwhile, shiftKey] as const)))("im Text: %s, dann verfällt %s", async (_, _key, meanwhile, shiftKey) => {
+    const m = make("Text", ["remind qqq"]);
+    typeIn(m.field, " @remind qqq");
+    press(m.field, "Enter", { shiftKey });
+    meanwhile(m);
+    await m.release("remind qqq");
+    expect(m.text()).toBe("See @remind qqq");
+    expect(m.store.children("b:" + m.page)).toHaveLength(3);
+  });
+
+  it.each([["todo", "checked"], ["toggle", "isOpen"]] as const)("im Text: ⌘Enter schaltet danach %s um, statt zu teilen", async (type, prop) => {
+    for (const init of [{ metaKey: true }, { ctrlKey: true }, { metaKey: true, shiftKey: true }]) {
+      const m = make("Text", ["remind qqq"]);
+      act(() => m.store.transact("seed", (tx) => tx.put({ kind: "block", data: { ...m.store.blocks.get("text")!, type } }), { undoable: false }));
+      const field = host.querySelector<HTMLElement>('[data-editable-id="text"]')!;
+      atEnd(field);
+      const before = !!m.store.blocks.get("text")!.props?.[prop];
+      typeIn(field, " @remind qqq");
+      press(field, "Enter", init);
+      expect(!!m.store.blocks.get("text")!.props?.[prop]).toBe(before);
+      await m.release("remind qqq");
+      expect(!!m.store.blocks.get("text")!.props?.[prop]).toBe(!before);
+      expect(m.text()).toBe("See @remind qqq");
+      expect(m.store.children("b:" + m.page)).toHaveLength(3);
+      act(() => root.render(null));
+    }
+  });
+
+  it("im Text: ⌥Enter teilt danach nichts", async () => {
+    const m = make("Text", ["remind qqq"]);
+    typeIn(m.field, " @remind qqq");
+    press(m.field, "Enter", { altKey: true });
+    await m.release("remind qqq");
+    expect(m.text()).toBe("See @remind qqq");
+    expect(m.store.children("b:" + m.page)).toHaveLength(3);
+  });
+
+  it.each([["Text"], ["Zelle"]] as const)("in %s: nach der Antwort hört am Fenster nichts mehr mit", async (where) => {
+    const m = make(where, ["remind qqq"]);
+    typeIn(m.field, " @remind qqq");
+    const on = vi.spyOn(window, "addEventListener"), off = vi.spyOn(window, "removeEventListener");
+    press(m.field, "Enter");
+    const added = on.mock.calls.filter(([type]) => ["keydown", "pointerdown", "mousedown", "beforeinput", "compositionstart", "blur"].includes(type));
+    expect(added).toHaveLength(6);
+    await m.release("remind qqq");
+    for (const call of added) expect(off.mock.calls).toContainEqual(call);
+  });
+
+  it("bloßes „@“ ohne Suchtext: Enter gilt sofort dem Text, auch vor der Antwort", () => {
+    const m = make("Text", [""]);
+    typeIn(m.field, " @");
+    // Den Absatz teilt im Fließtext erst die Eingabe, die der Browser nach einem durchgelassenen Enter schickt.
+    expect(press(m.field, "Enter").defaultPrevented).toBe(false);
+    act(() => { m.field.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertParagraph", bubbles: true, cancelable: true })); });
+    expect(m.text()).toBe("See @");
+    expect(m.store.children("b:" + m.page)).toHaveLength(4);
+  });
+});
+
+// Spalten haben keine Kennung, und eine Erwähnung ist ein Stück mit Wortlaut: „@To“ darf nie in einem fremden „@Tomorrow“ landen.
+describe("@ trifft nur das eigene Getippte", () => {
+  const date: cmd.Run = { t: "@Tomorrow", m: {}, mention: { date: { _0: { start: 1000 } } } };
+  const link: cmd.Run = { t: "@Tom’s page", m: {}, mention: { page: { _0: "p1" } } };
+  const line = (m: ReturnType<typeof make>) => cmd.tableModel(m.store, m.table)!.rows[1]!.cells;
+  /** Zeile 1: links wird „@To“ getippt, rechts steht `beside`. */
+  const beside = (run: cmd.Run) => {
+    const m = make("Zelle", ["To"]), left = cellAt("1:0");
+    act(() => { cmd.setTableCellRuns(m.store, m.table, 1, 1, [run]); });
+    atEnd(left);
+    typeIn(left, "@To");
+    return { ...m, left };
+  };
+  const changes: readonly (readonly [string, (m: ReturnType<typeof make>) => void, number])[] = [
+    ["gelöscht", (m) => cmd.deleteTableColumns(m.store, m.table, 0), 0],
+    ["verschoben", (m) => cmd.moveTableColumns(m.store, m.table, 0, 1, 2), 0],
+    ["davor eingefügt", (m) => cmd.insertTableColumns(m.store, m.table, 0), 2],
+    ["davor eingefügt und eine gelöscht", (m) => { cmd.insertTableColumns(m.store, m.table, 2); cmd.deleteTableColumns(m.store, m.table, 0); }, 0],
+  ];
+
+  for (const [kind, run] of [["Datum", date], ["Seitenlink", link]] as const) for (const [change, apply, col] of changes) {
+    it.each([["Enter"], ["Tab"]])(`in Zelle: Spalte ${change}, %s kam früh: ${kind} daneben bleibt`, async (key) => {
+      const m = beside(run);
+      press(m.left, key);
+      act(() => apply(m));
+      await m.release("To");
+      expect(cmd.runsOf(line(m)[col])).toEqual([run]);
+      expect(m.mentions()).toEqual([run.t]);
+    });
+
+    it.each([["Klick"], ["Enter"], ["Tab"]])(`in Zelle: Spalte ${change}, Menü offen, dann %s: ${kind} daneben bleibt`, async (how) => {
+      const m = beside(run);
+      await m.release("To");
+      const hit = menu()!.querySelector("[role=option]")!;
+      act(() => apply(m));
+      const closed = menu() === null;
+      if (how === "Klick") for (const type of ["mousedown", "click"]) act(() => { hit.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true })); });
+      else press(document.activeElement!, how);
+      expect(cmd.runsOf(line(m)[col])).toEqual([run]);
+      expect(m.mentions()).toEqual([run.t]);
+      expect(closed).toBe(true);
+    });
+  }
+
+  it("in Zelle: auch gleicher Wortlaut in der Nachbarspalte bekommt die Erwähnung nicht", async () => {
+    const m = beside({ t: "@To do", m: {} });
+    press(m.left, "Enter");
+    act(() => { cmd.deleteTableColumns(m.store, m.table, 0); });
+    await m.release("To");
+    expect(line(m).map((c) => plainText(c))).toEqual(["@To do"]);
+  });
+
+  it("in Zelle: steht daneben derselbe Text, kommt die Erwähnung trotzdem an ihre Stelle", async () => {
+    const m = beside({ t: "@To", m: {} });
+    press(m.left, "Enter");
+    await m.release("To");
+    expect(line(m).map((c) => plainText(c))).toEqual(["@Today ", "@To"]);
+  });
+
+  it.each([["Text"], ["Zelle"]] as const)("in %s: „@To“ ist weg, und dahinter steht eine Erwähnung: sie bleibt", async (where) => {
+    for (const run of [date, link]) {
+      const m = make(where, ["To"]);
+      act(() => { if (where === "Text") cmd.replaceText(m.store, { blockId: "text", from: 0, to: 3 }, [run]); else cmd.setTableCellRuns(m.store, m.table, 1, 1, [run]); });
+      const field = where === "Text" ? m.field : cellAt("1:1");
+      act(() => { field.focus(); document.getSelection()!.collapse(field, 0); document.dispatchEvent(new Event("selectionchange")); });
+      typeIn(field, "@To");
+      expect(m.text()).toBe("@To" + run.t);
+      press(field, "Enter");
+      act(() => { if (where === "Text") cmd.replaceText(m.store, { blockId: "text", from: 0, to: 3 }, ""); else cmd.setTableCellRuns(m.store, m.table, 1, 1, [run]); });
+      await m.release("To");
+      expect(m.text()).toBe(run.t);
+      expect(m.mentions()).toEqual([run.t]);
+      act(() => root.render(null));
+    }
   });
 });

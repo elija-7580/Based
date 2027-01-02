@@ -6,7 +6,7 @@
 // Tabelle, die Zellen selbst sind nur Fläche (`data-cell="Zeile:Spalte"`).
 import { blockCommands as cmd, pageIDOfLink, plainText, type RichText, type WorkspaceStore } from "@based/core";
 import type { PageEditorProps } from "../ui/props.js";
-import { rebaseRange, shiftOffset, textDelta } from "./controller.js";
+import { masked, OBJECT, rebaseRange, shiftOffset, textDelta } from "./controller.js";
 import { offsetAt, offsetOf, renderRich, selectionIn, setSelectionIn, type AtomRenderer } from "./dom.js";
 
 type Run = cmd.Run;
@@ -28,7 +28,6 @@ export interface CellHost {
   pasteGrid: (at: CellCaret, grid: RichText[][]) => void;
 }
 
-const OBJECT = "\uFFFC";
 export const cellAt = (target: EventTarget | null): { el: HTMLElement; row: number; col: number } | undefined => {
   const el = (target instanceof Element ? target : target instanceof Node ? target.parentElement : null)?.closest<HTMLElement>("[data-cell]");
   const at = el?.dataset.cell?.split(":").map(Number);
@@ -45,7 +44,6 @@ function domText(el: Node): string {
   }
   return out;
 }
-const masked = (runs: readonly Run[]) => runs.map((r) => (r.mention !== undefined || r.eq !== undefined ? OBJECT.repeat(r.t.length) : r.t)).join("");
 const URL_ONLY = /^https?:\/\/\S+$/;
 
 export class CellWriter {

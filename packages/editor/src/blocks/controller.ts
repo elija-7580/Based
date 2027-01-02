@@ -53,10 +53,27 @@ export function rebaseRange(old: string, next: string, from: number, to: number)
   return next.slice(start, end) === old.slice(from, to) ? { from: start, to: end } : undefined;
 }
 
+export const OBJECT = "\uFFFC";
+/** Wortlaut mit Platzhaltern gleicher Länge für Erwähnungen und Formeln: Ihr Text ist nicht getippt und nur ganz ersetzbar. */
+export const masked = (runs: readonly cmd.Run[]): string => runs.map((r) => (r.mention !== undefined || r.eq !== undefined ? OBJECT.repeat(r.t.length) : r.t)).join("");
+
 /** Anfang des Getippten eines offenen Menüs („/ta“, „@an“): vor der Schreibmarke, sonst an der gemerkten Stelle; `undefined`: weg. */
 export function typedAt(text: string, at: number, typed: string, caret: number | undefined): number | undefined {
   if (caret !== undefined && caret >= typed.length && text.slice(caret - typed.length, caret) === typed) return caret - typed.length;
   return text.slice(at, at + typed.length) === typed ? at : undefined;
+}
+
+const HAND = ["keydown", "pointerdown", "mousedown", "beforeinput", "compositionstart", "blur"] as const;
+/**
+ * Ist die Hand seit einer aufgeschobenen Taste weiter (Taste, Klick, Eingabe, Eingabehilfe, anderes Feld oder Fenster)?
+ * Dann gilt die Taste nicht mehr. Der Tastendruck, in dem das Warten beginnt, ist am Fenster schon vorbei. Immer mit `stop` beenden.
+ */
+export function watchHand(win: Window): { moved: () => boolean; stop: () => void } {
+  let moved = false;
+  const stop = () => { for (const k of HAND) win.removeEventListener(k, on, true); };
+  const on = () => { moved = true; stop(); };
+  for (const k of HAND) win.addEventListener(k, on, true);
+  return { moved: () => moved, stop };
 }
 
 /**

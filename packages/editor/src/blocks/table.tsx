@@ -10,7 +10,7 @@ import { MenuGlyph } from "@based/ui/native";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import type { PageEditorProps } from "../ui/props.js";
 import type { DateMentionValue, FormatMark, MentionState } from "./BlockEditor.js";
-import { inComposition, typedAt, type Caret, type EditorController } from "./controller.js";
+import { inComposition, masked, typedAt, watchHand, type Caret, type EditorController } from "./controller.js";
 import { caretOnEdgeLine, dateRunAt, followLink, linkIn, menuAnchor, offsetOf, setSelectionIn, textLength, typedLink, type AtomRenderer } from "./dom.js";
 import { findMentions, mentionAnswer, mentionOf, mentionRows, mentionStep, type MentionItem } from "./mentions.js";
 import { BLOCK_COLORS, keyHint, MenuRow } from "./menuRow.js";
@@ -95,15 +95,20 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
   const [menu, setMenu] = useState<{ x: number; y: number }>();
   const [bar, setBar] = useState<{ x: number; y: number; caret: CellCaret }>();
   const [popup, setPopup] = useState<Popup>();
-  const [mention, setMentionState] = useState<MentionState & { cell: CellCaret; rowId: string | undefined }>();
+  const [mention, setMentionState] = useState<MentionState & { cell: CellCaret; rowId: string | undefined; line: readonly string[] }>();
   const mentionRef = useRef(mention);
   const search = useRef<{ seq: number; result: ReturnType<typeof findMentions> }>(undefined);
   const setMention = (s: typeof mention) => { mentionRef.current = s; setMentionState(s); };
-  /** Die Zelle des Menüs, wie sie jetzt steht: Andere können darüber Zeilen einfügen, verschieben oder löschen. */
+  const lineAt = (row: number): string[] => cmd.tableModel(store, b.id)?.rows[row]?.cells.map((c) => plainText(c)) ?? [];
+  /**
+   * Die Zelle des Menüs, wie sie jetzt steht: Andere können darüber Zeilen einfügen, verschieben oder löschen. Spalten haben
+   * keine Kennung: Sind es mehr oder weniger, oder steht hier der Text einer anderen, ist die Zelle nicht mehr sicher dieselbe.
+   */
   const mentionCell = (s: NonNullable<typeof mention>): CellCaret | undefined => {
-    if (s.rowId === undefined) return s.cell;
-    const row = cmd.tableModel(store, b.id)?.rows.findIndex((r) => r.id === s.rowId) ?? -1;
-    return row < 0 ? undefined : { ...s.cell, row };
+    const row = s.rowId === undefined ? s.cell.row : cmd.tableModel(store, b.id)?.rows.findIndex((r) => r.id === s.rowId) ?? -1;
+    const now = lineAt(row), here = now[s.cell.col];
+    if (here === undefined || now.length !== s.line.length || (here !== s.line[s.cell.col] && s.line.includes(here))) return undefined;
+    return { ...s.cell, row };
   };
   /** Das Menü gehört zu einer Zelle: In jeder anderen geht es zu. */
   const keepMentionIn = (row: number | undefined, col: number | undefined) => {
@@ -146,6 +151,7 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
     cols.current = m.cols;
   }, [m.cols]);
   useEffect(() => { if (sel && !rect) { setSel(undefined); setMenu(undefined); } });
+  useLayoutEffect(() => { const s = mentionRef.current; if (s && !mentionCell(s)) setMention(undefined); });
   // Eine alte flache Tabelle bekommt ihre Zeilen beim ersten Bearbeiten: Die Zeile unter der Schreibmarke bleibt dasselbe Element.
   const keys = useRef(new Map<string, string>());
   const unnamed = useRef(0);
@@ -186,14 +192,14 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
       const trigger = data === "@" && starts ? "@" : data === "[" && text[c.from - 2] === "[" ? "[[" : undefined;
       if (trigger && props.pages) {
         ctrl.register(field, el);
-        seek({ id: field, at: c.from - trigger.length, trigger, query: "", index: 0, items: [], ...menuAnchor(el), cell: c, rowId: w.spot(c).id });
+        seek({ id: field, at: c.from - trigger.length, trigger, query: "", index: 0, items: [], ...menuAnchor(el), cell: c, rowId: w.spot(c).id, line: lineAt(c.row) });
         return;
       }
       const s = mentionRef.current;
       if (!s) return;
       const begin = s.at + s.trigger.length, query = text.slice(begin, c.from).replace(/\]\]$/, "");
       if (c.from < begin || text.slice(s.at, begin) !== s.trigger || /\s\s|\n/.test(query) || query.length > 40) setMention(undefined);
-      else seek({ ...s, query, cell: c });
+      else seek({ ...s, query, cell: c, line: lineAt(c.row) });
     },
     pasteGrid: (c: CellCaret, grid: RichText[][]) => paste({ top: c.row, bottom: c.row, left: c.col, right: c.col }, grid),
   };
@@ -222,7 +228,7 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
     // Die Antwort kann kommen, wenn die Seite inzwischen gesperrt oder die Zeile weg ist.
     const here = mayEdit.current ? mentionCell(s) : undefined;
     if (!here) return;
-    const typed = s.trigger + s.query, text = w.runs(here.row, here.col).map((r) => r.t).join("");
+    const typed = s.trigger + s.query, text = masked(w.runs(here.row, here.col));
     const from = typedAt(text, s.at, typed, here.from);
     const found = from === undefined ? undefined : mentionOf(store, props.pageID, item);
     if (from === undefined || !found) return;
@@ -240,22 +246,22 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
   /** Wohin Enter und Tab aus einer Zelle führen, mit den Zeilen von jetzt: Die Antwort auf ein frühes Enter kommt später. */
   const onwards = useRef<(key: string, at: CellCaret) => void>(undefined);
   // Wie im Fließtext gilt ein frühes Enter der letzten Eingabe. Inzwischen darf man weiterschreiben. Findet die Suche nichts,
-  // gilt die Taste der Zelle, aber nur, wo die Schreibmarke noch wartet.
+  // gilt die Taste der Zelle, aber nur, wo die Schreibmarke noch wartet und die Hand seitdem nichts getan hat.
   const settleMention = async (s: NonNullable<typeof mention>, key: string) => {
     const pending = search.current, here = mentionCell(s);
     setMention(undefined);
     if (!pending || !here) return;
     const spot = w.spot({ ...here, from: s.at });
-    const release = props.keepOpen?.();
+    const release = props.keepOpen?.(), hand = watchHand(doc().defaultView!);
     try {
       const { items: [first], failed } = await pending.result;
       if (failed && !first) { notify("Couldn’t look up the page. Your text stays as it is."); return; }
-      const cell = w.find(spot);
+      const cell = mentionCell(s) && w.find(spot);
       if (first && cell) insertMention({ ...s, at: cell.from, cell: { ...cell, from: cell.to } }, first);
-      if (first || !cell || !mayEdit.current || mentionRef.current) return;
+      if (first || !cell || !mayEdit.current || mentionRef.current || hand.moved()) return;
       const el = cellEl(cell.row, cell.col), caret = el && doc().activeElement === el ? w.caret(el) : undefined;
       if (caret && caret.from === here.from && caret.to === here.to && w.spot(caret).whole === spot.whole) onwards.current?.(key, caret);
-    } finally { release?.(); }
+    } finally { hand.stop(); release?.(); }
   };
 
   // Leiste über markiertem Text; das Menü hinter „@“ geht zu, wenn die Zelle verlassen wird
