@@ -26,7 +26,7 @@ interface Props {
   state: ShellState;
   /** Ohne KI fehlt der Schritt „prepare“. */
   ai: boolean;
-  /** Ist ein Modell eingerichtet, mit dem ein Agent arbeiten kann? */
+  /** Hat der Chat ein Modell, mit dem er antworten kann? */
   ready?: boolean;
   onOpenPage: (id: string) => void;
   onNavigate: (r: Route) => void;
@@ -41,8 +41,17 @@ let draft = "";
 const NOT_DONE = "Couldn’t mark the task as done. Open it and set its status.";
 /** So lange zählt ein Klick auf „Open task“ noch zum Doppelklick auf „Prepare it“, das eben an derselben Stelle stand. */
 const DOUBLE_CLICK = 500;
-/** Die Frage im Chat. Es gelten seine Rechte und Freigaben. Ohne Titel (noch nicht gelesen) reicht die ID. */
-const prepareText = (id: string, title = ""): string => `Prepare my task ${title && `“${title}” `}for me. It is the row with ID ${id} in the Tasks database. Only prepare it, do not carry it out. Collect what this workspace already says about it, list the open questions, say plainly what you could not find, and write a short first draft I can finish into the task’s page. Do not contact anyone and do not mark the task as done.`;
+/** Die Frage im Chat. Es gelten seine Rechte und Freigaben. Nichts Getipptes: ein Schlüssel im Titel käme sonst ungefragt in den Verlauf. */
+const prepareText = (id: string): string => `Prepare my task for me. It is the row with ID ${id} in the Tasks database. Only prepare it, do not carry it out. Collect what this workspace already says about it, list the open questions, say plainly what you could not find, and write a short first draft I can finish into the task’s page. Do not contact anyone and do not mark the task as done.`;
+/** Die laufende Frage je Aufgabe, für alle Listen: Home kann inzwischen neu aufgebaut sein. Ein weiterer Klick wartet mit. */
+const asking = new Map<string, Promise<void>>();
+async function ask(id: string): Promise<void> {
+  const chat = await loadChatRuntime(), now = firstDays.get();
+  // Inzwischen anders geplant: nichts senden, nichts abhaken.
+  if (now?.task?.id !== id || now.preparedAt) return;
+  if (!chat.askBased(prepareText(id))) throw new Error("Chat isn’t ready yet. Try again in a moment.");
+  firstDays.update({ preparedAt: Date.now() });
+}
 
 export function FirstDays(props: Props) {
   const mark = useSyncExternalStore(firstDays.subscribe, () => firstDays.get());
@@ -111,10 +120,9 @@ function Checklist({ client, state, ai, ready, onOpenPage, onNavigate, onChanged
   // Getan ist der Schritt, sobald der Chat die Frage angenommen hat; wie es weitergeht, steht dort.
   const prepare = () => {
     if (busy) return;
-    void act("prepare", async () => {
-      if (!(await loadChatRuntime()).askBased(prepareText(taskID!, task?.title))) throw new Error("Chat isn’t ready yet. Try again in a moment.");
-      firstDays.update({ preparedAt: Date.now() });
-    });
+    const id = taskID!, job = asking.get(id) ?? ask(id).finally(() => asking.delete(id));
+    asking.set(id, job);
+    void act("prepare", () => job);
   };
   const markDone = () => act("finish", async () => {
     const settled = onDone?.(taskID!);

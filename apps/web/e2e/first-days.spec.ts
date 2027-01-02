@@ -25,7 +25,7 @@ const inDays = (days: number): Date => { const d = new Date(); d.setDate(d.getDa
 const SIZES = [[1280, 820], [900, 600], [1728, 1000]] as const;
 type Browsers = Record<"chromium" | "webkit" | "firefox", BrowserType>;
 type Client = { command: (c: Record<string, unknown>) => Promise<unknown>; completeDue: (id: string) => Promise<boolean>; agents: (q: Record<string, unknown>) => Promise<unknown> };
-type Globals = { __based: { client: Client }; __basedTasks: { useRules: () => void }; __basedChat: { useScript: (steps: unknown[], ms?: number) => void } };
+type Globals = { __based: { client: Client }; __basedChat: { useScript: (steps: unknown[], ms?: number) => void } };
 
 const PHONE = { width: 390, height: 844 };
 
@@ -61,14 +61,13 @@ async function plan(page: Page, title = "Write the agenda for Thursday") {
   await expect(step(page, "plan")).toHaveAttribute("data-done", "");
 }
 
-/** Ein Modell nach Drehbuch: Der Schritt ist frei, und der Chat gibt diese eine Antwort. */
+/** Der Chat hat ein Modell auf diesem Gerät, damit ist der Schritt frei. Die eine Antwort kommt nach Drehbuch. */
 async function scripted(page: Page, text: string) {
-  await page.waitForFunction(() => "__basedTasks" in globalThis && "__basedChat" in globalThis);
-  await page.evaluate((answer) => {
-    const g = globalThis as unknown as Globals;
-    g.__basedTasks.useRules();
-    g.__basedChat.useScript([{ text: answer }]);
-  }, text);
+  await page.evaluate(() => localStorage.setItem("based.ai", JSON.stringify({ model: "ollama/Sample", providers: { ollama: { baseURL: "http://localhost:11434/v1", models: ["Sample"] } } })));
+  await page.reload();
+  await ready(page);
+  await page.waitForFunction(() => "__basedChat" in globalThis);
+  await page.evaluate((answer) => (globalThis as unknown as Globals).__basedChat.useScript([{ text: answer }]), text);
 }
 
 async function shots(page: Page, name: string) {
@@ -159,15 +158,15 @@ test("alle vier Schritte: planen, vorbereiten lassen, am nächsten Tag erledigen
     await scripted(page, "I added a first draft to the task.");
     await expect(step(page, "prepare")).toContainText("Asks for a first draft in the chat.");
     await shots(page, "2-planned");
-    // Die Frage geht einmal in den Chat, auch bei einem Doppelklick, mit Titel und Kennung der Aufgabe; an der Aufgabe hängt kein Lauf
+    // Die Frage geht einmal in den Chat, auch bei einem Doppelklick, mit der Kennung der Aufgabe und ohne ihren Titel; an der Aufgabe hängt kein Lauf
     await step(page, "prepare").getByRole("button", { name: "Prepare it" }).dblclick();
     await expect(step(page, "prepare")).toHaveAttribute("data-done", "");
     await expect(step(page, "prepare").getByRole("button")).toHaveText(["Open task"]);
     const id = await taskID(page);
     const chat = page.getByTestId("chat-panel");
     await expect(chat.getByTestId("user-message")).toHaveCount(1);
-    await expect(chat.getByTestId("user-message")).toContainText("Write the agenda for Thursday");
     await expect(chat.getByTestId("user-message")).toContainText(id);
+    await expect(chat.getByTestId("user-message")).not.toContainText("Write the agenda");
     await expect(chat).toContainText("I added a first draft to the task.");
     expect(await page.evaluate(async (row) => ((await (globalThis as unknown as Globals).__based.client.agents({ op: "runs" })) as { data: Record<string, unknown> }[]).filter((r) => r.data.taskRowID === row).length, id)).toBe(0);
     // 4 ist heute noch zu
@@ -209,31 +208,25 @@ test("alle vier Schritte: planen, vorbereiten lassen, am nächsten Tag erledigen
 test("noch am selben Tag erledigt oder gelöscht: neu planen; am nächsten Tag zählt auch das Abhaken in Tasks", async ({ playwright, browserName, baseURL }) => {
   const { page, close } = await fresh(playwright, browserName, baseURL!);
   try {
+    // Der Worker stempelt mit der echten Uhr: Am selben Tag erledigt ist, was auch die Seite heute geplant hat.
+    await nextDay(page);
     await plan(page);
     await scripted(page, "I added a first draft to the task.");
     await step(page, "prepare").getByRole("button", { name: "Prepare it" }).click();
     await expect(step(page, "prepare")).toHaveAttribute("data-done", "");
-    // Am selben Tag erledigt: der Worker stempelt mit der echten Uhr, also gilt hier „geplant heute“.
     const id = await taskID(page);
-    await nextDay(page);
-    await page.evaluate(() => {
-      const m = JSON.parse(localStorage.getItem("based.firstDays")!) as { task: { at: number; day?: string } };
-      m.task.at = Date.now();
-      delete m.task.day; // ohne Tag gilt der von `at`
-      localStorage.setItem("based.firstDays", JSON.stringify(m));
-    });
-    await page.reload();
-    await ready(page);
     await page.evaluate((row) => (globalThis as unknown as Globals).__based.client.completeDue(row), id);
     await expect(step(page, "plan")).toContainText("That one is done already.");
     await expect(list(page)).toContainText("1 of 4 done");
     await shots(page, "6-again");
 
+    // Ab hier wieder gestern: So ist die zweite Aufgabe am echten heutigen Tag fällig und dann auch dran.
+    await page.clock.setSystemTime(inDays(-1));
     await plan(page, "Call the printer");
     const second = await taskID(page);
     expect(second).not.toBe(id);
-    // Gefragt wurde nach der ersten Aufgabe, für die neue noch nicht (nach dem Neuladen fehlt das Modell)
-    await expect(step(page, "prepare").getByRole("button", { name: "Set up a model" })).toBeVisible();
+    // Gefragt wurde nach der ersten Aufgabe, für die neue noch nicht
+    await expect(step(page, "prepare").getByRole("button", { name: "Prepare it" })).toBeVisible();
     expect(await doneSteps(page)).toEqual(["setup", "plan"]);
     await page.evaluate((row) => (globalThis as unknown as Globals).__based.client.command({ op: "trash", ids: [row] }), second);
     await expect(step(page, "plan")).toContainText("That task is gone.");
@@ -241,12 +234,7 @@ test("noch am selben Tag erledigt oder gelöscht: neu planen; am nächsten Tag z
     await page.evaluate((row) => (globalThis as unknown as Globals).__based.client.command({ op: "restore", ids: [row] }), second);
     await expect(step(page, "plan")).toContainText("Call the printer");
     // Tags darauf außerhalb der Liste erledigt, ohne den Agenten: fertig, der ausgelassene Schritt bleibt ohne Haken
-    await page.evaluate((at) => {
-      const m = JSON.parse(localStorage.getItem("based.firstDays")!) as { task: { at: number; day?: string } };
-      m.task.at = at;
-      delete m.task.day;
-      localStorage.setItem("based.firstDays", JSON.stringify(m));
-    }, inDays(-1).getTime());
+    await nextDay(page);
     await page.reload();
     await ready(page);
     await expect(step(page, "finish").getByRole("button", { name: "Mark done" })).toBeVisible();
