@@ -7,10 +7,10 @@ import { describe, expect, it } from "vitest";
 import { makeBlock, plainText, type Block, type ImportReport, type WorkspaceStore } from "../src/index.js";
 import { identify, type Identity } from "../src/interop/identity.js";
 import { onlyOnce } from "../src/interop/reimport-adopt.js";
-import { BLUE, FORMATS, hexOf, idOf, inTrash, isAlive, liveRows, mainStock, RED, stockWorld, tablesShown, textInside, valuesText, withoutHome, worldMarkdown, type StockName, type World, type WorldRow, type WorldTable } from "./fixtures/notion-world.js";
 import { sameHeading } from "../src/interop/row-titles.js";
 import { differs, written } from "../src/interop/same-value.js";
-import { loadMarkdown, type Tree } from "./fixtures/notion-zip.js";
+import { BLUE, FORMATS, hexOf, idOf, inTrash, isAlive, liveRows, mainStock, RED, stockWorld, tablesShown, textInside, valuesText, withoutHome, worldHTML, worldMarkdown, type StockName, type World, type WorldRow, type WorldTable } from "./fixtures/notion-world.js";
+import { loadHTML, loadMarkdown, type Tree } from "./fixtures/notion-zip.js";
 
 const row = (k: number, title: string, info: string, page: boolean): WorldRow => ({ k, title, info, page });
 const table = (n: number, title: string, rows: WorldRow[], inline = false): WorldTable => ({ n, title, rows, inline, column: "Info" });
@@ -18,7 +18,7 @@ const world = (...tables: WorldTable[]): World => ({ home: "Hello", tables });
 const reports = (r: ImportReport, start: string) => r.warnings.filter((w) => w.startsWith(start));
 const update = (s: WorkspaceStore, title: string, f: (b: Block) => void) => s.transact("edit", (tx) => tx.update(liveRows(s).find((b) => plainText(b.text) === title)!.id, f));
 
-describe.each(FORMATS)("%s", (_, tree, load) => {
+describe.each(FORMATS)("%s", (format, tree, load) => {
   describe("Notion-IDs entscheiden vor Titel und Inhalt", () => {
     const days = ["Mon", "Tue", "Wed"];
     const week = (n: number, from: number, info: string, page: boolean) => withoutHome(tree(world(table(n, "Week plan", days.map((d, i) => row(from + i, d, info, page))))));
@@ -58,7 +58,7 @@ describe.each(FORMATS)("%s", (_, tree, load) => {
 
   it("zwei Tabellen gleichen Namens auf einer Seite, beide Ansichten leer: jede bekommt ihre eigenen Zeilen", () => {
     const w = world(table(10, "Tasks", [row(1, "Fern", RED, false)], true), table(11, "Tasks", [row(2, "Oak", BLUE, true)], true));
-    const { s } = load(tree(w));
+    const { s } = load(format === "HTML" ? worldHTML(w, { shown: () => false }) : worldMarkdown(w));
     expect(tablesShown(s)).toEqual(["Tasks: Fern[tok1x|]", "Tasks: Oak[tok2x|body2x]"]);
   });
 
@@ -72,7 +72,10 @@ describe.each(FORMATS)("%s", (_, tree, load) => {
   });
 
   describe("was im Export fehlt, bleibt", () => {
-    const home = (file: boolean, link: boolean): Tree => ({ [`Home ${hexOf(1)}.md`]: `# Home\n\nHello\n\n${link ? `[Sub](Home/Sub%20${hexOf(2)}.md)\n` : ""}`, ...(file ? { [`Home/Sub ${hexOf(2)}.md`]: "# Sub\n\nSub text\n" } : {}) });
+    const html = (n: number, t: string, body: string) => `<html><head><title>${t}</title></head><body><article id="${idOf(n)}" class="page sans"><header><h1 class="page-title">${t}</h1></header><div class="page-body">${body}</div></article></body></html>`;
+    const home = (file: boolean, link: boolean): Tree => (format === "HTML"
+      ? { [`Home ${hexOf(1)}.html`]: html(1, "Home", `<p id="${idOf(600)}">Hello</p>` + (link ? `<div id="${idOf(2)}" class="link_to_page"><a href="Home%20${hexOf(1)}/Sub%20${hexOf(2)}.html">Sub</a></div>` : "")), ...(file ? { [`Home ${hexOf(1)}/Sub ${hexOf(2)}.html`]: html(2, "Sub", "<p>Sub text</p>") } : {}) }
+      : { [`Home ${hexOf(1)}.md`]: `# Home\n\nHello\n\n${link ? `[Sub](Home/Sub%20${hexOf(2)}.md)\n` : ""}`, ...(file ? { [`Home/Sub ${hexOf(2)}.md`]: "# Sub\n\nSub text\n" } : {}) });
 
     it.each([true, false])("eine Unterseite (noch verlinkt: %s) steht mit ihrem Text weiter da, und der Bericht nennt sie", (link) => {
       const { s } = load(home(true, true));
@@ -114,10 +117,22 @@ describe.each(FORMATS)("%s", (_, tree, load) => {
   });
 });
 
+it("Markdown und HTML desselben Arbeitsbereichs abwechselnd: nichts verdoppelt sich", () => {
+  const w = world(table(10, "Tasks", [row(1, "Fern", RED, true), row(2, "Oak", BLUE, false)]), table(11, "Ideas", [row(3, "Fern", BLUE, true)], true));
+  const { s } = loadMarkdown(worldMarkdown(w)), all = ["Ideas: Fern[tok3x|body3x]", "Tasks: Fern[tok1x|body1x] Oak[tok2x|]"];
+  for (let n = 0; n < 2; n++) {
+    loadHTML(worldHTML(w), s);
+    expect(tablesShown(s)).toEqual(all);
+    loadMarkdown(worldMarkdown(w), s);
+    expect(tablesShown(s)).toEqual(all);
+  }
+  expect(inTrash(s)).toEqual([]);
+});
+
 describe("Bestand, den `main` geschrieben hat", () => {
-  it.each(["md-inline", "md-page"] as StockName[])("%s: nach dem neuen Import fehlt keine Zeile, und der zweite ändert nichts", (name) => {
+  it.each(["md-inline", "md-page", "html-inline", "html-page"] as StockName[])("%s: nach dem neuen Import fehlt keine Zeile, und der zweite ändert nichts", (name) => {
     const s = mainStock(name), tree = stockWorld(name.endsWith("inline"));
-    const load = () => loadMarkdown(worldMarkdown(tree), s);
+    const load = () => (name.startsWith("md") ? loadMarkdown(worldMarkdown(tree), s) : loadHTML(worldHTML(tree), s));
     load();
     const shown = tablesShown(s).join("\n");
     for (const expected of ["Notes[tok1x|]", "Fern[tok3x|body3x]", "Notes[tok2x|body2x]"]) expect(shown).toContain(expected);

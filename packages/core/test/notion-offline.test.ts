@@ -499,15 +499,22 @@ describe("Zeilen, die nur die CSV-Datei kennt", () => {
     expect(found(F.rowCSV)).toEqual(["Tasks / Buy reagents"]);
   });
 
-  it("gleicher Titel und nichts, was die Zeilen unterscheidet: die Zahl stimmt, und der Bericht sagt es", async () => {
+  it("gleicher Titel und nichts, was die Zeilen unterscheidet: keine fehlt, und der Bericht nennt beide", async () => {
     const { w, store: s, found } = await lab({ files: (f, x) => {
       const id = dbNamed(x, "Experiments").rows[1]!.id;
       for (const k of Object.keys(f)) if (k.endsWith(".html")) f[k] = bytes(text(f[k]).replace(new RegExp(`(<tr id="${dashed(id)}">).*?</tr>`, "g"), `$1<td class="cell-title">Western blot</td></tr>`));
       for (const k of Object.keys(f)) if (k.includes(id) && k.endsWith(".html")) delete f[k];
       change(f, dbNamed(x, "Experiments").id, "_all.csv", (t) => t + "Western blot,,Negative,\"March 1, 2026\",\n");
     } });
-    expect(titles(s, "d:" + dsOf(dbNamed(w, "Experiments").id)).filter((t) => t === "Western blot")).toHaveLength(2);
-    expect(found(F.rowCSV)).toEqual(["Experiments / Western blot (several rows have this title and nothing tells them apart: compare them)"]);
+    expect(titles(s, "d:" + dsOf(dbNamed(w, "Experiments").id)).filter((t) => t === "Western blot")).toHaveLength(3);
+    expect(found(F.rowCSV)).toHaveLength(1);
+    expect(found(F.rowCSV)[0]).toMatch(/^Experiments \/ Western blot \(several rows have this title and nothing tells them apart: compare them\)/);
+  });
+
+  it("ähnliche Titel mit gleichen Werten: die Zeile mit Seite steht einmal da, die andere kommt dazu", async () => {
+    const { w, store: s, found } = await lab({ files: (f, x) => change(f, dbNamed(x, "Tasks").id, "_all.csv", (t) => t.replace(/\nBuy reagents(,[^\n]*)/, "\nBuy reagents++$1\nBuy reagents$1")) });
+    expect(tasks(s, w).filter(([t]) => String(t).startsWith("Buy reagents")).map(([t]) => t).sort()).toEqual(["Buy reagents", "Buy reagents++"]);
+    expect(found(F.rowCSV)).toEqual(["Tasks / Buy reagents++"]);
   });
 
   it("eine Zeile der Tabelle ohne Kennung und eine aus der CSV-Datei fallen nicht zusammen", async () => {
@@ -708,5 +715,29 @@ describe("Gegenüber dem Import mit Token", () => {
     expect(names.sort()).toEqual(["Done", "Name", "Owner"]);
     expect(prop(offline.store, IDS.TASKS_DS, "Done").id).not.toBe(before);
     expect(value(offline.store, IDS.TASKS_DS, IDS.T1, "Done")).toEqual({ checkbox: { _0: true } });
+  });
+});
+
+describe("Heutiger Aufbau des Exports (GitHub #622)", () => {
+  it("ganzseitige Datenbank ohne gezeigte Zeile: Seiten aus dem Ordner und Zeilen aus der CSV gehören zu ihr, die Ansicht darüber ist verknüpft", async () => {
+    const id = (n: number) => n.toString(16).padStart(32, "b"), enc = new TextEncoder();
+    const page = (n: number, title: string, body: string, props = "") => enc.encode(`<html><body><article id="${dashed(id(n))}" class="page sans"><header><h1 class="page-title">${title}</h1>${props}</header><div class="page-body">${body}</div></article></body></html>`);
+    const table = (rows: string) => `<div class="collection-content-wrapper"><table class="collection-content"><thead><tr><th>Name</th><th>Bed</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    const row = (n: number, title: string) => `<tr id="${dashed(id(n))}"><td class="cell-title"><a href="Home/Plants/${title} ${id(n)}.html">${title}</a></td><td>North</td></tr>`;
+    const props = `<table class="properties"><tbody><tr class="property-row property-row-text"><th>Bed</th><td>North</td></tr></tbody></table>`;
+    const zip = nestedZip({
+      [`Home ${id(1)}.html`]: page(1, "Home", `<figure class="link-to-page"><a href="Home/Plants%20${id(2)}.html">Plants</a></figure><div id="${dashed(id(9))}" class="collection-content"><h4 class="collection-title">North only</h4>${table(row(3, "Fern #1"))}</div>`),
+      [`Home/Plants ${id(2)}.html`]: page(2, "Plants", `${table("")}<br/><br/>`),
+      [`Home/Plants ${id(2)}.csv`]: enc.encode("Name,Bed\nFern #1,North\nMoss,North\nIvy,South\n"),
+      [`Home/Plants/Fern #1 ${id(3)}.html`]: page(3, "Fern #1", "<p>Shade</p>", props),
+      [`Home/Plants/Moss ${id(4)}.html`]: page(4, "Moss", "<p>Wet</p>", props),
+    });
+    const other = id(30);
+    const { store: s, src, found } = await run(zip, JSON.stringify({ kind: "database", id: dashed(other), dataSources: [{ url: `collection://${dashed(other)}`, databaseUrl: `https://app.notion.com/p/${other}`, state: { name: "Elsewhere", schema: {} } }], views: [] }));
+    expect(src.stats).toMatchObject({ rows: 3, linkedDatabases: 1 });
+    const plants = [...s.databases.values()].filter((d) => plainText(d.title) === "Plants");
+    expect(plants).toHaveLength(1);
+    expect(titles(s, "d:" + plants[0]!.id).sort()).toEqual(["Fern #1", "Ivy", "Moss"]);
+    expect(found(F.rowCSV)).toEqual(["Plants / Ivy"]);
   });
 });

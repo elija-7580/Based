@@ -5,6 +5,7 @@
 // - Blöcke: type, text (Markdown-Inline), plain, die Rohdaten `richText` und `props` (wie gespeichert), children;
 //   Unterseiten erscheinen als Block `page` mit id und Titel (nicht ausgeklappt).
 // - Datenbankseiten: `rows` mit Titel und Properties.
+import { localDay } from "../model/calendar-day.js";
 import type { Block, Database } from "../model/records.js";
 import { cellText, QueryEngine, rowsOf, titleOf } from "../query/engine.js";
 import { isEmptyValue, type Value } from "../query/value.js";
@@ -16,8 +17,9 @@ import { plain, runsOf } from "./runs.js";
 type JSONish = null | boolean | number | string | JSONish[] | { [k: string]: JSONish };
 
 const iso = (swiftSeconds: number, withTime = true) => {
-  const d = new Date(swiftSeconds * 1000 + 978_307_200_000).toISOString();
-  return withTime ? d : d.slice(0, 10);
+  // Ohne Uhrzeit ist `start` Mitternacht auf diesem Gerät: in UTC wäre das östlich von Greenwich der Vortag.
+  if (!withTime) return localDay(swiftSeconds);
+  return new Date(swiftSeconds * 1000 + 978_307_200_000).toISOString();
 };
 
 function valueJSON(store: WorkspaceStore, v: Value): JSONish {
