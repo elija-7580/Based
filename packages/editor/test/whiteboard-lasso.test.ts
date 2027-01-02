@@ -4,7 +4,7 @@
 // BSD-268 (Whiteboard 6): das Menü zum Lasso – aufräumen, Seite daraus machen, Seite verknüpfen. Ohne Handschrifterkennung.
 import { describe, expect, it } from "vitest";
 import {
-  boardObjectsOf, boardObjectToBlock, boardPagesWithoutCard, createBoardPage, inkPointsOf, insertPageFromBoard, isBoardPage, MemoryPersistence, parseWBObject, plainText, trashPages, WorkspaceStore,
+  boardObjectsOf, boardObjectToBlock, boardPagesWithoutCard, createBoardPage, deleteForever, inkPointsOf, insertPageFromBoard, isBoardPage, MemoryPersistence, parseWBObject, plainText, restorePages, trashPages, WorkspaceStore,
   type WBObject, type WBShape,
 } from "@based/core";
 import { BoardController } from "../src/whiteboard/controller.js";
@@ -263,6 +263,121 @@ describe("Turn into page: ⌘Z und ⇧⌘Z nehmen die Seite mit", () => {
       expect(w.session.objects.map((o) => o.id)).toEqual([w.card]);
     }
     expect(w.notices).toEqual([]);
+  });
+
+  /** Mehrere Zettel; `page()` macht aus der Auswahl eine Seite wie im Menü und gibt sie samt Karte zurück. */
+  function board(objs: WBObject[]) {
+    const w = setup(objs), notices: string[] = [];
+    w.ctl.onNotice = (text) => notices.push(text);
+    const page = () => {
+      const before = new Set(w.session.objects.map((o) => o.id));
+      boardSelectionActions(w.ctl, { store: w.store, pageID: w.page }).find((a) => a.id === "toPage")!.run();
+      const card = w.session.objects.find((o) => !before.has(o.id) && o.kind === "page") as WBShape;
+      return { card: card.id, id: card.ref! };
+    };
+    return { ...w, notices, page, ids: () => w.session.objects.map((o) => o.id).sort(), trashed: (id: string) => w.store.blocks.get(id)?.trashedAt !== undefined };
+  }
+  const line = (id: string, from: string, to: string) => parseWBObject({ id, kind: "connector", from: { id: from }, to: { id: to }, z: "b0" })!;
+
+  it("auch mit einer Verbindung nach außen, mehrmals hin und her, auch ohne Warten dazwischen", async () => {
+    for (const wait of [settle, async () => undefined]) {
+      const w = board([note("a", 100, 100, "Draft"), note("out", 700, 500, "Outside", "a1"), line("k", "a", "out")]);
+      w.lasso(40, 40, 260, 260);
+      expect([...w.ctl.selection]).toEqual(["a"]);
+      const p = w.page();
+      for (let i = 0; i < 4; i++) {
+        w.ctl.undo();
+        await wait();
+        expect(w.ids()).toEqual(["a", "k", "out"]);
+        expect(w.session.get("k")).toMatchObject({ from: { id: "a" }, to: { id: "out" } });
+        if (wait === settle) expect(w.trashed(p.id)).toBe(true);
+        w.ctl.redo();
+        await wait();
+        expect(w.ids()).toEqual([p.card, "k", "out"].sort());
+        expect(w.session.get("k")).toMatchObject({ from: { id: p.card } });
+        if (wait === settle) expect(w.trashed(p.id)).toBe(false);
+      }
+      w.ctl.undo();
+      await settle();
+      expect(w.trashed(p.id)).toBe(true);
+      expect(w.notices).toEqual([]);
+    }
+  });
+
+  it("zwei Seiten hintereinander, die Karte der ersten steckt in der zweiten: beide gehen und kommen wieder", async () => {
+    for (const wait of [settle, async () => undefined]) {
+      const w = board([note("a", 100, 100, "First"), note("b", 400, 100, "Second", "a1")]);
+      w.lasso(40, 40, 260, 260);
+      const one = w.page();
+      await wait();
+      w.ctl.selectAll();
+      const two = w.page();
+      await wait();
+      for (let i = 0; i < 2; i++) {
+        w.ctl.undo();
+        await wait();
+        w.ctl.undo();
+        await settle();
+        expect([w.trashed(one.id), w.trashed(two.id)]).toEqual([true, true]);
+        expect(w.ids()).toEqual(["a", "b"]);
+        w.ctl.redo();
+        await wait();
+        w.ctl.redo();
+        await settle();
+        expect([w.trashed(one.id), w.trashed(two.id)]).toEqual([false, false]);
+        expect(w.ids()).toEqual([two.card]);
+      }
+      expect(w.notices).toEqual([]);
+    }
+  });
+
+  it("endgültig gelöscht: ⇧⌘Z lässt den Zettel liegen und sagt es", async () => {
+    const w = made();
+    w.ctl.undo();
+    await settle();
+    deleteForever(w.store, [w.sub]);
+    for (let i = 1; i <= 2; i++) {
+      w.ctl.redo();
+      await settle();
+      expect(w.session.objects.map((o) => o.id)).toEqual(["a"]);
+      expect(w.notices).toEqual(Array(i).fill("The new page was deleted for good, so the board stays as it was."));
+    }
+  });
+
+  it("endgültig gelöscht und gleich weitergemacht: nichts Fremdes zurücknehmen, sondern sagen, wie es zurückkommt", async () => {
+    const w = made();
+    w.ctl.undo();
+    await settle();
+    deleteForever(w.store, [w.sub]);
+    w.ctl.redo();
+    w.session.add([note("new", 600, 100, "New")]);
+    await settle();
+    expect(w.session.objects.map((o) => o.id).sort()).toEqual([w.card, "new"].sort());
+    expect(w.notices).toEqual(["The new page was deleted for good. Undo to get back what was on the board."]);
+    w.ctl.undo();
+    w.ctl.undo();
+    await settle();
+    expect(w.session.objects.map((o) => o.id)).toEqual(["a"]);
+    w.ctl.redo();
+    w.ctl.undo(); // gleich wieder zurück: nichts mehr zu sagen
+    await settle();
+    expect(w.session.objects.map((o) => o.id)).toEqual(["a"]);
+    expect(w.notices).toHaveLength(1);
+  });
+
+  it("woanders zurückgeholt und beschrieben: ⇧⌘Z und ⌘Z räumen den neuen Text nicht weg", async () => {
+    const w = made();
+    w.ctl.undo();
+    await settle();
+    restorePages(w.store, [w.sub]);
+    w.store.transact("type", (tx) => tx.update(w.store.children("b:" + w.sub)[0]!, (b) => { b.text = "Three days"; }));
+    w.ctl.redo();
+    await settle();
+    w.ctl.undo();
+    await settle();
+    expect(w.trashed()).toBe(false);
+    expect(w.session.objects.map((o) => o.id).sort()).toEqual(["a", w.card].sort());
+    expect(w.notices).toEqual(["The new page has changed since, so it stays on the board."]);
   });
 
   it("lässt eine inzwischen bearbeitete Seite auf dem Board und sagt es", async () => {

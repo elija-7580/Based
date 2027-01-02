@@ -96,13 +96,42 @@ describe("boardPage: die Seite aus „Turn into page“", () => {
   it("räumt sie weg und holt sie zurück, ohne Undo-Schritt", async () => {
     const { w, id, stamp } = await made();
     w.host.command({ op: "rename", id: w.page(), title: "Other" });
-    step(w, id, { do: "trash", stamp });
+    const away = step(w, id, { do: "trash", stamp });
     expect(w.trashed(id)).toBe(true);
-    const back = step(w, id, { do: "restore" });
+    const back = step(w, id, { do: "restore", stamp: away });
     expect(w.trashed(id)).toBe(false);
     step(w, id, { do: "trash", stamp: back });
     expect(w.trashed(id)).toBe(true);
     expect(w.host.command({ op: "undo" })).toBe("Rename");
+  });
+  const later = () => new Promise((r) => setTimeout(r, 5));
+  it("zählt Verbindungen an ihrer Karte nicht als Erwähnung, eine zweite Karte schon", async () => {
+    const { w, id, stamp } = await made();
+    const board = w.host.command({ op: "createPage", title: "Board" }) as string, card = "wbp-" + id;
+    child(w.store, "b:" + board, { props: { object: { kind: "connector", from: { id: card }, to: { id: "other" } } } });
+    expect(step(w, id, { do: "stamp" })).toBe(stamp);
+    child(w.store, "b:" + board, { props: { object: { kind: "page", ref: id } } });
+    expect(step(w, id, { do: "trash", stamp })).toBe("kept");
+    expect(w.trashed(id)).toBe(false);
+  });
+  it("holt jemand sie selbst zurück und schreibt darin, gilt sie nach ⇧⌘Z nicht als unberührt", async () => {
+    for (const touch of ["restored", "in trash"]) {
+      const { w, id, line, stamp } = await made();
+      const away = step(w, id, { do: "trash", stamp });
+      await later();
+      if (touch === "restored") w.host.command({ op: "restore", ids: [id] });
+      w.store.transact("t", (tx) => tx.update(line, (b) => { b.text = "Three days"; }));
+      const back = step(w, id, { do: "restore", stamp: away });
+      expect(back).toBe("kept");
+      expect(step(w, id, { do: "trash", stamp: back })).toBe("kept");
+      expect(w.trashed(id)).toBe(false);
+    }
+  });
+  it("meldet „gone“, wenn sie endgültig gelöscht ist", async () => {
+    const { w, id, stamp } = await made();
+    const away = step(w, id, { do: "trash", stamp });
+    await w.host.command({ op: "deleteForever", ids: [id] });
+    expect(step(w, id, { do: "restore", stamp: away })).toBe("gone");
   });
   it("lässt sie stehen, sobald jemand etwas darin geschrieben hat, auch eine Ebene tiefer", async () => {
     for (const touch of [

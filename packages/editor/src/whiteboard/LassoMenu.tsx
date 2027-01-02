@@ -52,11 +52,21 @@ export function boardSelectionActions(ctl: BoardController, host: BoardSelection
   ];
 }
 
+/** Je Board einer nach dem anderen: ⌘Z und gleich ⇧⌘Z kommen in dieser Reihenfolge an, auch bei mehreren neuen Seiten. */
+const queues = new WeakMap<BoardController, Promise<unknown>>();
+
 function turnIntoPage(ctl: BoardController, { store, pageID: boardID, stepPage }: BoardSelectionHost): void {
   const step = stepPage ?? (async (id: string, what: BoardPageStep) => stepBoardPage(store, id, what));
-  // Einer nach dem anderen: ⌘Z und gleich ⇧⌘Z kommen in dieser Reihenfolge an.
-  let last: Promise<string> = Promise.resolve("");
-  const next = (id: string, what: (stamp: string) => BoardPageStep) => (last = last.catch(() => "").then((stamp) => step(id, what(stamp))));
+  let stamp = "";
+  const next = (id: string, what: (stamp: string) => BoardPageStep): Promise<string> => {
+    const run = (queues.get(ctl) ?? Promise.resolve()).then(async () => {
+      const before = stamp;
+      stamp = ""; // scheitert der Schritt, gilt die Seite nicht mehr als unberührt
+      return (stamp = await step(id, what(before)));
+    });
+    queues.set(ctl, run.catch(() => undefined));
+    return run;
+  };
   const failed = () => ctl.onNotice?.("Could not update the new page. Check it in the sidebar or in Trash.");
   ctl.turnIntoPage((ids) => {
     const page = store.transact("Turn into page", (tx) => insertPageFromBoard(store, tx, boardID, ctl.session.objects, ids, makeRecordID), { undoable: false });
@@ -68,7 +78,12 @@ function turnIntoPage(ctl: BoardController, { store, pageID: boardID, stepPage }
       store.transact("Board pages", (tx) => insertBoardPageCards(store, tx, boardID, [id]), { undoable: false });
       ctl.onNotice?.("The new page has changed since, so it stays on the board.");
     }).catch(failed),
-    redone: (id) => void next(id, () => ({ do: "restore" })).catch(failed),
+    redone: (id, takeBack) => void next(id, (stamp) => ({ do: "restore", stamp })).then((now) => {
+      if (now !== "gone") return;
+      const back = takeBack();
+      if (back === undefined) return;
+      ctl.onNotice?.(back ? "The new page was deleted for good, so the board stays as it was." : "The new page was deleted for good. Undo to get back what was on the board.");
+    }).catch(failed),
   });
 }
 

@@ -795,6 +795,49 @@ test("Lasso: ⌘Z nach „Turn into page“ räumt die Seite weg, ⇧⌘Z holt s
   await expect(page.locator(".wb-notice, [data-testid=board-notice]")).toHaveCount(0);
 });
 
+// Die Verbindung nach außen hängt an der Karte der neuen Seite; das ist keine Erwähnung der Seite.
+test("Lasso: „Turn into page“ mit Verbindung nach außen lässt sich mehrmals zurücknehmen und wiederholen", async ({ page }) => {
+  await fresh(page);
+  const board = await newBoard(page);
+  const c = await center(page);
+  const trash = page.getByRole("button", { name: /^Trash/ }), live = board.locator(".wb-live");
+  await board.focus();
+  for (const [dx, text] of [[-220, "Draft"], [220, "Outside"]] as const) {
+    await page.keyboard.press("n");
+    await page.mouse.click(c.x + dx, c.y);
+    await page.keyboard.type(text);
+    await page.keyboard.press("Escape");
+  }
+  await page.keyboard.press("a");
+  await stroke(page, [[c.x - 220, c.y], [c.x, c.y + 10], [c.x + 220, c.y]]);
+  await expect(board).toHaveAttribute("data-objects", "3");
+  await page.keyboard.press("l");
+  await stroke(page, [[c.x - 400, c.y - 170], [c.x - 50, c.y - 170], [c.x - 50, c.y + 170], [c.x - 400, c.y + 170], [c.x - 400, c.y - 170]]);
+  await expect(board).toHaveAttribute("data-selected", "1");
+  await page.getByTestId("board-lasso-menu").getByRole("button", { name: "Turn into page" }).click();
+  await expect(live).toHaveText("Turned into the page “Draft”");
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(trash).toHaveAccessibleName("Trash, 1 page");
+    await expect(board).toHaveAttribute("data-objects", "3");
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+    await expect(trash).toHaveAccessibleName("Trash");
+    await expect(board).toHaveAttribute("data-objects", "3");
+  }
+  await expect(page.getByTestId("board-notice")).toHaveCount(0);
+  // Inzwischen in einem anderen Fenster endgültig gelöscht: ⇧⌘Z lässt alles, wie es ist, statt den Zettel zu nehmen.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(trash).toHaveAccessibleName("Trash, 1 page");
+  await page.evaluate(() => (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<unknown> } } }).__based.client.command({ op: "emptyTrash" }));
+  await expect(trash).toHaveAccessibleName("Trash");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(page.getByTestId("board-notice")).toHaveText("The new page was deleted for good, so the board stays as it was.");
+  await page.getByRole("treeitem", { name: /Welcome to Based/ }).first().click();
+  await expect(board).toHaveCount(0);
+  await page.getByRole("treeitem", { name: /Untitled board/ }).first().click();
+  await expect(board).toHaveAttribute("data-objects", "3");
+});
+
 // Elija 17.11.: Text-Werkzeug – klicken und tippen; Auswahl umfärben; Rechtsklick nur mit Board-Einträgen.
 test("Text-Werkzeug: klicken und tippen legt Text an; T und einfach lostippen auch", async ({ page }) => {
   await fresh(page);
