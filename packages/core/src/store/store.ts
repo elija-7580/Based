@@ -245,6 +245,8 @@ export class Tx {
   preserveTimestamps = false;
   readonly tombstoneStamps = new Map<RecordKeyString, Stamp>();
   readonly forced = new Set<RecordKeyString>();
+  /** @internal Siehe `yields`. */
+  readonly yielding = new Set<RecordKeyString>();
   /**
    * BSD-30: Die Records dieser Transaktion tragen schon ihre Stempel (Sync, Import, Editor-Replik). Eine Datenbank
    * im alten Format (Properties im Record) wird dann je Property nach Last-Writer-Wins eingearbeitet statt blind.
@@ -273,6 +275,7 @@ export class Tx {
     }
     for (const [k, s] of child.tombstoneStamps) this.tombstoneStamps.set(k, s);
     for (const k of child.forced) this.forced.add(k);
+    for (const k of child.yielding) this.yielding.add(k);
     if (child.preserveTimestamps) this.preserveTimestamps = true;
   }
 
@@ -385,6 +388,14 @@ export class Tx {
     if (!this.store.record(key)) return;
     this.touch(key);
     this.forced.add(key);
+  }
+  /**
+   * Diese Änderung gibt jeder gleichzeitigen von Hand nach (#727: übernommener Vorschlag, Verlaufseintrag aus einer Mail).
+   * Ihr Stempel liegt direkt hinter dem Stand, auf dem sie beruht; ein neuer Record trägt den ältesten. Was ein anderes Gerät
+   * seither von Hand geändert hat, ist damit neuer. Gilt für den ganzen Record in dieser Transaktion.
+   */
+  yields(key: RecordKeyString) {
+    this.yielding.add(key);
   }
 }
 
@@ -1299,8 +1310,17 @@ export class WorkspaceStore {
     else this._remove(key, batch);
   }
 
-  private stamped(r: WireRecord, now: number, keepTimes: boolean): WireRecord {
-    const s = this.clock.now();
+  /** Für `Tx.yields`. Nach einem Löschen für immer gilt der gewöhnliche Stempel, sonst bliebe der Record auf anderen Geräten gelöscht. */
+  private stampBehind(key: RecordKeyString, prev: Snapshot): Stamp | undefined {
+    const own = this.clock.node;
+    if (!prev) return this.persistence?.tombstone(key) ? undefined : { millis: 1, counter: 0, node: own };
+    // Nur die Kennung länger, der Zähler bleibt: Geht die Uhr des anderen Geräts nach, trägt dessen Änderung schon den nächsten.
+    const { millis, counter, node } = stampOf(prev);
+    return { millis, counter, node: `${node}~${own}` };
+  }
+
+  private stamped(r: WireRecord, now: number, keepTimes: boolean, stamp?: Stamp): WireRecord {
+    const s = stamp ?? this.clock.now();
     // Flache Kopie reicht: Records im Store werden nie an Ort und Stelle geändert (Tx.put legt eine tiefe Kopie ab,
     // Tx.update ändert eine Kopie); hier ändern sich nur Felder der obersten Ebene.
     const c = { kind: r.kind, data: { ...r.data } } as WireRecord;
@@ -1361,7 +1381,7 @@ export class WorkspaceStore {
           const dated = withCalendarDays(cur.data, prev?.kind === "block" ? prev.data : undefined);
           if (dated !== cur.data) cur = { kind: "block", data: dated };
         }
-        cur = this.stamped(cur, now, tx.preserveTimestamps || unchanged);
+        cur = this.stamped(cur, now, tx.preserveTimestamps || unchanged, tx.yielding.has(key) ? this.stampBehind(key, prev) : undefined);
         // Der Block ist bereits indexiert. Datum und Stempel ändern weder Position noch Typ.
         if (cur.kind === "block") this.blocks.set(cur.data.id, cur.data);
         else this.restore(key, cur);
