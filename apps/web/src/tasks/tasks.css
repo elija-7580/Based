@@ -101,11 +101,4 @@
 .task-coding-line > *{flex:none}
 .task-coding-line > .task-coding-folder{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-/* Virtual rows keep their key while sorting. Only their position changes, never the active cell. */
-@media (prefers-reduced-motion: no-preference) {
-  .tasks-screen .dbui-vrow[data-row-id],
-  .tasks-screen .dbui-vitem:has(> .dbui-list-row) {
-    transition: transform var(--duration) var(--ease-out);
-  }
-}
 .issues .runs-col-head > .t-meta { font-variant-numeric: tabular-nums; min-inline-size: 3ch; text-align: end; }

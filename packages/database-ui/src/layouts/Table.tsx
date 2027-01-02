@@ -27,6 +27,7 @@ import { circleOfOption, Icon, isDoneOption, MenuItem, Popover, type Anchor } fr
 import { useColumnDrag, type ColumnDrag } from "./columnDrag.js";
 import { spotsBetween, type RowSpot } from "./rowPick.js";
 import { useItemKeys } from "./itemKeys.js";
+import { useGlide } from "./glide.js";
 import { RowTools } from "./RowTools.js";
 import { GestureNote, GroupHeader, groupProperty, type NoteAction, NoRows, RowMenu, StatusMenu, useAddRow } from "./shared.js";
 
@@ -474,6 +475,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     return indices;
   }, [appending]);
   const getItemKey = useItemKeys(items);
+  useGlide(gridRef, getItemKey);
   const virtualizer = useVirtualizer({
     rangeExtractor,
     count: items.length,
