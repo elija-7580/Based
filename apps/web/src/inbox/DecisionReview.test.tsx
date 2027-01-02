@@ -46,6 +46,8 @@ const button = (label: string) => [...document.querySelectorAll("button")].find(
 const click = (label: string) => flushSync(() => button(label)!.click());
 const dialog = () => document.querySelector<HTMLElement>("[data-testid=decision-review]")!;
 const arm = () => flushSync(() => vi.advanceTimersByTime(501));
+// After an awaited update React may start the 500 ms guard a moment later. Keep advancing until it has run.
+const armed = (label: string) => vi.waitFor(() => { arm(); expect(button(label)?.disabled).toBe(false); });
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
@@ -143,8 +145,7 @@ test("a parallel update cannot arm the next decision while the previous reply is
   await vi.waitFor(() => expect(button("First")?.disabled).toBe(false));
   click("First"); click("Confirm answer");
   expect(runtime.answer).toHaveBeenCalledTimes(1);
-  arm();
-  expect(button("Confirm answer")?.disabled).toBe(false);
+  await armed("Confirm answer");
 });
 
 test("lost response checks status without retrying the write", async () => {
@@ -159,8 +160,7 @@ test("lost response checks status without retrying the write", async () => {
   await vi.waitFor(() => expect(button("Check status")).toBeUndefined());
   click("Confirm answer");
   expect(runtime.answer).toHaveBeenCalledTimes(1);
-  arm();
-  expect(button("Confirm answer")?.disabled).toBe(false);
+  await armed("Confirm answer");
 });
 
 test("the tool request uses the revision read and a changed call restarts the touch guard", async () => {

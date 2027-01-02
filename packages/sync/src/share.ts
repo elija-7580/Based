@@ -49,6 +49,8 @@ export interface PageComment {
   /** Nur am Startkommentar: Gespräch erledigt. */
   resolvedAtMs?: number;
   resolvedBy?: string;
+  /** Aus einem anderen Dienst übernommen, z. B. „notion“; `name` und Zeit stammen von dort. */
+  from?: string;
   /** Nur am Startkommentar: die Textstelle, um die es geht. */
   anchor?: CommentAnchor;
   /** Was der Fragende darf; fehlt bei älteren Servern (dann nichts davon). */
