@@ -6,10 +6,12 @@ import { placeNode } from "./nodePlacement.js";
 // Watch the controls themselves, not their scroll containers. A toolbar's gaps and a sticky
 // footer are occupied, too. The canvas and the empty hours of the calendar are usable space.
 const footHints = ".area-keys > .based-hints";
+// These lists have no gaps between rows. Keep their bounds even before the next row intersections arrive on scroll.
+const lists = ".drive-rows, section.cust-list:not(.cust-section)";
 const obstacles = [
   "button", "input", "select", "textarea", "a[href]", "[contenteditable=true]", "[role=button]", "[role=checkbox]",
   ".wb-tools", ".wb-options", ".wb-history", ".wb-corner", ".wb-hint", ".dbui-tfoot", ".dbui-thead",
-  footHints, ".drive-rows", ".keys-hud", ".app-notice", ".based-toast", ".project-page-dock",
+  footHints, lists, "[role=treeitem]", ".keys-hud", ".app-notice", ".based-toast", ".project-page-dock",
   ".settings-page > *", ".cal-event", ".nf-menu:not([data-agent-menu])", ".shell-cards > *", ".based-row", ".lib-row", ".mail-row", "[role=row]",
 ].join(",");
 
@@ -70,9 +72,8 @@ export function followFreeSpace(el: HTMLElement, pane: HTMLElement, reduced: Med
   });
   const track = (target: Element, added: boolean) => {
     if (added) {
-      // Drive fills a single rectangle. Scrolling swaps its virtual rows without changing that rectangle.
-      if (target.parentElement?.closest(".drive-rows")) return;
-      if (target.matches(".drive-rows")) sizes.observe(target);
+      if (target.parentElement?.closest(lists)) return;
+      if (target.matches(lists)) sizes.observe(target);
       items.observe(target);
     } else {
       sizes.unobserve(target);
@@ -88,7 +89,7 @@ export function followFreeSpace(el: HTMLElement, pane: HTMLElement, reduced: Med
   const changes = new MutationObserver(records => {
     for (const record of records) {
       if (el.contains(record.target)) { schedule(); continue; }
-      if (record.target instanceof Element && record.target.closest(".drive-rows")) continue;
+      if (record.target instanceof Element && record.target.closest(lists)) continue;
       for (const node of record.removedNodes) scan(node, false);
       for (const node of record.addedNodes) scan(node, true);
       if (record.removedNodes.length || record.addedNodes.length) schedule();

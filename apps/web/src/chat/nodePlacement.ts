@@ -42,7 +42,9 @@ export function placeNode(pane: Box, blocks: readonly Box[], size: number, width
   const above = foot - size - gap;
   const place = row(foot) ?? (active ? row(above) : undefined) ?? row(foot, pane, false)
     ?? row(above) ?? row(above, pane, false)
-    ?? (sidebar && row(sidebar.bottom - size - gap, sidebar, false));
+    // The sync status can occupy the rest of the sidebar footer. Try just above it before crossing the list.
+    ?? (sidebar && (row(sidebar.bottom - size - gap, sidebar, false)
+      ?? row(sidebar.bottom - 2 * (size + gap), sidebar, false)));
   if (place) return place;
   // A full grid can occupy the whole width up to its header.
   for (let top = above - size - gap; top >= pane.top + size; top -= size + gap) {

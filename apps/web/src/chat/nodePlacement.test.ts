@@ -41,6 +41,18 @@ it("uses a free spot in the sidebar when a full table leaves no room", () => {
   expect(spot.compact).toBe(true);
 });
 
+it("keeps the entire Show more button clear when the workspace status fills the sidebar footer", () => {
+  const sidebar = { ...pane, left: 0, right: pane.left };
+  const footer = { ...sidebar, top: sidebar.bottom - 40 };
+  const list = { ...pane, left: pane.left + 32, right: pane.right - 32, bottom: pane.bottom - 84 };
+  const more = { ...pane, left: 514, right: 642, top: pane.bottom - 72, bottom: pane.bottom - 40 };
+  const hints = { ...pane, top: pane.bottom - 61 };
+  const spot = placeNode(pane, [list, more, hints, footer], 40, 120, false, sidebar);
+  expect(spot.compact).toBe(true);
+  expect(spot.x + 40).toBeLessThan(sidebar.right);
+  expect(spot.top + 40).toBeLessThan(footer.top);
+});
+
 it("uses milliseconds for both source and minified transition times", () => {
   for (const token of ["350ms", " .35s ", "0.35s"]) expect(agentDuration({ getPropertyValue: () => token })).toBe(350);
   expect(agentDuration({ getPropertyValue: () => "0s" })).toBe(0);
