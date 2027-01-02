@@ -8,6 +8,8 @@ import { expect, it, vi } from "vitest";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { setDynamicCommands } from "../shell/sidebarNav.js";
 import { connect, disconnect, receive } from "../messenger/session.js";
+import { recordPick } from "../shell/searchHabits.js";
+import type { SearchResult } from "../worker/protocol.js";
 import { QuickFind } from "./QuickFind.js";
 
 vi.mock("../shell/ai.js", async (load) => ({ ...(await load<object>()), aiSetting: { get: () => true, subscribe: () => () => undefined } }));
@@ -98,4 +100,139 @@ it("opens a local message through Inbox without handing its text or IDs to a com
     await act(async () => disconnect());
     expect(t.text()).not.toContain("Beeper · Example");
   } finally { await t.done(); }
+});
+
+const page = (pageID: string, title: string) => ({ pageID, title, kind: "page" as const, path: "" });
+const earlyPage = page("early", "Early title"), contentPage = page("content", "Full text match");
+const searchQuery = "prepare quarterly numbers";
+
+async function progressive(desktop = false) {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  Element.prototype.scrollIntoView = () => undefined;
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  setDynamicCommands(q => [{ id: `team.hand:${q}`, label: `Hand to the main agent: ${q}`, keywords: [] }]);
+  const requests: { args: Parameters<StoreClient["search"]>; send: (r: Partial<SearchResult>) => void; fail: (e: Error) => void }[] = [];
+  const state = { ready: true, titles: new Map(), status: { state: "ready" } } as unknown as ShellState;
+  const cancelSearch = vi.fn(), onOpen = vi.fn(), onCommand = vi.fn();
+  const client = {
+    getState: () => state, subscribe: () => () => undefined, warmSearch: async () => true, cancelSearch,
+    searchChats: async () => [],
+    search: (...args: Parameters<StoreClient["search"]>) => new Promise<Partial<SearchResult>>((send, fail) => requests.push({ args, send, fail })),
+  } as unknown as StoreClient;
+  const host = document.body.appendChild(document.createElement("main"));
+  const root = createRoot(host);
+  const close = async () => { await act(async () => root.unmount()); };
+  await act(async () => root.render(<QuickFind {...(desktop ? { desktop, objects: {} as never } : {})} client={client} titles={state.titles} recent={[]} onOpen={onOpen} onClose={() => root.render(null)} onCommand={onCommand} />));
+  const input = host.querySelector("input")!;
+  const inputText = (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const key = (key: string) => act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+  await inputText(searchQuery);
+  return {
+    requests, inputText, key, onOpen, onCommand, cancelSearch, host,
+    send: (i: number, hits: SearchResult["hits"], pending?: true) => act(async () => { requests[i]!.send({ hits, contentPending: pending }); }),
+    fail: (i: number) => act(async () => { requests[i]!.fail(new Error("offline")); }),
+    text: () => host.textContent,
+    active: () => host.querySelector('[aria-selected="true"] strong')?.textContent,
+    done: async () => { await close(); host.remove(); vi.unstubAllGlobals(); },
+  };
+}
+
+it("leere frühe Treffer zeigen weiter die Suche und lösen wartendes Enter erst mit Volltext aus", async () => {
+  const t = await progressive();
+  try {
+    await t.key("Enter");
+    await t.send(0, [], true);
+    expect(t.text()).toContain("Searching");
+    expect(t.text()).not.toContain("No results");
+    expect(t.text()).not.toContain("Hand to the main agent");
+    expect(t.onOpen).not.toHaveBeenCalled();
+    await t.send(1, [contentPage]);
+    expect(t.active()).toBe(contentPage.title);
+    expect(t.onOpen).toHaveBeenCalledExactlyOnceWith("content", undefined);
+    expect(t.onCommand).not.toHaveBeenCalled();
+  } finally { await t.done(); }
+});
+
+it("ein wartendes Enter öffnet einen schon sichtbaren frühen Treffer", async () => {
+  const t = await progressive();
+  try {
+    await t.key("Enter");
+    await t.send(0, [earlyPage], true);
+    expect(t.active()).toBe(earlyPage.title);
+    expect(t.onOpen).toHaveBeenCalledExactlyOnceWith("early", undefined);
+  } finally { await t.done(); }
+});
+
+it.each([false, true])("hält die Auswahl beim Wechsel zur vollen Liste (manuell: %s)", async (move) => {
+  const t = await progressive();
+  const second = page("other", "Other title");
+  try {
+    await t.send(0, [earlyPage, second], true);
+    if (move) await t.key("ArrowDown");
+    const selected = move ? second : earlyPage;
+    expect(t.active()).toBe(selected.title);
+    await t.send(1, [contentPage, selected]);
+    expect(t.text()).not.toContain((move ? earlyPage : second).title);
+    expect(t.text()).toContain(contentPage.title);
+    expect(t.active()).toBe(selected.title);
+    await t.key("Enter");
+    expect(t.onOpen).toHaveBeenCalledExactlyOnceWith(selected.pageID, undefined);
+  } finally { await t.done(); }
+});
+
+it.each(["query", "filter", "close"])("verwirft ein Volltextergebnis nach %s", async (change) => {
+  const t = await progressive();
+  try {
+    await t.send(0, [earlyPage], true);
+    if (change === "query") await t.inputText("something else");
+    else if (change === "filter") await act(async () => { t.host.querySelector<HTMLButtonElement>('[aria-label="Title only"]')!.click(); });
+    else await t.key("Escape");
+    if (change !== "close") await t.send(2, [page("fresh", "Current result")]);
+    await t.send(1, [contentPage]);
+    expect(t.text()).not.toContain(contentPage.title);
+    if (change === "close") expect(t.host.querySelector("dialog")).toBeNull();
+    else expect(t.active()).toBe("Current result");
+  } finally { await t.done(); }
+});
+
+it.each(["failure", "overdue"])("behält frühe Treffer bei %s der Volltextsuche", async (problem) => {
+  vi.useFakeTimers();
+  const t = await progressive();
+  try {
+    await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+    await t.send(0, [earlyPage], true);
+    if (problem === "failure") await t.fail(1);
+    else await act(async () => { await vi.advanceTimersByTimeAsync(2_001); });
+    expect(t.active()).toBe(earlyPage.title);
+    expect(t.text()).toContain("Couldn’t load all search results");
+    expect(t.text()).not.toContain("No results");
+    if (problem === "overdue") {
+      await t.send(1, [contentPage]);
+      expect(t.active()).toBe(contentPage.title);
+      expect(t.text()).not.toContain("Couldn’t load");
+    }
+  } finally { await t.done(); vi.useRealTimers(); }
+});
+
+it("löst Kontakte auf und nutzt gelernte Treffer in beiden Antworten", async () => {
+  recordPick(searchQuery, "page:row");
+  const t = await progressive(true);
+  try {
+    const row = { ...page("row", "Raw row"), kind: "row" as const };
+    contacts.rows = Promise.resolve(new Map([["row", { title: "Early contact", noun: "Person", group: "Contacts", link: "based://person/row" }]]));
+    await t.send(0, [earlyPage, row], true);
+    expect(t.active()).toBe("Early contact");
+    contacts.rows = Promise.resolve(new Map([["row", { title: "Resolved contact", noun: "Person", group: "Contacts", link: "based://person/row" }]]));
+    await t.send(1, [contentPage, row]);
+    expect(t.active()).toBe("Resolved contact");
+    expect(t.text()).toContain(contentPage.title);
+    expect(t.requests.map(r => [r.args[0], r.args[2]?.early, r.args[2]?.habits?.first, r.args[2]?.habits?.boost?.has("row")])).toEqual([
+      [searchQuery, true, "row", true], [searchQuery, undefined, "row", true],
+    ]);
+  } finally { contacts.rows = undefined; localStorage.clear(); await t.done(); }
 });

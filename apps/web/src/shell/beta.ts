@@ -31,7 +31,7 @@ export const BETA_HIDDEN: Readonly<Partial<Record<GatedFeature, string>>> = {
   coding: "Labs, hängt an AI",
   agentMarks: "BSD-459: Marker-Farbe und Calm mode erklären sich nur über Agenten, die es auf beta nicht gibt",
   // whiteboard: seit 17.11. auf beta sichtbar (Entscheidung Elija: freischalten, sobald Stift und Dateien stehen – BSD-93).
-  fastStart: "ADR 0017 Stufe B: Laden nach Bedarf ist ein Versuch; die erste Suche lädt noch den ganzen Workspace",
+  fastStart: "ADR 0017 Stufe B: Laden nach Bedarf ist ein Versuch und noch nicht über längere Zeit erprobt",
   calendar: "Kalender werden unter „Connections“ verbunden, die Seite fehlt auf beta (BSD-460)",
   mail: "Mail braucht den Based-Server (IMAP/SMTP) und ist neu; auf beta erst nach Elijas Freigabe",
   connections: "Konten, Werkzeuge für Agenten und Modelle sind nicht in der Beta (BSD-458, BSD-460)",

@@ -12,8 +12,7 @@ import {
   deleteForever,
   deleteTeamspace,
   duplicatePages,
-  fold,
-  libraryItems, libraryTypeFor, setLibraryType,
+  libraryItems, setLibraryType,
   buildRowMatcher, rowMatch, setRowMatch, clearRowMatch,
   renameTeamspace,
   setTeamspaceIcon,
@@ -44,8 +43,9 @@ import {
   renameWorkspace,
   setWorkspaceIcon,
   unlinkedMentions,
+  unlinkedMentionSteps,
   restorePages,
-  SearchIndex,
+  type SearchIndex,
   setFavorite,
   subtree,
   structureSignature,
@@ -86,7 +86,6 @@ import {
   setValue,
   setValues,
   type Stamp,
-  isTaskTracker,
 } from "@based/core";
 import { AssetError, AssetSync, limitedFetch, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSH_ALL_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_RUNS_KEY, SERVER_CHANGE_PAUSED, SYNC_RECEIVING, SYNC_WAITING, recoverWrites, SyncClient, type WriteRecovery, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
 import type { AssetStore, StoredAsset } from "./assets.js";
@@ -103,12 +102,13 @@ import type { DriveHost } from "./drive.js";
 import type { BrainHost } from "./brain.js";
 import type { domain, localModels } from "@based/brain";
 import { nextMessage } from "./nextMessage.js";
+import { placeOf, quickFindHits, SearchIndexes, UnlinkedQueue } from "./searchIndexes.js";
 import { type ImportedAssets, BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, type MeetingListItem, type StoreInfo } from "./protocol.js";
 import { keepCopy, stillValid } from "./unsaved.js";
 import type { UnsavedEdit } from "./unsavedEdits.js";
 import { ApartText, type SavedEdit, sameText, withEdit } from "./apart.js";
 import { diskFull, plainError } from "./diskFull.js";
-import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords, TemplateSource } from "./protocol.js";
+import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, RelationCandidates, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords, TemplateSource } from "./protocol.js";
 
 export interface OpenedWorkspace {
   store: WorkspaceStore;
@@ -148,6 +148,7 @@ export interface HostOptions {
   importedAssets?: AssetStore;
   /** Wie lange nach dem Start der Suchindex im Hintergrund entsteht (ms); `false`: erst bei der ersten Suche. */
   prepareDelayMs?: number | false;
+  indexIdleMs?: number;
   /** BSD-230: Verzögerung der Migration alter Import-Dateien nach dem Start (Tests: 0). */
   migrateDelayMs?: number;
   /** Aufschub für Quick Find, damit neuere Eingaben ältere abbrechen (Tests: synchron über 0). */
@@ -170,24 +171,15 @@ const EARLY: ReadonlySet<RequestMessage["type"]> = new Set<RequestMessage["type"
   "ydocLoad", "ydocSave", "pendingLocal", "liveTextWaiting", "assetGet", "warmSearch",
 ]);
 
-/**
- * Wo eine Seite liegt (Titel der Seiten über ihr). Zeilen einer Pipeline haben keine Seite über sich: Dort steht der
- * Name der Pipeline, sonst sieht der Deal „Berger“ in Suche und @-Menü aus wie eine lose Seite neben der Firma „Berger“.
- */
-function placeOf(store: WorkspaceStore, id: string): string[] {
-  const above = pageAncestors(store, id).map((x) => titleOf(store, x));
-  if (above.length) return above;
-  const parent = store.blocks.get(id)?.parent;
-  const db = parent?.startsWith("d:") ? store.databases.get(parent.slice(2)) : undefined;
-  return db ? [titleOf(store, db.blockID)] : above;
-}
-
 /** Nur auf diesem Gerät: Text von Agenten, den ein Fenster überschrieben und noch nicht übernommen hat (apart.ts). */
 const APART_KEY = "apart.lost";
 const ASSET_URL_MIGRATED = "migration.assetURLBlocks";
 
-/** Lange Arbeit und Vorbereitung im Hintergrund (`inSlices`, `prepareStep`): Dauer eines Stücks, Ruhe nach einer Anfrage, Zeilen je Nachlade-Schritt, Blöcke je Index-Portion. */
-const SLICE_MS = 10, QUIET_MS = 60, LOAD_ROWS = 1024, INDEX_BLOCKS = 250;
+/** Dauer eines Stücks, Ruhe nach einer Anfrage, Leerlauf bis der Volltext verfällt. */
+const SLICE_MS = 10, QUIET_MS = 60, INDEX_IDLE_MS = 10 * 60_000;
+
+type IndexLane = "title" | "content";
+type IndexWaiter = { ready: () => void; fail: (error: unknown) => void };
 
 /** Was die Replik einer offenen Seite außer ihrem Teilbaum führt (siehe `syncedDeps`). */
 interface PageDeps {
@@ -252,11 +244,7 @@ export class StoreHost {
   /** Offene Datenbankseiten, deren Zeilen ohne Inhalt verschickt sind, je mit den Zeilen, deren Inhalt nachgeholt ist (`rowContents`). */
   private flatPages = new Map<string, Set<string>>();
   private pageDelta = new Map<string, { upserts: Map<RecordKeyString, WireRecord>; deletions: Set<RecordKeyString>; corrected?: Set<RecordKeyString> }>();
-  /** Volltextindex für Quick Find: einmal gebaut, danach inkrementell (geänderte Records vor der nächsten Suche). */
-  private index: SearchIndex | undefined;
-  /** Solange der Index noch entsteht: der Rest des Aufbaus. */
-  private indexSteps: Generator<void, void> | undefined;
-  private indexDirty = new Set<RecordKeyString>();
+  private indexes: SearchIndexes | undefined;
   /** Fenster → seine wartende Suche. */
   private pendingSearch = new Map<string, number>();
   private relations: domain.RelationIndex | undefined;
@@ -399,16 +387,19 @@ export class StoreHost {
           this.history?.finishOpened();
           reply(this.command(msg.command));
           break;
-        case "search": this.queueSearch(msg.id, msg.query, msg.limit ?? 30, msg.filters, msg.sort, msg.tab, msg.habits); break;
+        case "search": this.queueSearch(msg.id, msg.query, msg.limit ?? 30, msg.filters, msg.sort, msg.tab, msg.habits, msg.early); break;
         // Quick Find geht auf: der Index hat jetzt Vorrang, aber weiter in Stücken (die Liste fragt daneben schon nach).
-        case "warmSearch": this.whenPrepared(() => reply(true)); break;
+        case "warmSearch":
+          this.keepContent();
+          this.whenPrepared("content", () => { this.keepContent(); reply(true); }, fail);
+          break;
         case "openPage": reply(this.openPage(msg.pageID, msg.flat)); this.recordOpened(); this.lastOpened = msg.pageID; this.sync?.want(msg.pageID); break;
         case "rowContents": reply(this.rowContents(msg.pageID, msg.ids)); if (msg.ids.length === 1) this.sync?.want(msg.ids[0]!); break;
         case "closePage": this.openPages.delete(msg.pageID); this.flatPages.delete(msg.pageID); this.pageDelta.delete(msg.pageID); this.syncedDeps.delete(msg.pageID); this.syncedDirty.delete(msg.pageID); this.history?.pageClosed(msg.pageID); reply(true); break;
         case "pageInfo": reply(this.pageInfos(msg.ids)); break;
-        case "findPages": this.whenPrepared(() => {
+        case "findPages": this.whenPrepared(this.store.isPartial ? "title" : "content", () => {
           try { reply(this.findPages(msg.query, msg.limit ?? 8)); } catch (e) { fail(e); }
-        }); break;
+        }, fail); break;
         case "backlinks": answer(this.afterScans(() => this.backlinks(msg.pageID))); break;
         case "connected": answer(this.afterScans(() => this.connected(msg.objectID))); break;
         case "linkObjects": {
@@ -447,9 +438,10 @@ export class StoreHost {
             answer(this.afterScans(() => this.f.appsRequest(this.store, { op: "tasks", ids: this.connected(rowID).filter((c) => c.type === "task").map((c) => c.id) })));
           } else reply(this.f.appsRequest(this.store, msg.q)); break;
         case "customers": reply(await this.f.customersRequest(this.store, msg.q)); break;
-        // ADR 0017 Stufe B: Mit Laden nach Bedarf müsste jede Seitenöffnung die ganze Datei absuchen (gemessen 1 s bei
-        // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
-        case "unlinkedMentions": reply(this.store.isPartial ? [] : unlinkedMentions(this.store, msg.pageID).map((m) => ({ ...m, pageTitle: titleOf(this.store, m.pageID) || "Untitled" }))); break;
+        case "unlinkedMentions":
+          if (this.store.isPartial) { this.unlinked.add(msg.pageID, msg.id); this.prepareSoon(QUIET_MS); }
+          else reply(unlinkedMentions(this.store, msg.pageID).map(m => this.mentionTitle(m)));
+          break;
         case "applyLocal":
           this.history?.finishOpened(msg.pageID); // der Stand vor der Änderung steht im Verlauf, bevor sie gespeichert ist
           if (this.held.length || !this.edit(msg)) this.held.push(msg);
@@ -689,6 +681,7 @@ export class StoreHost {
     };
     this.ws = await this.opts.open({ device: deviceStore, ...(sync?.url ? { syncURL: sync.url } : {}), ...(opfs === undefined ? {} : { opfs }), ...(propertyRecords === undefined ? {} : { propertyRecords }), ...(lazy ? { lazy: true } : {}) });
     const store = this.ws.store;
+    this.indexes = new SearchIndexes(store);
     // BSD-579: „me“ heißt „der Besitzer des Workspaces“ (docs/data-format.md) – ein Gast schreibt unter seiner Kennung
     if (userID) store.userID = userID;
     // ADR 0017 Stufe B: festhalten, wer doch den ganzen Workspace in den Speicher holt (Diagnose, Zeitmess-Test).
@@ -702,6 +695,7 @@ export class StoreHost {
     // Es gibt einen Server, er ist nur gerade nicht lesbar: kein neuer Workspace daneben (InitParams.syncUnread).
     if (created && syncUnread) {
       this.ws = undefined;
+      this.indexes = undefined;
       throw new Error("Based couldn't read the settings of your sync server, and this device has no copy of the workspace yet. Reload this window to try again.");
     }
     if (created) homePageID = createWelcomePage(store);
@@ -1239,6 +1233,7 @@ export class StoreHost {
 
   private onChange(change: StoreChange) {
     const store = this.store;
+    this.indexes?.note(change);
     const moved = change.moved ? new Set(change.moved) : undefined;
     const pull = change.origin === "remote";
     // Je Änderung einzeln sehen, ob sie die Struktur betrifft: eine eigene darf nicht hinter einem Pull warten.
@@ -1246,7 +1241,6 @@ export class StoreHost {
     this.structureDirty = false;
     for (const key of change.keys) {
       const { kind, id } = parseKey(key);
-      if (this.index && (kind === "block" || kind === "database")) this.indexDirty.add(key);
       if (kind === "block" && !this.objectsDirty) {
         const b = store.blocks.get(id);
         this.objectsDirty = !b || b.parent.startsWith("d:") || ["meeting", "objectLink", "personNote", "pageTemplate"].includes(b.type);
@@ -1278,7 +1272,7 @@ export class StoreHost {
         else if (kind === "block") this.pullRelationTargets(pageID, id);
       }
     }
-    if (this.indexDirty.size > 500) this.prepareSoon(1000);
+    if (this.indexes?.needsPreparation) this.prepareSoon(1000);
     if (this.structureDirty && !pull) this.outlineLane.urgent = true;
     this.structureDirty ||= pending;
     this.chatHost?.noteChange(change);
@@ -1933,7 +1927,7 @@ export class StoreHost {
   findPages(query: string, limit = 8): PageInfo[] {
     const store = this.store;
     if (!query.trim()) return [];
-    const found = this.searchIndex().run(query, { limit, filters: { titleOnly: true } }) ?? [];
+    const found = (store.isPartial ? this.indexes!.titles() : this.searchIndex()).run(query, { limit, filters: { titleOnly: true } }) ?? [];
     const out: PageInfo[] = [];
     for (const h of found) {
       const info = this.pageInfo(h.pageID);
@@ -2361,69 +2355,37 @@ export class StoreHost {
 
   // MARK: Quick Find
 
-  /** Index auf dem Stand des Stores: beim ersten Mal gebaut, danach nur geänderte Blöcke/Datenbanken eingearbeitet. */
   searchIndex(): SearchIndex {
-    const index = this.startIndex();
-    while (!this.indexStep()) { /* läuft der Aufbau im Hintergrund noch: jetzt den Rest */ }
-    this.applyIndexChanges(this.indexDirty.size);
-    return index;
+    this.keepContent();
+    return this.indexes!.content();
   }
 
-  /** Den Index beginnen, falls es noch keinen gibt. Ab hier sammelt `onChange`, was sich seitdem ändert. */
-  private startIndex(): SearchIndex {
-    if (!this.index) {
-      this.index = new SearchIndex();
-      this.indexSteps = this.index.loadSteps(this.store, INDEX_BLOCKS);
-      this.indexDirty.clear();
-    }
-    return this.index;
-  }
-
-  /** Eine Portion des Aufbaus; `true`, wenn der Index steht. */
-  private indexStep(): boolean {
-    try {
-      if (this.indexSteps?.next().done) this.indexSteps = undefined;
-    } catch (e) {
-      // Ein abgebrochener Aufbau ist nur ein halber Index: beim nächsten Mal von vorn.
-      this.index = undefined;
-      this.indexSteps = undefined;
-      throw e;
-    }
-    return this.indexSteps === undefined;
-  }
-
-  /** Bis zu `limit` gesammelte Änderungen einarbeiten. */
-  private applyIndexChanges(limit: number): void {
-    if (!this.index || this.indexDirty.size === 0) return;
-    const upserts: WireRecord[] = [];
-    const deletions: RecordKeyString[] = [];
-    const keys: RecordKeyString[] = [];
-    for (const key of this.indexDirty) {
-      if (limit-- <= 0) break;
-      keys.push(key);
-      const r = this.store.logicalRecord(key);
-      if (r) upserts.push(r);
-      else deletions.push(key);
-    }
-    this.index.apply({ upserts, deletions });
-    for (const key of keys) this.indexDirty.delete(key); // erst jetzt: Nach einem Lesefehler bleibt die Änderung vorgemerkt
+  private indexIdleTimer: ReturnType<typeof setTimeout> | undefined;
+  private keepContent(): void {
+    if (this.stopped || !this.ws?.store.isPartial) return;
+    clearTimeout(this.indexIdleTimer);
+    this.indexIdleTimer = setTimeout(() => {
+      if (!this.ws?.store.isPartial) return;
+      if (this.indexes?.contentBuilding || this.prepared.content.length || this.pendingSearch.size) this.keepContent();
+      else this.indexes?.dropContent();
+    }, this.opts.indexIdleMs ?? INDEX_IDLE_MS);
   }
 
   // MARK: Vorbereitung im Hintergrund
-  //
-  // Die erste Suche baute den Index über den ganzen Workspace (1,3 s bei 151 000 Einträgen). Er entsteht jetzt kurz nach
-  // dem Start in Stücken von etwa `SLICE_MS`; dazwischen kommen Anfragen der Oberfläche dran. Eine Suche vor dem Ende
-  // wartet auf den Rest, der dann ohne Rücksicht auf den Leerlauf entsteht. Davor kommen Verweise, offene Kästchen und Meetings (`scans`): Home und jede Seite
-  // fragen als Erstes danach. Mit „Fast start“ (ADR 0017 Stufe B) bleibt es beim Gerüst im Speicher, bis jemand
-  // Quick Find öffnet; dann kommt der übrige Inhalt auf demselben Weg nach, und danach der Index.
 
   private lastRequest = 0;
   private prepareTimer: ReturnType<typeof setTimeout> | undefined;
-  /** Wartet jemand auf den Index (Quick Find ist offen)? Dann ohne Rücksicht auf den Leerlauf weiter. */
-  private preparedWaiters: (() => void)[] = [];
+  private readonly prepared: Record<IndexLane, IndexWaiter[]> = { title: [], content: [] };
 
-  private whenPrepared(done: () => void): void {
-    this.preparedWaiters.push(done);
+  private whenPrepared(lane: IndexLane, ready: () => void, fail: IndexWaiter["fail"]): void {
+    if (this.stopped || !this.indexes) return fail(new Error(this.stopped ? "Based closed this workspace." : "not initialised"));
+    const waiter = { ready, fail };
+    this.prepared[lane].push(lane === "content" ? waiter : { fail, ready: () => {
+      if (this.store.isPartial || this.indexes?.contentReady) return ready();
+      // Ein Export kann den Store vervollständigen, während die Titel entstehen.
+      this.prepared.content.push(waiter);
+      this.prepareSoon(0);
+    } });
     clearTimeout(this.prepareTimer);
     this.prepareTimer = undefined;
     this.prepareStep();
@@ -2438,102 +2400,120 @@ export class StoreHost {
   }
 
   private prepareStep(): void {
-    if (this.stopped || !this.ws) return;
-    const urgent = this.preparedWaiters.length > 0;
-    // Gerade kam eine Anfrage (Seite öffnen, Tippen): erst Ruhe abwarten. Der Abgleich hat ebenso Vorrang.
-    if (!urgent && performance.now() - this.lastRequest < QUIET_MS) return this.prepareSoon(QUIET_MS);
-    if (!urgent && this.syncState === "syncing") return this.prepareSoon(1000);
-    if (!urgent && !this.features) return void this.loadFeatures().then(() => this.prepareSoon(0), () => undefined);
+    const indexes = this.indexes;
+    if (this.stopped || !indexes) return;
+    const { title, content } = this.prepared;
+    const urgent = title.length > 0 || content.length > 0;
     const end = performance.now() + SLICE_MS;
-    let done = true;
-    try {
-      if (!urgent) {
+    if (!urgent) {
+      if (performance.now() - this.lastRequest < QUIET_MS) return this.prepareSoon(QUIET_MS);
+      if (this.syncState === "syncing") return this.prepareSoon(1000);
+      if (!this.features) return void this.loadFeatures().then(() => this.prepareSoon(0), () => this.scanUnlinked());
+      try {
         const scans = this.scans();
-        while (done && !scans.next().done) done = performance.now() < end;
-        if (done && this.store.isPartial) return; // „Fast start“: der Inhalt bleibt in der Datei
+        while (!scans.next().done) if (performance.now() >= end) return this.prepareSoon(0);
+      } catch {
+        return this.scanUnlinked(); // Die Datei wird bei der nächsten Anfrage erneut gelesen.
       }
-      while (this.store.isPartial && done) {
-        this.store.loadMore(LOAD_ROWS);
-        done = performance.now() < end;
-      }
-      // Sehr viel Neues seit dem Aufbau (erster Abgleich, Import): neu aufbauen ist billiger als nachtragen.
-      if (done && this.index && this.indexDirty.size > Math.max(5000, this.index.blocks.size / 4)) this.index = undefined;
-      if (done) this.startIndex();
-      while (done && !this.indexStep()) done = performance.now() < end;
-      while (done && this.indexDirty.size > 0) {
-        this.applyIndexChanges(200);
-        done = performance.now() < end;
-      }
-    } catch {
-      done = true; // Datei gerade nicht lesbar: die erste Suche versucht es wieder und meldet den Fehler
     }
-    if (!done) return this.prepareSoon(0);
-    for (const ready of this.preparedWaiters.splice(0)) ready();
+    const advance = (lane: IndexLane) => {
+      const waiters = this.prepared[lane];
+      try {
+        const done = lane === "title" ? indexes.titleStep() : indexes.contentStep();
+        if (!done) return false;
+      } catch (e) {
+        for (const waiter of waiters.splice(0)) waiter.fail(e);
+        return true;
+      }
+      for (const waiter of waiters.splice(0)) waiter.ready();
+      return true;
+    };
+    const idleTitles = !urgent && this.store.isPartial;
+    let titlesDone = !title.length && !idleTitles, contentDone = !content.length && (urgent || idleTitles);
+    do {
+      if (!titlesDone) titlesDone = advance("title");
+      if (!contentDone) contentDone = advance("content");
+      if (titlesDone && contentDone) {
+        if (!urgent) this.scanUnlinked();
+        else if (this.unlinked.waitingForScan || (this.store.isPartial && this.opts.prepareDelayMs !== false)) this.prepareSoon(QUIET_MS);
+        return;
+      }
+    } while (performance.now() < end);
+    this.prepareSoon(0);
+  }
+
+  private cancelSearch(id: number) {
+    this.opts.post({ type: "reply", id, ok: false, error: "cancelled", cancelled: true });
+  }
+
+  private readonly unlinked = new UnlinkedQueue(id => this.cancelSearch(id));
+
+  private mentionTitle<T extends { pageID: string }>(mention: T) {
+    return { ...mention, pageTitle: titleOf(this.store, mention.pageID) || "Untitled" };
+  }
+
+  private scanUnlinked() {
+    if (!this.unlinked.waitingForScan || this.stopped) return;
+    if (this.syncState === "syncing") return this.prepareSoon(1000);
+    if (this.pendingSearch.size || this.prepared.title.length || this.prepared.content.length ||
+      performance.now() - this.lastRequest < QUIET_MS) return this.prepareSoon(QUIET_MS);
+    void this.unlinked.scan(
+      async pageID => (await this.inSlices("unlinkedMentions", unlinkedMentionSteps(this.store, pageID))).map(m => this.mentionTitle(m)),
+      (ids, result) => { for (const id of ids) this.opts.post({ type: "reply", id, ok: true, result }); },
+      (ids, error) => { for (const id of ids) this.opts.post({ type: "reply", id, ok: false, error: plainError(error) }); },
+    ).then(() => { if (this.unlinked.waitingForScan) this.prepareSoon(0); });
   }
 
   /** Neuere Suchen brechen ältere ab, die noch nicht liefen (Tippen). */
-  private queueSearch(id: number, query: string, limit: number, filters?: SearchFilters, sort?: SearchSort, tab = "", habits?: SearchHabits) {
+  private queueSearch(id: number, query: string, limit: number, filters?: SearchFilters, sort?: SearchSort, tab = "", habits?: SearchHabits, early?: true) {
     const prev = this.pendingSearch.get(tab);
-    if (prev !== undefined) this.opts.post({ type: "reply", id: prev, ok: false, error: "cancelled", cancelled: true });
+    if (prev !== undefined) this.cancelSearch(prev);
     this.pendingSearch.set(tab, id);
-    const run = () => {
-      if (this.pendingSearch.get(tab) !== id) return;
-      this.pendingSearch.delete(tab);
-      // Abbrechen, sobald eine neuere Suche ansteht (z. B. über `defer` eingereiht).
+    const take = () => this.pendingSearch.get(tab) === id && this.pendingSearch.delete(tab);
+    const fail = (error: unknown) => { if (take()) this.opts.post({ type: "reply", id, ok: false, error: plainError(error) }); };
+    const run = (pending = false) => {
+      if (!take()) return;
       const began = Date.now();
-      let r: SearchResult | undefined;
       try {
-        r = this.search(query, limit, () => this.pendingSearch.has(tab), filters, sort, habits);
-      } catch (e) {
-        return this.opts.post({ type: "reply", id, ok: false, error: e instanceof Error ? e.message : String(e) });
+        const result = this.search(query, limit, () => this.pendingSearch.has(tab), filters, sort, habits, pending);
+        this.reportBusy("search", began);
+        if (result) this.opts.post({ type: "reply", id, ok: true, result });
+        else this.cancelSearch(id);
+      } catch (error) {
+        this.opts.post({ type: "reply", id, ok: false, error: plainError(error) });
       }
-      this.reportBusy("search", began);
-      if (r) this.opts.post({ type: "reply", id, ok: true, result: r });
-      else this.opts.post({ type: "reply", id, ok: false, error: "cancelled", cancelled: true });
+      if (pending && !this.prepared.content.length) {
+        this.prepared.content.push({ ready: () => this.keepContent(), fail: () => undefined });
+        this.prepareSoon(0);
+      }
     };
-    // Steht der Index noch nicht, entsteht der Rest in Stücken: Tippen und Seitenwechsel warten nicht auf die erste Suche.
-    (this.opts.defer ?? ((fn) => setTimeout(fn, 0)))(() => this.whenPrepared(run));
+    (this.opts.defer ?? ((fn) => setTimeout(fn, 0)))(() => {
+      if (this.pendingSearch.get(tab) !== id) return;
+      const partial = this.ws?.store.isPartial;
+      if (partial && !query.trim()) return run();
+      this.keepContent();
+      const titlesFirst = !!(partial && early && !this.indexes?.contentReady);
+      this.whenPrepared(titlesFirst ? "title" : "content", () => run(titlesFirst && !this.indexes?.contentReady), fail);
+    });
   }
 
   /** Quick Find über den Volltextindex (Titel, Inhalt mit Snippet, Zeilenwerte); `undefined` = abgebrochen. */
-  search(query: string, limit = 30, isCancelled?: () => boolean, filters?: SearchFilters, sort?: SearchSort, habits?: SearchHabits): SearchResult | undefined {
+  search(query: string, limit = 30, isCancelled?: () => boolean, filters?: SearchFilters, sort?: SearchSort, habits?: SearchHabits, contentPending = false): SearchResult | undefined {
     const t0 = performance.now();
     const store = this.store;
+    let index: SearchIndex | undefined;
     let found: ReturnType<SearchIndex["run"]> = [];
     if (query.trim()) {
       const opts: SearchOptions = { limit, extended: true, initials: true, ...habits }; // BSD-425: Quick Find findet mehr als die Swift-Suche
       if (isCancelled) opts.isCancelled = isCancelled;
       if (filters) opts.filters = filters;
       if (sort) opts.sort = sort;
-      found = this.searchIndex().run(query, opts);
+      index = contentPending ? this.indexes!.titles() : this.searchIndex();
+      found = index.run(query, opts);
       if (!found) return undefined;
     }
-    const terms = fold(query.trim()).split(" ").filter(Boolean);
-    const hits = found.filter((h) => !this.isRelationRow(h.pageID)).map((h) => {
-      const b = store.blocks.get(h.pageID);
-      const path = placeOf(store, h.pageID);
-      if (b?.parent === "w" && b.props?.teamspace) {
-        const t = store.workspace.teamspaces?.find((x) => x.id === b.props?.teamspace);
-        if (t) path.unshift(t.name);
-      }
-      const hit: QuickFindHit = {
-        pageID: h.pageID,
-        title: titleOf(store, h.pageID),
-        path: path.join(" / "),
-        kind: b?.type === "databasePage" ? "database" : b?.parent.startsWith("d:") ? "row" : "page",
-      };
-      const libraryType = libraryTypeFor(store, b);
-      if (libraryType) hit.libraryType = libraryType;
-      if (hit.kind === "row" && isTaskTracker(store.blocks.get(store.databases.get(b?.parent.slice(2) ?? "")?.blockID ?? ""))) hit.task = true;
-      if (h.snippet) hit.snippet = h.snippet;
-      if (h.approx) hit.approx = true;
-      if (h.blockID && h.blockID !== h.pageID && store.blocks.has(h.blockID)) {
-        const title = fold(hit.title);
-        if (!terms.every((t) => title.includes(t))) hit.blockID = h.blockID;
-      }
-      return hit;
-    });
-    return { query, hits, took: performance.now() - t0 };
+    const hits = quickFindHits(store, found, query, id => this.isRelationRow(id), store.isPartial ? index?.blocks : undefined);
+    return { query, hits, took: performance.now() - t0, ...(contentPending ? { contentPending: true } : {}) };
   }
 
   // MARK: Sync und Status
@@ -2800,8 +2780,13 @@ export class StoreHost {
     this.history?.finishOpened();
     this.apart?.close();
     clearTimeout(this.prepareTimer);
+    clearTimeout(this.indexIdleTimer);
     clearTimeout(this.filesTimer);
-    for (const ready of this.preparedWaiters.splice(0)) ready();
+    const closed = new Error("Based closed this workspace.");
+    for (const waiters of Object.values(this.prepared)) for (const waiter of waiters.splice(0)) waiter.fail(closed);
+    for (const id of this.pendingSearch.values()) this.opts.post({ type: "reply", id, ok: false, error: closed.message });
+    this.pendingSearch.clear();
+    this.unlinked.stop();
     this.outlineLane.stop();
     this.agentsLane.stop();
     this.writes?.stop();
