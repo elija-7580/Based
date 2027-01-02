@@ -77,7 +77,7 @@ describe.each(FORMATS)("%s", (format, write, read) => {
 
   it("Milk bleibt in „Tasks“, weil von „Ideas“ nur die Ansicht vorliegt, und deren Spalte wird Text: ihr Wert bleibt lesbar", () => {
     const elm = row(5, "Elm", "blue");
-    const s = read(write(world(table(10, "Tasks", [row(1, "Oak", "blue"), row(2, "Milk", "blue"), elm]), table(11, "Ideas", [fern])), { noKey: true })).s;
+    const s = loadMarkdown(worldMarkdown(world(table(10, "Tasks", [row(1, "Oak", "blue"), row(2, "Milk", "blue"), elm]), table(11, "Ideas", [fern])), { noKey: true })).s;
     const column = () => [...s.databases.values()].find((d) => plainText(d.title) === "Tasks")!.properties.find((p) => p.name === "Info")!;
     const milkRow = () => liveRows(s).find((b) => textInside(s, b.id).includes("body2x"))!;
     expect(column().type).toBe("select");
