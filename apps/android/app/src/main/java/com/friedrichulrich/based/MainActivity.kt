@@ -137,6 +137,8 @@ class MainActivity : ComponentActivity() {
         }.getOrDefault(emptyList())
         request.accept(selectedFiles(all, request.multiple) { externalFile(it.scheme, it.authority, packageName) })
     }
+    /** A file of the app for one request of the bundled page, or `null` to take it back. */
+    private fun lend(id: String, file: File?) { if (file == null) picked.remove(id) else picked[id] = Uri.fromFile(file) }
     private fun held(id: String): InputStream? = picked.remove(id)?.let { runCatching { contentResolver.openInputStream(it) }.getOrNull() }
     // A tap on one of our own screens: the web view opens nothing for it, because it never saw a finger.
     private fun pick(body: JsonObject, reply: (Any?, String?) -> Unit) {
@@ -175,7 +177,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         haptics = Haptics(applicationContext)
-        shell = Shell(this, scope, haptics, bridge)
+        shell = Shell(this, scope, haptics, bridge, ::lend)
         // The pages of a scan that was never taken over, and photos nobody has asked for in a day. No form stands here yet that could still want them.
         scope.launch(Dispatchers.IO) { scanFolder(applicationContext).deleteRecursively(); shell.shots.sweep() }
         shell.changed = { paint(); settle() }

@@ -23,6 +23,7 @@ import android.provider.MediaStore
 import android.util.Log
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
+import android.webkit.WebView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
@@ -33,10 +34,14 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import com.friedrichulrich.based.model.Reader
+import com.friedrichulrich.based.ui.ScanTexts
 import com.friedrichulrich.based.ui.cut
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -49,6 +54,8 @@ private const val WIDE = 900
 private const val HIGH = 1273
 /** So many points at the edge of a page don't count: they are half paper and half table. */
 private const val RIM = 8
+/** In seconds. So long the text of a few pages may take in an emulator. */
+private const val READS = 90
 
 /**
  * Taps through the installed app like a person: the same walks as on the iPhone (apps/mobile/ios/UITests), over the same
@@ -1367,7 +1374,7 @@ class BasedUITest {
             pause(1.0)
 
             press("scan-add", "Add PDF")
-            check(find("couldn’t be added", 10) != null, "Nobody says that the PDF did not arrive")
+            check(find("couldn’t be added", READS) != null, "Nobody says that the PDF did not arrive")
             check(find("Page 2 of 2") != null, "The pages are gone with the failure")
             photo("126d-note-scan-failed")
             back()
@@ -1504,11 +1511,100 @@ class BasedUITest {
         }
     }
 
+    /**
+     * The engine in the app reads tilted pages, and their text gets into the PDF without being seen. What stands in this PDF, and on
+     * which page, is then checked from outside (ui-test.sh, scan-text.test.mjs).
+     */
+    @Test fun scanText() {
+        launch()
+        val folder = File(context.cacheDir, "scan-test").apply { mkdirs() }
+        val pages = listOf(paper("Invoice 7319\nGröße für Äpfel\n12,50 €", 3f), paper("Delivery 4817", -3f), paper("")).mapIndexed { at, sheet ->
+            val file = File(folder, "$at.jpg")
+            file.outputStream().use { sheet.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+            ScanPage(file, WIDE, HIGH)
+        }
+        val texts = ScanTexts()
+        val end = CountDownLatch(1)
+        inside { shell -> shell.scope.launch { try { texts.read(shell.reader, pages) } finally { end.countDown() } } }
+        check(end.await(READS.toLong(), TimeUnit.SECONDS), "The pages are still being read after $READS seconds")
+        val missing = texts.missing(pages)
+        check(missing == "No text found on page 3 of 3. You can scan again, or add the PDF as it is.", "The empty page is not the one that is named: $missing")
+
+        fun pdf(name: String, lines: List<List<ScanLine>>) = File(folder, name).also { file -> file.outputStream().buffered().use { ScanPdf.write(pages, it, lines) } }
+        fun drawn(file: File): List<Bitmap> = PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)).use { reader ->
+            (0 until reader.pageCount).map { at ->
+                reader.openPage(at).use { page ->
+                    Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE); page.render(this, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) }
+                }
+            }
+        }
+        val readable = pdf("text.pdf", texts.lines(pages))
+        val same = drawn(readable).zip(drawn(pdf("pictures.pdf", emptyList()))).map { (one, other) -> one.sameAs(other) }
+        check(same == listOf(true, true, true), "The text can be seen on the pages: $same")
+        val out = File(context.getExternalFilesDir(null), "scan.pdf")
+        readable.copyTo(out, overwrite = true)
+        device.executeShellCommand("cp ${out.path} /data/local/tmp/photos/$look-scan.pdf")
+    }
+
+    /**
+     * A page without text is named once, and nobody has to wait for the text. The workspace doesn't know this form, so that the PDF was
+     * made and given away shows in the refusal.
+     */
+    @Test fun scanGap() {
+        device.executeShellCommand("pm grant ${context.packageName} android.permission.CAMERA")
+        launch()
+        inside { it.note() }
+        val hands = InstrumentationRegistry.getInstrumentation()
+        val camera = Camera("Invoice 7319", "", "Delivery 4817")
+        hands.addMonitor(camera)
+        try {
+            press("form-attach", "Add a photo or file")
+            row("Scan document")
+            check(find("Page 1 of 1", 10) != null, "The first page is missing")
+            press("scan-page", "Add page")
+            check(find("Page 2 of 2", 10) != null, "The second page is missing")
+            press("scan-add", "Add PDF")
+            check(find("No text found on page 2 of 2", READS) != null, "Nobody says that the second page has no text")
+            check(find("Page 2 of 2") != null && enabled("scan-add") == true, "The pages are gone or locked because one has no text")
+            photo("126k-note-scan-gap")
+            press("scan-add", "Add PDF")
+            check(find("couldn’t be added", READS) != null, "The PDF does not go without the text of every page")
+            check(seen(id("scan-gap")) == null, "The page without text is named once more")
+
+            tap(find("Options for page 2"), "the menu of the second page")
+            row("Scan again")
+            // The old refusal goes as soon as the new picture is there, and the buttons come back with the page.
+            check(gone(id("scan-fault"), 10), "Nothing happens after the second page was taken again")
+            check(until(10) { if (enabled("scan-add") == true) true else null } == true && find("Page 2 of 2") != null, "The second page does not come back")
+            hang()
+            press("scan-add", "Add PDF")
+            check(find("Reading the text of page 2 of 2") != null, "Nobody says what takes so long")
+            photo("126l-note-scan-reading")
+            press("scan-skip", "Skip text")
+            check(find("couldn’t be added", 10) != null, "The PDF does not go without the text")
+            check(wait(id("scan-page")) != null, "The scan still waits for the text")
+            // What was skipped is read the next time. The refusal from before is gone with the tap.
+            press("scan-add", "Add PDF")
+            pause(1.0)
+            check(find("couldn’t be added", READS) != null, "After a skip the PDF does not go any more")
+            check(seen(id("scan-gap")) == null, "The text that was skipped is not read any more")
+        } finally { hands.removeMonitor(camera) }
+    }
+
+    /** The next worker of the workspace never answers. When it is ended the real ones are back. */
+    private fun hang() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            (part("browser") as WebView).evaluateJavascript("{ const real = window.Worker; window.Worker = class { postMessage() {} terminate() { window.Worker = real; } }; }", null)
+        }
+        pause(0.5)
+    }
+
     /** What no finger reaches, on the thread it belongs to. */
     private fun inside(act: (Shell) -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync { act(shell()) }
-    private fun shell(): Shell {
+    private fun shell(): Shell = part("shell") as Shell
+    private fun part(name: String): Any? {
         val app = ActivityLifecycleMonitorRegistry.getInstance().run { getActivitiesInStage(Stage.RESUMED) + getActivitiesInStage(Stage.PAUSED) }.filterIsInstance<MainActivity>().first()
-        return MainActivity::class.java.getDeclaredField("shell").apply { isAccessible = true }.get(app) as Shell
+        return MainActivity::class.java.getDeclaredField(name).apply { isAccessible = true }.get(app)
     }
     /** Whether a button takes a finger, `null` when there is none. */
     private fun enabled(name: String): Boolean? = try { wait(id(name))?.isEnabled } catch (_: StaleObjectException) { null }
@@ -1521,8 +1617,14 @@ class BasedUITest {
               {"id":"give","kind":"button","label":"Give to main agent…","symbol":"paperplane","waits":true}]}]}
         """))
     }
-    private fun paper(words: String): Bitmap = Bitmap.createBitmap(WIDE, HIGH, Bitmap.Config.ARGB_8888).apply {
-        Canvas(this).run { drawColor(Color.WHITE); drawText(words, 90f, 220f, Paint().apply { color = Color.BLACK; textSize = 96f }) }
+    /** White paper, turned clockwise around its middle by so many degrees. */
+    private fun paper(words: String, turned: Float = 0f): Bitmap = Bitmap.createBitmap(WIDE, HIGH, Bitmap.Config.ARGB_8888).apply {
+        val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 96f }
+        Canvas(this).run {
+            drawColor(Color.WHITE)
+            rotate(turned, WIDE / 2f, HIGH / 2f)
+            words.split("\n").forEachIndexed { at, line -> drawText(line, 90f, 220f + 150f * at, pen) }
+        }
     }
     /** Stands in for the camera app: one sheet of paper after the other. `meanwhile` happens while it is open. */
     private inner class Camera(private vararg val sheets: String) : Instrumentation.ActivityMonitor() {

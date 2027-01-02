@@ -38,11 +38,18 @@ Wie auf dem iPhone kann man in Formularen ein Bild aufnehmen oder Fotos und Date
 
 Wo das Web es mit `dictate` oder `scan` verlangt, kann man in ein Feld diktieren und mehrere Seiten scannen
 (`ui/FormScan.kt`, `ScanPdf.kt`). Jede Seite nimmt die Kamera-App auf, das PDF schreibt Based selbst und ohne
-zusätzliche Bibliothek. Es enthält nur Bilder. Android hat ohne Google-Dienste keine eigene Texterkennung, und die
-geprüften Bibliotheken passen nicht zu Lizenz oder Paketquellen dieses Repos
-([Befund und Grenzen](../../docs/features/android-schnellnotiz-abnahme.md)). Die Ecken einer Seite setzt man von Hand
+zusätzliche Bibliothek. Über jedem Bild liegt der erkannte Text, unsichtbar und an seiner Stelle (`ScanText.kt`).
+Die Ecken einer Seite setzt man von Hand
 (`ScanCorners.kt`, `ui/ScanCornerSheet.kt`), das ganze Bild bleibt daneben liegen, bis der Scan fertig ist. Knöpfe mit
 `waits` warten wie „Save“ auf Diktat und Dateien.
+
+Den Text liest Tesseract auf dem Telefon, als WebAssembly in einem Worker der mitgelieferten Seite
+(`assets/web/ocr/worker.js`, gestartet von `bridge.js`). Jede Seite bekommt dafür eine Adresse, die genau eine Anfrage lang gilt
+(`ScanReader.kt`). Der Worker endet nach dem letzten Blatt. Engine und Sprachdaten (Deutsch, Englisch) liegen nicht im
+Repo: `fetchReader` in `app/build.gradle.kts` holt sie beim Bauen aus den Repos der Hersteller, an festen Commits und mit
+geprüfter SHA-256. Die App lädt zur Laufzeit nichts nach. Der erste Build braucht dafür eine Verbindung, Web, Desktop und iPhone
+bekommen nichts davon. Lizenzen: `app/ocr-licenses.txt`, in der App am Ende der Liste unter „About“
+([Herkunft und Grenzen](../../docs/features/android-schnellnotiz-abnahme.md#texterkennung)).
 
 Ein einzelnes Foto liegt bis zum Anhängen in `cacheDir/shots` (`Shots.kt`), daneben nur Workspace-Kennung, Art des
 Formulars, Feld und Uhrzeit. Kam es nicht an, bietet die nächste Schnellnotiz desselben Workspaces es an. Nach 24 Stunden
@@ -58,7 +65,7 @@ Java 17, Gradle 8.14.3 und das Android-SDK 36. Einen Gradle-Wrapper gibt es nich
 ```sh
 BASED_AI_DEFAULT=on pnpm --filter @based/web build
 cd apps/android
-node --test app/src/test/bridge.test.mjs  # gebündelte Brücke mit nachgebildetem Dateidialog
+node --test app/src/test/bridge.test.mjs app/src/test/ocr-worker.test.mjs  # Brücke und Texterkennung mit nachgebildeter Umgebung
 gradle :app:testDebugUnitTest :app:assembleRelease
 ./ui-test.sh                              # nur auf einem separaten Testemulator
 BASED_TESTS="chat mail" BASED_LOOKS=dark ./ui-test.sh

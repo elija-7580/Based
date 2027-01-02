@@ -77,6 +77,8 @@ class Scan {
     /** Only the settings of Android help. */
     var locked by mutableStateOf(false)
         private set
+    /** What can be read on the pages. */
+    val texts = ScanTexts()
     /** Every piece of work has a number. What an earlier one still brings does not count. */
     private var turn = 0
     /** The page that is taken once more, otherwise the next one is a new one. */
@@ -122,7 +124,7 @@ class Scan {
         return true
     }
 
-    fun say(why: String?, locked: Boolean = false) { fault = why; this.locked = locked }
+    fun say(why: String?, locked: Boolean = false) { fault = why; this.locked = locked; texts.tell(null) }
 
     /** Which page a picture is for, as it is called on the screen. */
     val next: Int get() = (again ?: pages.size) + 1
@@ -145,6 +147,7 @@ class Scan {
         turn++
         job?.cancel()
         job = null
+        texts.drop()
         val gone = pages
         pages = emptyList()
         gone.forEach(::clear)
@@ -195,14 +198,23 @@ internal fun Scan.adjust(shell: Shell, page: ScanPage, corners: ScanCorners) {
     }
 }
 
-/** The pages become a PDF on the phone, and it goes the way of a chosen file. If that fails, they are still there. */
+/** The pages become a PDF on the phone, and it goes the way of a chosen file. If that fails, they are still there. Their text is read
+ *  before, also on the phone. Pages without any are named once, and the PDF never depends on it: the next tap adds it as it is, and
+ *  whoever skips the text gets the pictures alone. */
 internal fun Scan.send(shell: Shell, way: Upload) {
     val all = pages
     val mine = (if (all.isEmpty()) null else begin(Scan.Work.Pdf)) ?: return
     job = shell.scope.launch {
         val file = fresh(shell, ".pdf")
         try {
-            try { withContext(Dispatchers.IO) { file.outputStream().buffered().use { ScanPdf.write(all, it) } } }
+            val read = texts.read(shell.reader, all)
+            val missing = if (read) texts.missing(all) else null
+            if (missing != null) {
+                if (fail(mine, null)) { texts.tell(missing); shell.haptics.play(Haptics.Kind.Warning) }
+                return@launch
+            }
+            val lines = if (read) texts.lines(all) else emptyList()
+            try { withContext(Dispatchers.IO) { file.outputStream().buffered().use { ScanPdf.write(all, it, lines) } } }
             catch (_: IOException) { throw Fault("The scan could not be saved as a PDF. Try again.") }
             way.hand(ScanPdf.name(LocalDate.now()), "application/pdf", file)
             done(mine)
@@ -269,14 +281,17 @@ internal fun ScanSheet(shell: Shell, scan: Scan, take: (Int?) -> Unit, add: () -
     Choose("Scan", scan::drop, { if (scan.pages.isEmpty()) scan.drop() else leaves = true }) {
         LazyColumn(Modifier.weight(1f, false).fillMaxWidth().semantics { testTag = "scan" }, list, PaddingValues(horizontal = Margin, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             itemsIndexed(pages, { _, page -> page.file.name }) { index, page -> PageView(page, index, pages.size, idle, { take(index) }, { trims = page }) { shell.haptics.play(Haptics.Kind.Light); scan.remove(index) } }
-            if (pages.isNotEmpty()) item("note") { Words("The pages are saved as pictures, so their text can’t be searched or copied.", Modifier.padding(horizontal = 4.dp), Type.foot, palette.quiet) }
+            if (pages.isNotEmpty()) item("note") { Words("German and English text is read on this phone when you add the PDF, so it can be searched and copied. Words can be missing or wrong.", Modifier.padding(horizontal = 4.dp), Type.foot, palette.quiet) }
         }
         Column(Modifier.padding(horizontal = Margin).padding(top = 10.dp, bottom = 16.dp), Arrangement.spacedBy(10.dp)) {
             if (scan.work == Scan.Work.Page) Row(Modifier.padding(horizontal = 4.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ring(); Words("Reading the page…", style = Type.sub, color = palette.quiet) }
+            scan.texts.at?.let { Words("Reading the text of page ${it + 1} of ${pages.size}…", Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, Type.sub, palette.quiet) }
+            scan.texts.gap?.let { Words(it, Modifier.padding(horizontal = 4.dp).semantics { testTag = "scan-gap"; liveRegion = LiveRegionMode.Polite }, Type.sub) }
             scan.fault?.let { Refusal(shell, it, scan.locked, Modifier.padding(horizontal = 4.dp).semantics { testTag = "scan-fault" }) }
             if (pages.isEmpty()) { if (idle) MainButton("Scan again", Modifier.fillMaxWidth()) { take(null) } }
             else Buttons {
-                SoftButton("Add page", it.semantics { testTag = "scan-page" }, idle) { take(null) }
+                if (scan.texts.at != null) SoftButton("Skip text", it.semantics { testTag = "scan-skip" }, act = scan.texts::skip)
+                else SoftButton("Add page", it.semantics { testTag = "scan-page" }, idle) { take(null) }
                 MainButton("Add PDF", it.semantics { testTag = "scan-add" }, idle, scan.work == Scan.Work.Pdf, add)
             }
         }

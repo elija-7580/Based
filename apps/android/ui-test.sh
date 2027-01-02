@@ -5,7 +5,7 @@
 # mit BASED_AI_DEFAULT=on. Bilder: $BASED_PHOTOS. Nur einzelne Tests: BASED_TESTS="chat mail", nur ein Aussehen: BASED_LOOKS=dark.
 set -euo pipefail
 cd "$(dirname "$0")"
-node --test app/src/test/bridge.test.mjs
+node --test app/src/test/bridge.test.mjs app/src/test/ocr-worker.test.mjs
 photos=${BASED_PHOTOS:-$PWD/build/photos}
 app=com.friedrichulrich.based.next.debug
 examples=app/src/debug/assets
@@ -32,6 +32,8 @@ tests=${BASED_TESTS:-$(sed -n 's/^ *@Test fun \([a-zA-Z0-9_]*\)().*/\1/p' "$sour
 # Steht ein Test anders da, liefe er sonst still nicht mit.
 if [ -z "${BASED_TESTS:-}" ] && [ "$(wc -w <<<"$tests")" != "$(grep -c '^ *@Test' "$source")" ]; then echo "Not every test in $source was found"; exit 1; fi
 adb shell "rm -rf /data/local/tmp/photos; mkdir -p /data/local/tmp/photos"
+# Ein PDF vom letzten Mal belegt nichts.
+rm -f "$photos"/*-scan.pdf
 status=0
 for look in ${BASED_LOOKS:-light dark}; do
   adb shell cmd uimode night "$([ "$look" = dark ] && echo yes || echo no)"
@@ -49,4 +51,10 @@ for look in ${BASED_LOOKS:-light dark}; do
   done
 done
 adb pull -q /data/local/tmp/photos/. "$photos" || echo "The pictures could not be fetched"
+# PDF.js liest, was die App auf dem Gerät erkannt und ins PDF geschrieben hat. Fehlt das PDF, ist auch das ein Fehler.
+if grep -qw scanText <<<"$tests"; then
+  for look in ${BASED_LOOKS:-light dark}; do
+    BASED_SCAN_DEVICE_PDF="$photos/$look-scan.pdf" node --test app/src/test/scan-text.test.mjs || { echo "FAILED: text of the scan ($look)"; status=1; }
+  done
+fi
 exit "$status"

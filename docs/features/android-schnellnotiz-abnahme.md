@@ -32,7 +32,7 @@ Mikrofon und „Scan document“ erscheinen erst, wenn das Web die Angaben `dict
 | B1 | „Add a photo or file“, „Scan document“. Beim ersten Mal die Kamera ablehnen. | Ein Satz zur Kamera und „Open settings“. Die Notiz bleibt offen und unverändert. | offen |
 | B2 | Kamera erlauben, Blatt 1 aufnehmen, „Add page“, Blatt 2 aufnehmen. | „Page 1 of 2“ und „Page 2 of 2“ in dieser Reihenfolge, aufrecht und bis zum Rand vollständig. 7319 und 4817 sind lesbar. | offen |
 | B3 | Im Menü von Seite 1 „Scan again“. Danach eine dritte Seite aufnehmen und mit „Remove page“ entfernen. | Die neue Aufnahme steht an erster Stelle, Blatt 2 bleibt dahinter. Zwei Seiten bleiben. | offen |
-| B4 | „Add PDF“, den Namen ändern. | Ein PDF mit zwei Seiten in der Notiz. Der Vorschlag ist der heutige Tag mit „Scan“. Das Web meldet, dass kein Text gefunden wurde. | offen |
+| B4 | „Add PDF“, den Namen ändern. | Der Scan zeigt „Reading the text of page 1 of 2…“. Danach steht ein PDF mit zwei Seiten in der Notiz. Der Vorschlag ist der heutige Tag mit „Scan“. Das Web meldet Text auf allen Seiten. | offen |
 | B5 | Flugmodus an, Scan mit Notiz sichern, App beenden und neu öffnen. | Genau ein Eintrag in der Inbox mit PDF und Notiz. Das PDF öffnet sich. | offen |
 | B6 | In der Kamera abbrechen, einmal bei der ersten und einmal bei der zweiten Seite. | Zurück in der Notiz oder im Scan mit der ersten Seite, ohne Fehlermeldung. | offen |
 | B7 | Zwei Seiten aufnehmen, Zurück-Geste, „Keep“. Noch einmal, „Discard“. | Erst bleiben beide Seiten, dann ist der Scan weg. Die Notiz steht unverändert da. | offen |
@@ -40,6 +40,10 @@ Mikrofon und „Scan document“ erscheinen erst, wenn das Web die Angaben `dict
 | B9 | Blatt 1 schräg aufnehmen. Im Menü „Adjust corners“, die vier Griffe auf die Papierecken ziehen, „Done“. | Die Seite steht gerade und ohne Tisch im Scan. Das Seitenverhältnis wirkt wie beim Papier. | offen |
 | B10 | Noch einmal „Adjust corners“, „Reset“, „Done“. | Das ganze Bild ist wieder da, auch der Tisch am Rand. | offen |
 | B11 | Eine große Datei über „Files“ wählen und sofort auf „Save“ tippen. Danach dasselbe und die Notiz schließen. | „Save“ ist grau, bis die Datei da ist. Nach dem Schließen landet sie in keiner anderen Notiz. | offen |
+| B12 | Das PDF aus B4 in einer anderen App öffnen, „7319“ und „4817“ suchen, eine Zeile markieren. | 7319 wird nur auf Seite 1 gefunden, 4817 nur auf Seite 2. Die Markierung liegt auf der gedruckten Zeile. Vom Text selbst ist nichts doppelt zu sehen. | offen |
+| B13 | Blatt 1 und ein leeres Blatt scannen, „Add PDF“, dann noch einmal „Add PDF“. | Erst nennt ein Satz Seite 2 als Seite ohne Text, beide Seiten bleiben. Der zweite Tipp nimmt das PDF, wie es ist. | offen |
+| B14 | Fünf Seiten scannen, „Add PDF“, während des Lesens „Skip text“. Noch einmal, während des Lesens die App kurz wechseln. | Nach „Skip text“ kommt das PDF sofort und enthält nur Bilder. Nach dem Wechsel geht das Lesen weiter oder endet mit einem Satz, die Seiten bleiben. | offen |
+| B15 | Flugmodus an, App neu starten, B4 wiederholen. Dauer je Seite notieren. | Dasselbe Ergebnis ohne Verbindung. | offen |
 
 ## C · Wenig Speicher und Bedienhilfen
 
@@ -57,8 +61,8 @@ Mikrofon und „Scan document“ erscheinen erst, wenn das Web die Angaben `dict
 
 | Nr. | Schritt | Erwartet | Ergebnis |
 | --- | --- | --- | --- |
-| D1 | Einen Scan aus B4 sichern. | Keine Übergabe an den Main Agent, weil das PDF keinen Text enthält. Sichern geht. | offen |
-| D2 | Statt des Scans ein PDF mit Text über „Files“ anhängen, „Give to main agent…“, in „Message“ diktieren. | Die Worte stehen in der Nachricht. Gesendet ist noch nichts. | offen |
+| D1 | Einen Scan mit „Skip text“ hinzufügen und sichern. | Keine Übergabe an den Main Agent, weil das PDF keinen Text enthält. Sichern geht. | offen |
+| D2 | Mit dem Scan aus B4 „Give to main agent…“, in „Message“ diktieren. | Die Worte stehen in der Nachricht. Gesendet ist noch nichts. | offen |
 | D3 | „Send“. | Genau eine Nachricht mit den diktierten Worten. | offen |
 
 ## Was schon automatisch geprüft wird
@@ -68,29 +72,43 @@ Alle Tests verwenden künstliche Seiten und Worte. Der Stand der Läufe steht am
 - [PDF, Reihenfolge, Ersetzen, Abbruch und verspätete Ergebnisse](../../apps/android/app/src/test/java/com/friedrichulrich/based/ScanTest.kt), [Ecken und Seitenverhältnis](../../apps/android/app/src/test/java/com/friedrichulrich/based/ScanCornersTest.kt).
 - [Erneutes Öffnen derselben Notiz und Wechsel der Sitzung](../../apps/android/app/src/test/java/com/friedrichulrich/based/OpeningTest.kt), [Felder, `waits`, laufende Dateien und Doppeltipp](../../apps/android/app/src/test/java/com/friedrichulrich/based/FormTest.kt). Der Doppeltipp ist nur als Regel geprüft, nicht bis in die Inbox.
 - [Liegen gebliebene Fotos](../../apps/android/app/src/test/java/com/friedrichulrich/based/ShotsTest.kt): Zuordnung zu Workspace, Formular und Feld, Ablauf, Löschen. Das Prozessende ist dort durch neues Einlesen des Ordners ersetzt.
-- Im Emulator `noteScan`, `notePhoto`, `scanPdf` und `scanCut` in [BasedUITest.kt](../../apps/android/app/src/androidTest/java/com/friedrichulrich/based/BasedUITest.kt). Start über den Workflow `android` mit `tests="noteScan notePhoto scanPdf scanCut"`. Kamera, Mikrofon und das Formular des Webs sind dort ersetzt. Ob ein Scan wirklich in der Inbox ankommt, prüft dieser Test nicht.
+- Texterkennung: [Zeilen, Drehung, Umlaute und €, fehlerhafte Antworten und der Text im PDF](../../apps/android/app/src/test/java/com/friedrichulrich/based/ScanTextTest.kt), [jede Seite einmal, Lücken, Überspringen, Verwerfen und eine hängende Erkennung](../../apps/android/app/src/test/java/com/friedrichulrich/based/ScanTextsTest.kt), [Worker](../../apps/android/app/src/test/ocr-worker.test.mjs) und [Brücke](../../apps/android/app/src/test/bridge.test.mjs).
+- [scan-text.test.mjs](../../apps/android/app/src/test/scan-text.test.mjs) liest die PDFs mit PDF.js zurück, Seite für Seite wie das Web: einmal eines aus erfundenen Zeilen, einmal das aus `scanText`, das die App im Emulator aus schiefen künstlichen Belegen selbst erkannt hat. 7319 darf nur auf Seite 1 stehen, 4817 nur auf Seite 2, die leere Seite bleibt leer.
+- Im Emulator `noteScan`, `notePhoto`, `scanPdf`, `scanText`, `scanGap` und `scanCut` in [BasedUITest.kt](../../apps/android/app/src/androidTest/java/com/friedrichulrich/based/BasedUITest.kt). Start über den Workflow `android` mit `tests="noteScan notePhoto scanPdf scanText scanGap scanCut"`. Kamera, Mikrofon und das Formular des Webs sind dort ersetzt. Ob ein Scan wirklich in der Inbox ankommt, prüft dieser Test nicht.
 
 ## Was das Telefon verlässt
 
-- **Scan:** nichts. Seiten, ihre ganzen Bilder und das PDF liegen im Cache der App und werden nach dem Hinzufügen, beim Verwerfen und beim nächsten Start gelöscht, die Aufnahme der Kamera gleich nach dem Lesen. Beendet Android die App bei offener Kamera, kann diese eine Aufnahme im Cache liegen bleiben, bis Based später wieder eine Datei ablegt. Angaben der Kamera wie der Ort kommen weder ins PDF noch in die behaltenen Bilder. Ob die Kamera-App selbst eine Kopie behält, entscheidet sie. Erst das gesicherte PDF wird wie jeder Anhang synchronisiert.
+- **Scan:** nichts, auch nicht für die Texterkennung. Sie läuft in der App, lädt nichts nach und schreibt weder Text noch Pfade ins Protokoll. Der erkannte Text liegt bis zum Hinzufügen nur im Speicher und steht danach im PDF. Seiten, ihre ganzen Bilder und das PDF liegen im Cache der App und werden nach dem Hinzufügen, beim Verwerfen und beim nächsten Start gelöscht, die Aufnahme der Kamera gleich nach dem Lesen. Beendet Android die App bei offener Kamera, kann diese eine Aufnahme im Cache liegen bleiben, bis Based später wieder eine Datei ablegt. Angaben der Kamera wie der Ort kommen weder ins PDF noch in die behaltenen Bilder. Ob die Kamera-App selbst eine Kopie behält, entscheidet sie. Erst das gesicherte PDF wird wie jeder Anhang synchronisiert.
 - **Einzelnes Foto:** nichts, bis die Notiz gesichert ist. Es liegt in einem Ordner im Cache, auf den nur Based und für die Aufnahme die Kamera-App zugreifen, daneben stehen die Kennung des Workspaces, die Art des Formulars, das Feld und die Uhrzeit, kein Name und kein Text. Nach dem Anhängen und mit „Delete photo“ wird es gelöscht, sonst beim Wechsel des Workspaces oder nach 24 Stunden, sobald Based das nächste Mal startet, ein Foto aufnimmt oder eine Notiz öffnet. Anders als beim Scan behält das Foto die Angaben der Kamera, wie bisher.
 - **Diktat:** ab Android 12 zuerst die Erkennung auf dem Gerät. Fehlt sie oder das Sprachpaket, übernimmt der Erkenner des Systems. Er kann den Ton an seinen Anbieter senden und braucht dann eine Verbindung. Das ist derselbe Weg wie beim Mikrofon im Chat, neu ist nur das Feld.
 - **Rechte:** Kamera und Mikrofon werden erst beim Antippen angefragt. Ohne sie bleiben Tippen, „Photos“ und „Files“.
 
-## Warum das PDF keinen Text enthält
+## Texterkennung
 
 Geprüft am 2. Januar 2027. Android bietet Apps ohne Google-Dienste keine öffentliche Texterkennung.
 
 | Möglichkeit | Befund |
 | --- | --- |
 | [ML Kit Document Scanner](https://developers.google.com/ml-kit/vision/doc-scanner/android) und ML Kit Text Recognition | Unter den [ML Kit Terms](https://developers.google.com/ml-kit/terms), nicht frei. Der Scanner lädt Teile über die Google Play-Dienste nach. Passt nicht zu `AGPL-3.0-or-later`. |
-| [Tesseract4Android](https://github.com/adaptech-cz/Tesseract4Android) | Apache-2.0 und damit vereinbar, aber nur über JitPack. Das Repo lässt nur Google und Maven Central zu. Dort liegt nur eine fremde, ungeprüfte Abspaltung. Dazu kämen etwa 5,6 MB Sprachdaten für Deutsch und Englisch. |
+| [Tesseract4Android](https://github.com/adaptech-cz/Tesseract4Android) | Apache-2.0 und damit vereinbar, aber nur über JitPack. Das Repo lässt nur Google und Maven Central zu. Dort liegt nur eine fremde, ungeprüfte Abspaltung. |
+| [tesseract.js-core](https://github.com/naptha/tesseract.js-core) 7.0.0 | **Genutzt.** Apache-2.0, läuft als WebAssembly in der mitgelieferten Seite unter der bestehenden Content Security Policy. |
 
-Offen ist die Entscheidung, ob Tesseract aus geprüfter Quelle dazukommen darf, zum Beispiel selbst gebaut, und wie viel größer die App dadurch werden soll. Die Textschicht ließe sich danach in `ScanPdf.kt` ergänzen.
+| Bestandteil | Herkunft |
+| --- | --- |
+| Engine, `.js` und `.wasm` | `naptha/tesseract.js-core` am Commit `acffef2b`, byteweise gleich mit dem npm-Paket 7.0.0 |
+| Sprachdaten Deutsch und Englisch | `tesseract-ocr/tessdata_fast` am Commit `2b4f5879`, Apache-2.0 |
+| Eingebaute Bibliotheken | Tesseract, Leptonica, libjpeg, giflib, libpng, libtiff, libwebp, zlib, openlibm und die Laufzeit von Emscripten. Alle Lizenzen sind mit `AGPL-3.0-or-later` vereinbar und stehen in [ocr-licenses.txt](../../apps/android/app/ocr-licenses.txt) |
+
+Der Build vergleicht jede Datei mit einer festen SHA-256 und bricht bei einer Abweichung ab. Im Repo liegt keine davon. Zusammen sind es etwa 8,6 MB vor dem Packen.
+
+**Nicht belegt:** dass die fertige WASM-Datei genau aus den genannten Quellen gebaut ist. Dafür gibt es weder eine Signatur noch einen nachgebauten, gleichen Stand. Dafür sprechen die gleichen Bytes im Repo des Projekts und im npm-Paket, die eingebettete Versionsangabe von Tesseract und die öffentliche Bauanleitung. Wer das ausschließen will, baut die Engine selbst und trägt die neue Prüfsumme ein.
 
 ## Bekannte Grenzen
 
-- Kein durchsuchbarer Text, kein Namensvorschlag aus dem Inhalt und keine Übergabe des Scans an den Main Agent.
+- Gelesen werden gedruckter deutscher und englischer Text. Wörter können fehlen oder falsch sein, vor allem bei kleiner Schrift, Schatten, Falten und Handschrift. Gelesen wird die verkleinerte Seite, die auch im PDF steht (höchstens 3 Megapixel).
+- Buchstaben außerhalb Westeuropas stehen im Text des PDFs als Fragezeichen, das Bild zeigt sie richtig.
+- Eine Seite, die nicht gelesen werden konnte, wird erst nach „Scan again“ oder „Adjust corners“ noch einmal versucht. Nach 90 Sekunden ohne Antwort geht es mit der nächsten weiter.
+- Kein Namensvorschlag aus dem Inhalt. Ob ein Scan an den Main Agent gehen kann, entscheidet das Web am Text im PDF.
 - Keine automatische Kantenerkennung und kein Ausgleich von Schatten. Ohne „Adjust corners“ ist die Seite so gerade wie das Foto. Das Seitenverhältnis nach dem Entzerren ist aus den längeren Kanten geschätzt, gewölbtes Papier bleibt gewölbt.
 - Jede Seite öffnet die Kamera-App neu.
 - Beendet Android die App, während die Kamera offen ist, sind die Seiten dieses Scans und die laufende Aufnahme weg.
