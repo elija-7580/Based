@@ -28,6 +28,12 @@
         ]
         precondition(changed.allSatisfy { InboxReviewButton(place: .details, read: $0) != button }, "A changed question must let go of a held finger")
         precondition(InboxReviewButton(place: .navigation, read: read) != button)
-        print("Inbox review position and held touch passed")
+        let atlas = InboxReviewList(view: "needsYou", filter: "project:atlas")
+        let everything = InboxReviewList(view: "needsYou", filter: "all")
+        precondition(atlas == InboxReviewList(view: "needsYou", filter: "project:atlas"))
+        precondition(atlas != InboxReviewList(view: "needsYou", filter: nil), "Losing the project's filter must end the review")
+        precondition(everything == InboxReviewList(view: "needsYou", filter: nil), "The last answer must not end the review")
+        precondition(everything != InboxReviewList(view: "all", filter: "all"))
+        print("Inbox review position, held touch and list passed")
     }
 }

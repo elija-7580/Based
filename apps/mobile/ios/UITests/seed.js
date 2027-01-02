@@ -45,6 +45,43 @@
     setInterval(() => { show().catch((e) => console.error("PEERS", e)); }, 500);
   };
   void peers();
+  // Sechzehn erfundene Entscheidungen (testReview…), nur auf dem Weg zur Hülle eingesetzt: Im Workspace steht davon nichts,
+  // es lässt sich also auch nichts freigeben, und für die anderen Tests bleibt nichts zurück. Öffnen schreibt nur „Opened here“.
+  const decisions = () => {
+    if (!window.basedDecisions) return;
+    // Festgehalten, damit WebKit dasselbe Objekt mit dem eigenen `postMessage` behält.
+    const port = window.basedDecisionsPort = window.webkit.messageHandlers.basedBars, post = port.postMessage.bind(port), act = window.basedScreens.act;
+    const projects = [{ id: "project:atlas", label: "Atlas" }, { id: "project:borealis", label: "Borealis" }], CHANGES = "made-up-3", ELSEWHERE = "made-up-5";
+    let real, filter = "all", room = 1;
+    let rows = Array.from({ length: 16 }, (_, i) => ({ id: `made-up-${i + 1}`, title: `Question ${String(i + 1).padStart(2, "0")}`, detail: "Invented for this test", project: projects[i % 2].label }));
+    const model = () => {
+      const name = projects.find((p) => p.id === filter)?.label, { empty: _none, filters: _filters, filter: _filter, ...frame } = real;
+      const seen = rows.filter((r) => !name || r.project === name).map((r) => r.id === CHANGES ? { ...r, detail: `${r.detail}, room ${room}` } : r);
+      return { ...frame, sections: [{ id: "needsYou", title: "Needs you", rows: seen }], ...(filter ? { filters: [{ id: "all", label: "All projects" }, ...projects], filter } : {}) };
+    };
+    const show = () => { if (real?.view === "needsYou") void post({ op: "part", part: "inbox", model: model() }); };
+    port.postMessage = (message) => {
+      if (message?.op !== "part" || message.part !== "inbox") return post(message);
+      real = message.model ?? undefined;
+      return post(real?.view === "needsYou" ? { ...message, model: model() } : message);
+    };
+    window.basedScreens.act = (part, name, ...values) => {
+      if (part !== "inbox" || real?.view !== "needsYou" || name !== "tap" && name !== "filter") return act(part, name, ...values);
+      if (name === "filter") {
+        filter = values[0];
+        // Woanders verschwindet der Filter wieder: Die Oberfläche nennt dann keinen mehr (nil).
+        if (filter !== "all") setTimeout(() => { filter = undefined; show(); }, 20_000);
+      } else {
+        rows = rows.map((r) => r.id === values[0] ? { ...r, detail: "Opened here" } : r);
+        // Diese eine beantwortet kurz darauf ein anderes Gerät.
+        if (values[0] === ELSEWHERE) setTimeout(() => { rows = rows.filter((r) => r.id !== ELSEWHERE); show(); }, 1_500);
+      }
+      show();
+      return null;
+    };
+    // Eine Frage ändert sich alle vier Sekunden, auch unter einem Finger, der gerade auf ihr liegt.
+    setInterval(() => { room = room === 1 ? 2 : 1; show(); }, 4_000);
+  };
   if (localStorage.getItem("based-ui-test")) {
     // Die App macht dort weiter, wo sie zuletzt war. Jeder Test fängt auf Home an, egal welcher vor ihm lief.
     for (let i = 0; i < 300 && !document.querySelector("[data-testid=based-root][data-ready]"); i++) await wait(100);
@@ -53,7 +90,7 @@
     // Die Tabelle am iPad (testPad) steht nach dem zweiten Start noch offen.
     if (!window.basedPad) location.hash = "home";
     await wait(500);
-    ready(); return;
+    decisions(); ready(); return;
   }
   while (!document.querySelector("[data-testid=based-root][data-ready]") || !window.__based) {
     // Erster Start auf einem frischen Gerät: die Frage nach dem Anfang.
@@ -272,5 +309,6 @@
     const act = window.basedScreens.act;
     window.basedScreens.act = (part, name, ...values) => part === "calendar" && name === "day" ? wait(window.basedSlowDays).then(() => act(part, name, ...values)) : act(part, name, ...values);
   }
+  decisions();
   ready();
 })().catch((e) => { document.title = "SEED " + e.message; console.error("SEED", e); });

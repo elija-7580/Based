@@ -8,6 +8,8 @@ import SwiftUI
 @MainActor @Observable
 final class Dictation {
     private(set) var on = false
+    /// From the first tap until the last word stands in the field, whichever way it is transcribed.
+    private(set) var open = false
     private(set) var serverBusy = false
     private(set) var processing = false
     private(set) var target: String?
@@ -26,6 +28,7 @@ final class Dictation {
         let mine = turn
         let ticket = UUID().uuidString
         serverBusy = true
+        open = true
         pendingLanguage = language
         pendingCaret = caret
         words = DictatedText(text, at: caret)
@@ -100,6 +103,7 @@ final class Dictation {
         locked = false
         guard !RecordingStatus.on else { fault = "A recording is running. Stop it to dictate."; return }
         on = true
+        open = true
         words = DictatedText(text, at: at)
         wrote = text
         self.put = put
@@ -148,6 +152,7 @@ final class Dictation {
         serverBusy = false
         processing = false
         on = false
+        open = false
         wrote = nil
         put = nil
         clock?.cancel()

@@ -11,11 +11,11 @@ type Run = Rec<RunData>;
 type Delivery = { id: string; sending?: Promise<Run> };
 // Keep unresolved IDs within this workspace client without retaining failed drafts or context text.
 const attempts = new WeakMap<Client, Map<string, Delivery>>();
-function deliver(client: Client, target: readonly unknown[], send: (id: string) => Promise<Run>, matches: (data: RunData) => boolean) {
+function deliver(client: Client, target: readonly unknown[], send: (id: string) => Promise<Run>, matches: (data: RunData) => boolean, known?: string) {
   const key = derivedID("chat-delivery", JSON.stringify(target));
   let pending = attempts.get(client);
   if (!pending) attempts.set(client, pending = new Map());
-  const entry: Delivery = pending.get(key) ?? { id: crypto.randomUUID() };
+  const entry: Delivery = pending.get(key) ?? { id: known ?? crypto.randomUUID() };
   if (entry.sending) return entry.sending;
   pending.set(key, entry);
   entry.sending = Promise.resolve().then(() => send(entry.id)).catch(async (error: unknown) => {
@@ -47,13 +47,14 @@ export async function sendProjectTurn(client: Client, id: string, text: string, 
 
 export { DOCUMENT_MARK } from "@based/brain";
 
-/** One persistent conversation across Home, the panel and full chat. Call after checking pasted credentials. */
-export function sendMainTurn(client: Client, text: string, context?: string) {
+/** One persistent conversation across Home, the panel and full chat. Call after checking pasted credentials.
+ * `known`: an ID the caller can derive again, so a retry after a restart finds the message instead of sending it twice. */
+export function sendMainTurn(client: Client, text: string, context?: string, known?: string): Promise<Run> {
   const foreign = hasAttachedDocument(text);
   const keep = !foreign && brainSettings().getState().memories.decide !== false;
   const system = context?.trim().slice(0, 4000) || undefined;
   return deliver(client, ["main", context, keep, text.trim()],
     id => client.agents<Run>({ op: "say", text, id, ...(foreign ? { foreign: true } : {}), ...(context ? { context } : {}), ...(keep ? { keepDecisions: true } : {}) }),
     data => data.kind === "chat" && data.conversation === MAIN_CONVERSATION && data.agentID === MAIN_AGENT_ID
-      && (!foreign || data.foreign === true) && !data.pictureCount && data.instructions === text.trim() && data.system === system && !!data.keepDecisions === keep);
+      && (!foreign || data.foreign === true) && !data.pictureCount && data.instructions === text.trim() && data.system === system && !!data.keepDecisions === keep, known);
 }

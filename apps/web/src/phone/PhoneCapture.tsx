@@ -23,6 +23,7 @@ import { copied, noteForm, SAVED, SCAN } from "./noteForm.js";
 import { useNotePlayer } from "./notePlayer.js";
 import { emptyNoteBack } from "./noteBack.js";
 import { QUICK_NOTE } from "./phoneEvents.js";
+import { isPhoto } from "./handoverPhoto.js";
 import { checkLine, hasText, isPdf } from "./scanCheck.js";
 import { useScanHandover } from "./scanHandover.js";
 import { pdfName } from "./scanName.js";
@@ -37,6 +38,9 @@ type Panel = "text" | "saving" | "discard" | "retry" | "error" | "saved" | "queu
 // A voice note never opens a dialog while it works (Elija, 24.12.2026: „das Recording blockt alles“). It lives in a
 // capsule above the bar; Based stays usable. Only a note that could not be saved asks for attention.
 type Voice = "starting" | "recording" | "saving" | "failed";
+const TALKING = "Finish dictating first. Your words are still being added.";
+/** So lange hat die Hülle, um erkannte Worte ins Feld zu schreiben. */
+const ARRIVES = 1_500;
 
 function textDraft(text: string) {
   return { id: crypto.randomUUID(), source: "inbox" as const, at: Date.now(), text };
@@ -128,6 +132,11 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   useEffect(() => onHeld?.(held), [held, onHeld]);
   const shown = useRef<Panel | undefined>(undefined);
   shown.current = panel;
+  // Jedes Öffnen ist ein eigenes Blatt (noteForm.ts). Ein Scan oder ein Diktat, das erst danach fertig wird, kommt nicht im nächsten an.
+  const [session, setSession] = useState(() => crypto.randomUUID());
+  /** Im Blatt wird gerade diktiert, oder die letzten Worte sind noch auf dem Weg ins Feld: Der Text ist nicht ganz. */
+  const talking = useRef<{ arriving: boolean } | undefined>(undefined);
+  const [notice, setNotice] = useState<string>();
   // A recording that could not be saved while another sheet was open waits here until it is looked at.
   const kept = useRef<{ item: Note; reason: string } | undefined>(undefined);
   /** Why there is no recording, while another sheet was open. */
@@ -152,6 +161,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const passed = useRef(false);
   // Auch ohne Text liegt der Entwurf auf dem Gerät, solange eine Datei dazugehört: Seine Kennung verhindert, dass ein zweiter Versuch eine zweite Seite anlegt.
   const write = (next: ReturnType<typeof textDraft>, file: boolean) => {
+    now.current = next;
     setNote(next);
     keepText(next.text || file ? stored(next, mark.current) : "");
   };
@@ -206,7 +216,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   /** Beim Sichern wird das Feld leer. Was im PDF steht, gilt für das Blatt „gespeichert“ weiter. */
   const ours = !picked && draft.current?.file && draft.current.file === own.current ? own.current : undefined;
   const pdf = usePdfNote({ file: picked ?? ours, mark: picked ? mark.current : ownMark.current, open: panel === "text", at: note.at, rename, keep: keepNamed });
-  const handover = useScanHandover(client);
+  const handover = useScanHandover(client, writable);
   const [given, setGiven] = useState<string>();
   const permission = useRef<AbortController | undefined>(undefined);
   // A manual dismissal cancels filing on the server too. Keep failed and pending transfers.
@@ -389,31 +399,50 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   };
-  /** Erst sichern, dann zeigen, was ankommt. Gesendet wird hier noch nichts. */
-  const give = async () => {
-    if (panel === "text" && (fetching || !picked || !await save({ ...note, file: picked }))) return;
-    const item = draft.current;
-    if (!item?.file || !hasText(pdf.check)) return;
-    handover.open(item.file, item.text?.trim() ?? "", pdf.check.empty.length ? checkLine(pdf.check).label : undefined);
+  /** Worte, die noch kommen, gehören dazu: Bis dahin geht nichts hinaus. */
+  const unfinished = () => {
+    if (!talking.current) return false;
+    setNotice(TALKING);
+    feel("warning");
+    return true;
+  };
+  /** Zeigt Datei und Text als einen Entwurf. Gesichert und gesendet wird hier noch nichts. */
+  const give = () => {
+    const typed = panel === "text", item = typed ? { ...now.current, file: picked } : draft.current;
+    if (!item?.file || fetching || unfinished()) return;
+    if (!isPhoto(item.file) && !hasText(pdf.check)) return;
+    pdf.done();
+    pdf.settle();
+    handover.open(item.file, {
+      message: item.text?.trim() ?? "", origin: typed ? "draft" : "saved", scope: (typed ? mark.current : ownMark.current) ?? item.id,
+      note: !isPhoto(item.file) && hasText(pdf.check) && pdf.check.empty.length ? checkLine(pdf.check).label : undefined,
+    });
     show("handover");
   };
+  /** Erst senden, dann sichern: Scheitert das Sichern, steht die Notiz unter „Retry“, und ein zweites Senden gibt es nicht. */
   const send = async () => {
-    const id = draft.current?.id;
-    if (!await handover.send()) { feel("error"); return; }
-    setGiven(id);
-    show("saved");
+    if (unfinished()) return;
+    const typed = handover.origin === "draft", item = typed ? { ...now.current, file: picked } : draft.current;
+    if (!item || !await handover.send()) { feel("error"); return; }
+    setGiven(item.id);
     handover.drop();
     feel("success");
+    if (typed) await save(item);
+    else show("saved");
   };
   const submit = () => {
     if (panel === "handover") { void send(); return; }
-    if (panel === "text" && !fetching && (text.trim() || picked)) void save(picked ? { ...note, file: picked } : note);
+    if (panel !== "text" || fetching || unfinished()) return;
+    const typed = now.current;
+    if (typed.text.trim() || picked) void save(picked ? { ...typed, file: picked } : typed);
   };
   const close = () => {
     // A file still on its way belongs to the note that closes here, not to the next one.
     pieces.drop();
     pdf.done();
     draft.current = undefined;
+    talked();
+    setSession(crypto.randomUUID());
     show(undefined);
   };
   const discard = async () => {
@@ -432,8 +461,8 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const leave = () => {
     if (panel === "saving") return;
     if (panel === "discard") { show("retry"); return; }
-    // Die Datei liegt schon in der Inbox. Nur die Nachricht dazu ist weg.
-    if (panel === "handover") { if (!handover.view?.sending) { handover.drop(); show("saved"); } return; }
+    // Zurück zur Notiz. Aus ihr bleibt auch die Nachricht, denn sie ist ihr Text.
+    if (panel === "handover") { if (!handover.view?.sending) { const back = handover.origin === "draft" ? "text" : "saved"; handover.drop(); talked(); show(back); } return; }
     player.stop();
     const item = draft.current;
     if (panel === "retry" && item?.file && item.file !== picked) { kept.current = { item, reason: error }; setVoice("failed"); }
@@ -443,7 +472,8 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     const of = id.slice(id.indexOf(":") + 1);
     switch (id.split(":")[0]) {
       case "remove": pdf.settle(); await attach(undefined); return;
-      case "give": await give(); return;
+      case "give": give(); return;
+      case "confirm": handover.confirm(of); return;
       // What is typed stays as a draft and is there again after the recording.
       case "record": close(); void start(); return;
       case "retry": if (draft.current) void save(draft.current); return;
@@ -457,21 +487,40 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     }
   };
   const spoken = !!draft.current?.file && draft.current.file !== picked && draft.current.file !== own.current;
-  const dictate = useNativeDictation(panel ?? "", native && writable && !voice && (panel === "text" || panel === "handover"));
+  const spell = useNativeDictation(session + ":" + (panel ?? ""), native && writable && !voice && (panel === "text" || panel === "handover"));
+  const talked = () => { talking.current = undefined; setNotice(undefined); };
+  /** Vom Anfang, bis das letzte Wort im Feld steht. Was nach einem Wechsel des Blatts noch käme, verwirft nativeDictation.ts. */
+  const dictate: typeof spell = (action, id) => {
+    const words = spell(action, id);
+    if (action !== "start" || !words) return words;
+    const turn = talking.current = { arriving: false };
+    return words.finally(() => {
+      if (talking.current !== turn) return;
+      // Die Hülle schreibt den Text erst jetzt ins Feld und meldet ihn mit `set` zurück. Kommt nichts, war nichts zu hören.
+      talking.current = { arriving: true };
+      const last = talking.current;
+      setTimeout(() => { if (talking.current === last) talked(); }, ARRIVES);
+    });
+  };
+  const noteID = panel === "text" || handover.origin === "draft" ? note.id : draft.current?.id;
   useNativeForm(native && client && panel ? noteForm({
-    panel, text, file: picked, fetching, unkept: unkept.text || unkept.file, busyVoice: !!voice, voice: spoken, persistent: !!status?.persistent, temporary, error, both: !!draft.current?.file && !!draft.current.text?.trim(), queueTitle, truncated, saved, sound: !!draft.current?.file?.type.startsWith("audio/"),
+    session, notice, photo: isPhoto(picked ?? ours), panel, text, file: picked, fetching, unkept: unkept.text || unkept.file, busyVoice: !!voice, voice: spoken, persistent: !!status?.persistent, temporary, error, both: !!draft.current?.file && !!draft.current.text?.trim(), queueTitle, truncated, saved, sound: !!draft.current?.file?.type.startsWith("audio/"),
     queue: panel === "queue" ? [...pending, ...notes.filter(n => !waiting(n.data))] : [], playing: player.now,
-    check: pdf.check, typedName: pdf.typed, suggested: pdf.suggested, gives: writable && !!client.getState().agents, given: !!given && given === draft.current?.id, handover: handover.view,
+    check: pdf.check, typedName: pdf.typed, suggested: pdf.suggested, gives: writable && !!client.getState().agents, given: !!given && given === noteID, handover: handover.view,
   }) : undefined, {
     keeps: true, save: submit, close: leave, press, dictate,
     set: (id, value) => {
-      if (id === "text") edit(String(value));
+      if (talking.current?.arriving && (id === "text" || id === "message")) talked();
+      if (id === "text") { if (panel === "text" && !saving.current) edit(String(value)); }
       else if (id === "name") pdf.type(String(value));
-      else if (id === "message") handover.edit(String(value));
+      // Datei und Nachricht sind ein Entwurf: Auch hier Getipptes überlebt das Schließen der App.
+      else if (id === "message" && handover.edit(String(value)) && handover.origin === "draft") edit(String(value));
     },
     leave: (id) => { if (id === "name") pdf.done(); },
     take: async (id, name, type, size, at, data) => {
-      const file = pieces.take("note", name, type, size, at, data);
+      // Was gerade gesichert oder gesendet wird, ist fertig. Die Datei gehört in die nächste Notiz.
+      if (panel !== "text" || saving.current) { pieces.drop(); return { say: "This note is already on its way. Add the file to your next one." }; }
+      const file = pieces.take("note:" + session, name, type, size, at, data);
       if (!(file instanceof File)) return file;
       pdf.settle();
       const ready = attach(file);

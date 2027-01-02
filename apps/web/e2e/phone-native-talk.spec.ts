@@ -29,6 +29,8 @@ const head = async (page: Page) => (await card(page, "meeting"))?.meeting;
 const tap = async (page: Page, look: string, what: string, value?: string) => ask(page, "page", "thing", (await card(page, look))!.id, what, ...(value === undefined ? [] : [value]));
 const form = async (page: Page) => await part(page, "form") as unknown as Form | null | undefined;
 const items = async (page: Page) => (await form(page))?.sections.flatMap((s) => s.items) ?? [];
+/** Welches Blatt dasteht. Hinter dem Doppelpunkt steht die Kennung dieses Öffnens (noteForm.ts). */
+const sheet = async (page: Page) => (await form(page))?.id?.split(":")[0];
 const speak = (page: Page, kind: "voice" | "text") => page.evaluate((k) => { (window as unknown as Shell).basedBars!["speak"]!(k); }, kind);
 type Note = { data: { kind: string; title: string; captureFile?: { mime?: string; name?: string }; target?: { id: string } } };
 const captures = (page: Page) => page.evaluate(() => ((window as unknown as { __based: { client: { getState(): { agents?: { notifications: Note[] } } } } }).__based.client.getState().agents?.notifications ?? []).filter((n) => n.data.kind === "capture").map((n) => n.data));
@@ -129,7 +131,7 @@ test("Ein Transkript ohne Besprechung zeigt weiter das Web", async ({ page }) =>
 
 test("Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert", async ({ page }) => {
   await speak(page, "text");
-  await expect.poll(async () => (await form(page))?.id).toBe("quick-note");
+  await expect.poll(() => sheet(page)).toBe("quick-note");
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   expect((await form(page))!.save).toEqual({ label: "Save", disabled: true });
   await act(page, "form", "set", "text", "Buy lemons");
@@ -147,7 +149,7 @@ test("Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der 
   await speak(page, "text");
   await expect.poll(async () => (await items(page)).filter((i) => ["text", "file"].includes(i.id)).map((i) => i.id === "text" ? i.value : i.label)).toEqual(["Buy lemons", "List.txt"]);
   await act(page, "form", "save");
-  await expect.poll(async () => (await form(page))?.id, { timeout: 15_000 }).toBe("quick-note-saved");
+  await expect.poll(() => sheet(page), { timeout: 15_000 }).toBe("quick-note-saved");
   expect((await items(page))[0]!.label).toBe("Saved on this device");
   await expect.poll(() => captures(page)).toMatchObject([{ captureFile: { name: "List.txt" } }]);
   await act(page, "form", "close");
@@ -158,7 +160,7 @@ test("Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der 
 
 test("Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar", async ({ page }) => {
   await speak(page, "text");
-  await expect.poll(async () => (await form(page))?.id).toBe("quick-note");
+  await expect.poll(() => sheet(page)).toBe("quick-note");
   await act(page, "form", "press", "record");
   const recording = async () => (await bars(page) as unknown as { recording?: { label: string; action?: string } } | undefined)?.recording;
   await expect.poll(async () => (await recording())?.action).toBe("Stop");
@@ -169,16 +171,16 @@ test("Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen 
   await expect.poll(async () => (await form(page))?.error, { timeout: 30_000 }).toBe("An unsent recording was recovered. Retry to save it to Inbox.");
   expect((await items(page)).map((i) => i.label)).toEqual(["Retry", "Download a copy", "Discard…"]);
   await act(page, "form", "press", "discard");
-  await expect.poll(async () => (await form(page))?.id).toBe("quick-note-discard");
+  await expect.poll(() => sheet(page)).toBe("quick-note-discard");
   await act(page, "form", "close");
-  await expect.poll(async () => (await form(page))?.id).toBe("quick-note-retry");
+  await expect.poll(() => sheet(page)).toBe("quick-note-retry");
   await act(page, "form", "close");
   await expect.poll(async () => await recording()).toMatchObject({ label: "Voice note not saved", action: "Review" });
   expect(await form(page)).toBeFalsy();
   await page.evaluate(() => { (window as unknown as Shell).basedBars!["recording"]!(); });
-  await expect.poll(async () => (await form(page))?.id).toBe("quick-note-retry");
+  await expect.poll(() => sheet(page)).toBe("quick-note-retry");
   await act(page, "form", "press", "retry");
-  await expect.poll(async () => (await form(page))?.id, { timeout: 15_000 }).toBe("quick-note-saved");
+  await expect.poll(() => sheet(page), { timeout: 15_000 }).toBe("quick-note-saved");
   await expect.poll(async () => (await captures(page)).map((c) => c.captureFile?.mime?.split("/")[0])).toEqual(["audio"]);
   await act(page, "form", "press", "play:saved");
   await expect.poll(async () => (await items(page)).find((i) => i.id === "play:saved")?.label).toBe("Pause");

@@ -248,3 +248,31 @@ test("the iPhone app gets the project of each decision, and its filter narrows t
     expect(runtime.approve).not.toHaveBeenCalled();
   } finally { flushSync(() => root.render(null)); delete shell.basedShell; delete shell.webkit; }
 });
+
+test("the iPhone app keeps the filter of an emptied project and drops it once nothing waits anywhere", async () => {
+  interface Part { title: string; filter?: string; filters?: unknown[]; sections: { rows: { id: string }[] }[] }
+  const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens?: { act(part: string, name: string, ...values: unknown[]): unknown } };
+  let sent: Part | null | undefined;
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === PHONE_LAYOUT_QUERY, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  shell.basedShell = { screens: true };
+  shell.webkit = { messageHandlers: { basedBars: { postMessage: async (m: { part?: string; model?: Part | null }) => { if (m.part === "inbox") sent = m.model; } } } };
+  const rows = () => (sent?.sections ?? []).flatMap(s => s.rows);
+  const keep = (kept: (id: string) => boolean) => { snap = { ...structuredClone(snap), notifications: snap.notifications!.filter(n => kept(n.id)) }; render(); };
+  try {
+    render();
+    await vi.waitFor(() => expect(rows()).toHaveLength(12));
+    flushSync(() => { shell.basedScreens!.act("inbox", "filter", "project:p1"); });
+    await vi.waitFor(() => expect(rows()).toHaveLength(4));
+    // Another device answers everything in this project.
+    keep(id => Number(id.slice(2)) % 3 !== 1);
+    await vi.waitFor(() => expect(rows()).toHaveLength(0));
+    expect(sent!.filter).toBe("project:p1");
+    flushSync(() => { shell.basedScreens!.act("inbox", "filter", ALL_PROJECTS); });
+    await vi.waitFor(() => expect(rows()).toHaveLength(8));
+    keep(() => false);
+    await vi.waitFor(() => expect(rows()).toHaveLength(0));
+    expect([sent!.filter, sent!.filters]).toEqual([undefined, undefined]);
+    expect(runtime.answer).not.toHaveBeenCalled();
+    expect(runtime.approve).not.toHaveBeenCalled();
+  } finally { flushSync(() => root.render(null)); delete shell.basedShell; delete shell.webkit; }
+});

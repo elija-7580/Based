@@ -30,14 +30,14 @@ final class BasedUITests: XCTestCase {
 
     /// `mail`: with a mail server that only lives in the app. `asks`: with a conversation in which an agent asks for permission.
     /// `models`: with a server whose Claude subscription is signed in, also only inside the app.
-    /// `pad`: on an iPad, with nothing but a table.
-    private func launch(mail: Bool = false, asks: Bool = false, models: Bool = false, peers: Bool = false, pad: Bool = false, slow: Int? = nil, speech: String? = nil, scan: String? = nil, arguments: [String] = []) throws {
+    /// `pad`: on an iPad, with nothing but a table. `decisions`: made-up requests in the inbox that exist on the screen only.
+    private func launch(mail: Bool = false, asks: Bool = false, decisions: Bool = false, models: Bool = false, peers: Bool = false, pad: Bool = false, slow: Int? = nil, speech: String? = nil, scan: String? = nil, arguments: [String] = []) throws {
         app = XCUIApplication()
         app.launchArguments = arguments
         let seed = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "seed", withExtension: "js"))
         let server = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "mail", withExtension: "js"))
         let accounts = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "models", withExtension: "js"))
-        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (models ? String(contentsOf: accounts, encoding: .utf8) + "\n" : "") + (asks ? "window.basedAsks = true;\n" : "") + (peers ? "window.basedPeers = true;\n" : "") + (pad ? "window.basedPad = true;\n" : "") + (slow.map { "window.basedSlowDays = \($0);\n" } ?? "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
+        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (models ? String(contentsOf: accounts, encoding: .utf8) + "\n" : "") + (asks ? "window.basedAsks = true;\n" : "") + (decisions ? "window.basedDecisions = true;\n" : "") + (peers ? "window.basedPeers = true;\n" : "") + (pad ? "window.basedPad = true;\n" : "") + (slow.map { "window.basedSlowDays = \($0);\n" } ?? "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
         app.launchEnvironment["BASED_SPEECH"] = speech
         app.launchEnvironment["BASED_SCAN"] = scan
         app.launch()
@@ -2826,10 +2826,13 @@ final class BasedUITests: XCTestCase {
         press(any("dictate"), "the microphone")
         XCTAssertTrue(app.buttons["Stop dictating"].firstMatch.waitForExistence(timeout: 5), "It does not listen")
         holds(note, "check this for the Atlas project", 10)
+        // While it listens the text may still grow: nothing takes half of it along.
+        XCTAssertFalse(any("form-save").isEnabled, "Half a dictation could be saved")
         photo("124d-scan-dictated")
         press(app.buttons["Stop dictating"].firstMatch, "the microphone")
         XCTAssertTrue(app.buttons["Dictate"].firstMatch.waitForExistence(timeout: 5), "It goes on listening")
         XCTAssertFalse(app.staticTexts["Saved on this device"].exists, "Speaking saved the note")
+        XCTAssertTrue(any("form-save").isEnabled, "Save stays locked after speaking")
 
         // Closed and opened again, file, name and words are still there.
         press(app.navigationBars.buttons["Close"].firstMatch, "Close")
@@ -2863,6 +2866,79 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(place(1).waitForExistence(timeout: 5), "Previous does not go back")
         press(app.buttons["Back to list"].firstMatch, "Back to list")
         for request in requests { XCTAssertTrue(find(request).waitForExistence(timeout: 5), "Gone after looking: \(request)") }
+    }
+
+    /// The card of a made-up decision (`basedDecisions` in seed.js) and its place in the list.
+    private func card(_ question: Int, _ place: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", String(format: "Question %02d", question), place)).firstMatch
+    }
+    private func question(_ number: Int) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", String(format: "Question %02d", number))).firstMatch
+    }
+
+    /// Back from the review the list stands where the finger left it, also after another device answered a question meanwhile.
+    func testReviewReturns() throws {
+        try launch(decisions: true)
+        tab("Inbox")
+        let start = app.buttons["Review one by one"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 8), "No way into the review")
+        let top = question(4).frame.minY
+        XCTAssertTrue(drag(spot(0.5, 0.7), to: spot(0.5, 0.64), "inbox", velocity: .slow) { self.pause(0.8); return self.question(4).frame.minY < top - 8 }, "The list does not scroll")
+        let left = question(4).frame.minY
+        press(start, "Review one by one")
+        XCTAssertTrue(card(1, "1 of 16").waitForExistence(timeout: 5), "The review does not begin with the first question")
+        for _ in 0..<4 { press(app.buttons["Skip"].firstMatch, "Skip") }
+        XCTAssertTrue(card(5, "5 of 16").waitForExistence(timeout: 5), "Skip left out a question")
+        // The finger scrolls the card, not the list behind it.
+        app.swipeUp(velocity: .slow)
+        pause(0.8)
+        press(app.buttons["Review details"].firstMatch, "Review details")
+        XCTAssertTrue(card(6, "5 of 15").waitForExistence(timeout: 10), "After an answer the next question does not follow")
+        photo("04f-review-answered")
+        press(app.buttons["Back to list"].firstMatch, "Back to list")
+        XCTAssertTrue(question(4).waitForExistence(timeout: 5), "The list did not come back")
+        XCTAssertEqual(question(4).frame.minY, left, accuracy: 2, "The list stands somewhere else")
+        XCTAssertFalse(question(5).exists, "The answered question is still in the list")
+        photo("04g-review-returned")
+    }
+
+    /// A finger rests on a button while the question above it changes: letting go decides nothing. On a question that stays it does.
+    func testReviewHeldTouch() throws {
+        try launch(decisions: true)
+        tab("Inbox")
+        press(app.buttons["Review one by one"].firstMatch, "Review one by one")
+        let details = app.buttons["Review details"].firstMatch
+        press(app.buttons["Skip"].firstMatch, "Skip")
+        XCTAssertTrue(card(2, "2 of 16").waitForExistence(timeout: 5), "Skip does not move on")
+        tap { details.press(forDuration: 7) }
+        XCTAssertTrue(card(2, "Opened here").waitForExistence(timeout: 5), "A long touch on an unchanged question does nothing, so the next step proves nothing")
+        press(app.buttons["Skip"].firstMatch, "Skip")
+        XCTAssertTrue(card(3, "3 of 16").waitForExistence(timeout: 5), "Skip does not move on")
+        // It changes every four seconds, so at least once under this finger.
+        details.press(forDuration: 7)
+        pause(1.5)
+        XCTAssertTrue(card(3, "3 of 16").exists, "The review moved by itself")
+        XCTAssertFalse(card(3, "Opened here").exists, "The finger opened a question that had changed under it")
+        photo("04h-review-held")
+        // A new touch counts. The change may fall into one tap, not into two in a row.
+        for _ in 0..<2 where !card(3, "Opened here").exists { press(details, "Review details") }
+        XCTAssertTrue(card(3, "Opened here").waitForExistence(timeout: 5), "The button is dead after the change")
+    }
+
+    /// The filter goes away somewhere else while the review runs: these are other decisions, so the list comes back.
+    func testReviewFilterGone() throws {
+        try launch(decisions: true)
+        tab("Inbox")
+        press(app.buttons["Filter"].firstMatch, "Filter")
+        press(option("Atlas"), "Atlas")
+        press(app.buttons["Review one by one"].firstMatch, "Review one by one")
+        XCTAssertTrue(card(1, "1 of 8").waitForExistence(timeout: 5), "The review shows more than the project")
+        photo("04i-review-filtered")
+        XCTAssertTrue(app.buttons["Back to list"].firstMatch.waitForNonExistence(timeout: 30), "The review goes on in another list")
+        XCTAssertTrue(app.buttons["Review one by one"].firstMatch.waitForExistence(timeout: 5), "The list did not come back")
+        XCTAssertTrue(question(2).exists, "The other project is missing")
+        pause(1.5)
+        XCTAssertFalse(app.buttons["Back to list"].exists, "The review came back by itself")
     }
 
     /// A whiteboard: seen whole, drawn on with a finger, pushed with two, an object chosen, coloured, written in and moved.

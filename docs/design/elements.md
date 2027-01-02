@@ -601,8 +601,9 @@ Swift. `nativeMirror.ts` liest, was Based gezeichnet hat (Überschrift, Zeile, F
   eine Zeile in `danger` über dem Feld, fehlt die Erlaubnis, mit dem Weg in die Einstellungen. Das Mikrofon unten neben „Ask Based…“
   bleibt die Sprachnotiz.
   An einem Feld in einem Blatt (`dictate` in `nativeForm.ts`, `FormDictation.swift`, bisher nur iPhone: schnelle Notiz und Nachricht an den
-  Main Agent) steht das Mikrofon rechts unter dem Feld, damit ein Tipp darauf keine Tastatur holt. „Save“ und „Send“ warten, bis Worte vom
-  Server angekommen oder abgebrochen sind.
+  Main Agent) steht das Mikrofon rechts unter dem Feld, damit ein Tipp darauf keine Tastatur holt. „Save“, „Send“ und jeder Knopf mit
+  `waits` (etwa „Give to main agent…“) sind grau, solange aufgenommen oder umgeschrieben wird, auf dem Gerät wie auf dem Server. Worte,
+  die nach dem Schließen ankommen, verfallen. Ein Blatt, das es mehrmals geben kann, trägt dafür je Öffnung eine eigene Kennung.
 
 #### In SwiftUI (seit 25. 12. 2026)
 
@@ -648,8 +649,8 @@ Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst �
 | Leerer Schirm mit Weg weiter | `NativeGone` mit `action`: ein Satz, was fehlt, und genau ein Knopf („Try again“, „Choose context…“, „Open Based“) |
 | Besprechung | `PageMeeting`: Karte auf `Palette.well`, Radius 12, mit Titel (Tipp benennt um), Status mit Punkt und Uhr, Knöpfen als Kapseln (36 pt, Tippfläche 44, höchstens einer blau), Reitern (`TabLine`) und Sprechern als Marken. Notizen und Zusammenfassung sind Text der Seite |
 | Transkript | je Absatz der Name in Sprecherfarbe, die Zeit in `Palette.quiet`, die laufende Stelle auf `Palette.well`; ein Tipp spielt ab dort |
-| Schnelle Notiz | Blatt mit Textfeld, Anhang und „Record a voice note“ (`noteForm.ts`); „Save“ erst mit Text oder Datei, Wegwischen behält den Entwurf. Ein PDF hat ein Namensfeld („Suggested from the text“, wenn der Name aus dem Scan kommt), eine Zeile zum gefundenen Text (leise, bei fehlendem Text `danger`) und „Save and give to main agent…“ |
-| Scan dem Main Agent geben | Eigenes Blatt nach dem Sichern (`noteForm.ts`, `scanHandover.ts`): Nachricht, Dateiname, der Text, der ankommt, und das Modell. Nur „Send“ sendet. „Cancel“ führt zum gesicherten Eintrag zurück |
+| Schnelle Notiz | Blatt mit Textfeld, Anhang und „Record a voice note“ (`noteForm.ts`); „Save“ erst mit Text oder Datei, Wegwischen behält den Entwurf. Ein PDF hat ein Namensfeld („Suggested from the text“, wenn der Name aus dem Scan kommt), eine Zeile zum gefundenen Text (leise, bei fehlendem Text `danger`) und „Give to main agent…“. Ein Foto hat denselben Knopf unter seiner Zeile |
+| Foto oder Scan dem Main Agent geben | Eigenes Blatt „Give to main agent“ (`noteForm.ts`, `scanHandover.ts`): die Notiz als Nachricht, darunter die Datei und bei einem PDF der Text, der ankommt, zuletzt „Where it goes“ mit Ort, Modell und Konto. Nur „Send“ sendet, danach wird die Notiz gesichert. „Cancel“ führt mit dem geänderten Text zurück in die Notiz. Ändert sich das Ziel, steht ein Satz in `danger` da, „Send“ ist grau und „Use this destination“ gibt das neue frei |
 | Datei anhängen in einem Blatt | `FormAttach` (Art `attach`): Zeile mit Büroklammer, Menü „Take photo“, „Photos“, „Files“, mit `scan` auch „Scan document“ (`DocumentScanner.swift`, Kamera von iOS); beim Laden ein Ring, darunter bei Scans „Reading page 1 of 2…“, ein Fehler rot darunter, ohne Kamerazugriff mit „Open Settings“ |
 | Whiteboard | Zeichenfläche in `UIScrollView` (`BoardField`): das Web liefert die Zeichenschritte je Objekt, iOS malt nur den sichtbaren Teil. Strich, Auswahl, Griffe und Lasso sind `CAShapeLayer`; der Strich steht sofort da, bis der gespeicherte ihn ersetzt. Text in `UITextView` in Schrift und Farbe des Objekts. Werkzeuge in einer Leiste unten, Tasten ab 44 pt |
 | Datum einer Zeile | Blatt mit Today, Tomorrow, Next week, No date und `DatePicker` (graphical); ein Tipp setzt und schließt |

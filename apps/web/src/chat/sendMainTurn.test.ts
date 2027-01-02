@@ -225,3 +225,17 @@ it("replies to the complete team at its original lead, even when another project
     expect(state.tasks).toHaveLength(0);
   } finally { host.dispose(); }
 });
+
+it("keeps a known ID, so the same message after a restart does not run twice", async () => {
+  const host = new AgentHost(new WorkspaceStore({ node: "phone", persistence: new MemoryPersistence() }));
+  const known = crypto.randomUUID();
+  // Each start of the app has its own client and no memory of earlier attempts.
+  const client = () => ({ agents: async <T>(a: AgentAction) => await host.handle(a) as T });
+  try {
+    expect((await sendMainTurn(client(), "Check this receipt", undefined, known)).id).toBe(known);
+    expect((await sendMainTurn(client(), "Check this receipt", undefined, known)).id).toBe(known);
+    expect((await client().agents<AgentSnapshot>({ op: "snapshot" })).runs).toHaveLength(1);
+    await expect(sendMainTurn(client(), "Something else", undefined, known)).rejects.toThrow();
+    expect((await client().agents<AgentSnapshot>({ op: "snapshot" })).runs).toHaveLength(1);
+  } finally { host.dispose(); }
+});

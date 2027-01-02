@@ -38,6 +38,8 @@ struct FormModel: Decodable, Equatable {
         let scan: String?
         /// A text with a microphone below it.
         let dictate: Bool?
+        /// A button that, like “Save”, waits for words and files still on their way into the form.
+        let waits: Bool?
     }
     let id: String; let title: String; let lead: Lead?; let sections: [Part]
     let save: Save?; let close: String?; let busy: Bool?; let error: String?; let half: Bool?; let dirty: Bool?; let search: Search?; let tabs: Tabs?
@@ -355,6 +357,8 @@ struct FormRow: View {
         }
     }
 
+    private var held: Bool { item.waits == true && seat.map { store.loading[$0] != nil } == true }
+
     @ViewBuilder private var button: some View {
         if item.role == "primary" {
             Button { press(item) } label: {
@@ -373,7 +377,8 @@ struct FormRow: View {
             }
                 .accessibilityAddTraits(item.on == true ? .isSelected : [])
                 .tint(item.role == "danger" ? Palette.danger : .primary)
-                .foregroundStyle(item.role == "danger" ? Palette.danger : Color.primary)
+                .foregroundStyle(item.role == "danger" ? Palette.danger : held ? Palette.quiet : Color.primary)
+                .disabled(held)
         }
     }
 }

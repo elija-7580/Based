@@ -31,7 +31,7 @@ async function setup() {
     return Response.json({ id, status: "done" });
   });
   vi.stubGlobal("fetch", request);
-  return { request, send: (text = "") => sendAgentPictures(draft, text, target) };
+  return { request, send: (text = "", delivery?: { id: string; handOff?: true }) => sendAgentPictures(draft, text, target, undefined, delivery) };
 }
 
 it.each([
@@ -87,4 +87,32 @@ it("keeps an uncertain upload bound to its original caption and ID", async () =>
   await send("Original");
   expect(request.mock.calls[1]![0]).toContain("/picture-turns/" + id);
   expect(request.mock.calls[1]![1].body).toBeUndefined();
+});
+
+it("hands a picture over under the caller's ID and returns once the server has it", async () => {
+  const { request, send } = await setup();
+  request.mockResolvedValueOnce(Response.json({ id: "note-1", status: "queued" }, { status: 202 }));
+  await send("Board", { id: "note-1", handOff: true });
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(String(request.mock.calls[0]![1].body))).toMatchObject({ id: "note-1", text: "Board" });
+});
+
+it("finds a handed over picture again after a lost reply instead of uploading it twice", async () => {
+  const { request, send } = await setup();
+  request.mockRejectedValueOnce(new Error("lost receipt"));
+  await expect(send("Board", { id: "note-2", handOff: true })).rejects.toThrow("Check the conversation");
+  request.mockResolvedValueOnce(Response.json({ id: "note-2", status: "running" }));
+  await send("Board", { id: "note-2", handOff: true });
+  expect(request.mock.calls.map(([, init]) => init.method ?? "GET")).toEqual(["POST", "GET"]);
+  expect(request.mock.calls[1]![0]).toBe("https://workspace.example/agents/v1/picture-turns/note-2");
+});
+
+it("uses a new ID once the run of a known one has failed", async () => {
+  const { request, send } = await setup();
+  request.mockResolvedValueOnce(Response.json({ id: "note-3", status: "failed" }));
+  await expect(send("Board", { id: "note-3", handOff: true })).rejects.toThrow("Picture message failed");
+  await send("Board", { id: "note-3", handOff: true });
+  const ids = request.mock.calls.map(([, init]) => JSON.parse(String(init.body)).id as string);
+  expect(ids[0]).toBe("note-3");
+  expect(ids[1]).not.toBe("note-3");
 });

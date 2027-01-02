@@ -12,7 +12,7 @@ struct FormDictation: View {
     /// Whether the hand is in this field. Otherwise the words go to its end.
     let writing: Bool
     @State private var dictation = Dictation()
-    /// The form whose “Save” waits for words that are still being transcribed.
+    /// The form whose “Save” waits until the last word stands in the field, and so does every button that `waits`.
     @State private var held: String?
     @Environment(\.seat) private var seat
 
@@ -23,7 +23,7 @@ struct FormDictation: View {
             DictateButton(dictation: dictation, store: store, part: part.rawValue, seat: seat, enabled: enabled, text: $text, writing: writing)
         }
         .onChange(of: text) { _, new in dictation.changed(new) }
-        .onChange(of: dictation.serverBusy) { _, busy in hold(busy) }
+        .onChange(of: dictation.open) { _, open in hold(open) }
         // Another form, or none: words still on their way belong nowhere.
         .onDisappear { dictation.stop(); hold(false) }
     }

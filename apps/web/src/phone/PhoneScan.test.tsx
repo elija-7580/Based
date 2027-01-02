@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
 //
-// Ein Scan von der Ankunft bis zum Main Agent (Issue #1026). Alle Belege sind erfunden; gelesen wird mit einem Ersatz für
-// PDF.js, gesendet an einen Ersatz für den Workspace. Kamera und Erkennung prüft nur ein echtes Gerät.
+// Ein Scan oder Foto von der Ankunft bis zum Main Agent (Issue #1026). Alle Belege sind erfunden; gelesen wird mit einem
+// Ersatz für PDF.js, diktiert, gesendet und gesichert an Ersatz. Kamera, Mikrofon und Erkennung prüft nur ein echtes Gerät.
 import { fakeDrafts } from "../shell/draftsOnDevice.fake.js";
 import { MAIN_AGENT_ID, MAIN_CONVERSATION } from "@based/brain";
 import { derivedID } from "@based/core";
@@ -11,18 +11,28 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { NativeForm } from "../mobile/nativeForm.js";
+import { PictureDraft, picturesFor } from "../components/PictureDraft.js";
 import { QUICK_NOTE } from "./phoneEvents.js";
 
 const disk = vi.hoisted(() => ({ slot: undefined as { file: File; mark: string | undefined } | undefined }));
 const pdf = vi.hoisted(() => ({ read: vi.fn() }));
 const saveCapture = vi.hoisted(() => vi.fn());
-const to = vi.hoisted(() => ({ key: "one", model: "anthropic/one" }));
+const to = vi.hoisted(() => ({ key: "one", model: "anthropic/one", account: undefined as string | undefined, refused: undefined as string | undefined }));
+/** Ersatz für den Bildweg des Gesprächs und für das Diktat der Hülle. */
+const pictures = vi.hoisted(() => vi.fn()), spell = vi.hoisted(() => vi.fn());
 const agents = vi.hoisted(() => vi.fn());
 const client = vi.hoisted(() => ({ subscribe: () => () => {}, agents, getState: () => ({ ready: true, status: { persistent: true }, agents: {} }) }));
-vi.mock("../editorSlot.js", () => ({ editorClient: () => client }));
+const at = vi.hoisted(() => ({ client }));
+vi.mock("../editorSlot.js", () => ({ editorClient: () => at.client }));
 vi.mock("../inbox/capture.js", () => ({ saveCapture }));
 vi.mock("../drive/aiTools.js", () => ({ pdfText: pdf.read }));
-vi.mock("../chat/agentPictures.js", () => ({ pictureTarget: () => ({ key: to.key, target: { model: to.model } }) }));
+vi.mock("../chat/agentPictures.js", () => ({ sendAgentPictures: pictures }));
+vi.mock("../mobile/nativeDictation.js", () => ({ useNativeDictation: () => spell }));
+vi.mock("./handoverTarget.js", () => {
+  const handoverTarget = (workspace: object) => ({ key: to.key, stamp: "stamp-" + to.key, workspace, model: to.model, account: to.account, place: "This device",
+    pictures: { key: to.key, target: { model: to.model } }, refused: to.refused });
+  return { handoverTarget, useHandoverTarget: (workspace: object, open: boolean) => (open ? handoverTarget(workspace) : undefined), useAccountName: (account?: string) => account };
+});
 vi.mock("./recovery.js", () => ({ recoverVoice: async () => undefined, stageVoice: async () => true, forgetVoice: async () => {} }));
 vi.mock("./noteDraft.js", async (original) => ({
   ...await original<object>(),
@@ -34,30 +44,57 @@ const { PhoneCapture } = await import("./PhoneCapture.js");
 
 const PAGES = ["Papierwerk\nRechnung 7319\nDatum 15.12.2026", "Lieferung 4817"];
 const NAMED = "2026-12-15 Papierwerk Rechnung 7319";
-const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens: { act(part: string, name: string, ...values: unknown[]): Promise<unknown> } };
+const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens: { act(part: string, name: string, ...values: unknown[]): Promise<unknown>; from(part: string, seat: string, name: string, ...values: unknown[]): unknown } };
 const say = (name: string, ...values: unknown[]) => shell.basedScreens.act("form", name, ...values);
 let root: Root | undefined, sent: NativeForm | undefined, app = fakeDrafts();
 const items = () => sent?.sections.flatMap((s) => s.items) ?? [];
 const item = (id: string) => items().find((i) => i.id === id) as { label: string; value?: string; detail?: string } | undefined;
-const shows = (id: string) => vi.waitFor(() => expect(sent?.id).toBe(id));
+/** Welches Blatt dasteht. Hinter dem Doppelpunkt steht die Kennung dieses Öffnens (noteForm.ts). */
+const shows = (id: string) => vi.waitFor(() => expect(sent?.id.split(":")[0]).toBe(id));
+const SEND = { label: "Send" }, WAITS = { label: "Send", disabled: true };
+const sendable = () => vi.waitFor(() => expect(sent?.save).toEqual(SEND));
+const settle = () => new Promise((done) => setTimeout(done, 0));
 const saved = (call: number) => saveCapture.mock.calls[call]![1] as { id: string; text: string; file: File };
 const said = () => agents.mock.calls.map((c) => c[0] as { op: string; id: string; text: string; foreign?: boolean }).filter((c) => c.op === "say");
 
+const draw = (writable = true) => flushSync(() => root!.render(<PhoneCapture inbox={false} openRecording={false} writable={writable} notifications={[]} openPage={() => {}} openInbox={() => {}} />));
+async function open() {
+  window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: "text" }));
+  await shows("quick-note");
+}
+async function shut() {
+  await say("close");
+  await vi.waitFor(() => expect(sent).toBeUndefined());
+}
 async function start() {
   if (root) flushSync(() => root!.unmount());
   await app.restart();
   sent = undefined;
   root = createRoot(document.createElement("div"));
-  flushSync(() => root!.render(<PhoneCapture inbox={false} openRecording={false} writable notifications={[]} openPage={() => {}} openInbox={() => {}} />));
-  await new Promise((r) => setTimeout(r, 0));
-  window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: "text" }));
-  await shows("quick-note");
+  draw();
+  await settle();
+  await open();
 }
 async function scan(name = "2026-12-20 Scan.pdf", id = "scan") {
   await say("take", id, name, "application/pdf", 4, 0, "");
   expect(await say("take", id, name, "application/pdf", 4, 0, btoa("%PDF"))).toEqual({ done: true });
   await vi.waitFor(() => expect(item("name")).toBeDefined());
 }
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+async function photo(name = "Tafel.png", type = "image/png") {
+  const size = atob(PNG).length;
+  await say("take", "attach", name, type, size, 0, "");
+  expect(await say("take", "attach", name, type, size, 0, PNG)).toEqual({ done: true });
+  await vi.waitFor(() => expect(item("file")?.label).toBe(name));
+}
+/** Öffnet den gemeinsamen Entwurf und wartet, bis er gesendet werden kann. */
+async function give() {
+  await vi.waitFor(() => expect(item("give")).toBeDefined());
+  await say("press", "give");
+  await shows("quick-note-handover");
+  await sendable();
+}
+const posted = (call: number) => pictures.mock.calls[call] as [PictureDraft, string, { key: string; target: { model: string } }, undefined, { id: string; handOff?: true }];
 const later = <T,>() => { let done = (_: T) => {}; const wait = new Promise<T>((r) => { done = r; }); return { wait, done: (value: T) => done(value) }; };
 
 beforeEach(() => {
@@ -65,7 +102,10 @@ beforeEach(() => {
   app = fakeDrafts();
   localStorage.setItem("based.device", JSON.stringify("one"));
   disk.slot = undefined;
-  Object.assign(to, { key: "one", model: "anthropic/one" });
+  Object.assign(to, { key: "one", model: "anthropic/one", account: undefined, refused: undefined });
+  at.client = client;
+  pictures.mockReset().mockResolvedValue(undefined);
+  spell.mockReset().mockReturnValue(undefined);
   // jsdom liest Dateien je nach Fassung nicht selbst. Der Inhalt ist hier gleichgültig, gelesen wird mit dem Ersatz.
   Object.defineProperty(Blob.prototype, "arrayBuffer", { configurable: true, value: async () => new ArrayBuffer(4) });
   pdf.read.mockReset().mockResolvedValue({ pages: PAGES, pageCount: 2 });
@@ -162,11 +202,8 @@ it("zeigt vor dem Senden, was ankommt, und sendet genau einmal", async () => {
   await start();
   await say("set", "text", "Für Projekt Atlas prüfen");
   await scan();
-  await vi.waitFor(() => expect(item("give")).toBeDefined());
-  await say("press", "give");
-  await shows("quick-note-handover");
-  await vi.waitFor(() => expect(sent!.save).toEqual({ label: "Send" }));
-  expect(saveCapture, "gesichert ist schon").toHaveBeenCalledTimes(1);
+  await give();
+  expect(saveCapture, "gesichert ist noch nichts").not.toHaveBeenCalled();
   expect(said(), "gesendet noch nicht").toHaveLength(0);
   expect(item("message")?.value).toBe("Für Projekt Atlas prüfen");
   expect(item("text")?.label).toContain("Rechnung 7319");
@@ -176,60 +213,353 @@ it("zeigt vor dem Senden, was ankommt, und sendet genau einmal", async () => {
   await shows("quick-note-saved");
   expect(item("given")?.label).toBe("Sent to the main agent");
   expect(item("give"), "kein zweites Mal").toBeUndefined();
+  expect(saveCapture, "und der Scan liegt in der Inbox").toHaveBeenCalledTimes(1);
+  expect(saved(0).file.name).toBe(NAMED + ".pdf");
   expect(said()).toHaveLength(1);
   expect(said()[0]).toMatchObject({ foreign: true, text: expect.stringContaining("Rechnung 7319") });
 });
 
-it("verlangt nach einem Wechsel von Modell oder Konto einen neuen Blick", async () => {
+it("gibt nach einem Wechsel des Ziels nichts hinaus, bevor dem gezeigten Ziel zugestimmt ist", async () => {
   await start();
   await scan();
-  await vi.waitFor(() => expect(item("give")).toBeDefined());
-  await say("press", "give");
-  await shows("quick-note-handover");
-  await vi.waitFor(() => expect(sent!.save).toEqual({ label: "Send" }));
-  Object.assign(to, { key: "two", model: "openai/two" });
+  await give();
+  Object.assign(to, { key: "two", model: "openai/two", account: "Work" });
   await say("save");
-  await vi.waitFor(() => expect(sent?.error).toContain("model or account changed"));
+  await vi.waitFor(() => expect(sent?.error).toBe("The destination changed. Check where it goes, then confirm it."));
+  expect(sent!.save).toEqual(WAITS);
+  expect([item("model")?.value, item("account")?.value]).toEqual(["openai/two", "Work"]);
+  await say("save");
+  await say("press", "confirm:stamp-one");
+  await settle();
+  expect(sent!.save, "ein später Tipp auf das alte Ziel gilt nicht").toEqual(WAITS);
   expect(said()).toHaveLength(0);
-  expect(item("model")?.value).toBe("openai/two");
-  await vi.waitFor(() => expect(sent!.save).toEqual({ label: "Send" }));
+  await say("press", "confirm:stamp-two");
+  await sendable();
+  expect(items().some((i) => i.id.startsWith("confirm"))).toBe(false);
   await say("save");
   await shows("quick-note-saved");
   expect(said()).toHaveLength(1);
 });
 
+it("wechselt das Ziel zwischen Anzeige und Zusage noch einmal, gilt die Zusage nicht", async () => {
+  await start();
+  await photo();
+  await give();
+  Object.assign(to, { key: "two", model: "openai/two" });
+  draw();
+  await vi.waitFor(() => expect(item("confirm:stamp-two")).toBeDefined());
+  Object.assign(to, { key: "three", model: "openai/three" });
+  await say("press", "confirm:stamp-two");
+  await vi.waitFor(() => expect(item("confirm:stamp-three")).toBeDefined());
+  expect(sent!.save).toEqual(WAITS);
+  await say("press", "confirm:stamp-three");
+  await sendable();
+  await say("save");
+  await shows("quick-note-saved");
+  expect(pictures).toHaveBeenCalledTimes(1);
+  expect(posted(0)[0].matches("three"), "angehängt ist das Foto nur für das neue Ziel").toBe(true);
+  expect(posted(0)[2].target.model).toBe("openai/three");
+});
+
+it("nach einem Fehler und einem Wechsel geht der alte Anhang nicht still an das neue Konto", async () => {
+  await start();
+  await photo();
+  await give();
+  pictures.mockRejectedValueOnce(new Error("Offline. Pictures kept."));
+  await say("save");
+  await vi.waitFor(() => expect(sent?.error).toBe("Offline. Pictures kept."));
+  Object.assign(to, { key: "two", account: "Other" });
+  await say("save");
+  await say("save");
+  await vi.waitFor(() => expect(sent?.error).toContain("destination changed"));
+  expect(pictures, "nur der erste Versuch, an das alte Ziel").toHaveBeenCalledTimes(1);
+  await say("press", "confirm:stamp-two");
+  await sendable();
+  await say("save");
+  await shows("quick-note-saved");
+  expect(posted(1)[0]).not.toBe(posted(0)[0]);
+  expect(posted(1)[4].id, "dieselbe Nachricht: Der Server erkennt sie wieder").toBe(posted(0)[4].id);
+});
+
+it("in einem anderen Workspace wird nichts gesendet, auch nicht mit Zusage", async () => {
+  await start();
+  await say("set", "text", "Tafel aus Atlas");
+  await photo();
+  await give();
+  at.client = { ...client };
+  draw();
+  await vi.waitFor(() => expect(sent?.error).toBe("The workspace changed. Cancel, then start again from the note."));
+  expect(sent!.save).toEqual(WAITS);
+  expect(items().some((i) => i.id.startsWith("confirm"))).toBe(false);
+  await say("press", "confirm:stamp-one");
+  await say("save");
+  await say("close");
+  await shows("quick-note");
+  expect(item("text")?.value).toBe("Tafel aus Atlas");
+  expect(pictures).not.toHaveBeenCalled();
+  expect(saveCapture).not.toHaveBeenCalled();
+});
+
+it("ohne Schreibrecht wird nichts gesendet, und mit ihm geht es weiter", async () => {
+  await start();
+  await photo();
+  await give();
+  draw(false);
+  await vi.waitFor(() => expect(sent?.error).toBe("This workspace is read-only right now. Nothing was sent."));
+  expect(sent!.save).toEqual(WAITS);
+  await say("save");
+  expect(pictures).not.toHaveBeenCalled();
+  draw(true);
+  await sendable();
+  await say("save");
+  await shows("quick-note-saved");
+  expect(pictures).toHaveBeenCalledTimes(1);
+});
+
 it("behält nach einem Fehler alles und wiederholt mit derselben Kennung", async () => {
   await start();
   await scan();
-  await vi.waitFor(() => expect(item("give")).toBeDefined());
-  await say("press", "give");
-  await shows("quick-note-handover");
-  await vi.waitFor(() => expect(sent!.save).toEqual({ label: "Send" }));
+  await give();
   await say("set", "message", "Bitte prüfen");
   agents.mockRejectedValueOnce(new Error("Offline."));
   await say("save");
   await vi.waitFor(() => expect(sent?.error).toBe("Offline."));
   expect(item("message")?.value).toBe("Bitte prüfen");
+  expect(saveCapture).not.toHaveBeenCalled();
   await say("save");
   await shows("quick-note-saved");
   const [first, second] = said();
   expect(second!.id).toBe(first!.id);
 });
 
-it("Abbrechen sendet nichts, und der Scan bleibt gesichert", async () => {
+it("Abbrechen führt zur Notiz zurück: nichts gesendet, nichts gesichert, nichts verloren", async () => {
   await start();
   await scan();
-  await vi.waitFor(() => expect(item("give")).toBeDefined());
+  await give();
+  await say("set", "message", "Für Projekt Atlas prüfen");
+  await say("close");
+  await shows("quick-note");
+  expect(item("text")?.value).toBe("Für Projekt Atlas prüfen");
+  expect(item("name")).toBeDefined();
+  await shut();
+  await open();
+  expect(item("text")?.value, "auch nach dem Schließen").toBe("Für Projekt Atlas prüfen");
+  expect(item("name")).toBeDefined();
+  expect(said()).toHaveLength(0);
+  expect(saveCapture).not.toHaveBeenCalled();
+});
+
+it("macht aus Foto und Diktat einen Entwurf und sendet ihn erst mit dem Knopf, genau einmal", async () => {
+  const chat = picturesFor(client);
+  await chat.addFiles([new File([Uint8Array.from(atob(PNG), (c) => c.charCodeAt(0))], "Chat.png", { type: "image/png" })], "chat");
+  const before = chat.snapshot();
+  await start();
+  await say("set", "text", "Tafel aus Atlas");
+  await photo();
+  await give();
+  expect(item("message")?.value).toBe("Tafel aus Atlas");
+  expect(item("document")?.label).toBe("Tafel.png");
+  await say("set", "message", "Tafel aus Atlas, bitte ordnen");
+  await settle();
+  expect(pictures, "vor dem Knopf geht nichts hinaus").not.toHaveBeenCalled();
+  await Promise.all([say("save"), say("save")]);
+  await shows("quick-note-saved");
+  expect(pictures).toHaveBeenCalledTimes(1);
+  const [draft, message, target, context, delivery] = posted(0);
+  expect(draft.snapshot().images).toEqual([{ mimeType: "image/png", data: PNG }]);
+  expect([message, target.key, context]).toEqual(["Tafel aus Atlas, bitte ordnen", "one", undefined]);
+  expect(delivery).toMatchObject({ id: expect.any(String), handOff: true });
+  expect(draft, "nicht der Bildentwurf des Gesprächs").not.toBe(chat);
+  expect(chat.snapshot()).toBe(before);
+  expect([saved(0).text, saved(0).file.name]).toEqual(["Tafel aus Atlas, bitte ordnen", "Tafel.png"]);
+  expect(item("given")?.label).toBe("Sent to the main agent");
+  expect(item("give")).toBeUndefined();
+  expect(agents).not.toHaveBeenCalled();
+});
+
+it("sagt, wenn dort keine Bilder ankommen, und sendet nicht", async () => {
+  to.refused = "Choose an image model. Pictures kept.";
+  await start();
+  await photo();
   await say("press", "give");
   await shows("quick-note-handover");
+  await vi.waitFor(() => expect(sent?.error).toBe("Choose an image model. Pictures kept."));
+  expect(sent!.save).toEqual(WAITS);
+  await say("save");
+  await settle();
+  expect(pictures).not.toHaveBeenCalled();
+});
+
+it("ein Bild, das sich hier nicht lesen lässt, wird nicht gesendet, aber gesichert", async () => {
+  await start();
+  await photo("IMG_0001.heic", "image/heic");
+  await say("press", "give");
+  await shows("quick-note-handover");
+  await vi.waitFor(() => expect(sent?.error).toBe("Unsupported picture type. Choose PNG or JPEG."));
+  expect(sent!.save).toEqual(WAITS);
+  await say("close");
+  await shows("quick-note");
+  await say("save");
+  await shows("quick-note-saved");
+  expect(saved(0).file.name).toBe("IMG_0001.heic");
+  expect(pictures).not.toHaveBeenCalled();
+});
+
+it("auch nach einem Neustart ist es dieselbe Nachricht: kein zweiter Lauf", async () => {
+  await start();
+  await say("set", "text", "Tafel aus Atlas");
+  await photo();
+  await give();
+  pictures.mockRejectedValueOnce(new Error("Check the conversation before retrying."));
+  await say("save");
+  await vi.waitFor(() => expect(sent?.error).toBe("Check the conversation before retrying."));
+  await start();
+  await vi.waitFor(() => expect(item("file")?.label).toBe("Tafel.png"));
+  expect(item("text")?.value).toBe("Tafel aus Atlas");
+  expect(pictures, "der Neustart sendet nichts von selbst").toHaveBeenCalledTimes(1);
+  await give();
+  await say("save");
+  await shows("quick-note-saved");
+  expect(posted(1)[4].id).toBe(posted(0)[4].id);
+});
+
+it("scheitert nach dem Senden das Sichern, wiederholt „Retry“ nur das Sichern", async () => {
+  await start();
+  await photo();
+  await give();
+  saveCapture.mockRejectedValueOnce(new Error("Offline."));
+  await say("save");
+  await shows("quick-note-retry");
+  expect(item("given")?.label).toBe("Sent to the main agent");
+  await say("press", "retry");
+  await shows("quick-note-saved");
+  expect(item("given")).toBeDefined();
+  expect(pictures).toHaveBeenCalledTimes(1);
+  expect(saved(1).id).toBe(saved(0).id);
+});
+
+it("gibt auch eine schon gesicherte Notiz weiter, ohne sie ein zweites Mal zu sichern", async () => {
+  await start();
+  await photo();
+  await say("save");
+  await shows("quick-note-saved");
+  await give();
   await say("close");
   await shows("quick-note-saved");
-  expect(said()).toHaveLength(0);
-  expect(item("give")?.label).toBe("Give to main agent…");
-  await say("close");
-  await vi.waitFor(() => expect(sent).toBeUndefined());
-  window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: "text" }));
-  await shows("quick-note");
-  expect(item("text")?.value, "die nächste Notiz ist leer").toBe("");
+  await give();
+  await say("save");
+  await shows("quick-note-saved");
+  expect(item("given")).toBeDefined();
+  expect(pictures).toHaveBeenCalledTimes(1);
+  expect(saveCapture).toHaveBeenCalledTimes(1);
+});
+
+it("ein Scan, der nach dem Schließen fertig wird, kommt nicht in das neue Blatt", async () => {
+  const scanned = ["2026-12-20 Scan.pdf", "application/pdf", 8] as const;
+  await start();
+  const old = sent!.id;
+  expect(await shell.basedScreens.from("form", old, "take", "scan", ...scanned, 0, "")).toEqual({});
+  expect(await shell.basedScreens.from("form", old, "take", "scan", ...scanned, 0, btoa("%PDF"))).toEqual({});
+  await shut();
+  await open();
+  expect(sent!.id).not.toBe(old);
+  // Das letzte Stück, einmal mit der Kennung des alten Blatts und einmal ohne sie, wie aus einer älteren Hülle.
+  expect(await shell.basedScreens.from("form", old, "take", "scan", ...scanned, 4, btoa("-1.7"))).toBeNull();
+  expect(await say("take", "scan", ...scanned, 4, btoa("-1.7"))).toEqual({ say: "“2026-12-20 Scan.pdf” couldn’t be added. Try again." });
+  // Auch ein ganzer neuer Anlauf für das alte Blatt endet dort.
+  expect(await shell.basedScreens.from("form", old, "take", "scan", ...scanned, 0, "")).toBeNull();
+  expect(await shell.basedScreens.from("form", old, "set", "text", "Alt")).toBeNull();
+  await settle();
   expect(item("attach")).toBeDefined();
+  expect(item("text")?.value).toBe("");
+  expect(disk.slot).toBeUndefined();
+});
+
+it("die Kennung des Blatts bleibt gleich, solange es offen ist", async () => {
+  await start();
+  const { id } = sent!;
+  await say("set", "text", "Tafel");
+  await vi.waitFor(() => expect(item("text")?.value).toBe("Tafel"));
+  await photo();
+  expect(sent!.id).toBe(id);
+  await give();
+  const message = sent!.id;
+  await say("set", "message", "Tafel aus Atlas");
+  await vi.waitFor(() => expect(item("message")?.value).toBe("Tafel aus Atlas"));
+  expect(sent!.id).toBe(message);
+  await say("close");
+  await shows("quick-note");
+  expect(sent!.id).toBe(id);
+});
+
+it("sichert und übergibt erst, wenn das Diktat ganz im Feld steht", async () => {
+  const words = later<{ text: string }>();
+  spell.mockReturnValueOnce(words.wait);
+  await start();
+  await photo();
+  const spoken = say("dictate", "start", "text");
+  await say("save");
+  await vi.waitFor(() => expect(sent?.error).toBe("Finish dictating first. Your words are still being added."));
+  await say("press", "give");
+  await settle();
+  expect(sent!.id).toMatch(/^quick-note:/);
+  words.done({ text: "Tafel aus Atlas" });
+  expect(await spoken).toEqual({ text: "Tafel aus Atlas" });
+  // Erkannt, aber noch nicht im Feld.
+  await say("save");
+  await say("press", "give");
+  await settle();
+  expect(sent!.id).toMatch(/^quick-note:/);
+  expect(saveCapture).not.toHaveBeenCalled();
+  await say("set", "text", "Tafel aus Atlas");
+  await vi.waitFor(() => expect(sent?.error).toBeUndefined());
+  await give();
+  expect(item("message")?.value).toBe("Tafel aus Atlas");
+});
+
+it("sendet erst, wenn das Diktat in der Nachricht steht", async () => {
+  const words = later<{ text: string }>();
+  await start();
+  await photo();
+  await give();
+  spell.mockReturnValueOnce(words.wait);
+  const spoken = say("dictate", "start", "message");
+  await say("save");
+  await vi.waitFor(() => expect(sent?.error).toContain("Finish dictating first."));
+  words.done({ text: "Bitte ordnen" });
+  await spoken;
+  await say("save");
+  await settle();
+  expect(pictures).not.toHaveBeenCalled();
+  await say("set", "message", "Bitte ordnen");
+  await say("save");
+  await shows("quick-note-saved");
+  expect(posted(0)[1]).toBe("Bitte ordnen");
+});
+
+it("war nichts zu hören, geht es nach kurzer Zeit weiter", async () => {
+  spell.mockResolvedValueOnce({ error: "No speech found." });
+  await start();
+  await say("set", "text", "Milch");
+  await say("dictate", "start", "text");
+  await say("save");
+  expect(saveCapture).not.toHaveBeenCalled();
+  await vi.waitFor(async () => { await say("save"); expect(saveCapture).toHaveBeenCalledTimes(1); }, { timeout: 4_000, interval: 100 });
+});
+
+it("ein Diktat aus dem alten Blatt hält das neue nicht auf und schreibt nichts hinein", async () => {
+  const words = later<{ text: string }>();
+  spell.mockReturnValueOnce(words.wait);
+  await start();
+  const old = sent!.id, spoken = say("dictate", "start", "text");
+  await shut();
+  await open();
+  words.done({ text: "Alt" });
+  await spoken;
+  expect(await shell.basedScreens.from("form", old, "set", "text", "Alt")).toBeNull();
+  expect(item("text")?.value).toBe("");
+  await say("set", "text", "Neu");
+  await say("save");
+  await shows("quick-note-saved");
+  expect(saved(0).text).toBe("Neu");
 });

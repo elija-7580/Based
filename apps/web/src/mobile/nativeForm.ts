@@ -35,7 +35,8 @@ export type NativeItem = Base & (
   /** Nur die Uhrzeit („09:00“). */ | { kind: "time"; value: string; /** Darf fehlen. */ none?: string }
   /** Nur zu lesen; `link`: Ein Tipp meldet sich mit `press`. */
   | { kind: "info"; value?: string; link?: true; /** Der Tipp führt auf eine weitere Seite des Blatts: Name und Wert stehen da, am Ende der Pfeil. */ more?: true }
-  | { kind: "button"; role?: "primary" | "danger"; /** Die geltende Wahl trägt ein Häkchen. */ on?: true; /** Führt woandershin: Angefangenes (`dirty`) geht erst nach der Rückfrage. */ leaves?: true }
+  | { kind: "button"; role?: "primary" | "danger"; /** Die geltende Wahl trägt ein Häkchen. */ on?: true; /** Führt woandershin: Angefangenes (`dirty`) geht erst nach der Rückfrage. */ leaves?: true;
+      /** Nimmt den Text des Blatts mit: Die Hülle sperrt ihn, solange noch ein Diktat oder eine Datei dafür unterwegs ist. Ältere Hüllen kennen es nicht. */ waits?: true }
   /** Foto, Kamera oder Datei wählen; sie kommt in Stücken über `take`. `scan`: Papier lässt sich scannen, das PDF kommt unter dieser Kennung. */
   | { kind: "attach"; scan?: string });
 export interface NativeForm {
