@@ -72,7 +72,7 @@ export function ListPane({ store, db, view, rows, search, onSearch, name, rowID,
         {rows.length ? <VirtualList count={rows.length} rowHeight={height} rowKey={(i) => rows[i]!.id} revealIndex={at} renderRow={(i) => {
           const r = rows[i]!;
           return <BasedLinkRow option id={`${base}-${i}`} selected={r.id === marked} label={titleOf(store, r.id) || "Untitled"} onClick={() => { setCursor(r.id); onPick(r.id); }} />;
-        }} /> : <p className="t-desc app-note">{search ? "Nothing matches your search." : `Nothing in ${name} yet.`}</p>}
+        }} /> : search ? <p className="t-desc app-note">{`No entry matches “${search}”.`}</p> : opens ? <p className="t-desc app-note">{`Nothing in ${name} yet.`}</p> : null}
       </div>
     </section>
   );

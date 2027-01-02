@@ -56,7 +56,7 @@ export function RunLanesView({ lanes: l }: { lanes: RunLanes }) {
           </div>
         </>
       ) : null}
-      {l.steps.length > 4 ? <BasedField label="Filter steps" value={filter} onChange={setFilter} placeholder="Filter steps" /> : null}
+      {l.steps.length > 4 ? <BasedField label="Filter steps" value={filter} onChange={setFilter} /> : null}
       <ol className="run-steps" data-testid="run-steps">
         {shown.map((s) => (
           <li key={s.id} tabIndex={-1} id={`step-${s.id}`} className="run-step" data-kind={s.kind} data-ok={s.ok === false ? "no" : undefined} data-running={s.running ? "" : undefined}>

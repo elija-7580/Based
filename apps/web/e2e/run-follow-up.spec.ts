@@ -66,7 +66,7 @@ for (const theme of ["light", "dark"] as const) {
     // gescheitert: Retry reiht ihn wieder ein (ohne Modell scheitert er erneut mit „No model is set up.“)
     const failed = await seed(page, "failed", "The mail account is not connected.");
     await page.goto(`/#agentlog-${failed}`);
-    await expect(page.getByTestId("agent-follow-up")).toContainText("what went wrong");
+    await expect(page.getByTestId("agent-follow-up").getByRole("textbox", { name: "Next step" })).toHaveAttribute("placeholder", /what went wrong/);
     await page.getByRole("button", { name: "Retry" }).click();
     await expect(page.getByTestId("agent-result")).not.toContainText("The mail account is not connected.");
   });

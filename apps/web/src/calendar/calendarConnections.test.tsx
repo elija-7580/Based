@@ -3,6 +3,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, expect, it, vi } from "vitest";
+import { flushSync } from "react-dom";
 import { connectIntent } from "../connections/intent.js";
 import { areaSlot } from "../shell/areaSidebar.js";
 import { mountView } from "../test/dom.js";
@@ -50,8 +51,20 @@ it("offers calendar setup ahead of a long calendar list and opens the filtered c
   await vi.waitFor(() => expect(sidebar.textContent).toContain("Team 29"));
   await vi.waitFor(() => expect(page.host.textContent).toContain("Check in"));
   expect(calendarStore().getState().events).toMatchObject([{ title: "Check in" }]);
-  expect(sidebar.textContent).toMatch(/Connect a calendar.*Team 0/);
-  page.press("Connect a calendar");
+  // Der Weg steht im Kopf der Liste, also vor dem ersten Kalender.
+  const connect = sidebar.querySelector<HTMLElement>('[aria-label="Connect a calendar"]')!;
+  expect(connect.compareDocumentPosition(sidebar.querySelector(".calendar-source")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // Ruhe (elements.md v13, Punkt 15): sind alle Kalender zu sehen, steht die Anzahl nur für die Ansage da, und die
+  // Seitenleiste bietet keinen Satz zum Speichern an. Erst die Abweichung ist sichtbar.
+  const count = page.host.querySelector('[data-testid="calendar-count"]')!;
+  const sets = () => sidebar.querySelector('[data-testid="calendar-set-save"]');
+  expect(count.className).toBe("sr-only");
+  expect(sets()).toBeNull();
+  flushSync(() => sidebar.querySelector<HTMLElement>(".calendar-source input")!.click());
+  expect(count.className).toBe("t-meta");
+  expect(count.textContent).toMatch(/^\d+ of \d+ calendars/);
+  expect(sets()).not.toBeNull();
+  flushSync(() => connect.click());
   expect(onNavigate).toHaveBeenCalledWith({ name: "settings", page: "my-connections" });
   expect(connectIntent.take()).toBe("part:calendar");
 });

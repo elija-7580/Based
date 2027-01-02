@@ -5,6 +5,7 @@
 // Anweisungen und dem Status danach. Kommt eine Aufgabe in den Status, arbeitet er daran (brain agents/taskWorkflow.ts).
 import { agentPerson, squadPerson, WORKSPACE_TASKS_DATABASE_ID } from "@based/core";
 import { MAIN_AGENT_ID, type AgentSnapshot, type WorkflowStep } from "@based/brain";
+import { nativeScreens } from "../mobile/nativeScreens.js";
 import { BasedButton, BasedInlineForm, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
 import type { StoreClient } from "../worker/client.js";
@@ -43,7 +44,7 @@ export function WorkflowDialog({ client, snap, onClose }: { client: StoreClient;
     client.agents({ op: "saveWorkflow", databaseID: WORKSPACE_TASKS_DATABASE_ID, steps: list }).then(onClose, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
   };
   return (
-    <BasedInlineForm onClose={onClose} title="Workflow" subtitle="When a task moves into a status, the agent you pick there works on it and then moves it on." busy={busy} testID="tasks-workflow-dialog" onSubmit={save}
+    <BasedInlineForm onClose={onClose} title="Workflow" subtitle="An agent works on every task that reaches its status." busy={busy} testID="tasks-workflow-dialog" onSubmit={save}
       actions={<>
         <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
         <BasedButton label="Save" variant="primary" onClick={save} busy={busy} disabled={!statuses} keys="Mod+Enter" />
@@ -52,9 +53,9 @@ export function WorkflowDialog({ client, snap, onClose }: { client: StoreClient;
       {statuses?.map((st) => {
         const step = steps[st.id];
         return (
-          <fieldset key={st.id} className="tasks-workflow-step" data-testid="tasks-workflow-step" aria-label={st.name}>
-            <legend className="t-meta">{st.name}</legend>
-            <BasedPicker label="Handled by" options={handlers} value={step?.handler || NONE} onChange={(v) => set(st.id, v === NONE ? null : { handler: v })} testID={`workflow-handler-${st.name}`} />
+          <div key={st.id} role="group" className="tasks-workflow-step" data-testid="tasks-workflow-step" aria-label={st.name}>
+            <span className="t-label">{st.name}</span>
+            <BasedPicker label="Handled by" brief={!nativeScreens()} defaultValue={NONE} options={handlers} value={step?.handler || NONE} onChange={(v) => set(st.id, v === NONE ? null : { handler: v })} testID={`workflow-handler-${st.name}`} />
             {step ? (
               <>
                 <BasedField label="Instructions" value={step.instructions ?? ""} onChange={(v) => set(st.id, { instructions: v })} placeholder="What should happen in this step?" />
@@ -62,7 +63,7 @@ export function WorkflowDialog({ client, snap, onClose }: { client: StoreClient;
                   value={step.nextStatusID ?? DEFAULT_NEXT} onChange={(v) => set(st.id, { nextStatusID: v })} testID={`workflow-next-${st.name}`} />
               </>
             ) : null}
-          </fieldset>
+          </div>
         );
       })}
     </BasedInlineForm>

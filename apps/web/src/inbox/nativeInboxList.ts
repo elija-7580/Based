@@ -7,6 +7,7 @@ import { shortAge, type InboxRow, type NotificationData } from "@based/brain";
 import type { NativeLead, NativeRow } from "../mobile/nativeScreens.js";
 import { symbolLead } from "../mobile/nativeScreens.js";
 import { ideaLabel } from "./CaptureTranscript.js";
+import { failedTasks } from "./forYouRows.js";
 import { categoryIcon, inboxCircle, inboxText, type InboxLine } from "./model.js";
 
 /** Was über der Liste steht und für alle Ansichten gilt. */
@@ -26,8 +27,8 @@ export function inboxSections(lines: readonly InboxLine[], now: number, captures
   for (const line of lines) {
     if (line.kind === "divider") { out.push({ id: line.label, title: line.label, rows: [] }); continue; }
     const row = line.row, capture = captures.get(row.head.id)?.data, text = inboxText(row.head);
-    const stage = capture?.captureIdea?.status === "failed" ? "Failed" : capture && ideaLabel(capture);
-    const more = row.items.length - 1;
+    const stage = capture && ideaLabel(capture);
+    const more = failedTasks(row) ? 0 : row.items.length - 1;
     const detail = [stage, asks(row) ? "Needs approval" : undefined, text.detail, more > 0 ? `${more} earlier` : undefined].filter(Boolean).join(" · ");
     out.at(-1)?.rows.push({ of: row, id: row.key, title: text.title, ...(detail ? { detail } : {}), end: shortAge(row.atMs, now), lead: leadOf(row), ...(row.unseen ? { unread: true as const } : {}) });
   }

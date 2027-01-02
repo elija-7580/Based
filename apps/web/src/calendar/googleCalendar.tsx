@@ -121,9 +121,9 @@ export function GoogleCalendarForm({ mailbox, onDone, onCancel }: { mailbox?: st
   return (
     <div className="conn-form" data-testid="google-calendar-form">
       <div className="conn-fields">
-        <p className="t-desc">Your Based server is already signed in to Google as {account.email} for Gmail. Google asks you once more so the same sign-in also covers Calendar. Mail, contacts and tools stay as they are, and no second account is added.</p>
+        <p className="t-desc">Your server is already signed in to Google as {account.email}. Google asks once more, for Calendar; no second account is added. You can then add, change and delete events.</p>
         {open.length > 1 ? <BasedPicker label="Google account" value={account.id} options={open.map((a) => ({ id: a.id, label: a.email }))} onChange={(id) => { setChosen(id); setFailure(undefined); }} /> : null}
-        <p className="t-desc">Your calendars then show in Calendar and on Home, and you can add, change and delete events. Chat and agents do not use this connection; they reach Google Calendar through Google Workspace tools.</p>
+        <p className="t-desc">Chat and agents do not use this connection; they need Google Workspace tools.</p>
         {able === false && !failure ? <p className="t-desc" role="alert">This Based server cannot connect Google Calendar yet. Update it, or check that calendars are turned on, and try again.</p> : null}
         {failure ? <p className="t-desc" role="alert">{failure}</p> : null}
         {!mailbox ? <div><BasedButton variant="ghost" label="Use another Google account" onClick={() => setOther(true)} /></div> : null}

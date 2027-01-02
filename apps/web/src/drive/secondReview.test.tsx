@@ -51,7 +51,8 @@ afterEach(() => { view.close(); vi.unstubAllGlobals(); });
 
 it("E9-012: ein Ordner, den es nicht mehr gibt, nimmt nichts an", async () => {
   route = { name: "drive", folder: "team" };
-  snap = { files: [], folders: [folder("team", "Team")] } as unknown as DriveSnapshot;
+  // Mit Inhalt: ein leerer Ordner trägt „Upload files“ in der Mitte statt im Kopf.
+  snap = { files: [file("a", "Plan.pdf", { folderID: "team" })], folders: [folder("team", "Team")] } as unknown as DriveSnapshot;
   show();
   expect(document.querySelector('[data-testid="main"]')?.textContent).toBe("Upload files");
   snap = { files: [], folders: [] } as unknown as DriveSnapshot;

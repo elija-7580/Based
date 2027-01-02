@@ -10,7 +10,7 @@ import { dueDay, requireTwoFactor, twoFactorPolicy, type TwoFactorPolicy } from 
 import type { SyncConfig } from "../../worker/protocol.js";
 import { Note, Row } from "./parts.js";
 
-const missingText = (n: number) => (n === 0 ? "Everyone has set it up." : n === 1 ? "One person hasn’t set it up yet." : `${n} people haven’t set it up yet.`);
+const missingText = (n: number) => (n === 0 ? "" : n === 1 ? "One person hasn’t set it up yet." : `${n} people haven’t set it up yet.`);
 
 /** `revision` wechselt, wenn sich die Mitglieder oder das eigene Konto geändert haben. */
 export function RequireTwoFactor({ server, revision, onChanged }: { server: SyncConfig; revision: string; onChanged: () => void }) {
@@ -50,9 +50,9 @@ export function RequireTwoFactor({ server, revision, onChanged }: { server: Sync
       onChanged();
     } catch (e) { setError(second.explain(e, "Could not save the setting.")); } finally { setBusy(false); }
   };
-  const hint = now.required ? `Required${now.since ? ` since ${dueDay(now.since)}` : ""}. ${missingText(now.missing)}`
-    : now.ownEnabled ? "Optional. Each person decides for their own account."
-    : "Optional. To require it, first turn it on for your own account, under Based account.";
+  const hint = now.required ? `Required${now.since ? ` since ${dueDay(now.since)}` : ""}${now.missing ? `. ${missingText(now.missing)}` : ""}`
+    : now.ownEnabled ? "Optional"
+    : "Turn it on for your own account first, under Based account.";
   return <>
     <Row label="Two-step sign-in for everyone" hint={<span data-testid="require-two-factor">{hint}</span>}>
       {now.required || now.ownEnabled ? <BasedButton label={now.required ? "Make optional…" : "Require…"} ariaLabel={now.required ? "Make two-step sign-in optional" : "Require two-step sign-in for everyone"} onClick={() => void start()} /> : null}
@@ -60,13 +60,13 @@ export function RequireTwoFactor({ server, revision, onChanged }: { server: Sync
     {open ? (
       <BasedDialog open form busy={busy} onClose={() => { if (!busy) setOpen(false); }} onSubmit={() => void save()} testID="require-dialog"
         title={on ? "Require two-step sign-in?" : "Make two-step sign-in optional?"}
-        subtitle={on ? `Everyone then needs a code from their phone besides their password. They have ${now.days} days to set it up. After that they are signed out and set it up when they sign in again.`
-          : "Everyone who uses it keeps it, and can turn it off for their own account."}
+        subtitle={on ? `Everyone then needs a code from their phone too. After ${now.days} days, people without it are signed out until they set it up.`
+          : "People who use it keep it and can turn it off themselves."}
         actions={<>
           <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => setOpen(false)} />
           <BasedButton label={on ? "Require" : "Make optional"} variant="primary" busy={busy} disabled={!password || second.missing} onClick={() => void save()} keys="Mod+Enter" />
         </>}>
-        {on ? <Note>{missingText(now.missing)} People who sign in through your company get their second step there and stay signed in. The owner is never locked out.</Note> : null}
+        {on ? <Note>{missingText(now.missing)} Company sign-ins get their second step there. The owner is never locked out.</Note> : null}
         <BasedField label="Your password" type="password" autoComplete="current-password" autoFocus value={password} onChange={(v) => { setPassword(v); setError(""); }} disabled={busy} onEnter={() => void save()} />
         {second.field({ disabled: busy, onEnter: () => void save() })}
         {error ? <p role="alert" className="dialog-error">{error}</p> : null}

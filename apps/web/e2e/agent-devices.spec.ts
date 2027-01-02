@@ -64,10 +64,12 @@ for (const theme of ["light", "dark"]) {
       await checkLayout(page, "routine-" + theme);
       await dialog.getByRole("button", { name: "Create routine" }).click();
       const edit = page.getByRole("button", { name: "Edit Local briefing" });
+      await edit.hover({ force: true });
       await edit.click();
       await expect(picker).toContainText("macbook");
       await choose("Automatic");
       await dialog.getByRole("button", { name: /^Save/ }).click();
+      await edit.hover({ force: true });
       await edit.click();
       await expect(picker).toContainText("Automatic");
     } finally { child.kill(); }

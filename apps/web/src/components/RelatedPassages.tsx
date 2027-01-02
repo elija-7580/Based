@@ -59,13 +59,12 @@ export function RelatedPassages({ client, id, close, onNavigate }: {
   };
   return <BasedDialog open title={jobs.recall} subtitle={title ? "From “" + title + "”" : "From this page"} width={540}
     onClose={close} testID="related-passages">
-    <BasedField autoFocus type="search" label="Search workspace" placeholder="Search for a name or phrase" value={text} onChange={setText}
+    <BasedField autoFocus type="search" label="Search workspace" labelHidden placeholder="Search for a name or phrase" value={text} onChange={setText}
       onEnter={() => { if (matches && matches !== "error" && matches[0]) open(matches[0]); }} />
     {!matches ? <p role="status" className="t-desc">Looking for related pages…</p>
       : matches === "error" ? <div role="alert">Couldn’t load related pages. <BasedButton label="Try again" onClick={() => setAttempt(n => n + 1)} /></div>
-      : matches.length === 0 ? <p role="status" className="t-desc">{query ? "No other pages match. Try a shorter phrase." : "No links or mentions yet. Search for a phrase from this page to find related work."}</p>
+      : matches.length === 0 ? <p role="status" className="t-desc">{query ? "No other pages match." : "No links or mentions yet."}</p>
       : <section aria-label="Related results">
-        <p className="t-meta">{query ? "Workspace matches" : "Links, mentions and title matches"}</p>
         {matches.map(m => <a key={m.id} className="related-hit" href={"#" + routeToHash(route(m))} onClick={e => {
           e.preventDefault();
           open(m);

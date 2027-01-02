@@ -100,7 +100,7 @@ export function useCompanySignIn(onDone: (device: SyncConfig | undefined) => voi
   const cancel = () => { attempt.current++; setBusy(false); abort.current?.abort(); setCurrent(undefined); setCode(""); setError(""); };
   const send = () => { if (current && code.trim() && !busy) void finish(current, code); };
 
-  const text = current?.returns ? "Finish signing in in the other window. Based continues here on its own." : "Finish signing in in your browser. It then shows a code. Type it in here.";
+  const text = current?.returns ? "Finish signing in in the other window." : "Finish signing in in your browser, then type the code it shows.";
   const label = "Code from the browser", placeholder = "xxxx-xxxx";
 
   return {

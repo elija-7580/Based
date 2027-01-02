@@ -9,10 +9,10 @@ import { Group, LinkRows, Lines, Note, Row, Value } from "../screens/settings/pa
 import { accessibilityAllowed, askMacAccess, macAccess, openMacSettings, type MacAccessKind, type MacAccessState } from "./macAccess.js";
 
 const ROWS: readonly { kind: MacAccessKind; label: string; hint: string }[] = [
-  { kind: "microphone", label: "Microphone", hint: "For dictating, voice notes and meeting notes." },
-  { kind: "speech", label: "Speech recognition", hint: "Turns what you say into text when you dictate in chat." },
-  { kind: "system-audio", label: "System audio", hint: "Records the other people in a call. macOS asks at your first recording and doesn't tell Based what you chose." },
-  { kind: "accessibility", label: "Accessibility", hint: "Lets Write anywhere read and fill the text field you are in." },
+  { kind: "microphone", label: "Microphone", hint: "Dictation, voice notes and meeting notes" },
+  { kind: "speech", label: "Speech recognition", hint: "Dictation in chat" },
+  { kind: "system-audio", label: "System audio", hint: "The other people in a call. macOS asks at your first recording." },
+  { kind: "accessibility", label: "Accessibility", hint: "Lets Write anywhere read and fill the field you are in" },
 ];
 
 type States = Partial<Record<MacAccessKind, MacAccessState>>;
@@ -61,7 +61,7 @@ export function MacAccessSection() {
       </Group>
       {failed ? <Note testID="mac-access-failed">System Settings didn't open. Open it yourself and choose Privacy &amp; Security.</Note> : null}
       <LinkRows label="System Settings" links={[
-        { id: "mac-privacy", label: "Privacy & Security", hint: "Change or take back any of this in System Settings.", icon: "lock", onOpen: () => open() },
+        { id: "mac-privacy", label: "Privacy & Security", icon: "lock", onOpen: () => open() },
       ]} />
     </Lines>
   );

@@ -63,14 +63,14 @@ export function CompanyLoginGroup({ server, onChanged }: { server: SyncConfig; o
   return <>
     <Row label="Company sign-in" hint={c
       ? `${c.label} · ${c.autoJoin ? `people with ${c.domains.map((d) => "@" + d).join(", ")} join as members` : "by invitation only"} · sign in again after ${c.sessionDays} ${c.sessionDays === 1 ? "day" : "days"}`
-      : "Let people sign in with Microsoft Entra ID, Google Workspace, Okta or another OpenID Connect login."}>
+      : "Microsoft Entra ID, Google Workspace, Okta or another OpenID Connect login"}>
       <span data-testid="company-login">{c
         ? <BasedMenu label="Manage" align="end" items={[{ label: "Edit…", onSelect: () => open("edit") }, {}, { label: "Remove…", danger: true, onSelect: () => open("remove") }]} />
         : <BasedButton label="Set up…" onClick={() => open("edit")} />}</span>
     </Row>
     {step === "edit" ? (
       <BasedDialog open form busy={busy} onClose={close} onSubmit={() => void submit()} title="Company sign-in" testID="company-dialog" width={520}
-        subtitle="First register Based as a web app in your company's admin console, with this redirect address."
+        subtitle="Register Based as a web app in your admin console with this redirect address."
         actions={<>
           <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
           <BasedButton label="Save" variant="primary" busy={busy} disabled={!form.issuer.trim() || !form.clientID.trim() || !current || second.missing} onClick={() => void submit()} keys="Mod+Enter" />
@@ -79,17 +79,17 @@ export function CompanyLoginGroup({ server, onChanged }: { server: SyncConfig; o
         <span><BasedButton label={copied ? "Copied" : "Copy address"} onClick={() => void copyText(setup.redirectURI).then(setCopied)} /></span>
         <BasedField label="Issuer address" type="url" autoComplete="off" autoFocus value={form.issuer} onChange={set("issuer")} disabled={busy} placeholder="https://login.microsoftonline.com/your-tenant-id/v2.0" hint="For Google Workspace: https://accounts.google.com" />
         <BasedField label="Client ID" autoComplete="off" value={form.clientID} onChange={set("clientID")} disabled={busy} />
-        <BasedField label="Client secret" type="password" autoComplete="off" value={secret} onChange={setSecret} disabled={busy} {...(c?.hasSecret ? { placeholder: "Saved. Leave empty to keep it" } : {})} hint="Stored encrypted on your server. No device gets it." />
+        <BasedField label="Client secret" type="password" autoComplete="off" value={secret} onChange={setSecret} disabled={busy} {...(c?.hasSecret ? { placeholder: "Saved. Leave empty to keep it" } : {})} hint="Stored encrypted on your server." />
         <BasedField label="Name on the button" autoComplete="off" value={form.label} onChange={set("label")} disabled={busy} placeholder="your company" />
         <BasedField label="Company email domains" autoComplete="off" value={form.domains} onChange={set("domains")} disabled={busy} placeholder="example.com" />
-        <BasedCheck label="People with these addresses can join on their own" description="They join as members and see only pages you share with them. Off: only with an invitation." checked={form.autoJoin} onChange={set("autoJoin")} disabled={busy} />
-        <BasedField label="Sign in again after (days)" inputMode="numeric" autoComplete="off" value={form.days} onChange={set("days")} disabled={busy} hint="For people without a password here. Someone who leaves the company loses access after this time at the latest." />
+        <BasedCheck label="People with these addresses can join on their own" description="As members who see only pages you share with them." checked={form.autoJoin} onChange={set("autoJoin")} disabled={busy} />
+        <BasedField label="Sign in again after (days)" inputMode="numeric" autoComplete="off" value={form.days} onChange={set("days")} disabled={busy} hint="Someone who leaves the company loses access after this time at the latest." />
         {password}
       </BasedDialog>
     ) : null}
     {step === "remove" ? (
       <BasedDialog open form busy={busy} onClose={close} onSubmit={() => void submit()} title="Remove the company sign-in?" testID="company-dialog"
-        subtitle="People who have no password here are signed out on all devices. You can give them one with a reset code. Pages and changes stay."
+        subtitle="People without a password here are signed out everywhere until you give them a reset code. Pages stay."
         actions={<>
           <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
           <BasedButton label="Remove" variant="danger" busy={busy} disabled={!current || second.missing} onClick={() => void submit()} keys="Mod+Enter" />

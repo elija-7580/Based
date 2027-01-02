@@ -162,7 +162,7 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
         const id = createdPageID(result.text);
         setPages(old => new Map(old).set(source, id ?? ""));
         setStatus("Saved as a page in Private.");
-        if (id && key) await writeArtifact(key + ":page", id).catch(() => setStatus("Saved in Private. The shortcut is available until you close this panel."));
+        if (id && key) await writeArtifact(key + ":page", id).catch(() => setStatus("Saved in Private. “Open page” works until you close this panel."));
       } else {
         // Was seit dem Absenden dazukam, ist noch nicht auf der Seite und bleibt stehen.
         if (feedbackDraft(pageID!).read() === note) feedbackDraft(pageID!).write("");
@@ -306,7 +306,7 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
     </section> : mode === "changes" ? <Changes before={before ?? ""} after={source} /> :
       <pre tabIndex={0}><code>{source}</code></pre>}
     {!marking && mode === "preview" && !connected && canLive && tasks && <BasedCheck label={"Live " + (project ? "project" : "workspace") + " request counts"}
-      checked={live} description="Share total, completed and awaiting review with this preview. Changes restart it." onChange={setLive} />}
+      checked={live} description="The app code gets the numbers, and restarts when they change." onChange={setLive} />}
     {work.draft !== undefined && mode !== "edit" && !framed && <BasedButton variant="ghost" label="Resume unsaved edit" onClick={() => change("edit")} />}
     {discarded && work.draft === undefined && !framed && <BasedButton variant="ghost" label="Undo discard" onClick={undoDiscard} />}
     {feedback !== undefined && pageID && <section className="artifact-feedback">

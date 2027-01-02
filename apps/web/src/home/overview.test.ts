@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, it } from "vitest";
 import type { HomeItem, HomeList } from "@based/brain/home";
-import { agendaList, daySchedule, workCounts, workList } from "./overview.js";
+import { agendaList, daySchedule, foldOverdue, MORE_LATE, workCounts, workList } from "./overview.js";
 import { readLayout } from "../shell/layoutOptions.js";
 
 const day = +new Date(2026, 2, 29);
@@ -73,4 +73,16 @@ it("separates today's appointments and due tasks, carrying late tasks only on to
   expect(agendaList(source, next, day).items.map(i => i.key)).toEqual(["overnight", "tomorrow"]);
   expect(agendaList(source, +new Date(2026, 2, 31), day)).toEqual({ items: [], groups: [], waiting: 0 });
   expect(source).toEqual(before);
+});
+it("folds a long overdue list behind one row and leaves a short one alone (#707)", () => {
+  const late = (n: number): HomeList => {
+    const items = Array.from({ length: n }, (_, i): HomeItem => ({ kind: "due", key: "late" + i, title: "Late", group: "overdue", atMs: i, canDone: true }));
+    return { items, groups: [{ id: "overdue", label: "Overdue", items }], waiting: 0 };
+  };
+  expect(foldOverdue(late(6), false)).toEqual(late(6));
+  const folded = foldOverdue(late(9), false);
+  expect(folded.items.map(i => i.key)).toEqual(["late0", "late1", "late2", "late3", "late4", MORE_LATE]);
+  expect(folded.items.at(-1)?.title).toBe("4 more");
+  expect(foldOverdue(late(9), true).items).toHaveLength(10);
+  expect(foldOverdue(late(9), true).items.at(-1)?.title).toBe("Show less");
 });

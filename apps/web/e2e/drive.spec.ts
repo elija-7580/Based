@@ -83,8 +83,8 @@ for (const theme of ["light", "dark"] as const) {
     await open(page, theme);
 
     // leer: ein ruhiger Einstieg, die Leiste führt hierher
-    await expect(page.getByTestId("drive-empty")).toContainText("Your Drive is ready");
-    await expect(page.getByTestId("drive-count")).toHaveText("0 items");
+    await expect(page.getByTestId("drive-empty")).toContainText("No files yet");
+    await expect(page.getByTestId("drive-count")).toBeEmpty();
     // Drive gehört zur Library: dort ist die Leiste markiert, Drive in ihrer Spalte.
     await expect(page.getByTestId("rail").getByRole("button", { name: "Library", exact: true })).toHaveAttribute("aria-current", "page");
     await shots(page, "empty", theme, browserName);
@@ -106,7 +106,7 @@ for (const theme of ["light", "dark"] as const) {
     // Ordner zuerst, dann nach Name
     await expect.poll(() => names(page)).toEqual(["Contracts", "backup.zip", "logo.png", "notes.txt", "Offer 2026.pdf"]);
     await expect(row(page, "Offer 2026.pdf")).toContainText("PDF");
-    await expect(row(page, "Contracts")).toContainText("0 items");
+    await expect(row(page, "Contracts")).not.toContainText("item");
     await shots(page, "list", theme, browserName);
     await fits(page);
     // Spaltenköpfe stehen über ihren Spalten, der Name bekommt den Platz (auch schmal)
@@ -154,7 +154,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page).toHaveURL(/#drive-file-/);
     const file = page.getByTestId("drive-file");
     await expect(file.getByRole("heading", { name: "Offer 2026.pdf" })).toBeVisible();
-    await expect(page.getByTestId("drive-file-meta")).toContainText("My Drive / Contracts · PDF");
+    await expect(page.getByTestId("drive-file-meta")).toContainText("My Drive / Contracts");
     await expect(page.getByTestId("drive-pdf")).toHaveAttribute("data-state", "ready", { timeout: 20_000 });
     await expect(page.getByTestId("drive-pdf-page")).toHaveText("Page 1 of 2");
     await expect(page.locator('.drive-pdf [data-page="1"][data-rendered]')).toBeVisible({ timeout: 20_000 });
@@ -227,7 +227,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(row(page, "Angebot.pdf")).toContainText("Contracts");
     await screen(page).getByRole("searchbox").fill("nothing like this");
     await expect(page.getByTestId("drive-empty")).toContainText("No matching files");
-    await page.getByTestId("drive-empty").getByRole("button", { name: "Clear search and filter" }).click();
+    await page.getByTestId("drive-empty").getByRole("button", { name: "Clear search" }).click();
     await page.getByTestId("drive-kind").getByRole("button").click();
     await page.getByRole("menuitem", { name: "Images" }).click();
     await expect.poll(() => names(page)).toEqual(["logo.png"]);
@@ -359,7 +359,7 @@ test("Drive: eine Datei, die es nicht gibt, und ein Ordner, der weg ist", async 
   await page.goto("/#drive-file-nope");
   await expect(page.getByTestId("drive-file-missing")).toContainText("This file is gone");
   await page.getByRole("button", { name: "Back to Drive" }).click();
-  await expect(page.getByTestId("drive-empty")).toContainText("Your Drive is ready");
+  await expect(page.getByTestId("drive-empty")).toContainText("No files yet");
   await page.goto("/#drive-folder-nope");
   await expect(page.getByTestId("drive-empty")).toContainText("This folder is gone");
 });
@@ -551,28 +551,28 @@ test("Drive: eigene Leiste mit Ansichten und Ordnern statt des Seitenbaums", asy
   await expect(area).toBeVisible();
   await expect(area).toHaveAttribute("aria-label", "Drive");
   await expect(page.getByTestId("drive-nav-drive")).toHaveAttribute("aria-current", "page");
-  await expect(area).toContainText("No folders yet");
+  // Ohne Ordner kein leerer Abschnitt; ⇧N und das Menü legen den ersten an
+  await expect(area).not.toContainText("Folders");
   // M228: Pfeile wandern in der Leiste, solange der Fokus dort steht, und springen nicht in die Liste
   await page.getByTestId("drive-nav-drive").focus();
   await page.keyboard.press("ArrowDown");
   await expect.poll(() => area.evaluate((el) => el.contains(document.activeElement))).toBe(true);
 
-  // Ordner über das Plus der Leiste; er erscheint dort mit Zähler, sobald etwas darin liegt
-  await page.getByTestId("drive-nav-new-folder").click();
+  // Der erste Ordner kommt aus dem Menü, danach steht ein Plus in der Leiste
+  await areaMore(page, /^New folder/);
   await page.keyboard.type("Papers");
   await page.keyboard.press("Enter");
   const papers = area.getByRole("button", { name: /^Papers/ });
   await expect(papers).toBeVisible();
+  await expect(page.getByTestId("drive-nav-new-folder")).toBeVisible();
   await papers.click();
   await expect(page.getByTestId("drive-path")).toContainText("Papers");
   await expect(papers).toHaveAttribute("aria-current", "page");
   await upload(page, "txt");
-  await expect(papers).toContainText("1");
 
-  // Ansichten: Stern und Papierkorb zählen mit; in der Dateiansicht bleibt der Ordner markiert
+  // Ansichten: in der Dateiansicht bleibt der Ordner markiert
   await row(page, "notes.txt").locator("a.drive-open").focus();
   await page.keyboard.press("b");
-  await expect(page.getByTestId("drive-nav-starred")).toContainText("1");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("drive-text")).toBeVisible();
   await expect(papers).toHaveAttribute("aria-current", "page");
@@ -581,7 +581,6 @@ test("Drive: eigene Leiste mit Ansichten und Ordnern statt des Seitenbaums", asy
   await expect(row(page, "notes.txt")).toBeVisible();
   await row(page, "notes.txt").locator("a.drive-open").focus();
   await page.keyboard.press("Backspace");
-  await expect(page.getByTestId("drive-nav-trash")).toContainText("1");
   await page.getByTestId("drive-nav-trash").click();
   await expect(row(page, "notes.txt")).toBeVisible();
   if (process.env.BASED_SCREENSHOTS) {

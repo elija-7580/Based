@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
+import { classicHome } from "./classic-home.js";
+
+// This spec is about the classic Home; Daily Home has its own (daily-home.spec.ts).
+test.beforeEach(({ context }) => classicHome(context));
 
 type App = { __based: { client: { agents(query: unknown): Promise<unknown>; calls(query: { op: "list" }): Promise<{ id: string }[]> } } };
 const calls = (page: Page) => page.evaluate(async () =>

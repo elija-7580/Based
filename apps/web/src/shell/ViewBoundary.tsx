@@ -85,7 +85,7 @@ function ViewFailure({ loading, reload, close, report }: { loading: boolean; rel
   const away = useSyncExternalStore(subscribeNetwork, () => navigator.onLine === false, () => false);
   const [missed, setMissed] = useState(false);
   useEffect(() => { if (loading && away) setMissed(true); }, [loading, away]);
-  const [title, text] = !loading || !(away || missed) ? ["Something went wrong", "Only this view stopped. The rest of Based keeps working."]
+  const [title, text] = !loading || !(away || missed) ? ["Something went wrong", "The rest of Based keeps working."]
     : away ? ["You’re offline", "Reconnect, then reload this view. The rest of Based keeps working."]
     : ["You’re back online", "Reload this view to open it."];
   const { ref, place } = useBeside();

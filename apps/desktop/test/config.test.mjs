@@ -63,7 +63,7 @@ test("BSD-138/414: Bundle und Node als Resource (kein externalBin); Shell-Plugin
   assert.equal(conf.bundle.externalBin, undefined);
   // BSD-314: node-pty (native Datei für das Terminal) liegt daneben in node_modules/, nicht im Bundle.
   // BSD-414: die mitgelieferte Node liegt als Resource node/ bei (fetch-node.mjs), weiter kein externalBin.
-  assert.deepEqual(conf.bundle.resources, { "../dist-sidecar/based-server.cjs": "based-server.cjs", "../dist-sidecar/node_modules/": "node_modules/", "../dist-sidecar/node/": "node/", "../dist-sidecar/whisper/": "whisper/" });
+  assert.deepEqual(conf.bundle.resources, { "../dist-sidecar/based-server.cjs": "based-server.cjs", "../dist-sidecar/based-main.cjs": "based-main.cjs", "../dist-sidecar/node_modules/": "node_modules/", "../dist-sidecar/node/": "node/", "../dist-sidecar/whisper/": "whisper/" });
   assert.match(conf.build.beforeBuildCommand, /@based\/desktop sidecar/);
   assert.match(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).scripts.sidecar, /fetch-node\.mjs && node scripts\/sign-node\.mjs/);
   assert.match(conf.build.beforeDevCommand, /@based\/desktop sidecar/);
@@ -90,9 +90,9 @@ test("BSD-138/414: Bundle und Node als Resource (kein externalBin); Shell-Plugin
 
 test("BSD-138: Bundle läuft mit Node; Starter anlegen, benutzen, entfernen (Temp-Verzeichnis)", async () => {
   const { execFileSync } = await import("node:child_process");
-  const { mkdtempSync, rmSync, statSync, writeFileSync } = await import("node:fs");
+  const { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
-  const { join } = await import("node:path");
+  const { dirname, join } = await import("node:path");
   const { fileURLToPath } = await import("node:url");
   const dir = fileURLToPath(new URL("..", import.meta.url));
   execFileSync(process.execPath, ["scripts/build-sidecar.mjs"], { cwd: dir, stdio: "ignore" });
@@ -125,7 +125,7 @@ test("BSD-138: Bundle läuft mit Node; Starter anlegen, benutzen, entfernen (Tem
     // unbekannte Aktion
     assert.throws(() => run("nope"));
     // lokaler Server: dieselbe Node, meldet die Adresse, endet mit stdin
-    const { spawn } = await import("node:child_process");
+    const { spawn, spawnSync } = await import("node:child_process");
     const child = spawn(process.execPath, [bundle, "desktop"], { env: { PATH: process.env.PATH, HOME: home, BASED_ACTION: "local", BASED_PORT: "0", BASED_DB: join(home, "local.sqlite"), BASED_TOKEN: "token-0123456789abcdef", BASED_LOG_LEVEL: "warning" }, stdio: ["pipe", "pipe", "ignore"] });
     const url = await new Promise((resolve, reject) => {
       let buf = "";
@@ -134,6 +134,36 @@ test("BSD-138: Bundle läuft mit Node; Starter anlegen, benutzen, entfernen (Tem
     });
     assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/);
     assert.equal(execFileSync(target === "" ? "" : process.execPath, [bundle, "cli", "config"], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: home } }).split("\n")[0], `Server: ${url}`);
+    // `based mcp` läuft je MCP-Client dauerhaft: aus der kleinen Datei allein, ohne den Server daneben zu laden
+    const small = join(home, "alone", "based-server.cjs");
+    mkdirSync(dirname(small));
+    copyFileSync(bundle, small);
+    assert.ok(statSync(small).size < 1_000_000, `based-server.cjs has ${statSync(small).size} bytes`);
+    const mcp = spawn(process.execPath, [small, "cli", "mcp"], { env: { PATH: process.env.PATH, HOME: home }, stdio: ["pipe", "pipe", "ignore"] });
+    const ended = new Promise((r) => mcp.once("exit", (code) => r(code)));
+    const reply = new Promise((resolve, reject) => {
+      let buf = "";
+      mcp.stdout.setEncoding("utf8").on("data", (d) => { buf += d; if (buf.includes("\n")) resolve(JSON.parse(buf.split("\n")[0])); });
+      mcp.once("exit", () => reject(new Error("based mcp exited")));
+    });
+    mcp.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } } }) + "\n");
+    assert.equal((await reply).result.serverInfo.name, "based");
+    mcp.stdin.end();
+    assert.equal(await ended, 0);
+    // der übersetzte Code liegt in einem eigenen Ordner; kaputte Einträge und ein Home ohne Schreibrecht schaden nicht
+    const cache = join(home, ".cache", "based", "node");
+    assert.equal(statSync(cache).mode & 0o777, 0o700);
+    const entries = readdirSync(cache, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name));
+    assert.ok(entries.length > 0);
+    for (const entry of entries) writeFileSync(entry, "not a cache");
+    const version = (env) => execFileSync(process.execPath, [bundle, "cli", "--version"], { encoding: "utf8", cwd: dirname(small), env: { PATH: process.env.PATH, ...env } }).trim();
+    assert.equal(version({ HOME: home }), "based 0.1.0");
+    for (const HOME of ["/dev/null", ""]) assert.equal(version({ HOME }), "based 0.1.0");
+    assert.deepEqual(readdirSync(dirname(small)), ["based-server.cjs"]);
+    // alles andere braucht den großen Teil und sagt, wenn er fehlt
+    const missing = spawnSync(process.execPath, [small, "cli", "--version"], { encoding: "utf8" });
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /based-main\.cjs/);
     const exited = new Promise((r) => child.once("exit", (code) => r(code)));
     child.stdin.end();
     assert.equal(await exited, 0);
@@ -424,9 +454,11 @@ test("BSD-433: Entitlements nur so weit wie nötig, Signierplan, Server startet 
     const res = join(app, "Contents", "Resources");
     mkdirSync(join(res, "node", "bin"), { recursive: true });
     symlinkSync(process.execPath, join(res, "node", "bin", "node"));
-    copyFileSync(join(dir, "dist-sidecar", "based-server.cjs"), join(res, "based-server.cjs"));
+    for (const file of ["based-server.cjs", "based-main.cjs"]) copyFileSync(join(dir, "dist-sidecar", file), join(res, file));
     assert.match(await startBundledServer(app), /^http:\/\/127\.0\.0\.1:\d+$/);
-    // ohne Bundle: klare Meldung statt Hängen
+    // ohne den großen Teil oder ganz ohne Bundle: klare Meldung statt Hängen
+    rmSync(join(res, "based-main.cjs"));
+    await assert.rejects(startBundledServer(app, { timeoutMs: 10_000 }), /based-main\.cjs/);
     rmSync(join(res, "based-server.cjs"));
     await assert.rejects(startBundledServer(app, { timeoutMs: 10_000 }), /exited/);
   } finally {

@@ -15,9 +15,7 @@ import { sidePart } from "../shell/part.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { firstDays } from "../home/firstDays.js";
-import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import { firstRun, type WelcomePending } from "../shell/firstRun.js";
-import { keyLabel } from "../shell/keyHints.js";
 import type { StoreClient } from "../worker/client.js";
 import { WELCOME_GUIDES } from "../worker/welcomeGuides.js";
 import { nativeTour, nativeTourHandlers, TourProgress, TourStep, useStepSwipe, lastInputWasPointer, tourEnv } from "./WelcomeTour.js";
@@ -66,13 +64,12 @@ function Choice({ title, description, look, disabled, onChoose, buttonRef }: {
 
 /** Was auf dem letzten Schritt steht, für das Web und die iPhone-App. */
 const START = {
-  title: "How do you want to start?", lead: "Moving in from Notion? Bring the boxes. Or start fresh.", templates: "Or start from a template",
-  notion: { title: "Import from Notion", detail: "Pages, databases and relations from your Notion export. Views come along when you connect Notion directly." },
-  empty: () => ({ title: "Start empty", detail: `A blank workspace with ${WELCOME_GUIDES.length} short guides: ${guideList()}.` }),
-  connect: { id: "connections", title: "Connect your accounts", text: "Set up mail, calendars and optional AI. You can skip any step and come back from Connections.", button: "Set up connections" },
-  agents: { id: "agents", title: "AI stays off", text: "Agents can write and file pages for you after you turn them on and choose a model.", button: "Turn on agents" },
+  title: "How do you want to start?", lead: "Bring the boxes, or start fresh.", templates: "Or start from a template",
+  notion: { title: "Import from Notion", detail: "From an export. Views come along when you connect Notion directly." },
+  empty: () => ({ title: "Start empty", detail: `A blank workspace with ${WELCOME_GUIDES.length} short guides.` }),
+  connect: { id: "connections", title: "Connect your accounts", text: "Mail, calendars and optional AI.", button: "Set up connections" },
+  agents: { id: "agents", title: "AI stays off", text: "Agents write and file pages once you choose a model.", button: "Turn on agents" },
 } as const;
-const footText = (phone: boolean) => `Your workspace is saved on this device. You can import more later${phone ? "" : ` with ${keyLabel("N")}`}.`;
 /** Einrichten, was optional ist: Konten, sonst (ohne Verbindungen in diesem Build) nur die Agenten. */
 const setupCard = () => commandVisible("connections") ? START.connect : AI_OPTION ? START.agents : undefined;
 
@@ -83,7 +80,7 @@ function nativeChoice(place: [number, number] | undefined, back: string | undefi
     ways: [{ id: "notion", ...START.notion }, { id: "empty", ...START.empty() }],
     desks: { title: START.templates, choices: STARTER_TEMPLATES.map((t) => ({ id: t.id, title: t.title, tone: LOOKS[t.id][0], figure: LOOKS[t.id][1] })) },
     ...(card ? { cards: [{ id: card.id, title: card.title, text: card.text, button: { id: card.id, label: card.button } }] } : {}),
-    foot: footText(true), buttons: back ? [{ id: "back", label: "Back", quiet: true }] : [], ...(busy ? { busy: true as const } : {}),
+    buttons: back ? [{ id: "back", label: "Back", quiet: true }] : [], ...(busy ? { busy: true as const } : {}),
   };
 }
 
@@ -204,17 +201,8 @@ function WelcomeStart({ busy, choose, setup, back }: { busy: boolean; choose: (h
         </section>
         ) : null}
 
-        <footer className="tour-actions">
-          {back ? <BasedButton label="Back" variant="ghost" disabled={busy} onClick={back} /> : null}
-          <p className="t-desc welcome-foot">{footText(!!globalThis.matchMedia?.(PHONE_LAYOUT_QUERY).matches)}</p>
-        </footer>
+        {back ? <footer className="tour-actions"><BasedButton label="Back" variant="ghost" disabled={busy} onClick={back} /></footer> : null}
       </div>
     </div>
   );
-}
-
-/** „Basics, Databases, Keyboard, Your data and Everything in Based“ */
-function guideList(): string {
-  const t = WELCOME_GUIDES.map((g) => g.title);
-  return t.length < 2 ? t.join("") : `${t.slice(0, -1).join(", ")} and ${t.at(-1)}`;
 }

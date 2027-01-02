@@ -3,6 +3,7 @@
 import { areaMore } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
 import { installMailFake } from "./mail-fake.js";
+import { classicHome } from "./classic-home.js";
 
 async function open(page: Page, hash: string) {
   await page.setViewportSize({ width: 900, height: 600 });
@@ -82,15 +83,15 @@ test("Zuständigkeit unmittelbar nach Status, ohne Schieben", async ({ page }) =
   await expect(headers.nth(5)).toContainText("Assignee");
 });
 
-test("Eingang erfasst sofort, zeigt den lokalen Beleg und behält das Original", async ({ page }) => {
+test("Eingang erfasst sofort und behält das Original", async ({ page }) => {
   await open(page, "notifications");
   await expect(page.getByTestId("notifications-empty")).toBeVisible();
   await page.keyboard.press("q");
   await expect(page.getByLabel("Note or link")).toBeFocused();
   await page.keyboard.type("Wochenplan");
   await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(page.locator(".inbox-row[data-kind=capture]")).toContainText("Saved locally");
-  await expect(page.getByTestId("notifications-detail")).toContainText("Saved locally");
+  await expect(page.locator(".inbox-row[data-kind=capture]")).toContainText("Wochenplan");
+  await expect(page.getByTestId("notifications-detail")).toContainText("Wochenplan");
   await page.getByRole("button", { name: "Open page" }).click();
   await expect(page.getByTestId("notifications-screen")).toBeHidden();
 });
@@ -160,6 +161,7 @@ test("Mailvorlage setzt nur im neuen Dialog Auftrag und Auslöser", async ({ pag
   await instructions.fill("Summarise in English.");
   await dialog.getByRole("button", { name: /^Create routine/ }).click();
   const row = page.getByRole("list", { name: "Your routines" }).getByRole("listitem", { name: "Mail triage" });
+  await row.hover();
   await row.getByRole("button", { name: /^Edit/ }).click();
   await expect(events).toBeChecked();
   await expect(local).toBeChecked();
@@ -189,6 +191,7 @@ async function connect(page: Page) {
 }
 
 test("Chat wechselt ohne Neuladen von Serverhilfe zum Abo und bei Ausfall zurück", async ({ page }) => {
+  await classicHome(page);
   const login = await connect(page);
   await page.goto("/#home");
   await expect(page.getByTestId("home-empty")).toBeVisible();
@@ -226,7 +229,7 @@ test("Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beid
   await page.getByLabel("Note or link").fill("Skizze");
   await page.keyboard.press("ControlOrMeta+Enter");
   const detail = page.getByTestId("notifications-detail");
-  await expect(detail).toContainText("Saved locally");
+  await expect(detail).toContainText("Skizze");
   const row = page.locator(".inbox-row[data-kind=capture]");
   // Only the receipt is simulated. The original and the destination are real local pages. The worker does not know the
   // simulated state and may send its own list at any time (seen in WebKit), so it is put back after every such update.
@@ -258,9 +261,10 @@ test("Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beid
     return { receipt: item.id, original: item.data.target.id, destination };
   }, { state, pageID });
   const ids = await progress("synced");
-  await expect(row).toContainText("Synced");
+  // Der Weg dorthin ist das Übliche und steht nicht da, nur sein Ende.
+  await expect(row).not.toContainText("Synced");
   await progress("failed", ids.destination);
-  await expect(detail).toContainText("Transcribed · Filing failed · Keine Verbindung.");
+  await expect(detail).toContainText("Filing failed · Keine Verbindung.");
   expect(await detail.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   const retry = detail.getByRole("button", { name: "Retry filing" });
   await retry.click();
@@ -274,7 +278,7 @@ test("Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beid
   await expect(detail).toContainText("Retry requested.");
   await progress("failed", ids.destination);
   await expect(retry).toBeDisabled();
-  await expect(row).toContainText("Failed");
+  await expect(row).toContainText("Filing failed");
   await detail.getByRole("button", { name: "Back", exact: true }).click();
   await row.click();
   await expect(retry).toBeDisabled();

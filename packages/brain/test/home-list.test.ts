@@ -73,7 +73,7 @@ describe("Benachrichtigungen aus dem Eingang", () => {
     expect(l.groups.map((g) => [g.id, g.items.map((i) => i.key)])).toEqual([["today", ["inbox:a"]], ["earlier", ["inbox:c", "inbox:b"]]]);
     expect(l.items[0]).toMatchObject({ kind: "notification", title: "Launch plan", context: "Researcher finished", pageID: "p1", canDone: true, unseen: true });
     expect(l.items[2]!.runID).toBe("r9");
-    expect(homeItemTime(l.items[1]!, NOW)).toBe("Thu 10 Dec");
+    expect(homeItemTime(l.items[1]!, NOW)).toBe("Thu, Dec 10");
   });
   it("ein lokal weggelegter Eintrag holt seine Benachrichtigung nicht als eigene Zeile zurück", () => {
     const e = ev("e1", at(0, 12), at(0, 13));
@@ -122,12 +122,12 @@ describe("homeItemTime", () => {
   it("Uhrzeit heute, Datum bei Überfälligem, Dauer bei Laufendem", () => {
     expect(homeItemTime({ group: "today", atMs: at(0, 15, 5), kind: "due" }, NOW)).toBe("15:05");
     expect(homeItemTime({ group: "today", atMs: at(0), allDay: true, kind: "due" }, NOW)).toBe("");
-    expect(homeItemTime({ group: "overdue", atMs: at(-3), allDay: true, kind: "due" }, NOW)).toBe("Tue 8 Dec");
-    expect(homeItemTime({ group: "week", atMs: at(4, 9), kind: "event" }, NOW)).toBe("Tue 15 Dec 09:00");
+    expect(homeItemTime({ group: "overdue", atMs: at(-3), allDay: true, kind: "due" }, NOW)).toBe("Tue, Dec 8");
+    expect(homeItemTime({ group: "week", atMs: at(4, 9), kind: "event" }, NOW)).toBe("Tue, Dec 15 09:00");
     // Agenda auf Home: in den nächsten Tagen reicht der Wochentag, Überfälliges behält sein Datum
     expect(homeItemTime({ group: "week", atMs: at(4, 9), kind: "event" }, NOW, true)).toBe("Tue 09:00");
     expect(homeItemTime({ group: "week", atMs: at(4), allDay: true, kind: "due" }, NOW, true)).toBe("Tue");
-    expect(homeItemTime({ group: "overdue", atMs: at(-3), allDay: true, kind: "due" }, NOW, true)).toBe("8 Dec");
+    expect(homeItemTime({ group: "overdue", atMs: at(-3), allDay: true, kind: "due" }, NOW, true)).toBe("Dec 8");
     expect(homeItemTime({ group: "running", atMs: NOW - 5 * 60_000, kind: "running" }, NOW)).toBe("5 min");
     expect(homeItemTime({ group: "needs", atMs: NOW, kind: "approval" }, NOW)).toBe("");
   });

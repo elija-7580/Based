@@ -60,11 +60,13 @@ html[data-phone] :is(.astryx-button, .based-jump, .based-ask, .based-phone-check
 /* Aufgabe: Kästchen, Name in voller Breite, darunter klein das Übrige, rechts wann sie fällig ist. */
 .shell[data-phone] .dbui-list-row[data-task] { column-gap: var(--space-3); }
 .shell[data-phone] .dbui-list-row[data-task] > .dbui-row-handle { display: none; }
+/* Die Werkzeuge der Maus stehen am Telefon im Menü der Zeile; unsichtbar nähmen sie eine dritte Rasterzeile ein. */
+.shell[data-phone] .dbui-list-row > .dbui-list-tools { display: none; }
 .shell[data-phone] .dbui-list-check { flex: none; display: inline-flex; }
 .shell[data-phone] .dbui-list-row[data-stacked] > .dbui-list-title { font-size: 1rem; font-weight: var(--type-heading-weight); }
 .shell[data-phone] .dbui-list-row[data-task] > .dbui-list-props { padding-inline: calc(var(--space-5) + var(--space-half) + var(--space-3)) 0; }
 .shell[data-phone] .dbui-list-due { flex: none; color: var(--muted); font-size: var(--type-ui-size); font-weight: var(--type-label-weight); font-variant-numeric: tabular-nums; }
-.shell[data-phone] .dbui-list-due[data-tone="late"] { color: var(--danger); font-weight: var(--type-heading-weight); }
+.shell[data-phone] .dbui-list-due[data-tone="late"] { color: var(--ink); font-weight: var(--type-heading-weight); }
 .shell[data-phone] .dbui-list-due[data-tone="today"] { color: var(--ink); font-weight: var(--type-heading-weight); }
 .shell[data-phone] .dbui-list-row[data-task="done"] > .dbui-list-title { color: var(--muted); text-decoration: line-through; }
 .shell[data-phone] .dbui-list-row[data-task="done"] > .dbui-list-props { opacity: .6; }

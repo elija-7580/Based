@@ -3,6 +3,8 @@
 
 import type { PermissionMode } from "@based/brain";
 
+export const DEFAULT_PERMISSION: PermissionMode = "askEdits";
+
 export const PERMISSIONS: { mode: PermissionMode; name: string; short: string; desc: string }[] = [
   { mode: "ask", name: "Ask every time", short: "Ask always", desc: "Confirm each action, also searching and reading" },
   { mode: "askEdits", name: "Ask before edits", short: "Ask first", desc: "Reads freely, asks before writing" },

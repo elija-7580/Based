@@ -16,7 +16,7 @@ import { repeatLabel } from "./EventTiming.js";
 import { useNativeForm } from "../mobile/nativeForm.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 
-const dayText = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+const dayText = new Intl.DateTimeFormat("en-US", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 type Calendar = { id: string; name: string; readOnly: boolean };
 
 /** Der Kalender, in dem der Satz landet, oder der Grund, warum er nicht angelegt werden kann. */
@@ -110,7 +110,7 @@ export function QuickEntry({ client, calendars, held, preferred, missing, now, d
   }
 
   const when = entry.allDay ? dayText.format(entry.startMs) + " · All day" : dayText.format(entry.startMs) + " · " + clock(entry.startMs) + " – " + (startOfDay(entry.endMs) === startOfDay(entry.startMs) ? "" : dayText.format(entry.endMs) + " · ") + clock(entry.endMs);
-  const hint = "Type an event as a sentence, or only a date such as “next week” to go there. Start with “todo” to add a task.";
+  const hint = "A date alone, like “next week”, goes there. Start with “todo” to add a task.";
   const action = entry.kind === "jump" ? "Go" : "Add";
   useNativeForm(!native ? undefined : {
     id: "quick-entry", title: "Quick entry", half: true, save: { label: action, ...(entry.kind === "empty" || blocked ? { disabled: true as const } : {}) }, ...(busy ? { busy: true as const } : {}), ...(error || blocked ? { error: error || blocked } : {}),
@@ -127,7 +127,7 @@ export function QuickEntry({ client, calendars, held, preferred, missing, now, d
   }, { close: dismiss, set: (_, value) => { setText(String(value)); setError(""); }, save: () => submit() });
   if (native) return null;
   return <div className="cal-quick" data-testid="calendar-quick">
-    <div className="cal-quick-row">
+    <div className="cal-quick-row" title={hint}>
       <BasedField label="Quick entry" labelHidden value={text} autoFocus disabled={busy}
         placeholder="Lunch with Joe Tuesday 12:00 [45m] at Cafe Blue /work"
         onChange={(v) => { setText(v); setError(""); }} onEnter={() => void submit()}
@@ -147,7 +147,7 @@ export function QuickEntry({ client, calendars, held, preferred, missing, now, d
           {entry.location ? <span>{entry.location}</span> : null}
           {entry.url ? <span>{entry.url.replace(/^https?:\/\//, "")}</span> : null}
           {typeof target === "object" ? <span>{instead || target.name}</span> : null}
-        </> : hint}
+        </> : null}
     </div>
   </div>;
 }

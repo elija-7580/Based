@@ -208,7 +208,7 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
   const approve = <BasedButton label="Approve device" variant="primary" disabled={!/^\d{6}$/.test(typed)} busy={busy} onClick={() => void choose(typed, false)} />;
 
   return <div className="add-device-box">
-    {!invite ? <Row label="Add a device" hint="Scan a code with your phone or tablet. On a computer, type a short code instead.">
+    {!invite ? <Row label="Add a device" hint="Scan a code, or type it on a computer.">
       <span data-testid="pair-device-start"><BasedButton label="Add device" busy={busy} onClick={() => void start()} /></span>
     </Row> : <div ref={panel} role="group" aria-label="Add a device" tabIndex={-1} className="add-device" data-testid="tailnet-pairing" data-step={approved ? "approved" : step}>
       {approved ? <div className="add-device-text">
@@ -230,14 +230,14 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
         {qr ? <img className="tailnet-qr" src={qr} alt="QR code for the new device" width={224} height={224} /> : null}
         <div className="add-device-text">
           <strong className="t-section">Scan with the new device</strong>
-          <p className="t-desc">{web && browserLink ? "Use its camera. Based opens in the browser." : "If the Based app is installed there, use its camera. Or open Based and choose Open an existing workspace, then Scan QR code."}</p>
+          <p className="t-desc">{web && browserLink ? "Scan it with the camera. Based opens in the browser." : "Scan it with the camera, or in Based under Open an existing workspace."}</p>
           {browserLink ? <BasedSwitcher label="Open in" value={web ? "web" : "app"} items={[{ id: "app", label: "Based app" }, { id: "web", label: "Browser" }]} onChange={(id) => setWeb(id === "web")} /> : null}
           {invite.code ? <dl className="add-device-typed" data-testid="pair-typed">
             <dt className="t-desc">No camera? Type this in Based on the new device.</dt>
             <dd className="t-code" data-selectable="">{address}</dd>
             <dd className="add-device-short" data-selectable="" data-testid="pair-short-code">{invite.code}</dd>
           </dl> : null}
-          {loopbackAddress(address) ? <p className="t-desc" data-testid="pair-loopback">This address points to {hostOf(address)}, which only works on this computer. To add a phone, connect this device through the server’s network address first.</p> : null}
+          {loopbackAddress(address) ? <p className="t-desc" data-testid="pair-loopback">{hostOf(address)} only works on this computer. To add a phone, connect through the server’s network address first.</p> : null}
           {blind ? numberField : null}
           <div className="add-device-actions">
             {blind ? approve : null}

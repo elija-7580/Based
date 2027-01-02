@@ -5,10 +5,12 @@
 // eine Suche ohne Treffer zeigt keine; „Jump back in“ und die Inbox sehen überall gleich aus.
 import { expect, test, type Page } from "@playwright/test";
 import { goHash, ready } from "./crawl-tools.js";
+import { classicHome } from "./classic-home.js";
 
 const figure = (page: Page) => page.locator(".based-empty-desk").locator("visible=true");
 
 for (const theme of ["light", "dark"] as const) test(`Leere Bereiche: eine Figur auf ihrem Tisch, nie am Kopf klebend (${theme})`, async ({ page }) => {
+  await classicHome(page);
   await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
   await page.goto("/");
   await ready(page);

@@ -37,8 +37,8 @@ describe("Search by meaning (BSD-580)", () => {
     expect(brainHint("downloading", { ...base, downloading: true, loaded: 67_500_000 }, { local: true, desktop: true })).toBe("Downloading the model (135 MB)… 50 %");
     expect(brainHint("indexing", { ...base, installed: true }, { local: true, desktop: true })).toBe("Loading the model…");
     expect(brainHint("indexing", { ...base, installed: true, ready: true, pending: 1200 }, { local: false, desktop: false })).toContain("1,200 pages to go");
-    expect(brainHint("ready", { ...base, installed: true, ready: true, pages: 1, sections: 4, bytes: 2_000_000 }, { local: true, desktop: true })).toBe("Ready. 1 page in 4 sections, 2 MB on this Mac.");
-    expect(brainHint("no-server", undefined, { local: false, desktop: false })).toContain("Sync & server");
+    expect(brainHint("ready", { ...base, installed: true, ready: true, pages: 1, sections: 4, bytes: 2_000_000 }, { local: true, desktop: true })).toBe("");
+    expect(brainHint("no-server", undefined, { local: false, desktop: false })).toBe("Needs a Based server.");
   });
 
   it("Server: Stand lesen; 404, Gast oder Fehler heißt „bietet es nicht an“", async () => {

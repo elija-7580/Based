@@ -79,7 +79,7 @@ it("C01-7: Zusammenfassungen ausschalten fragt nach, wenn dabei Ablage-Regeln ge
   const state = { status: { state: "synced" } } as unknown as ShellState;
   render(<TriageSettings client={{} as StoreClient} state={state} />);
   await vi.waitFor(() => expect(host.textContent).toContain("Contract"));
-  const off = () => flushSync(() => host.querySelector<HTMLButtonElement>('[aria-label="Turn off capture summaries"]')!.click());
+  const off = () => flushSync(() => host.querySelector<HTMLInputElement>("[role=switch]")!.click());
   off();
   expect(document.body.textContent).toContain("also removes your 2 automatic filing rules");
   press("Cancel");

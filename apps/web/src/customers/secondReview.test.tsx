@@ -82,7 +82,7 @@ it("E8-001: solange ein Adressbuch eingeschaltet wird, geht kein zweites ohne R�
   await settle();
   expect(puts).toEqual(["A"]);
   first.done(Response.json(book("A", { enabled: true })));
-  await vi.waitFor(() => expect(text()).toContain("0 people in step"));
+  await vi.waitFor(() => expect(text()).toContain("Sync now"));
   on().at(-1)!.click();
   await vi.waitFor(() => expect([...document.querySelectorAll("dialog")].some((d) => d.open && d.textContent?.includes("Sync B too?"))).toBe(true));
   expect(puts).toEqual(["A"]);
@@ -108,7 +108,7 @@ it("E8-035: ein Ausfall ist kein altes Programm, und die anderen Wege bleiben", 
 
 it("E8-036: wartende Löschungen stehen mit Zahl und Seite da", () => {
   const none = { added: 0, updated: 0, archived: 0, addedOnPhone: 0, updatedOnPhone: 0, deletedOnPhone: 0, linked: 5 };
-  expect(reportLine(none)).toBe("Everything is in step.");
+  expect(reportLine(none)).toBe("");
   expect(reportLine({ ...none, held: { inBased: 2, onPhone: 1 } })).toBe("Deletions waiting for your OK: 2 in Based and 1 in your address book.");
   expect(reportLine({ ...none, added: 1, held: { inBased: 2, onPhone: 0 } })).toBe("Last change: 1 contact came from your address book. Deletions waiting for your OK: 2 in Based.");
 });
@@ -133,7 +133,7 @@ it("E8-002: die gewählte Person bleibt gemeint, auch wenn sie inzwischen anders
   await pick(/b@example/);
   view.render(form([annas[0]!]));
   await settle();
-  expect(text()).toContain("isn't in Customers anymore");
+  expect(text()).toContain("isn't in People anymore");
   expect(button("Add person")!.disabled || button("Add person")!.getAttribute("aria-disabled") === "true").toBe(true);
   view.render(form([annas[0]!, { ...annas[1]!, name: "Anna Berg" }]));
   await settle();
@@ -158,7 +158,7 @@ it("E8-004: ohne die Übersicht wird niemand neu angelegt", async () => {
   answers.set("link", () => ({ existed: false }));
   mount(form());
   view.type("Person", "Lena");
-  expect(text()).toContain("still loading");
+  expect(text()).toContain("Loading people");
   view.press("Add relationship");
   await settle();
   expect(customers).not.toHaveBeenCalled();
@@ -178,9 +178,13 @@ it("E8-004: eine Firma eintragen, bevor die Übersicht da ist, legt keine an", a
   record(); answers.set("extras", () => extras); answers.set("note", () => ({ body: "", agents: false }));
   mount(screen());
   const field = () => document.querySelector<HTMLElement>("[data-testid=customer-company]")!;
-  await vi.waitFor(() => expect(field()).toBeTruthy());
-  view.key(field().querySelector("[role=button]")!, { key: "Enter" });
-  const input = await vi.waitFor(() => { const el = field().querySelector("input"); expect(el).toBeTruthy(); return el!; });
+  const entry = (label: string) => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((x) => x.textContent === label);
+  await vi.waitFor(() => expect(button("Add detail")).toBeTruthy());
+  expect(field()).toBeNull();
+  button("Add detail")!.click();
+  await vi.waitFor(() => expect(entry("Company")).toBeTruthy());
+  entry("Company")!.click();
+  const input = await vi.waitFor(() => { const el = field()?.querySelector("input"); expect(el).toBeTruthy(); return el!; });
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Nord");
   input.dispatchEvent(new Event("input", { bubbles: true }));
   await settle();
@@ -299,14 +303,15 @@ it("E8-022: antwortet nur ein Teil, wird die Lücke genannt", async () => {
   await expect(calendarAdapter.load({ emails: ["a@example.org"], names: [] }, gap)).rejects.toThrow("could not be read");
 });
 
-it("E8-023: „noch nie“ steht erst da, wenn alle geantwortet haben", async () => {
+it("E8-023: beim Nachsehen und ohne Kontakt schweigt die Zeile, eine Lücke nennt sie", async () => {
   const slow = later<unknown[]>();
   const last = (email: string) => <LastContact lastMs={undefined} emails={[email]} now={Date.now()} />;
   server.mail = () => slow.promise;
   mount(last("a@example.org"));
-  expect(text()).toContain("Checking…");
+  expect(view.host.textContent).toBe("");
   slow.done([]);
-  await vi.waitFor(() => expect(text()).toContain("Not yet"));
+  await settle();
+  expect(view.host.textContent).toBe("");
   server.mail = async () => down();
   view.render(last("b@example.org"));
   await vi.waitFor(() => expect(text()).toContain("Unknown: mail or calendar"));

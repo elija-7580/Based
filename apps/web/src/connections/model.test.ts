@@ -37,7 +37,7 @@ describe("Verbindungen: Zustand je Art", () => {
     expect(providerState(base)).toEqual({ state: "configured", stateText: "2 models · in use" });
     expect(providerState({ ...base, hasKey: false }).state).toBe("reconnect");
     expect(providerState({ ...base, models: [] }).stateText).toBe("No models are listed yet.");
-    expect(providerState({ ...base, needsKey: false, viaServer: true, hasKey: false, baseURL: "", models: ["auto"], active: false })).toEqual({ state: "configured", stateText: "Check sign-in" });
+    expect(providerState({ ...base, needsKey: false, viaServer: true, hasKey: false, baseURL: "", models: ["auto"], active: false })).toEqual({ state: "configured", stateText: "Check sign-in", notice: "Check sign-in" });
   });
 });
 
@@ -67,11 +67,11 @@ describe("Verbindungen: Suche, Gruppen, Zusammenfassung", () => {
   });
 
   it("fasst zusammen und stellt nach vorn, was einen Blick braucht", () => {
-    expect(summary([])).toBe("No connections yet");
+    expect(summary([])).toBe("");
     expect(summary([], true)).toBe("Could not be loaded");
-    expect(summary(items.slice(0, 1), true)).toBe("1 connection · some could not be loaded");
-    expect(summary(items)).toBe("3 connections · 1 needs attention · 1 paused");
-    expect(summary(items.slice(0, 1))).toBe("1 connection");
+    expect(summary(items.slice(0, 1), true)).toBe("Some could not be loaded");
+    expect(summary(items)).toBe("1 needs attention");
+    expect(summary(items.slice(0, 1))).toBe("");
     expect(sortConnections(items).map((i) => i.name)).toEqual(["GitHub", "Work", "Anthropic"]);
   });
 });

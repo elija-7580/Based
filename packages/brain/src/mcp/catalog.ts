@@ -18,7 +18,7 @@ export interface CatalogEntry {
   name: string;
   /** Bei wem man sich anmeldet, wo der Name des Eintrags etwas anderes sagt (Jira → Atlassian). */
   vendor?: string;
-  /** Kurz, was man damit macht (Einstellungen). */
+  /** Kurz, was man damit macht: eine Zeile auf der Karte, sonst schneidet sie ab. */
   purpose: string;
   category: CatalogCategory;
   /** Was die KI dort darf: nur lesen oder auch ändern (Schreiben fragt je nach Einstellung vorher nach). */
@@ -71,14 +71,14 @@ const oauth = (id: string, name: string, url: string, category: CatalogCategory,
 const SLACK_SCOPES = ["search:read.public", "search:read.private", "search:read.im", "search:read.mpim", "search:read.files", "search:read.users", "channels:read", "groups:read", "channels:history", "groups:history", "im:history", "mpim:history", "users:read", "files:read", "canvases:read", "canvases:write", "chat:write"];
 
 export const MCP_CATALOG: readonly CatalogEntry[] = [
-  google("drive", "Google Drive", "drivemcp.googleapis.com", "Find, read, upload and organise files in Drive.", ["https://www.googleapis.com/auth/drive.file", "https://www.googleapis.com/auth/drive.readonly"], ["files"]),
+  google("drive", "Google Drive", "drivemcp.googleapis.com", "Find, read, upload and organise files.", ["https://www.googleapis.com/auth/drive.file", "https://www.googleapis.com/auth/drive.readonly"], ["files"]),
   google("docs", "Google Docs", "docsmcp.googleapis.com", "Read and edit documents.", ["https://www.googleapis.com/auth/documents"], ["documents", "text"]),
   google("sheets", "Google Sheets", "sheetsmcp.googleapis.com", "Read and change spreadsheets.", ["https://www.googleapis.com/auth/spreadsheets"], ["spreadsheet", "excel", "table"]),
   google("slides", "Google Slides", "slidesmcp.googleapis.com", "Read and edit presentations.", ["https://www.googleapis.com/auth/presentations"], ["presentation", "deck"]),
   google("gmail", "Gmail", "gmailmcp.googleapis.com", "Search mail, read threads and write drafts.", ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.compose"], ["mail", "email"]),
   google("calendar", "Calendar (Google Workspace)", "calendarmcp.googleapis.com", "Read the calendar and schedule meetings.", ["https://www.googleapis.com/auth/calendar.events"], ["calendar", "meetings"]),
   google("tasks", "Google Tasks", "tasksmcp.googleapis.com", "Read and create tasks.", ["https://www.googleapis.com/auth/tasks"], ["todo"]),
-  oauth("notion", "Notion", "https://mcp.notion.com/mcp", "Docs & notes", "Search, read and edit Notion pages and databases.", "https://developers.notion.com/docs/mcp", ["wiki"]),
+  oauth("notion", "Notion", "https://mcp.notion.com/mcp", "Docs & notes", "Search, read and edit pages and databases.", "https://developers.notion.com/docs/mcp", ["wiki"]),
   oauth("airtable", "Airtable", "https://mcp.airtable.com/mcp", "Docs & notes", "Read and change bases and records.", "https://support.airtable.com/docs/using-the-airtable-mcp-server", ["database"]),
   oauth("granola", "Granola", "https://mcp.granola.ai/mcp", "Docs & notes", "Meeting notes and transcripts.", "https://www.granola.ai/", ["meetings"]),
   oauth("fireflies", "Fireflies", "https://api.fireflies.ai/mcp", "Docs & notes", "Meeting transcripts and summaries.", "https://docs.fireflies.ai/", ["meetings", "calls"]),
@@ -99,13 +99,13 @@ export const MCP_CATALOG: readonly CatalogEntry[] = [
     },
   }),
   {
-    id: "github", name: "GitHub", purpose: "Issues, pull requests, code search and repositories.", category: "Projects & code", access: "write",
+    id: "github", name: "GitHub", purpose: "Issues, pull requests and repositories.", category: "Projects & code", access: "write",
     transport: "http", url: "https://api.githubcopilot.com/mcp/", auth: "token", keywords: ["code", "git"],
     docs: "https://github.com/github/github-mcp-server",
   },
   oauth("linear", "Linear", "https://mcp.linear.app/mcp", "Projects & code", "Issues, projects and cycles.", "https://linear.app/docs/mcp", ["issues"]),
   oauth("sentry", "Sentry", "https://mcp.sentry.dev/mcp", "Projects & code", "Errors, issues and releases.", "https://docs.sentry.io/product/sentry-mcp/", ["errors"]),
-  oauth("atlassian", "Jira and Confluence", "https://mcp.atlassian.com/v2/mcp", "Projects & code", "Issues, projects and pages in your Atlassian account.", "https://github.com/atlassian/atlassian-mcp-server", ["atlassian", "jira", "confluence", "issues", "wiki", "bitbucket", "compass"], { vendor: "Atlassian" }),
+  oauth("atlassian", "Jira and Confluence", "https://mcp.atlassian.com/v2/mcp", "Projects & code", "Issues, projects and pages.", "https://github.com/atlassian/atlassian-mcp-server", ["atlassian", "jira", "confluence", "issues", "wiki", "bitbucket", "compass"], { vendor: "Atlassian" }),
   oauth("asana", "Asana", "https://mcp.asana.com/v2/mcp", "Projects & code", "Tasks, projects and goals.", "https://developers.asana.com/docs/integrating-with-asanas-mcp-server", ["tasks", "todo"], {
     ownApp: {
       authorize: "https://app.asana.com/-/oauth_authorize", token: "https://app.asana.com/-/oauth_token",
@@ -115,22 +115,22 @@ export const MCP_CATALOG: readonly CatalogEntry[] = [
   oauth("clickup", "ClickUp", "https://mcp.clickup.com/mcp", "Projects & code", "Tasks, lists, docs and time tracking.", "https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server", ["tasks", "todo"]),
   oauth("monday", "monday.com", "https://mcp.monday.com/mcp", "Projects & code", "Boards, items and updates.", "https://developer.monday.com/api-reference/docs/mondaycom-mcp", ["tasks", "boards", "crm"], { note: "An admin of your monday.com account may have to approve Based first." }),
   oauth("todoist", "Todoist", "https://ai.todoist.net/mcp", "Projects & code", "Tasks, projects and labels.", "https://github.com/Doist/todoist-mcp", ["tasks", "todo"]),
-  oauth("gitlab", "GitLab", "https://gitlab.com/api/v4/mcp", "Projects & code", "Issues, merge requests and pipelines on gitlab.com.", "https://docs.gitlab.com/user/model_context_protocol/mcp_server/", ["code", "git", "issues", "merge request", "ci"], { note: "Access to the MCP server must be allowed in your GitLab group." }),
-  oauth("slack", "Slack", "https://mcp.slack.com/mcp", "Team & automation", "Search and read conversations, send messages and edit canvases.", "https://docs.slack.dev/ai/slack-mcp-server/", ["chat", "messages", "channels", "team"], {
+  oauth("gitlab", "GitLab", "https://gitlab.com/api/v4/mcp", "Projects & code", "Issues and merge requests on gitlab.com.", "https://docs.gitlab.com/user/model_context_protocol/mcp_server/", ["code", "git", "issues", "merge request", "ci", "pipelines"], { note: "Access to the MCP server must be allowed in your GitLab group." }),
+  oauth("slack", "Slack", "https://mcp.slack.com/mcp", "Team & automation", "Search, read and send messages.", "https://docs.slack.dev/ai/slack-mcp-server/", ["chat", "messages", "channels", "team", "conversations", "canvases"], {
     scopes: SLACK_SCOPES,
     ownApp: {
       authorize: "https://slack.com/oauth/v2_user/authorize", token: "https://slack.com/api/oauth.v2.user.access",
       url: "https://api.slack.com/apps", kind: "app", settings: ["Agents: switch on “Slack Model Context Protocol (MCP) Server”", `OAuth & Permissions → User Token Scopes: ${SLACK_SCOPES.join(", ")}`],
     },
   }),
-  oauth("intercom-us", "Intercom (US)", "https://mcp.intercom.com/mcp", "Team & automation", "Conversations, contacts and help articles of a workspace hosted in the US.", "https://developers.intercom.com/docs/guides/mcp", ["support", "customers", "help desk"], { vendor: "Intercom" }),
-  oauth("intercom-eu", "Intercom (EU)", "https://mcp.eu.intercom.com/mcp", "Team & automation", "Conversations, contacts and help articles of a workspace hosted in the EU.", "https://developers.intercom.com/docs/guides/mcp", ["support", "customers", "help desk"], { vendor: "Intercom" }),
+  oauth("intercom-us", "Intercom (US)", "https://mcp.intercom.com/mcp", "Team & automation", "Conversations and help articles, US hosting.", "https://developers.intercom.com/docs/guides/mcp", ["support", "customers", "contacts", "help desk"], { vendor: "Intercom" }),
+  oauth("intercom-eu", "Intercom (EU)", "https://mcp.eu.intercom.com/mcp", "Team & automation", "Conversations and help articles, EU hosting.", "https://developers.intercom.com/docs/guides/mcp", ["support", "customers", "contacts", "help desk"], { vendor: "Intercom" }),
   {
-    id: "zapier", name: "Zapier", purpose: "Actions in thousands of other apps, the ones you choose at Zapier.", category: "Team & automation", access: "write",
+    id: "zapier", name: "Zapier", purpose: "Actions in the apps you choose at Zapier.", category: "Team & automation", access: "write",
     transport: "http", url: "https://mcp.zapier.com/api/v1/connect", auth: "token", keywords: ["automation", "zap", "outlook", "teams", "microsoft"],
     docs: "https://docs.zapier.com/mcp/get-started/connect/other", note: "Create a server at mcp.zapier.com, choose its actions and generate the token in its settings.",
   },
-  oauth("stripe", "Stripe", "https://mcp.stripe.com", "Sales & payments", "Customers, payments, invoices and subscriptions.", "https://docs.stripe.com/mcp", ["billing"]),
+  oauth("stripe", "Stripe", "https://mcp.stripe.com", "Sales & payments", "Customers, payments and invoices.", "https://docs.stripe.com/mcp", ["billing", "subscriptions"]),
   oauth("attio", "Attio", "https://mcp.attio.com/mcp", "Sales & payments", "CRM records, lists and notes.", "https://attio.com/", ["crm", "customers"]),
   oauth("hubspot", "HubSpot", "https://mcp.hubspot.com", "Sales & payments", "Contacts, companies, deals and tickets.", "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/create-a-custom-mcp-connector", ["crm", "customers", "sales"], {
     ownApp: {
@@ -146,11 +146,11 @@ export const MCP_CATALOG: readonly CatalogEntry[] = [
   oauth("supabase", "Supabase", "https://mcp.supabase.com/mcp", "Developer platforms", "Databases, tables and edge functions.", "https://supabase.com/docs/guides/getting-started/mcp", ["database", "postgres"]),
   oauth("neon", "Neon", "https://mcp.neon.tech/mcp", "Developer platforms", "Postgres projects, branches and queries.", "https://neon.com/docs/ai/neon-mcp-server", ["database", "postgres"]),
   oauth("netlify", "Netlify", "https://netlify-mcp.netlify.app/mcp", "Developer platforms", "Sites, deploys and forms.", "https://docs.netlify.com/welcome/build-with-ai/netlify-mcp-server/", ["deploy"]),
-  oauth("cloudflare", "Cloudflare", "https://mcp.cloudflare.com/mcp", "Developer platforms", "DNS, Workers, storage and everything else in the Cloudflare API.", "https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/", ["dns", "workers", "domains"]),
+  oauth("cloudflare", "Cloudflare", "https://mcp.cloudflare.com/mcp", "Developer platforms", "DNS, Workers and storage.", "https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/", ["dns", "workers", "domains"]),
   oauth("posthog", "PostHog", "https://mcp.posthog.com/mcp", "Developer platforms", "Analytics, feature flags and errors.", "https://posthog.com/docs/model-context-protocol", ["analytics", "statistics"]),
   oauth("huggingface", "Hugging Face", "https://huggingface.co/mcp?login", "Developer platforms", "Models, datasets, papers and Spaces.", "https://huggingface.co/docs/hub/agents-mcp", ["models", "ai", "datasets"]),
   {
-    id: "filesystem", name: "Files on this computer", purpose: "Read and write files in a folder you choose (desktop app).", category: "On this computer", access: "write",
+    id: "filesystem", name: "Files on this computer", purpose: "Read and write files in a folder you choose.", category: "On this computer", access: "write",
     transport: "stdio", command: "npx", args: ["-y", "@modelcontextprotocol/server-filesystem"], auth: "none",
     docs: "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
   },

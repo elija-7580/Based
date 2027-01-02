@@ -18,6 +18,8 @@ Wer etwa wissen will, ob Based Formeln unterstützt, findet unter **Seiten** den
 
 ## Start und Navigation
 
+Entwicklungsbranch · In der Seitenleiste ist die offene Seite nur an einer Stelle gefüllt, Überfahren ist leiser als Auswahl. Der Abgleich meldet sich am Fuß nur bei Abweichung oder laufender Übertragung. [Code](../../apps/web/src/components/workspace.css) · [Prüfung](../../apps/web/e2e/sidebar-look.spec.ts)
+
 Entwicklungsbranch · Das Workspace-Menü im Web wechselt zwischen drei lokalen Speicherplätzen. [Wechseltest](../../apps/web/e2e/workspace-slots.spec.ts)
 
 Beim Start einen Workspace wählen, erste Schritte durchgehen, Seiten anheften und über Verlauf, Tabs, Tastatur oder geteilte Ansicht wieder öffnen.
@@ -28,6 +30,8 @@ Tickets · [#624](https://github.com/elija-7580/Based/issues/624) · [#664](http
 
 ## Home
 
+Entwicklungsbranch · Am Rechner öffnet Home die Tagesansicht. Needs you enthält neben Entscheidungen auch Mailentwürfe zur Durchsicht und gescheiterte Läufe, Fertiges des letzten Tages ist einen Klick entfernt. Wer die klassische Ansicht eingerichtet hat, behält sie. Wer die Tagesansicht früher ohne weitere Anpassung ausgeschaltet hat, sieht sie wieder und wählt unter Layout options neu. [Code](../../apps/web/src/home/dailyHome.ts) · [Prüfung](../../apps/web/e2e/daily-home.spec.ts)
+
 Tagesansicht, klassische Ansicht oder eigene Startseite wählen. Aufgaben, offene Kästchen, Termine, Projektergebnisse und Entscheidungen öffnen. Rückfragen zurückstellen oder wiederherstellen.
 
 Einstieg und Belege · [home](../../apps/web/src/home) · [daily-home.spec.ts](../../apps/web/e2e/daily-home.spec.ts) · [home-start.spec.ts](../../apps/web/e2e/home-start.spec.ts) · [home-tasks-acceptance.spec.ts](../../apps/web/e2e/home-tasks-acceptance.spec.ts) · [home-results.spec.ts](../../apps/web/e2e/home-results.spec.ts)
@@ -35,6 +39,8 @@ Einstieg und Belege · [home](../../apps/web/src/home) · [daily-home.spec.ts](.
 Tickets · [#643](https://github.com/elija-7580/Based/issues/643) · [#656](https://github.com/elija-7580/Based/issues/656) · [#702](https://github.com/elija-7580/Based/issues/702) · [#705](https://github.com/elija-7580/Based/issues/705) · [#707](https://github.com/elija-7580/Based/issues/707) · [#709](https://github.com/elija-7580/Based/issues/709) · [#819](https://github.com/elija-7580/Based/issues/819) · [#821](https://github.com/elija-7580/Based/issues/821)
 
 ## Eingang und Erfassung
+
+Entwicklungsbranch · Gescheiterte Läufe mit gleichem Grund stehen als eine Zeile, Retry all startet alle erneut. Freigaben tragen den Namen ihrer Aufgabe. [Code](../../apps/web/src/inbox/FailedTasks.tsx) · [Prüfung](../../apps/web/src/inbox/inboxActions.test.tsx)
 
 Schnellnotizen und Ideen aufnehmen. Persönlich relevante Einträge in For you sichten, unter Alle die übrigen Meldungen prüfen und zum Ursprung springen.
 
@@ -98,6 +104,8 @@ Tickets · [#592](https://github.com/elija-7580/Based/issues/592) · [#593](http
 
 ## Suche und Bibliothek
 
+Entwicklungsbranch · Die Library führt Pages, People, Drive, Apps, Templates und Graph als Reiter in derselben Reihenfolge wie die Spalte. [Code](../../apps/web/src/components/LibraryTabs.tsx) · [Prüfung](../../apps/web/e2e/quiet-library.spec.ts)
+
 Entwicklungsbranch · In der Websuche einen von sechs Inhaltstypen auswählen und die Suche bei Bedarf auf Titel eingrenzen. [Code](../../apps/web/src/shell/quickFindFilters.ts) · [Prüfung](../../apps/web/e2e/find.spec.ts)
 
 Inhalte über Suche, Typen und Verweise finden, Objekte erwähnen und aus Treffern öffnen. Semantische Suche ergänzt Texttreffer.
@@ -157,6 +165,8 @@ Einstieg und Belege · [tasks](../../apps/web/src/tasks) · [task-tracker.spec.t
 Tickets · [#639](https://github.com/elija-7580/Based/issues/639) · [#822](https://github.com/elija-7580/Based/issues/822)
 
 ## Projekte
+
+Entwicklungsbranch · Die zweite Sortierung (Then by) steht im Menü Sort. Ein Klick auf eine Projektzeile öffnet das Projekt, Add property ergänzt leere Angaben. [Code](../../apps/web/src/home/Projects.tsx) · [Prüfung](../../apps/web/e2e/project-page.spec.ts)
 
 Entwicklungsbranch · Projektplanung und automatische Abnahme prüfen Modell und Budget nach der Reservierung unmittelbar vor dem Versand neu. Bei Widerruf entfällt der Versand und die Reservierung wird freigegeben. [Code](../../apps/server/src/background.ts) · [Prüfung](../../apps/server/test/background.test.ts)
 
@@ -234,7 +244,9 @@ Tickets · [#586](https://github.com/elija-7580/Based/issues/586) · [#587](http
 
 ## Chat und Anhänge
 
-Im Desktop-Web stehen Ziel, Modell und Berechtigung oberhalb der Aktionen. Im schmalen Telefonlayout bleiben die Projektaktionen über die beschrifteten Bedienelemente erreichbar. [Tastatur, Entwurf und Telefonlayout](../../apps/web/e2e/composer-context.spec.ts) · [Vorher](../design/screens/archive/integration-0101/chat-light.png) · [Nachher](../design/screens/integration-0101/chat-light.png)
+Entwicklungsbranch · Das Eingabefeld zeigt nur Bedienbares in einer Zeile unter dem Text: links Anhang und Zeitplan, rechts Projekt, Modell und Rechte. Der Kontextring erscheint ab mehr als 50 Prozent. [Code](../../apps/web/src/components/Composer.tsx) · [Prüfung](../../apps/web/e2e/composer-context.spec.ts)
+
+Im Desktop-Web stehen Ziel, Modell und Berechtigung in der Zeile der Aktionen. Im schmalen Telefonlayout bleiben die Projektaktionen über die beschrifteten Bedienelemente erreichbar. [Tastatur, Entwurf und Telefonlayout](../../apps/web/e2e/composer-context.spec.ts) · [Vorher](../design/screens/archive/integration-0101/chat-light.png) · [Nachher](../design/screens/integration-0101/chat-light.png)
 
 Entwicklungsbranch · Ein fehlgeschlagener Dateiersatz erhält das Original. Tests prüfen Text-PDF, Scan, unbekannte Typen, 33 KB, Mischsendungen sowie vier Bilder und die Grenze von 6 MiB. [Code](../../apps/web/src/components/DocumentDraft.tsx) · [Prüfung](../../apps/server/test/picture-turns.test.ts)
 
@@ -279,6 +291,8 @@ Einstieg und Belege · [agents](../../packages/brain/src/agents) · [test](../..
 Tickets · [#641](https://github.com/elija-7580/Based/issues/641) · [#662](https://github.com/elija-7580/Based/issues/662) · [#693](https://github.com/elija-7580/Based/issues/693) · [#698](https://github.com/elija-7580/Based/issues/698) · [#706](https://github.com/elija-7580/Based/issues/706) · [#790](https://github.com/elija-7580/Based/issues/790) · [#836](https://github.com/elija-7580/Based/issues/836) · [#882](https://github.com/elija-7580/Based/issues/882) · [#917](https://github.com/elija-7580/Based/issues/917)
 
 ## Pläne und Routinen
+
+Entwicklungsbranch · Zeitpläne stehen in Worten da, zum Beispiel Weekdays at 08:00. Die Kurzschrift bleibt im Eingabefeld. [Code](../../packages/brain/src/inbox/suggestions.ts) · [Prüfung](../../apps/web/e2e/routines.spec.ts)
 
 Ein Prüflauf kann erfolgreich enden und trotzdem Nacharbeit verlangen. Der [Plangraph](../../packages/brain/src/agents/graph.ts) prüft beim Start von Folgeschritten den Laufstatus. Die [manuellen Nachweise](../../apps/web/src/team/AcceptanceChecks.tsx) gelten im Web nur im geöffneten Tab. [Tests der Nachweise](../../apps/web/src/team/AcceptanceChecks.test.tsx) · [Tests der Rückgabe](../../packages/brain/test/agents-delegation.test.ts)
 

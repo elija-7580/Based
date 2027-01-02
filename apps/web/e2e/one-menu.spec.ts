@@ -104,7 +104,7 @@ for (const theme of ["light", "dark"] as const) test(`Ein Menü: alle Menü-Fami
 
   // Rechte im Chat: der gemeinsame Baustein, mit Erklärung zweizeilig; Wählen ändert den Knopf, Esc gibt den Fokus zurück.
   const permission = page.getByTestId("chat-permission").getByRole("button");
-  await expect(permission).toHaveAccessibleName("Permission: Ask before edits");
+  await expect(permission).toHaveAccessibleName("Permission: Ask before edits, Ask first");
   await permission.click();
   const rows = page.getByRole("menuitem").filter({ visible: true });
   await expect(rows).toHaveCount(4);

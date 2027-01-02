@@ -116,7 +116,7 @@ test("Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404",
   await expect(dialog.getByTestId("share-invite")).toHaveAttribute("data-url", /\/s\/bdl_/, { timeout: 10_000 });
   await expect(dialog.getByRole("link", { name: "Email invite" })).toHaveAttribute("href", /^mailto:ana%40example\.com\?/);
   await expect(dialog.getByText("ana@example.com", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Invited · hasn't joined yet")).toBeVisible();
+  await expect(dialog.getByText("Invited", { exact: true })).toBeVisible();
   // General access: nur Eingeladene → jeder mit dem Link; ⌘↩ kopiert den Link
   await expect(dialog.getByRole("button", { name: "Only people invited" })).toBeVisible();
   // Solange nur Eingeladene Zugriff haben, fragt „Copy link“ erst; Abbrechen öffnet nichts

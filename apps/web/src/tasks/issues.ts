@@ -8,12 +8,12 @@ import { MAIN_AGENT_ID, agentName, needsUser, resultLine, toMs, untouchedIssue, 
 import { elapsed } from "../team/model.js";
 
 export type IssueColumnID = "new" | "needsYou" | "working" | "review" | "closed";
-export const ISSUE_COLUMNS: readonly { id: IssueColumnID; label: string; empty: string }[] = [
-  { id: "new", label: "New", empty: "No new issues." },
-  { id: "needsYou", label: "Needs you", empty: "Nothing waits for you." },
-  { id: "working", label: "Working", empty: "No agent is working." },
-  { id: "review", label: "Review", empty: "No result to check." },
-  { id: "closed", label: "Closed", empty: "Nothing closed yet." },
+export const ISSUE_COLUMNS: readonly { id: IssueColumnID; label: string }[] = [
+  { id: "new", label: "New" },
+  { id: "needsYou", label: "Needs you" },
+  { id: "working", label: "Working" },
+  { id: "review", label: "Review" },
+  { id: "closed", label: "Closed" },
 ];
 /** Geschlossene: nur die neuesten, sonst wächst die Spalte ohne Ende. */
 export const CLOSED_LIMIT = 30;
@@ -35,7 +35,7 @@ export interface IssueCard {
   runID?: string;
   at: number;
 }
-export interface IssueColumn { id: IssueColumnID; label: string; empty: string; cards: IssueCard[]; total: number }
+export interface IssueColumn { id: IssueColumnID; label: string; cards: IssueCard[]; total: number }
 export interface IssueFilter { query?: string; repo?: string; personal?: readonly string[] }
 
 const DAY = 86_400_000;
@@ -43,8 +43,6 @@ const span = (ms: number) => (ms >= 2 * DAY ? `${Math.floor(ms / DAY)} days` : e
 const ago = (ms: number) => { const t = span(ms); return t === "<1 min" ? "just now" : `${t} ago`; };
 
 export const isIssue = (t: TaskView) => t.data.githubIssue !== undefined;
-/** Offene Issues für die Zahl in der Leiste. */
-export const openIssues = (tasks: readonly TaskView[]) => tasks.filter((t) => t.data.githubIssue?.state === "open").length;
 export const issueRepos = (tasks: readonly TaskView[]) => [...new Set(tasks.flatMap((t) => t.data.githubIssue ? [t.data.githubIssue.repo] : []))].sort();
 export const issueURL = (c: { repo: string; number: number }) => `https://github.com/${c.repo}/issues/${c.number}`;
 

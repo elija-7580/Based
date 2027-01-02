@@ -6,11 +6,11 @@
 // tut: ansehen, beantworten, nachfassen), `prompt` (etwas, das ein Agent im Hintergrund erledigen kann) und `routine`
 // (eine Routine, die sich einschalten lässt). Vorschläge kommen aus festen Regeln (hier, ohne Modell) und von Agenten
 // (Werkzeug `add_suggestion`). Rein, ohne DOM und ohne Uhr; geschrieben wird in ./store.ts.
-import { derivedID } from "@based/core";
+import { dateText, derivedID } from "@based/core";
 import type { CalendarEvent } from "../calendar/ics.js";
 import { dayStart } from "../home/brief.js";
 import type { DueItem } from "../home/due.js";
-import { toMs } from "../agents/basics.js";
+import { MAIN_AGENT_ID, toMs } from "../agents/basics.js";
 import type { Rec, RunData, ScheduleData } from "../agents/records.js";
 import { resultLine } from "../agents/resultLine.js";
 import { parseSchedule } from "../agents/schedule.js";
@@ -148,7 +148,9 @@ export function ruleSuggestions(input: RuleInput, nowMs: number): SuggestionDraf
       if (d.external && !d.approval) continue;
       out.push(sug(["run-needs", r.id, d.approval?.callID ?? ""], {
         kind: "entity", source: "rules", action: "reply", importance: 90,
-        title: short(`${who} is waiting for your approval`, SUGGESTION_TITLE_MAX), summary: d.approval?.name ? `${title} · w${approvalText(d.approval.name, d.approval.arguments).slice(1)}` : title,
+        // Wie eine Zeile im Eingang: die Aufgabe als Titel, darunter was er will; den Hauptagenten nennt niemand.
+        title: short(title, SUGGESTION_TITLE_MAX),
+        summary: [d.squadID || (d.agentID && d.agentID !== MAIN_AGENT_ID) ? who : "", d.approval?.name ? approvalText(d.approval.name, d.approval.arguments) : "Waits for your approval"].filter(Boolean).join(" · "),
         about: [d.taskID ? { type: "task", id: d.taskID, title } : { type: "run", id: r.id, title }],
       }));
     } else if (d.status === "failed" && d.kind === "subagent" && d.instructions && toMs(d.endedAt ?? r.updatedAt) > nowMs - 48 * 3_600_000) {
@@ -290,7 +292,7 @@ export function primaryAction(d: SuggestionData): string {
 /** Zweite Zeile der Zeile, je nach Stand. */
 export function suggestionLine(d: SuggestionData): string {
   if (d.status === "running") return "Running…";
-  if (d.status === "failed") return "The run didn't finish. Nothing more happens unless you retry it.";
+  if (d.status === "failed") return "The run didn’t finish.";
   if (d.status === "dismissed") return "Dismissed";
   if (d.status === "done") return d.report || d.summary || "Done";
   if (d.kind === "routine" && d.routine) return [scheduleInWords(d.routine.when), d.summary].filter(Boolean).join(" · ");
@@ -316,7 +318,7 @@ export function waitingAge(createdAtMs: number, nowMs: number): string {
 /** Vorlage der Routine (in der App unter Routines und als Vorschlag in „For you“). */
 export const AUTOMATION_FINDER = {
   id: "find-automations", name: "Find automations", when: "every 2d 08:00",
-  description: "Every two days at 08:00: looks for work you repeat and prepares a routine for it. Each one waits in For you and only runs after you turn it on.",
+  description: "Every 2 days at 08:00: looks for work you repeat and prepares a routine for it. Each one waits in For you and only runs after you turn it on.",
   prompt: [
     "Find work I do again and again that a routine in Based could take over, and prepare each one as a suggestion. You only prepare. Do not create, change or turn on any routine yourself, and do not change any page, task, mail or calendar event.",
     "1) Call list_schedules and list_suggestions first. Never suggest something that already exists as a routine, is already open, or is listed under “Declined routines”.",
@@ -400,22 +402,24 @@ export const declinedRoutines = (all: readonly Rec<SuggestionData>[], liveSchedu
 
 const two = (n: number) => String(n).padStart(2, "0");
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-/** Zeitplan in Worten: „Every 2 days at 08:00“. Unlesbares kommt unverändert zurück. */
+/** Zeitplan in Worten, überall derselbe: „Daily at 09:00“, „Every 2 days at 08:00“, „Fridays at 16:00“. Unlesbares kommt unverändert zurück. */
 export function scheduleInWords(when: string): string {
   const r = parseSchedule(when)?.rule;
   if (!r) return when;
-  if (r.kind === "once") { const d = new Date(r.at); return `Once on ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} at ${two(d.getHours())}:${two(d.getMinutes())}`; }
+  if (r.kind === "once") { const d = new Date(r.at); return `Once on ${dateText(d, { day: "numeric", month: "short", year: "numeric" })} at ${two(d.getHours())}:${two(d.getMinutes())}`; }
   if (r.kind === "every") {
     const min = Number((r.ms / 60_000).toFixed(2));
     const [n, unit] = min % 1440 === 0 ? [min / 1440, "day"] : min % 60 === 0 ? [min / 60, "hour"] : [min, "minute"];
     return n === 1 ? `Every ${unit}` : `Every ${n} ${unit}s`;
   }
   const at = `at ${two(r.hour)}:${two(r.minute)}`;
-  if (r.kind === "monthly") return `Every month on day ${r.day} ${at}`;
+  if (r.kind === "monthly") return `Monthly on day ${r.day} ${at}`;
   if (r.everyDays) return `Every ${r.everyDays} days ${at}`;
-  if (!r.weekdays) return `Every day ${at}`;
-  if (r.weekdays.join() === "1,2,3,4,5") return `Every weekday ${at}`;
-  return `Every ${r.weekdays.map((d) => WEEKDAYS[d]).join(", ")} ${at}`;
+  if (!r.weekdays || r.weekdays.length === 7) return `Daily ${at}`;
+  if (r.weekdays.join() === "1,2,3,4,5") return `Weekdays ${at}`;
+  // Die Woche beginnt am Montag; der Sonntag steht zuletzt.
+  const names = [...r.weekdays].sort((a, b) => (a + 6) % 7 - (b + 6) % 7).map((d) => WEEKDAYS[d] + "s");
+  return `${[names.slice(0, -1).join(", "), names.at(-1)].filter(Boolean).join(" and ")} ${at}`;
 }
 
 /**

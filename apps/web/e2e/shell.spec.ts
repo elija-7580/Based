@@ -237,7 +237,8 @@ test("Neuladen behält Daten (OPFS)", { tag: "@smoke" }, async ({ playwright, br
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
     await expect(page.getByRole("treeitem", { name: "Kept after reload" })).toBeVisible();
     await expect(page.getByRole("treeitem", { name: "Welcome to Based" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /^Trash/ })).toContainText("1");
+    await page.getByRole("button", { name: "Trash", exact: true }).click();
+    await expect(page.getByText("Welcome to Based").first()).toBeVisible();
   } finally {
     await ctx.close();
     rmSync(dir, { recursive: true, force: true });

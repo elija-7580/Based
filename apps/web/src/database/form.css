@@ -12,3 +12,9 @@
 .db-form-head-share { margin-inline-start: auto; }
 .db-form-share { display: flex; flex-direction: column; gap: var(--space-3); border-block: 1px solid var(--line); padding-block: var(--space-4); }
 .db-form-share-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.db-form-qtools { display: inline-flex; gap: var(--space-1); }
+/* Ordnen und Entfernen braucht man selten: erst beim Zeigen oder mit der Tastatur, der Platz bleibt frei. */
+@media (hover: hover) {
+  .db-form-qtools { opacity: 0; }
+  .db-form-question:hover .db-form-qtools, .db-form-question:focus-within .db-form-qtools { opacity: 1; }
+}

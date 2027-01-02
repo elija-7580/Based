@@ -116,7 +116,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(tracker).toBeVisible();
     const titles = ["Write the invoice", "Book the train", "Answer Mira", "Order coffee"];
     for (const title of titles) await command(page, { op: "newTask", title });
-    const open = page.getByTestId("area-topbar").getByText(/4 open/);
+    const open = tracker.locator("[data-group-head]").filter({ hasText: "Not started" }).locator(".dbui-count").getByText("4", { exact: true });
     await expect(open).toBeVisible();
     await expect(tracker.getByRole("row").filter({ hasText: titles[3]! })).toBeVisible();
     await page.keyboard.press("ControlOrMeta+a");

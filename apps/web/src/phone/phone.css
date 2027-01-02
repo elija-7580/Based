@@ -102,6 +102,9 @@ html[data-phone] .based-toast {
   max-width: calc(100% - var(--space-6));
   bottom: calc(var(--space-8) + var(--space-6) + var(--safe-bottom));
 }
+/* Wo unten ein Feld steht, steht die Meldung nicht darauf: auf Home darüber, im Chat unter dem Kopf. */
+html[data-phone]:has(.phone-bar[data-ask]) .based-toast { bottom: calc(var(--space-8) * 2 + var(--space-5) + var(--safe-bottom)); }
+html[data-phone]:has(.chat-view .composer) .based-toast { inset-block: calc(var(--safe-top) + var(--space-8) + var(--space-2)) auto; }
 
 /* Match the topbar and the main document margin across list, document and detail screens. */
 .shell[data-phone] .topbar { gap: var(--space-1); padding-inline: var(--space-2); }
@@ -230,6 +233,8 @@ html[data-phone][data-sidebar] .shell > .main:not(:has(> .tabbar)) { padding-top
   /* Aktive Sortierung: das Symbol genügt, der Name bleibt für die Vorlesehilfe. */
   html body .dbui-tabs:has(> .dbui-view-pill) + .dbui-actions .dbui-sort-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   html body .dbui-actions .dbui-sorted { min-inline-size: var(--touch-hit); justify-content: center; }
+  /* Schmales Fenster mit Maus: Das Zeichen bleibt auch dort, und die Pille führt schon alle Ansichten. */
+  .shell[data-phone] .dbui-actions .dbui-sorted svg { display: inline-block; margin: 0; }
   html body .dbui-tabs:has(> .dbui-view-pill) + .dbui-actions { gap: 0; }
   /* Pille und Werkzeuge teilen sich eine Zeile: der Name der Ansicht kürzt sich, das Zeichen davor steht im Menü. */
   html body .dbui-tabs:has(> .dbui-view-pill) { flex: 1 1 6rem; min-width: 0; }

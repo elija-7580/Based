@@ -9,11 +9,14 @@
     "createUpdaterArtifacts": false,
     "resources": {
       "../dist-sidecar/based-server.cjs": null,
+      "../dist-sidecar/based-main.cjs": null,
       "../dist-sidecar/node_modules/": null,
       "../dist-sidecar/node/": null,
       "../dist-sidecar/whisper/": null,
       "../.cache/preview-sidecar/based-server.cjs": "based-server.cjs",
       "../.cache/preview-sidecar/based-server.cjs.LEGAL.txt": "based-server.cjs.LEGAL.txt",
+      "../.cache/preview-sidecar/based-main.cjs": "based-main.cjs",
+      "../.cache/preview-sidecar/based-main.cjs.LEGAL.txt": "based-main.cjs.LEGAL.txt",
       "../.cache/preview-sidecar/node_modules/": "node_modules/",
       "../.cache/preview-sidecar/node/": "node/",
       "../.cache/preview-sidecar/whisper/": "whisper/"

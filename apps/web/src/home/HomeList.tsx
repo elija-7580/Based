@@ -150,10 +150,11 @@ export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop
         return items.length || !g.items.length ? <div key={g.id + ":" + g.label} role="group" aria-labelledby={heading} className="home-group" data-testid="home-group" data-group={g.id}>
           <div id={heading} role="presentation" className="home-group-label t-meta">
             <span>{g.label}</span>
-            <span className="home-group-count">{g.items.filter((it) => it.kind !== "more").length}{g.cut ? "+" : ""}</span>
+            {/* Eine Zahl nur, wenn hier nicht alles steht, was es gibt. */}
+            {g.cut && !g.items.some((it) => it.kind === "more") ? <span className="home-group-count">{g.items.length}+</span> : null}
           </div>
           {items.map((it) => {
-            const time = it.key === MAIL_REVIEW ? "Review" : homeItemTime(it, nowMs, true);
+            const time = it.key === MAIL_REVIEW ? "Review" : it.kind === "more" ? undefined : homeItemTime(it, nowMs, true);
             return <HomeRow key={it.key} act={act} it={it} time={time} late={g.id === "overdue"} twin={it.kind === "due" && twins.has(it.title)} fresh={it.kind === "finished" && since !== undefined && it.atMs > since}
               selected={isSelected(it.key)} picked={!!picked?.has(it.key)} cursor={active === it.key && !selected} />;
           })}

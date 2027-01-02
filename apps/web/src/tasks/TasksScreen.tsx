@@ -12,7 +12,6 @@ import { useSnapshot } from "../shell/useSnapshot.js";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
@@ -24,19 +23,19 @@ import { toMs, actionLabel, budgetLevel, usdToEUR, resultLine, graphWaves, forma
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedButton, BasedNavRow, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty, BasedNavRow, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
 import { WorkflowDialog } from "./WorkflowDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { Icon } from "../icons.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { useAreaView } from "../shell/areaView.js";
-import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
+import { AreaSection, AreaSidebar, useAreaHead, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { needsUser, taskRetryBlock, untouchedIssue } from "@based/brain";
 import type { NativeListFrame } from "../mobile/NativeList.js";
 import { approvalSentence } from "@based/brain/home";
 import { tasksRuntime } from "./runtime.js";
 import { IssuesBoard } from "./IssuesBoard.js";
-import { isIssue, openIssues } from "./issues.js";
+import { isIssue } from "./issues.js";
 import { projectScope, TaskTracker, type TrackerNav } from "./TaskTracker.js";
 import { projectTaskPlace, projectTaskRoute } from "./projectIntent.js";
 import "./tasks.css";
@@ -93,7 +92,7 @@ export function TasksScreen({ request, client, state, onReview, onOpenProject }:
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [tab, paneActive, ai, writable, resolved]);
-  // Mit gewähltem Projekt zählt der Kopf nur dessen offene Aufgaben.
+  // Der Kopf nennt nur die Auswahl: gezählt wird je Gruppe in der Liste. Die App auf dem iPhone führt die Zahl im Titel.
   const chosen = nav?.projects.find((p) => p.id === known);
   const scopeName = hasBacklog ? showIssues ? "All tasks" : "Personal" : "All projects";
   const shownCount = chosen ? (chosen.open ? `${chosen.open} open` : undefined) : hasBacklog ? [scopeName, count].filter(Boolean).join(" · ") : count;
@@ -117,6 +116,7 @@ export function TasksScreen({ request, client, state, onReview, onOpenProject }:
   const chosenProject = onOpenProject ? ownerOf(known) : undefined;
   const waiting = (state.agents?.tasks ?? []).filter((t) => needsUser(t.data.state) && !isIssue(t)).length;
   const sideShown = useAreaSidebarShown();
+  const headed = useAreaHead() === "Tasks"; // dann nennt der Kopf der Fläche den Ort
   const pick = (id: string) => place.go(asTab(id) === "tasks" ? undefined : id);
   // Von der Projektseite: dieses Projekt filtern und, falls gewünscht, gleich den Gantt zeigen (projectIntent.ts).
   useEffect(() => {
@@ -169,15 +169,14 @@ export function TasksScreen({ request, client, state, onReview, onOpenProject }:
             value={known ? projectTaskRoute(known).at : hasBacklog && showIssues ? "all" : "personal"} onChange={changeScope} />}
         </div>}
         <div className="page-grid">
-          <AreaActions count={tab === "tasks" && resolved && (known || shownCount) ? <p className="t-meta area-count" data-head-count="" data-testid="tasks-count">{[chosen?.name, shownCount].filter(Boolean).join(" · ")}</p>
-              : tab === "issues" ? <p className="t-meta area-count" data-testid="issues-count">{openIssues(state.agents?.tasks ?? [])} open</p>
-              : tab === "requests" ? <p className="t-meta area-count">Requests</p> : null}
+          <AreaActions count={tab === "tasks" && resolved && (chosen || hasBacklog) ? <p className="t-meta area-count" data-head-count="" data-testid="tasks-count">{chosen?.name ?? scopeName}</p>
+              : tab === "requests" && !headed ? <p className="t-meta area-count">Requests</p> : null}
             // Wie in jedem Bereich steht „Neu“ im Kopf (14.12.2026); legt an wie ⌘N → New task. Die Taste N gehört der Tabelle (TaskTracker).
             main={tab === "tasks" && resolved && writable ? { label: "New task", onClick: () => { holdTyping(); requestCreate("task"); } } : undefined}
             more={tab === "tasks" && resolved ? [
-              ...(hasBacklog && !known ? [{ label: showIssues ? "Show personal tasks" : "Include all GitHub issues", description: "Personal tasks include assigned issues and those you add from Issues", onSelect: () => setShowIssues(!showIssues) }] : []),
-              ...(chosenProject ? [{ label: "Open project", description: `Goal, roadmap and agents of ${chosenProject.name}`, onSelect: () => onOpenProject?.(chosenProject.id) }] : []),
-              ...(ai && writable ? [{ label: "Workflow", description: "How tasks move between you and agents (W)", onSelect: () => setWorkflow(true) }] : []),
+              ...(hasBacklog && !known ? [{ label: showIssues ? "Show personal tasks" : "Include all GitHub issues", onSelect: () => setShowIssues(!showIssues) }] : []),
+              ...(chosenProject ? [{ label: "Open project", onSelect: () => onOpenProject?.(chosenProject.id) }] : []),
+              ...(ai && writable ? [{ label: "Workflow", description: "Which agent handles which status", keys: "W", onSelect: () => setWorkflow(true) }] : []),
             ] : undefined} />
           {editingWorkflow ? <WorkflowDialog client={client} snap={state.agents} onClose={() => setWorkflow(false)} /> : null}
           {missing && <div className="tasks-trashed">
@@ -264,16 +263,12 @@ function Requests({ target, client, state, onReview }: { target: string | undefi
   const requests = (snap?.tasks ?? []).filter((t) => t.id === target || !untouchedIssue(t.data));
   return (
         <VStack gap={5}>
-          <VStack gap={1}>
-            <Text type="supporting" color="secondary">
-              What you asked for on Home and in projects, with its steps and costs.
+          {/* Nur wenn es etwas sagt: ein gesetztes Budget oder schon ausgegebenes Geld. */}
+          {snap && (snap.main.monthlyBudgetEUR !== undefined || snap.spentEUR > 0) ? (
+            <Text type="supporting" color="secondary" data-testid="tasks-budget">
+              {`${formatEUR(snap.spentEUR)}${snap.main.monthlyBudgetEUR !== undefined ? ` of ${formatEUR(snap.main.monthlyBudgetEUR)}` : ""} this month${level !== "ok" ? ` · budget ${level === "warning" ? "at 80 %" : "used up"}` : ""}`}
             </Text>
-            {snap ? (
-              <Text type="code" color="secondary" data-testid="tasks-budget">
-                {`this month ${formatEUR(snap.spentEUR)}${snap.main.monthlyBudgetEUR !== undefined ? ` of ${formatEUR(snap.main.monthlyBudgetEUR)}` : ""}${level !== "ok" ? ` · budget ${level === "warning" ? "at 80 %" : "used up"}` : ""}`}
-              </Text>
-            ) : null}
-          </VStack>
+          ) : null}
 
           {waiting.length > 0 ? (
             <VStack gap={3}>
@@ -296,7 +291,7 @@ function Requests({ target, client, state, onReview }: { target: string | undefi
           ) : null}
 
           {!snap ? loadError ?? <Skeleton height={80} /> : requests.length === 0 ? (
-            <EmptyState title="No requests yet" description="What you ask for on Home appears here, with its steps and costs." isCompact />
+            <BasedEmpty title="No requests yet" description="What you ask on Home appears here." action={{ label: "Ask on Home", onClick: () => { location.hash = "home"; } }} />
           ) : (
             <VStack ref={list} gap={3} as="ul" className="task-list" aria-label="Tasks">
               {requests.map((t) => (
@@ -376,7 +371,7 @@ function TaskCard({ writable, task, target, problem, runs, mainCost, busy, proje
             <HStack key={r.id} gap={2} vAlign="center" wrap="wrap" data-testid="task-run">
               <StatusDot variant={r.data.status === "done" ? "success" : r.data.status === "failed" ? "error" : r.data.status === "needsYou" ? "warning" : "accent"} label={r.data.status} isPulsing={r.data.status === "running"} />
               <Text type="body">{r.name}</Text>
-              <Text type="code" color="secondary">{`${r.data.status} · ${formatEUR(r.data.costEUR)}${r.data.budgetEUR !== undefined ? ` of ${formatEUR(r.data.budgetEUR)}` : ""}`}</Text>
+              <Text type="code" color="secondary">{[r.data.status, r.data.budgetEUR !== undefined ? `${formatEUR(r.data.costEUR)} of ${formatEUR(r.data.budgetEUR)}` : r.data.costEUR > 0 ? formatEUR(r.data.costEUR) : undefined].filter(Boolean).join(" · ")}</Text>
               {r.data.result && r.data.status !== "running" ? <Text type="supporting" color="secondary" maxLines={1}>{resultLine(r.data.result)}</Text> : null}
             </HStack>
           ))}

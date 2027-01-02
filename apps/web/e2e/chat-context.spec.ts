@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { installMailFake } from "./mail-fake.js";
 
 // „KI überall“ (Elijá, 11.12.2026): der Chat (⌘J) weiß in jedem Bereich, was offen ist. Über dem Composer steht es als
-// Pille „Looking at …“; sie lässt sich per Tastatur abwählen und gilt wieder, sobald etwas anderes offen ist. Was die
+// Pille („Page “Garden”“); sie lässt sich per Tastatur abwählen und gilt wieder, sobald etwas anderes offen ist. Was die
 // Pille zeigt, geht mit der nächsten Nachricht ans Modell.
 
 const mod = process.platform === "darwin" ? "Meta" : "Control";
@@ -179,7 +179,9 @@ async function garden(page: Page) {
 }
 /** Die letzten Wörter der mittleren Zeile mit der Tastatur markieren. */
 async function markEnd(page: Page, chars: number) {
-  await page.locator(".bx2-field", { hasText: "raised bed" }).click();
+  // Hinter den Text klicken: Auf dem Mac bewegt „End“ die Schreibmarke nicht.
+  const line = page.locator(".bx2-field", { hasText: "raised bed" }), box = (await line.boundingBox())!;
+  await line.click({ position: { x: box.width - 4, y: box.height / 2 } });
   await page.keyboard.press("End");
   for (let i = 0; i < chars; i++) await page.keyboard.press("Shift+ArrowLeft");
 }

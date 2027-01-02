@@ -54,6 +54,7 @@ let subSlot: HTMLElement | null = null;
 let filled = 0;
 let subs = 0;
 let areaName = "";
+let areaPlace = "";
 let column: HTMLElement | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((f) => f());
@@ -94,6 +95,9 @@ export const areaSlot = {
   /** Name des offenen Bereichs: steht als Kopf über seiner Spalte. */
   setName(name: string) { if (areaName !== name) { areaName = name; emit(); } },
   name: () => areaName,
+  /** Was im offenen Bereich gerade offen ist („Inbox“, „Requests“, „4 – 10 Jan 2027“): steht im Kopf der Fläche. */
+  setPlace(place: string) { if (areaPlace !== place) { areaPlace = place; emit(); } },
+  place: () => areaPlace,
   subscribe,
   filled: () => filled > 0,
   subFilled: () => subs > 0,
@@ -144,6 +148,20 @@ export function AreaName({ name }: { name: string }) {
   return null;
 }
 
+/**
+ * Der Ort, der im Bereich gerade offen ist. Nennt die Spalte schon den Bereich, steht dieser Ort im Kopf der Fläche
+ * statt desselben Namens ein zweites Mal (Elija 01.01.2027). Ihn setzt, wer die gewählte Zeile kennt.
+ */
+export function AreaPlace({ name }: { name: string }) {
+  const active = useContext(ActivePane);
+  useLayoutEffect(() => {
+    if (!active) return;
+    areaSlot.setPlace(name);
+    return () => { if (areaSlot.place() === name) areaSlot.setPlace(""); };
+  }, [active, name]);
+  return null;
+}
+
 // Regel (13.12.2026, „die UI ist so weird aufgebaut“): Die Leiste des Bereichs zeigt die Orte (Listen, Ordner,
 // Reiter). Steht sie da, wiederholt der Inhalt dieselben Ziele nicht noch einmal als Umschalter im Kopf – ist sie
 // eingeklappt (⌘\, schmales Fenster), übernimmt der Umschalter im Kopf. Bereiche fragen das mit diesem Haken ab.
@@ -166,6 +184,13 @@ export function useAreaSidebarShown(): boolean {
     return () => { mo.disconnect(); mq?.removeEventListener("change", read); };
   }, []);
   return active && !!slot && !folded;
+}
+
+/** Name des Bereichs, solange er als Kopf über der Spalte dieser Fläche steht. Dann nennt der Kopf der Fläche den Ort. */
+export function useAreaHead(): string | undefined {
+  const shown = useAreaSidebarShown();
+  const name = useSyncExternalStore(subscribe, areaSlot.name, () => "");
+  return shown && name ? name : undefined;
 }
 
 const setColumn = (el: HTMLElement | null) => { column = el; };

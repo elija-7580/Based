@@ -103,7 +103,7 @@ export function ProjectChat({ client, history, projectID, mode = "page", navigat
       <ChatScope snap={snap} history={history} projectID={projectID} onChoose={choose} />
       {phone && schedule}
       {writable && (lead || replyModel) && destination && <span className="t-meta request-context" data-testid="request-context">
-        {destination.name} · {replyModel ?? (openCode ? "OpenCode" : recipient?.data.model || "Default model")} · {replyModel ? "Read-only reply" : destination.access}
+        {[destination.name, replyModel ?? (openCode ? "OpenCode" : recipient?.data.model), replyModel ? "Read-only reply" : destination.unusual].filter(Boolean).join(" · ")}
       </span>}
       {writable && lead && !destination && <p role="alert" className="t-desc">Choose an available lead in the project.</p>}
       {writable && !lead && !replyModel && <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={choose} hideProject
@@ -145,18 +145,14 @@ export function ProjectChat({ client, history, projectID, mode = "page", navigat
         {hiddenHistory ?? <>
         {settings ? <div className="chat-scroll"><AiSettingsSection compact /></div> : <>
         <div ref={thread} className="chat-scroll" data-testid="project-thread">
-          {project && (!app || project.data.goal) && <header className="thread-intro">
-            {app ? null : <h2 className="t-section">{project.name}</h2>}
-            {project.data.goal && <p className="t-desc">{project.data.goal}</p>}
-          </header>}
+          {project && !app && <header className="thread-intro"><h2 className="t-section">{project.name}</h2></header>}
           {discussion && snap && <ProjectChatDiscussion key={JSON.stringify([projectID, discussion])} client={client}
             projectID={projectID} pageID={discussion} snap={snap} writable={writable} />}
           {trashed ? <div className="thread-intro">
             <p role="status">{status}</p>
             {state.status.state !== "readonly" && !isGuest() && <div className="thread-actions"><RestoreProject client={client} project={trashed} /></div>}
           </div> : loadError ?? (status && <p className="t-desc" role="status">{status}</p>)}
-          {writable && !entries.length && <BasedEmpty icon={<Icon name="chat" />} title="What should Based work on?"
-            description={lead ? "Send work to " + leadName + ". Follow progress and results here." : "Give the main agent a task. Questions, delegated steps and results will appear here."} />}
+          {writable && !entries.length && <BasedEmpty icon={<Icon name="chat" />} title="What should Based work on?" />}
           <BasedShowMore items={entries} limit={8} noun="requests">
             {(shown) => shown.map((entry) => <RequestEntry key={entry.key} entry={entry} client={client} runner={rt.runner} projectName={projectName} writable={writable}
               disabled={disabled} busy={pending === entry.request?.id && !!pending} act={(id, action) => void act(id, action)} onNavigate={(r) => history.navigate(r)} />)}
@@ -166,7 +162,7 @@ export function ProjectChat({ client, history, projectID, mode = "page", navigat
         <div className="chat-composer">
           {error && <p className="chat-error t-desc" role="alert">{error}</p>}
           {phone && <div className="chat-contexts" role="group" aria-label="Message context">{controls}</div>}
-          {writable && !lead && !replyModel && !ui.ready && <p className="t-meta thread-hint">Requests wait until the planner is ready.</p>}
+          {writable && !lead && !replyModel && !ui.ready && <p className="t-meta thread-hint">The planner is starting. Requests wait.</p>}
           <Composer client={client} inputID={inputID} draftKey={draftKey} {...delivery.composer}
             label={lead ? "Message " + leadName : "Ask the main agent"} onDraftChange={value => { setDraft(value); delivery.composer.onDraftChange(value); }}
             showDetails={false} disabled={!writable || disabled} modelPicker={phone ? null : controls} tools={phone ? null : schedule}

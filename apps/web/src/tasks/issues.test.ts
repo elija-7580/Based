@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import type { AgentSnapshot, RunData, TaskData } from "@based/brain";
 import { describe, expect, it } from "vitest";
-import { issueColumns, issueRepos, openIssues } from "./issues.js";
+import { issueColumns, issueRepos } from "./issues.js";
 
 const NOW = Date.UTC(2026, 11, 22, 12);
 const swift = (ms: number) => ms / 1000 - 978_307_200;
@@ -31,7 +31,6 @@ describe("GitHub-Issues als Board", () => {
     const cards = issueColumns(s, NOW).flatMap((c) => c.cards);
     expect(cards.find((c) => c.number === 3)).toMatchObject({ preview: "Fix ready", people: ["Reviewer"], state: "1 h ago" });
     expect(cards.find((c) => c.number === 4)).toMatchObject({ failed: true, preview: "No access" });
-    expect(openIssues(s.tasks)).toBe(8);
   });
   it("der neueste Lauf zählt", () => {
     const s = snap([task(1)], [run("t1", "failed", { startedAt: swift(NOW - 3 * HOUR) }), run("t1", "running")]);

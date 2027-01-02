@@ -1,0 +1,48 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+
+/* Ruhe in Projects und auf der Projektseite (elements.md, v13, Punkt 15). Ergänzt command.css und home.css. */
+
+/* Eine Zeile: links der Stand, rechts Layout, Sort, Views und die Suche. Schmal wird der Stand selbst zur Auswahl. */
+.portfolio .portfolio-tools { justify-content: flex-start; }
+.portfolio .portfolio-tools > .based-switcher { margin-inline-end: auto; }
+.portfolio .portfolio-tools > .portfolio-search { flex: 1 1 10rem; width: auto; max-width: 16rem; }
+@container portfolio (max-width: 50rem) {
+  .portfolio .portfolio-tools > .based-switcher { display: none; }
+  .portfolio .portfolio-tools > .portfolio-filter { display: block; }
+  .portfolio .portfolio-tools > .portfolio-search { margin-inline-start: auto; }
+}
+@container portfolio (max-width: 32rem) {
+  .portfolio .portfolio-tools > .portfolio-search { order: -2; flex-basis: 50%; max-width: none; }
+  .portfolio .portfolio-tools > .portfolio-views { order: -1; }
+}
+
+@container portfolio (max-width: 46rem) {
+  .portfolio-row > .portfolio-next:empty { display: none; }
+}
+
+/* Nächster Termin ohne Schritt darüber: auf der Linie des Namens. */
+html:not([data-phone]) .portfolio-next > .portfolio-sub:first-child { margin-block: 0; line-height: var(--row); }
+
+/* Das Menü einer Zeile erscheint mit Zeiger, Fokus oder solange es offen ist. Sein Platz bleibt, nichts verschiebt sich. */
+@media (hover: hover) and (pointer: fine) {
+  html:not([data-phone]) :is(.portfolio-row > button, .quiet-menu-row > button, .based-property .quiet-action) { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+  html:not([data-phone]) :is(.portfolio-row, .quiet-menu-row):hover > button, html:not([data-phone]) .portfolio-row:focus-within > button, html:not([data-phone]) .quiet-menu-row:focus-within > button,
+  html:not([data-phone]) :is(.portfolio-row, .quiet-menu-row) > button[aria-expanded="true"],
+  html:not([data-phone]) .based-property:hover .quiet-action, html:not([data-phone]) .based-property:focus-within .quiet-action { opacity: 1; }
+}
+
+/* „Add property“ und die Aktionen leerer Abschnitte beginnen mit ihrem Text an der Kante der Seite. */
+.project-page-add { margin-inline-start: calc(-1 * var(--space-3)); }
+.project-page-add button { color: var(--muted); }
+.project-page-props .based-property-value { flex-wrap: wrap; }
+.project-page-props .quiet-action { flex: none; margin-inline-start: calc(-1 * var(--space-3)); }
+.project-page-props .based-property-value > .quiet-action .astryx-button { margin-inline-start: 0; }
+.project-page-more { display: flex; flex-wrap: wrap; gap: var(--space-6) 0; min-width: 0; }
+.project-page-more > * { flex: 1 1 100%; min-width: 0; }
+.project-page-more > [data-empty], .project-page-connected:not(:has(.connected-group, form, .based-inline-form)) { flex: 0 1 auto; }
+.project-page-more > [data-empty], .project-page-more > :not([data-empty]) + .project-page-connected:not(:has(.connected-group)), .project-page-connected:first-child:not(:has(.connected-group)) { margin-inline-start: calc(-1 * var(--space-3)); }
+.project-page-connected:not(:has(.connected-group)) .connected-head > .t-section { display: none; }
+
+/* Das Eingabefeld endet über dem Reiter „Ask about this project“: sonst läge „Set up a model“ darunter. */
+html[data-agent-button]:not([data-phone]) .project-page-dock { padding-block-end: calc(var(--control-md) + var(--space-2)); }

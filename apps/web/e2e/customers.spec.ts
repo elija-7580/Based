@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { areaMain } from "./area-more.js";
+import { areaMain, areaMore } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
 import { openMoreArea } from "./more-areas.js";
 
@@ -83,7 +83,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByTestId("customers-nav-companies").click();
 
     // Firma anlegen: ungültige Domain wird abgelehnt
-    await areaMain(page, "New company").click();
+    await page.getByTestId("customers-empty").getByRole("button", { name: /^New company/ }).click();
     const dialog = page.getByTestId("customers-new-company");
     await expect(dialog.getByRole("button", { name: "Create company" })).toBeDisabled();
     await dialog.getByLabel("Company name").fill("Acme");
@@ -100,11 +100,13 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("customer-name")).toHaveText("Acme");
     await expect(record(page)).toContainText("acme.com");
     await expect(page.getByTestId("customer-pipelines")).toHaveCount(0);
-    await expect(record(page).getByRole("button", { name: /^Email/ })).toBeDisabled();
+    // Ohne Adresse gibt es den Knopf nicht
+    await expect(record(page).getByRole("button", { name: /^Email/ })).toHaveCount(0);
 
     // Angaben an der Stelle ändern: Enter speichert, ⇧Enter bricht in der Beschreibung um
     const details = page.getByTestId("customer-details");
-    await details.getByText("Add a description").click();
+    await details.getByRole("button", { name: "Add detail" }).click();
+    await page.getByRole("menuitem", { name: "Description" }).click();
     await details.getByRole("textbox", { name: "Description" }).fill("Anvils and rockets.");
     await page.keyboard.press("Shift+Enter");
     await page.keyboard.type("Ships overnight.");
@@ -117,7 +119,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(details).toContainText("Use a company domain or leave this blank.");
     // Verlassen speichert auch
     await website.fill("acme.com, acme.io");
-    await page.getByTestId("customer-last").click();
+    await page.getByTestId("customer-name").locator("xpath=..").click({ position: { x: 1, y: 1 } });
     await expect(details).toContainText("acme.com, acme.io");
     await expect(website).toHaveCount(0);
 
@@ -152,7 +154,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // Pipeline: anlegen, Deal hinzufügen (bekannte Firma wird genommen, unbekannte angelegt), Board zeigt die Karten
     await page.getByTestId("customers-nav-pipelines").click();
-    await areaMain(page, "New pipeline").click();
+    await page.getByTestId("customers-empty").getByRole("button", { name: /^New pipeline/ }).click();
     await page.getByTestId(/^customers-new|^customer-new/).getByLabel("Pipeline name").fill("Sales");
     await page.getByTestId(/^customers-new|^customer-new/).getByRole("button", { name: "Create pipeline" }).click();
     await expect(page).toHaveURL(/#customers-pipeline-/);
@@ -201,8 +203,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/#customers-companies");
     await expect(page.getByTestId("customers-count")).toHaveText("2 companies");
     await expect(page.getByTestId("customers-companies").getByRole("link", { name: "Acme" })).toHaveCount(0);
-    await page.getByTestId("customers-visibility").click();
-    await page.getByRole("menuitemradio", { name: "Archived" }).or(page.getByRole("menuitem", { name: "Archived" })).click();
+    await areaMore(page, /^Show archived companies/);
     await expect(page.getByTestId("customers-companies").getByRole("link", { name: "Acme" })).toContainText("Archived");
     await page.getByTestId("customers-companies").getByRole("link", { name: "Acme" }).click();
     await record(page).getByRole("button", { name: /^Restore/ }).click();
@@ -216,7 +217,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("customers-count")).toHaveText("2 companies");
     // eine gelöschte Firma: verständlicher Hinweis statt leerer Seite
     await page.goBack();
-    await expect(page.getByTestId("customer-missing")).toContainText("isn't in Customers anymore");
+    await expect(page.getByTestId("customer-missing")).toContainText("isn't in People anymore");
   });
 
   test(`Customers: 1 200 Firmen, lange Namen, suchen und sortieren (${theme})`, async ({ page, browserName }) => {

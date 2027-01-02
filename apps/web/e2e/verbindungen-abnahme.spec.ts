@@ -115,7 +115,11 @@ test("Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmel
   await page.getByRole("button", { name: "Sign in…" }).click();
   await dialog.getByLabel("Password").fill(PASSWORD);
   await dialog.getByRole("button", { name: /^Sign in/ }).click();
-  await expect(page.getByText(`${LOGIN} · signed in on this device`)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(LOGIN, { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+  // Das Gerät hat jetzt seine eigene Anmeldung: nichts mehr anzumelden, und die Liste nennt es so.
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("this device still uses the server token")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sign in…" })).toHaveCount(0);
   const list = page.getByTestId("server-devices");
   await expect(list).toContainText("This device · signed in");
   await expect(list.getByRole("button", { name: /^Revoke/ })).toHaveCount(0);
@@ -165,7 +169,9 @@ test("Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmel
     await again.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await again.getByRole("button", { name: /^Sign in/ }).click();
     await synced(phone);
-    await expect(phone.getByText(`${LOGIN} · signed in on this device`)).toBeVisible({ timeout: 20_000 });
+    await expect(phone.getByText(LOGIN, { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+    await expect(again).toHaveCount(0);
+    await expect(phone.getByTestId("account-sign-in-again")).toHaveCount(0);
     // Das erste Gerät sieht es nach „Refresh“ als angemeldet.
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await expect(list).toContainText(/Signed in · last seen/);
