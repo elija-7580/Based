@@ -11,7 +11,7 @@ import { rowTitle } from "./spans.js";
 /** Audit A10: jede Marke ist ein Knopf – Klick oder Enter zeigt die Zeilen dahinter unter dem Diagramm. */
 type Pick = ((p: ChartPoint) => void) | undefined;
 const pickable = (p: ChartPoint, fmt: (n: number) => string, onPick: Pick, picked: string | undefined) => onPick ? {
-  role: "button", tabIndex: 0, "aria-label": `${p.label}: ${fmt(p.value)}. Show rows`, "aria-pressed": picked === p.key, className: "dbui-chart-pick",
+  role: "button", tabIndex: 0, "aria-label": `${p.label}: ${fmt(p.value)}. Show rows`, "aria-pressed": picked === p.key, "data-key": p.key, className: "dbui-chart-pick",
   onClick: () => onPick(p),
   onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(p); } },
 } : {};
@@ -177,7 +177,7 @@ export function ChartLayout({ view, result, height }: { view: DatabaseView; resu
     const key = drill;
     setDrill(undefined);
     // Fokus zurück auf die Marke, von der man kam
-    requestAnimationFrame(() => [...(ref.current?.querySelectorAll<HTMLElement>("[aria-pressed]") ?? [])].find((el) => el.getAttribute("aria-label")?.startsWith(`${pts.find((p) => p.key === key)?.label}:`))?.focus());
+    requestAnimationFrame(() => [...(ref.current?.querySelectorAll<HTMLElement>("[aria-pressed]") ?? [])].find((el) => el.dataset.key === key)?.focus());
   };
   const rows = point ? (point.rowIDs ?? []).map((id) => byID.get(id)).filter((r): r is NonNullable<typeof r> => !!r) : [];
   return (

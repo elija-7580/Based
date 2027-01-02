@@ -434,6 +434,16 @@ describe("Zahlen in Diagrammen", () => {
     expect(make().fmt(Number.NaN)).toBe(formatNumber(Number.NaN, "numberWithCommas"));
   });
 
+  it("hält Gruppen auseinander, die gerundet gleich hießen", () => {
+    const labels = (numberFormat: string | undefined, ...ns: number[]) =>
+      make(chart, { ...db, properties: db.properties.map(p => p.id === "n" && numberFormat ? { ...p, numberFormat } : p) }, numbers(...ns)).points.map(p => p.label);
+    expect(labels("yen", -0.4, 0, 5)).toEqual(expect.arrayContaining(["-¥0.4", "¥0", "¥5"]));
+    expect(labels("yen", 1234.1, 1234.4)).toEqual(["¥1,234.1", "¥1,234.4"]);
+    expect(labels("euro", -0.001, 0, 2.5)).toEqual(expect.arrayContaining(["-€0.001", "€0.00", "€2.50"]));
+    expect(labels("percent", 0.00001, 0.00002)).toEqual(["0.001%", "0.002%"]);
+    expect(labels("numberWithCommas", 1.231, 1.234, 7)).toEqual(["1.231", "1.234", "7"]);
+  });
+
   it("bewahrt das ausdrücklich gewählte Format auf beiden Achsen", () => {
     for (const numberFormat of ["number", "numberWithCommas", "euro", "percent"]) {
       const data = make(chart, { ...db, properties: db.properties.map(p => p.id === "n" ? { ...p, numberFormat } : p) });

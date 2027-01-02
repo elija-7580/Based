@@ -3,7 +3,7 @@
 //
 // Was ein Diagramm zeigt: Werte, Farben und Beschriftung. Der Browser (layouts/Chart.tsx) und die iPhone-App
 // (layouts/SystemViews.tsx) zeichnen dieselben Punkte.
-import { chartNumber, chartPoints, formatNumber, propertyOf, type Block, type ChartPoint, type Database, type DatabaseView, type PropertySchema, type QueryEngine } from "@based/core";
+import { chartNumber, chartPoints, formatNumber, percentShown, propertyOf, type Block, type ChartPoint, type Database, type DatabaseView, type PropertySchema, type QueryEngine } from "@based/core";
 import { optionTone } from "./values.js";
 
 export type ChartConfig = NonNullable<DatabaseView["chart"]>;
@@ -44,6 +44,20 @@ function groupedLabels(points: ChartPoint[]): ChartPoint[] {
 /** Was gerundet null ergibt, steht ohne Minus da, auch mit Einheit („-€0.00“). */
 const withoutNegativeZero = (text: string) => (/^-\D*0(\.0+)?\D*$/.test(text) ? text.slice(1) : text);
 
+/** Hießen zwei Gruppen gerundet gleich, nennen beide ihren genauen Wert in derselben Einheit: „-¥0.4“ und „¥0“, nicht zweimal „¥0“. */
+function distinctLabels(points: ChartPoint[], format: string | undefined): ChartPoint[] {
+  const seen = new Map<string, number>();
+  for (const p of points) if (isNumber(p)) seen.set(p.label, (seen.get(p.label) ?? 0) + 1);
+  if (![...seen.values()].some((n) => n > 1)) return points;
+  const [, unit = "", zero = "0", end = ""] = /^(\D*)([\d.]+)(\D*)$/.exec(formatNumber(0, format)) ?? [];
+  const digits = { minimumFractionDigits: zero.split(".")[1]?.length ?? 0, maximumFractionDigits: 20 };
+  return points.map((p) => {
+    if (!isNumber(p) || seen.get(p.label) === 1) return p;
+    const n = Number(p.key.slice(2)), shown = format === "percent" ? percentShown(n) : n;
+    return { ...p, label: withoutNegativeZero((n < 0 ? "-" : "") + unit + Math.abs(shown).toLocaleString("en-US", digits) + end) };
+  });
+}
+
 export function chartData(engine: QueryEngine, rows: Block[], db: Database, view: DatabaseView): ChartData {
   const config = view.chart ?? DEFAULT_CHART;
   const yProp = config.yPropertyID ? propertyOf(db, config.yPropertyID) : undefined;
@@ -53,8 +67,8 @@ export function chartData(engine: QueryEngine, rows: Block[], db: Database, view
   const number = config.kind === "number" ? chartNumber(engine, rows, db, config) : undefined;
   const xProp = config.xPropertyID ? propertyOf(db, config.xPropertyID) : undefined;
   // Erst nach dem Sortieren gruppieren. Die Dezimalstellen unterscheiden benachbarte Gruppen.
-  const points = (xProp && NUMBER_AXES.includes(xProp.type) && !xProp.numberFormat ? groupedLabels(raw) : raw)
-    .map((p) => (isNumber(p) ? { ...p, label: withoutNegativeZero(p.label) } : p));
+  const points = distinctLabels((xProp && NUMBER_AXES.includes(xProp.type) && !xProp.numberFormat ? groupedLabels(raw) : raw)
+    .map((p) => (isNumber(p) ? { ...p, label: withoutNegativeZero(p.label) } : p)), xProp?.numberFormat);
   // Das kleinste, größte oder mittlere aus lauter Jahren ist wieder ein Jahr, eine Summe oder Anzahl nicht.
   const values = number === undefined ? points.map((p) => p.value) : [number];
   const years = !!yProp && !yProp.numberFormat && ["min", "max", "median"].includes(config.aggregate) && values.every((n) => YEAR.test(String(n)));

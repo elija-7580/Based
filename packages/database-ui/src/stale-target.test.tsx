@@ -554,6 +554,19 @@ describe("Kalender, Karte, Diagramm", () => {
     press(mark, "Escape");
     expect(host.querySelector("[data-testid=chart-rows]")).toBeNull();
   });
+  it("Diagramm: Close gibt den Fokus an die geöffnete Marke zurück, auch wenn zwei gleich heißen", () => {
+    const m = make("chart", ["A", "B"], { chart: { kind: "bar", xPropertyID: "s", aggregate: "count", dateBucket: "month", showLegend: true, showValues: true, sortByValue: false } } as never);
+    m.store.transact("same name", (tx) => tx.put({ kind: "database", data: { ...m.store.databases.get(m.dbID)!, properties: m.store.databases.get(m.dbID)!.properties.map((p) => (p.id === "s" ? { ...p, options: [opt("o1", "One"), opt("o2", "One")] } : p)) } }), { undoable: false });
+    ["o1", "o2"].forEach((o, i) => setValue(m.store, m.rows[i]!, "s", pv("select", o)));
+    show(m);
+    const marks = () => all("[data-testid=chart-bar]");
+    expect(marks().map((el) => el.getAttribute("aria-label"))).toEqual(["One: 1. Show rows", "One: 1. Show rows"]);
+    act(() => marks()[1]!.focus());
+    press(marks()[1]!, "Enter");
+    click(button("Close", host));
+    settle();
+    expect(document.activeElement).toBe(marks()[1]);
+  });
 });
 
 describe("Datenbankansichten bedienen", () => {

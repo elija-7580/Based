@@ -115,6 +115,13 @@ test("Lock database in einem anderen Fenster nimmt beim Umbenennen im Seitenbaum
   await expect(note).toBeHidden();
   await expect(page.getByTestId("trash-toast")).toHaveCount(0, { timeout: 15_000 });
   await expect(note).toBeVisible();
+  // Auch eine Meldung von Based selbst (z. B. zum Speicher) steht nicht hinter dem Namen.
+  await page.evaluate(() => (window as unknown as { __based: { client: { showNotice(text: string): void } } }).__based.client.showNotice("Version history is kept in memory only."));
+  const notice = page.getByTestId("app-notice");
+  await expect(notice).toBeVisible();
+  await expect(note).toBeHidden();
+  await notice.getByRole("button", { name: "Dismiss" }).click();
+  await expect(note).toBeVisible();
   await note.getByRole("button", { name: "Dismiss" }).click();
   await expect(note).toHaveCount(0);
 });

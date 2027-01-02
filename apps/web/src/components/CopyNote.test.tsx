@@ -63,6 +63,12 @@ it("behält den Namen, wenn das Kopieren scheitert", async () => {
   expect(shown()).toContain("Couldn’t copy “Winter reading”. Try again.");
   await later(TOAST_TOUCH_MS);
   expect(shown()).toContain("“Winter reading”");
+  // Jeder Versuch ändert den Text, sonst läse niemand das zweite Scheitern vor.
+  const first = shown();
+  await press("Copy");
+  expect(shown()).toContain("Couldn’t copy “Winter reading” after 2 tries. Try again.");
+  expect(shown()).not.toBe(first);
+  expect(document.activeElement).toBe(copy);
   clipboard.works = true;
   await press("Copy");
   expect(clipboard.got).toEqual(["Winter reading"]);

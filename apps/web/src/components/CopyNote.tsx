@@ -6,7 +6,7 @@ import { BasedButton, BasedToast } from "@based/ui/astryx";
 import { useCallback, useSyncExternalStore } from "react";
 import { copyText } from "../shell/copyText.js";
 
-interface Note { seq: number; text: string; name?: string }
+interface Note { seq: number; text: string; name?: string; /** Wie oft „Copy“ schon gescheitert ist. */ tries?: number }
 let seq = 0;
 let note: Note | undefined;
 /** Abgelehnte Namen: Ihr Feld ist schon zu, sie stehen nur noch hier. */
@@ -37,7 +37,12 @@ const drop = (name: string) => { kept = kept.filter((k) => k.name !== name); tel
 const copyKept = async (name: string) => {
   if (await copyText(name)) { drop(name); set("Name copied."); return; }
   // Derselbe Eintrag mit anderem Text: So behält „Copy“ den Fokus für den nächsten Versuch.
-  kept = kept.map((k) => (k.name === name ? { ...k, text: `Couldn’t copy “${name}”. Try again.` } : k));
+  // Die Zahl macht jeden Versuch zu einer neuen Meldung; gleicher Text würde nicht noch einmal vorgelesen.
+  kept = kept.map((k) => {
+    if (k.name !== name) return k;
+    const tries = (k.tries ?? 0) + 1;
+    return { ...k, tries, text: `Couldn’t copy “${name}”${tries > 1 ? ` after ${tries} tries` : ""}. Try again.` };
+  });
   tell();
 };
 
