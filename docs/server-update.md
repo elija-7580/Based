@@ -30,7 +30,7 @@ und neuer Version, den Rest macht der Server. Auf dem Mac braucht es dafür wede
 | Sending the new version (Based so lange offen lassen) | Paket kommt an, Prüfsummen und laufender Stand werden noch einmal verglichen |
 | Saving your data | geprüfte Sicherung nach `/root/based-pre-update-…` |
 | Preparing / Building the new version | neue Quelle neben der alten, Image wird gebaut, der alte Server läuft weiter |
-| Restarting and checking | Neustart, Prüfung von Health, MCP und Daten, sonst zurück auf den alten Stand |
+| Restarting and checking | Neustart, Prüfung von Health, MCP und Daten, Tausch der Web-App, sonst alles zurück auf den alten Stand |
 | Finishing up | Aufräumen |
 
 **Beim Senden muss Based offen bleiben.** Endet die App vorher oder reißt die Verbindung ab, hört die Übertragung auf, und auf

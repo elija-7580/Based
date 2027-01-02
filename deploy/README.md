@@ -103,6 +103,7 @@ What happens:
   folder is printed. If a new version changed the database and the old one cannot open it, `./restore.sh <that folder>`
   brings back the state from before the update. That folder holds no files or images; they stay in the data volume and
   in the daily backup. The files in `$BASED_UPDATE_DIR/web` are replaced afterwards (old copy in `web.old`).
+  If that fails at any step, the previous web app goes back too, together with the previous image and source.
   The folder itself stays, so a web server container that mounts it serves the new version without a restart.
 - **Mac**: checks the new app (`apps/desktop/scripts/verify-app.mjs`), quits Based Next, clones its data folders
   (APFS copy, instant, last 3 in `~/Library/Application Support/based-update/backups`), keeps the old app for

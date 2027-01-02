@@ -26,7 +26,7 @@ function fn(file, name) {
 }
 
 const bash = (script, env = {}) => execFileSync("bash", ["-c", `set -euo pipefail\n${script}`], { env: { ...process.env, ...env }, encoding: "utf8" });
-const webFns = ["mirror_web", "install_web", "swap_web"].map((name) => fn("deploy/update-server.sh", name)).join("\n");
+const webFns = ["mirror_web", "return_web", "install_web", "swap_web"].map((name) => fn("deploy/update-server.sh", name)).join("\n");
 const web = (dir, call) => bash(`log() { echo "$*" >&2; }\nWEB=web.tar.gz\n${webFns}\n${call}`, { DIR: dir });
 
 function app(dir, version, extra = {}) {
@@ -408,18 +408,19 @@ test("Web-App: scheitert irgendein Schritt beim Tausch, liegen web und web.old w
   for (const step of ["mv web.keep web.old", "chmod a+rx web"]) assert.ok(failed.includes(step), step);
 });
 
+const recover = (dir) => bash(
+  `log() { echo "$*" >&2; }\ndie() { log "$*"; exit 7; }\nwait_healthy() { :; }\ndc() { echo "dc $*"; }\ndocker() { echo "docker $*"; }\nBACKUP_ROOT=$DIR\n${webFns}\n${fn("deploy/update-server.sh", "recover_interrupted")}\nif recover_interrupted; then echo recovered; else echo nothing; fi`,
+  { DIR: dir },
+);
+
 test("Update: nach einer Unterbrechung laufen Quelle und Image von vorher wieder", (t) => {
-  const run = (dir) => bash(
-    `log() { echo "$*" >&2; }\ndie() { log "$*"; exit 7; }\nwait_healthy() { :; }\ndc() { echo "dc $*"; }\ndocker() { echo "docker $*"; }\nBACKUP_ROOT=$DIR\n${fn("deploy/update-server.sh", "recover_interrupted")}\nif recover_interrupted; then echo recovered; else echo nothing; fi`,
-    { DIR: dir },
-  );
   const at = (dir, src, commit) => { mkdirSync(join(dir, src)); writeFileSync(join(dir, src, ".deployed-commit"), commit); };
   const commit = (dir) => readFileSync(join(dir, "src/.deployed-commit"), "utf8");
 
   const idle = serverDir(t);
   at(idle, "src", "neu");
   at(idle, "src.old-alt", "alt");
-  assert.equal(run(idle).trim(), "nothing");
+  assert.equal(recover(idle).trim(), "nothing");
   assert.equal(commit(idle), "neu");
 
   // Abgebrochen nach dem Tausch, und zwischen den beiden Schritten des Tauschs (src fehlt).
@@ -428,10 +429,24 @@ test("Update: nach einer Unterbrechung laufen Quelle und Image von vorher wieder
     if (swapped) at(dir, "src", "neu");
     at(dir, "src.old-alt", "alt");
     writeFileSync(join(dir, ".update-running"), "alt based-server-based\n");
-    const out = run(dir);
+    const out = recover(dir);
     assert.match(out, /docker tag based-server-based:before-update based-server-based:latest[\s\S]*dc up -d --no-build based backup[\s\S]*recovered/);
     assert.equal(commit(dir), "alt");
     assert.ok(!existsSync(join(dir, ".update-running")));
+  }
+});
+
+test("Update: nach einer Unterbrechung im Tausch der Web-App liegen web und web.old wieder wie zuvor (#1036)", (t) => {
+  // web.old liegt noch an seinem Platz oder schon beiseite (web.older).
+  for (const previous of ["web.old", "web.older"]) {
+    const dir = serverDir(t);
+    app(join(dir, "web"), "neu", { "sw.js": "neu" });
+    app(join(dir, "web.keep"), "alt");
+    app(join(dir, previous), "uralt");
+    writeFileSync(join(dir, ".update-running"), "alt based-server-based\n");
+    assert.match(recover(dir), /recovered/);
+    assert.deepEqual(readdirSync(dir).sort(), ["web", "web.old"]);
+    assert.deepEqual([readAll(join(dir, "web")), readAll(join(dir, "web.old"))], ["alt", "uralt"].map((v) => ({ "index.html": v, [`assets/index-${v}.js`]: v })));
   }
 });
 

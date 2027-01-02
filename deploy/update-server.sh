@@ -209,7 +209,7 @@ recover_interrupted() {
     mv "$DIR/src.old-$old" "$DIR/src" || die "alte Quelle nicht zurückgelegt"
   fi
   # Der Web-Ordner wurde gerade getauscht: web.keep ist die Web-App von vorher.
-  if [ -f "$DIR/web.keep/index.html" ]; then mirror_web "$DIR/web.keep" "$DIR/web" && rm -rf "$DIR/web.keep" || log "Web-App aus $DIR/web.keep von Hand zurücklegen"; fi
+  if [ -f "$DIR/web.keep/index.html" ]; then return_web; fi
   # Auch wenn die Quelle schon zurückliegt: das Image gehört erst danach wieder dazu.
   if docker image inspect "$repo:before-update" >/dev/null 2>&1; then docker tag "$repo:before-update" "$repo:latest" || die "altes Image nicht zurückgelegt"; fi
   dc up -d --no-build based backup || die "der alte Stand startet nicht – von Hand prüfen"
@@ -272,18 +272,24 @@ mirror_web() {
   done < <(find "$to" -mindepth 1 -depth -print0)
 }
 
+# Legt die Web-App von vor dem Tausch aus web.keep zurück, und ihren Rückweg, falls er schon beiseite (web.older) lag.
+return_web() {
+  mirror_web "$DIR/web.keep" "$DIR/web" && { [ ! -e "$DIR/web.older" ] || mv "$DIR/web.older" "$DIR/web.old"; } && rm -rf "$DIR/web.keep" \
+    || log "Web-App aus $DIR/web.keep von Hand zurücklegen"
+}
+
 install_web() {
   [ -n "$WEB" ] && [ -d "$DIR/web" ] || return 0
   # Erst die laufende Web-App vollständig sichern. Den bisherigen Rückweg (web.old) ersetzt sie erst, wenn die neue liegt:
   # scheitert der Tausch, passt web.old weiter zur vorigen Quelle.
-  rm -rf "$DIR/web.keep" "$DIR/web.keep.part" && cp -Rp "$DIR/web" "$DIR/web.keep.part" && mv "$DIR/web.keep.part" "$DIR/web.keep" || return 1
-  if ! mirror_web "$DIR/web.new" "$DIR/web"; then
-    mirror_web "$DIR/web.keep" "$DIR/web" && rm -rf "$DIR/web.keep" || log "Web-App aus $DIR/web.keep von Hand zurücklegen"
+  rm -rf "$DIR/web.keep" "$DIR/web.keep.part" "$DIR/web.older" && cp -Rp "$DIR/web" "$DIR/web.keep.part" && mv "$DIR/web.keep.part" "$DIR/web.keep" || return 1
+  # Das Umbenennen von web.keep schließt den Tausch ab. Bis dahin lässt sich nach jedem Fehler alles zurücklegen.
+  if ! { mirror_web "$DIR/web.new" "$DIR/web" && chmod a+rx "$DIR/web" \
+      && { [ ! -e "$DIR/web.old" ] || mv "$DIR/web.old" "$DIR/web.older"; } && mv "$DIR/web.keep" "$DIR/web.old"; }; then
+    return_web
     return 1
   fi
-  rm -rf "$DIR/web.old" && mv "$DIR/web.keep" "$DIR/web.old" || return 1
-  chmod a+rx "$DIR/web" || return 1
-  rm -rf "$DIR/web.new"
+  rm -rf "$DIR/web.new" "$DIR/web.older"
   log "Web-App ersetzt (vorher: $DIR/web.old)"
 }
 
