@@ -52,6 +52,8 @@ Der Test verlangt Ergebnis, Zahl der Schritte und null Fehler. Eine Zeitschwelle
 | Auftrag ohne Modell, 1280 × 820 | 6 | ausstehend | ausstehend | ausstehend | ausstehend |
 <!-- /Messwerte -->
 
+Offene Werte kommen aus dem [Messlauf vom 02.01.2027](https://github.com/elija-7580/Based/actions/runs/53317189179) am Stand `e5bd3a5ea`. Solange dort kein Ergebnis steht, ist nichts gemessen.
+
 Beim letzten Weg ist „kein Ergebnis des Agenten“ das erwartete Ende. Er zählt nicht als Erfolg, die lokale Aufgabe bleibt.
 
 ## Ablauf der Messung mit Menschen
