@@ -36,6 +36,8 @@ export function serverURL(input) {
 
 /** Adresse ohne Protokoll, für Meldungen. */
 export const hostOf = (server) => server.replace(/^https?:\/\//, "");
+/** Für welchen Server ein wartender Clip war; die Angabe kann fehlen. */
+export const meantFor = (server) => (server ? `This clip was meant for ${hostOf(server)}` : "It isn’t known which server this clip was meant for");
 
 /** Das MCP-Token aus dem Feld; auch aus der ganzen Einrichtung, die Based kopiert. */
 export function mcpToken(input) {

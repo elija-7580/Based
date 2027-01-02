@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { allowedTargets, client, COMMANDS, hostOf, MAX_MARKDOWN, parseTargets, serverURL, tokenFor } from "./api.js";
+import { allowedTargets, client, COMMANDS, hostOf, MAX_MARKDOWN, meantFor, parseTargets, serverURL, tokenFor } from "./api.js";
 
 const ext = globalThis.browser ?? globalThis.chrome;
 // `session` liegt nur im Arbeitsspeicher: ein Token, das noch nicht gilt, kommt nie auf die Platte.
@@ -70,12 +70,15 @@ async function loadTargets(keep) {
   allowSave();
   if (kind === "inbox") return;
   const query = $("find").value.trim();
+  // Kennungen gelten nur auf ihrem Server: kommt die Antwort erst nach einem Wechsel, zählt sie nicht mehr.
+  const { server, token } = settings;
+  const current = () => settings.server === server && settings.token === token;
   try {
-    const { call } = client(settings);
+    const { call } = client({ server, token });
     const text = kind === "database" ? await call("list_databases", { limit: 200 })
       : query ? await call("search", { query, kind: "page", limit: 30 })
       : await call("list_pages", { limit: 100 });
-    if ($("kind").value !== kind || $("find").value.trim() !== query) return;
+    if (!current() || $("kind").value !== kind || $("find").value.trim() !== query) return;
     const found = parseTargets(text);
     const all = keep && !query && !found.some((t) => t.id === keep.id) ? [keep, ...found] : found;
     $("target").replaceChildren(...all.map((t) => option(t.id, t.name)));
@@ -85,7 +88,7 @@ async function loadTargets(keep) {
     if (pageError) say(pageError, true);
     else if (!done) say(all.length ? "" : query ? "No page found." : `No ${kind} in Based yet.`);
   } catch (e) {
-    if ($("kind").value === kind) say(e.message, true);
+    if (current() && $("kind").value === kind) say(e.message, true);
   }
 }
 
@@ -99,7 +102,8 @@ async function showUnsent() {
     why.className = "hint";
     const elsewhere = entry.server !== settings.server, canInbox = settings.allowed?.includes("inbox");
     why.textContent = !elsewhere ? entry.error ?? "Saving was interrupted."
-      : `This clip was meant for ${hostOf(entry.server)}. ` + (canInbox && settings.server ? `“Save to Inbox” sends it to ${hostOf(settings.server)} instead.` : "Connect to that server again to save it.");
+      : `${meantFor(entry.server)}. ` + (canInbox && settings.server ? `“Save to Inbox” sends it to ${hostOf(settings.server)}${entry.server ? " instead" : ""}.`
+        : entry.server ? "Connect to that server again to save it." : "Connect with a token that may use the Inbox to save it.");
     actions.className = "actions";
     const button = (text, style, message) => {
       const b = document.createElement("button");
@@ -129,6 +133,11 @@ async function showUnsent() {
 
 const originOf = (server) => { const url = new URL(server); return `${url.protocol}//${url.hostname}/*`; };
 
+/** Was nicht verbunden ist, behält keinen Zugriff; der Host der bestehenden Verbindung schon. */
+async function giveBackAccess(server) {
+  if (!settings.server || originOf(server) !== originOf(settings.server)) await ext.permissions.remove({ origins: [originOf(server)] }).catch(() => false);
+}
+
 /** Prüft Adresse und Token am Server und merkt sich beides erst, wenn es passt. */
 async function connect({ server, token }) {
   say("Connecting…");
@@ -141,7 +150,7 @@ async function connect({ server, token }) {
   settings = next;
   await session.remove("draft");
   // Der alte Server braucht keinen Zugriff mehr.
-  if (before && originOf(before) !== originOf(server)) await ext.permissions.remove({ origins: [originOf(before)] }).catch(() => false);
+  if (before) await giveBackAccess(before);
   $("token").value = "";
   await Promise.all([openClip(), showUnsent()]);
   if (!$("status").classList.contains("failed")) say("Connected.");
@@ -169,8 +178,7 @@ $("connect").addEventListener("submit", async (event) => {
     await connect({ server, token });
   } catch (e) {
     await session.remove("draft");
-    // Was nicht verbunden ist, behält keinen Zugriff.
-    if (server && (!settings.server || originOf(server) !== originOf(settings.server))) await ext.permissions.remove({ origins: [originOf(server)] }).catch(() => false);
+    if (server) await giveBackAccess(server);
     say(e.message, true);
   }
   $("connect-save").disabled = false;
@@ -229,7 +237,11 @@ if (draft && !draftAllowed) await session.remove("draft");
 if (draftAllowed) {
   show(false);
   $("server").value = draft.server;
-  try { await connect(draft); } catch (e) { await session.remove("draft"); say(e.message, true); }
+  try { await connect(draft); } catch (e) {
+    await session.remove("draft");
+    await giveBackAccess(draft.server);
+    say(e.message, true);
+  }
 } else if (settings.server && settings.token) {
   await openClip();
   if (!$("save").disabled) $("save").focus();

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Speichern läuft hier und nicht im Popup: ein geschlossenes Popup bräche einen halben Clip ab.
-import { client, hostOf, MAX_MARKDOWN, saveClip } from "./api.js";
+import { client, hostOf, MAX_MARKDOWN, meantFor, saveClip } from "./api.js";
 import { extractPage } from "./extract.js";
 import { dropClip, keepClip, readClip, unsentClips } from "./unsent.js";
 
@@ -38,7 +38,7 @@ async function send(entry) {
     const { server, token } = await local.get(["server", "token"]);
     if (!server || !token) throw new Error("Connect Based first. Click the toolbar button.");
     // Jeder Clip gehört zu dem Server, für den er gesichert wurde. Zu einem anderen schickt ihn nur `retry` nach einer Wahl im Popup.
-    if (entry.server !== server) throw new Error(`This clip was meant for ${hostOf(entry.server)}, and you are now connected to ${hostOf(server)}.`);
+    if (entry.server !== server) throw new Error(`${meantFor(entry.server)}, and you are now connected to ${hostOf(server)}.`);
     const result = await saveClip(client({ server, token }).call, entry.clip, entry.target, {
       captureID: entry.id, created: entry.created, onCreated: (id) => keepClip(local, { ...entry, created: id }),
     });

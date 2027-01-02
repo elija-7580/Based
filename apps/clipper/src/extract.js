@@ -20,29 +20,43 @@ export function extractPage({ kind, limit = Infinity } = {}) {
   // Unsichtbares gehört nicht in den Clip: niemand hat es gelesen, und Agenten läsen es in Based mit.
   // `aria-hidden` zählt nicht dazu, das ist zu sehen und wird nur nicht vorgelesen.
   // Abgelöste Kopien (eine Auswahl) sind schon gefiltert und haben keine berechneten Stile.
+  // Im Zweifel bleibt Text stehen: Sichtbares zu verlieren ist schlimmer, als Verstecktes mitzunehmen. Keine Regel fragt,
+  // wo etwas gerade auf dem Bildschirm steht, sonst hinge der Clip davon ab, wohin gerollt ist.
+  const FAR_OFF = -4000;
   const visibleStyle = (n) => getComputedStyle(n).visibility === "visible";
+  const placed = (style) => ["absolute", "fixed"].includes(style.position);
   const clippedAway = (n, style) => {
     if (["contents", "inline"].includes(style.display)) return false;
-    if (style.overflowX !== "visible" && n.offsetWidth <= 1) return true;
-    if (style.overflowY !== "visible" && n.offsetHeight <= 1) return true;
     if (/^inset\((?:[5-9]\d|100)(?:\.\d+)?%\)$|^circle\(0/.test(style.clipPath)) return true;
     const [top, right, bottom, left] = (/^rect\((.*)\)$/.exec(style.clip)?.[1] ?? "").split(/,\s*|\s+/).map(parseFloat);
-    return ["absolute", "fixed"].includes(style.position) && (right - left <= 1 || bottom - top <= 1);
+    if (placed(style) && (right - left <= 1 || bottom - top <= 1)) return true;
+    const flat = (style.overflowX !== "visible" && n.offsetWidth <= 1) || (style.overflowY !== "visible" && n.offsetHeight <= 1);
+    // Ein Kasten schneidet nicht ab, was sich an einem Element außerhalb von ihm ausrichtet.
+    return flat && !Array.from(n.querySelectorAll("*")).some((c) => placed(getComputedStyle(c)) && !n.contains(c.offsetParent));
   };
+  const rightToLeft = (n) => { for (let e = n; e; e = e.parentElement) if (getComputedStyle(e).direction === "rtl") return true; return false; };
+  /**
+   * Mit `left: -9999px` und Ähnlichem aus der Seite geschoben, samt allem Inhalt. Eine Scroll-Sperre schiebt die Seite auch
+   * weit nach oben, aber nie um mehr als ihre eigene Höhe. Von rechts nach links liegt links der Seite Erreichbares.
+   */
+  const pushedOff = (n, style) => placed(style) && (parseFloat(style.top) + Math.max(n.offsetHeight, n.scrollHeight) < FAR_OFF
+    || (parseFloat(style.left) + Math.max(n.offsetWidth, n.scrollWidth) < FAR_OFF && !rightToLeft(n)));
   /** Mit allem darin unsichtbar. */
   const invisible = (n) => {
     if (!n.isConnected) return false;
     const fold = n.parentElement;
     if (fold?.localName === "details" && !fold.open && n !== fold.querySelector(":scope > summary")) return true;
     const style = getComputedStyle(n);
-    if (style.display === "none" || style.opacity === "0" || style.contentVisibility === "hidden") return true;
+    if (style.display === "none" || style.contentVisibility === "hidden") return true;
+    // Was eine Seite erst beim Rollen einblendet, hat einen Übergang oder eine Animation und gehört zum Text.
+    const fades = style.animationName !== "none" || style.transitionDuration.split(",").some((d) => parseFloat(d) > 0);
+    if (style.opacity === "0" && style.display !== "contents" && !fades) return true;
     // In einem unsichtbaren Element kann ein sichtbares stehen.
     if (style.visibility !== "visible" && !Array.from(n.querySelectorAll("*")).some(visibleStyle)) return true;
-    return clippedAway(n, style);
+    return clippedAway(n, style) || pushedOff(n, style);
   };
   const skipped = (n) => n.matches(SKIP) || invisible(n);
-  const leftToRight = [document.documentElement, document.body].every((n) => getComputedStyle(n).direction !== "rtl");
-  /** Text, der Fläche hat und sich in der Seite erreichen lässt. */
+  /** Text, der eine Fläche hat und nicht mit `text-indent` aus seinem eigenen Block geschoben ist. */
   const shown = (text) => {
     const parent = text.parentElement;
     if (!text.isConnected || !text.nodeValue.trim()) return true;
@@ -51,10 +65,11 @@ export function extractPage({ kind, limit = Infinity } = {}) {
     range.selectNodeContents(text);
     const boxes = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
     if (!boxes.length) return false;
-    // Links und oberhalb der Seite kommt niemand hin, es sei denn, ein Bereich darin ist nur weitergerollt.
-    if (boxes.some((r) => (!leftToRight || r.right + scrollX > 0) && r.bottom + scrollY > 0)) return true;
-    for (let n = parent; n && n !== document.body; n = n.parentElement) if (n.scrollLeft !== 0 || n.scrollTop > 0) return true;
-    return false;
+    if (!(parseFloat(getComputedStyle(parent).textIndent) < FAR_OFF)) return true;
+    let own = parent;
+    while (own.parentElement && getComputedStyle(own).display === "inline") own = own.parentElement;
+    const { left } = own.getBoundingClientRect();
+    return boxes.some((r) => r.right > left);
   };
 
   const address = (value) => {
