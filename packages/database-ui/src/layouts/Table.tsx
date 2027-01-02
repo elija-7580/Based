@@ -27,6 +27,7 @@ import { circleOfOption, Icon, isDoneOption, MenuItem, Popover, type Anchor } fr
 import { useColumnDrag, type ColumnDrag } from "./columnDrag.js";
 import { spotsBetween, type RowSpot } from "./rowPick.js";
 import { useItemKeys } from "./itemKeys.js";
+import { useGlide } from "./glide.js";
 import { RowTools } from "./RowTools.js";
 import { GestureNote, GroupHeader, groupProperty, type NoteAction, NoRows, RowMenu, StatusMenu, useAddRow } from "./shared.js";
 
@@ -474,6 +475,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     return indices;
   }, [appending]);
   const getItemKey = useItemKeys(items);
+  const glide = useGlide(getItemKey);
   const virtualizer = useVirtualizer({
     rangeExtractor,
     count: items.length,
@@ -1187,7 +1189,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       <div className="dbui-scroll" ref={scrollRef} data-testid="table-scroll" data-more-right={inline && edges.right ? "" : undefined} data-freeze={freeze ? "" : undefined}>
       <BasedTableGrid className="dbui-table" tree={tree} aria-label={view.name} aria-rowcount={result.rows.length + 1} aria-colcount={props.length}
         aria-activedescendant={active && !editing ? activeCellID(active.rowID, active.col) : undefined}
-        data-editing={editing ? "" : undefined} data-row-entry-start={startEntry ? "" : undefined}
+        data-glide={glide} data-editing={editing ? "" : undefined} data-row-entry-start={startEntry ? "" : undefined}
         tabIndex={0} ref={gridRef} onKeyDownCapture={wake} onPointerDownCapture={wake} onKeyDown={onKeyDown} onPointerDown={onGridPointerDown} onPointerMove={onHotMove} onPointerOver={onHotMove} onClickCapture={onHotMove} onPointerLeave={(e) => { if (e.pointerType !== "touch") setHot(null); }} data-range={rect ? "" : undefined} onFocus={(e) => {
           if (e.target !== e.currentTarget || focusByPointer.current || editing || appending) return;
           setActive((a) => a ?? firstCell());

@@ -2,7 +2,7 @@
 // scrollbar; Karten per Drag & Drop in andere Spalten bzw. an andere Stellen (moveRowToGroup, ein Undo-Schritt).
 // Swimlanes (11.12.2026, Tasks wie Macro): mit `swimlanePropertyID` steht das Board in Bahnen übereinander, je
 // Wert dieser Property eine; eine Karte in eine andere Zelle ziehen setzt Spalte und Bahn zugleich (moveRowToCell).
-import { createContext, memo, useCallback, useContext, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { groupSettable, moveRowToCell, moveRowToGroup, rowsOf, setGroupHidden, type Block, type DatabaseView, type PropertySchema, type QueryResult, type RowGroup } from "@based/core";
 import { CellEditor } from "../cells/CellEditor.js";
@@ -13,6 +13,7 @@ import { CardBody, cardProperties, EmptyState, GestureNote, type NoteAction, gro
 import { checkable, hasAppRows, isAppProperty } from "../logic/appRows.js";
 import { completedNote, completeRows, DeletedBar, SelectionBar } from "./Table.js";
 import { drawnSpots, useRowPick, type RowSpot } from "./rowPick.js";
+import { sameOrder, useGlide } from "./glide.js";
 import { undoThis, type Deleted } from "../logic/undoNote.js";
 import { boardLanes, laneProperty, type BoardLane } from "../logic/lanes.js";
 import { useScrollEdges } from "../scrollEdges.js";
@@ -89,6 +90,7 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, onSorted, lane, t
   const hiddenCards = group.rows.length - rows.length;
   // Feste Funktion je Kartenliste: mit einer neuen je Rendern legt der Virtualisierer die Maße aller Karten neu an.
   const getItemKey = useCallback((i: number) => rows[i]?.id ?? i, [rows]);
+  const glide = useGlide(rows, sameOrder);
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
@@ -104,6 +106,14 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, onSorted, lane, t
   }, onEditTitle);
   const addNamed = (e: MouseEvent) => name(e, addRow(group.id));
   const sorted = (view.sorts?.length ?? 0) > 0;
+  // Abgebrochen (Esc, außerhalb losgelassen) endet das Ziehen an der Karte, oft in einer anderen Spalte als der markierten.
+  const marked = over !== null;
+  useEffect(() => {
+    if (!marked) return;
+    const clear = () => setDrop(null);
+    document.addEventListener("dragend", clear);
+    return () => document.removeEventListener("dragend", clear);
+  }, [marked]);
   const isOption = ["select", "status", "multiSelect"].includes(gp.type) && group.id !== "";
 
   const target = (e: DragEvent<HTMLElement>): { before: string | null } => {
@@ -161,7 +171,7 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, onSorted, lane, t
             ))}
           </div>
         ) : (
-        <div className="dbui-board-inner" style={{ height: virtualizer.getTotalSize() }}>
+        <div className="dbui-board-inner" data-glide={glide} style={{ height: virtualizer.getTotalSize() }}>
           {virtualizer.getVirtualItems().map((vi) => {
             const row = rows[vi.index]!;
             return (
