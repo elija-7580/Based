@@ -1025,6 +1025,8 @@ Die Leiste verteilt ihre Orte gleichmäßig. Search öffnet dieselbe Suche wie �
 
 Quick Find lernt wie Alfred (28. 12. 2026): Was man zu einer Eingabe öffnet, steht beim nächsten Mal zu derselben Eingabe oben, vier Wochen lang und nur auf diesem Gerät (`shell/searchHabits.ts`). Oft Geöffnetes rückt vor, aber nie vor einen genau so heißenden Titel. Befehle, die Agenten beauftragen, lernt es nicht. Anfangsbuchstaben finden Titel („bkf“) und werden markiert. Zwischen zwei Buchstaben wird die Liste nie leer: Das Vorige bleibt höchstens 200 ms ganz stehen, danach nur, was noch passt. Enter wartet auf die Treffer der Eingabe.
 
+Mit „Fast start“ kommen Titel vor dem Seitentext (2. 1. 2027): Dauert der Text länger als 200 ms, steht in der Kopfzeile „Best matches · Searching page text…“, kein weiteres Zeichen und keine Bewegung. Solange er fehlt, sagt Quick Find nie „No results“ und bietet keinen Auftrag an den Agenten an. Die gewählte Zeile bleibt gewählt, wenn die übrigen Treffer dazukommen.
+
 Quick Find verwendet auf dem Telefon einen `BasedIconButton` „Close search“ neben dem Suchfeld. Die Tastenerklärungen gehören zur Desktopansicht. Esc und der Tipp auf den Hintergrund bleiben verfügbar. Die Fläche zum Schließen verwendet dasselbe Mindestmaß wie die Navigation.
 
 ### 17.12. · Aufnahme und Ablage (J3, O03)
