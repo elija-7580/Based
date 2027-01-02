@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { createContext, useContext, useRef, useState } from "react";
+import { createContext, useContext, useId, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { BasedButton, BasedCheck, BasedField, BasedPicker } from "@based/ui/astryx";
 import { pastedSecret } from "@based/brain/secrets";
 import { copyText } from "../shell/copyText.js";
+import { useRowMove } from "../shell/rowMove.js";
 import { fieldError, sortedRows, type Field, type parseAnswerBlock } from "./answerBlockFormat.js";
 import "./answer-block.css";
 
@@ -21,11 +23,20 @@ function Reply({ title, fields, target }: {
   const [checked, setChecked] = useState(false);
   const [status, setStatus] = useState<"idle" | "busy" | "failed" | "copied" | "sent">("idle");
   const pending = useRef(false);
+  const id = useId();
+  const questions = useRef<(HTMLDivElement | null)[]>([]);
+  const note = useRef<HTMLSpanElement>(null);
+  const focusInside = useRef(false);
   const errors = fields.map((field, i) => fieldError(field, values[i]!));
   const text = [title, ...fields.map((field, i) => field.label + ": " + values[i]!.join(", ").trim())].join("\n") + (target?.suffix ?? "");
   const secret = target && pastedSecret(text);
   const busy = status === "busy";
-  if (target?.answered || status === "sent") return <span role="status">Answered</span>;
+  const answered = !!target?.answered || status === "sent";
+  // The form leaves with its focused button. "Answered" takes the focus, unless the reader has already moved on.
+  useLayoutEffect(() => {
+    if (!answered || document.activeElement !== document.body) return;
+    if (focusInside.current || status === "sent") note.current?.focus({ preventScroll: true });
+  }, [answered, status]);
   function change(index: number, next: string[]) {
     setStatus("idle");
     const updated = values.map((v, i) => i === index ? next : v);
@@ -33,8 +44,14 @@ function Reply({ title, fields, target }: {
     target?.remember?.(pastedSecret(updated.flat().join("\n")) ? undefined : updated);
   }
   async function submit() {
-    setChecked(true);
-    if (pending.current || secret || errors.some(Boolean)) return;
+    if (pending.current || secret) return;
+    const wrong = errors.findIndex(Boolean);
+    if (wrong >= 0) {
+      // The message has to stand at the field before the focus arrives there, so both are read together.
+      flushSync(() => setChecked(true));
+      questions.current[wrong]?.querySelector<HTMLElement>("input, button")?.focus();
+      return;
+    }
     pending.current = true;
     setStatus("busy");
     try {
@@ -45,40 +62,50 @@ function Reply({ title, fields, target }: {
     finally { pending.current = false; }
   }
   return <>
-    {fields.map(({ kind, label, options }, i) => {
-      const selected = values[i]!, value = selected[0] ?? "";
-      const error = checked && errors[i];
-      return <div key={label} role="group" aria-label={label}>
-        {kind === "single" ? <BasedPicker label={label} disabled={busy} value={value} defaultValue="" emptyLabel={label}
-          options={options.map(id => ({ id, label: id }))} onChange={v => change(i, [v])} />
-          : kind === "multiple" ? <><strong>{label}</strong>{options.map(option => <BasedCheck key={option} label={option}
-            disabled={busy} checked={selected.includes(option)} onChange={on => change(i, on ? [...selected, option] : selected.filter(v => v !== option))} />)}</>
-          : <BasedField label={label} value={value} required disabled={busy} autoComplete="off"
-            {...(kind === "date" ? { hint: "YYYY-MM-DD" } : kind === "number" ? { inputMode: "decimal" } : {})}
-            onChange={v => change(i, [v])} />}
-        {error && <span role="alert">{error}</span>}
-      </div>;
-    })}
-    {target && <strong>Reply to {target.conversation}</strong>}
-    {secret && <span role="alert">Remove the key before sending.</span>}
-    {!secret && !errors.some(Boolean) && <div className="answer-block-preview">{text}</div>}
-    <BasedButton label={target ? "Send reply" : "Copy reply"} busy={busy} disabled={!!secret} onClick={() => void submit()} />
-    {status === "copied" && <span role="status">Copied. Paste into your chat to send.</span>}
-    {status === "failed" && <span role="alert">{target ? "Couldn’t send." : "Couldn’t copy."} Your answers are still here.</span>}
+    {!answered && <div className="answer-block-form" onFocus={() => { focusInside.current = true; }} onBlur={() => { focusInside.current = false; }}>
+      {fields.map(({ kind, label, options }, i) => {
+        const selected = values[i]!, value = selected[0] ?? "";
+        const error = checked ? errors[i] : undefined;
+        // A text field shows and announces its own error; a choice has none, so the message belongs to the group.
+        const groupError = kind === "single" || kind === "multiple" ? error : undefined;
+        return <div key={label} role="group" aria-label={label} ref={(el) => { questions.current[i] = el; }}
+          {...(groupError ? { "aria-describedby": `${id}-${i}` } : {})}>
+          {kind === "single" ? <BasedPicker label={label} disabled={busy} value={value} defaultValue="" emptyLabel={label}
+            options={options.map(id => ({ id, label: id }))} onChange={v => change(i, [v])} />
+            : kind === "multiple" ? <><strong>{label}</strong>{options.map(option => <BasedCheck key={option} label={option}
+              disabled={busy} checked={selected.includes(option)} onChange={on => change(i, on ? [...selected, option] : selected.filter(v => v !== option))} />)}</>
+            : <BasedField label={label} value={value} required disabled={busy} autoComplete="off" {...(error ? { error } : {})}
+              {...(kind === "date" ? { hint: "YYYY-MM-DD" } : kind === "number" ? { inputMode: "decimal" } : {})}
+              onChange={v => change(i, [v])} />}
+          {groupError && <span id={`${id}-${i}`} role="alert">{groupError}</span>}
+        </div>;
+      })}
+      {target && <strong>Reply to {target.conversation}</strong>}
+      {secret && <span role="alert">Remove the key before sending.</span>}
+      {!secret && !errors.some(Boolean) && <div className="answer-block-preview">{text}</div>}
+      <BasedButton label={target ? "Send reply" : "Copy reply"} busy={busy} disabled={!!secret} onClick={() => void submit()} />
+      {status === "failed" && <span role="alert">{target ? "Couldn’t send." : "Couldn’t copy."} Your answers are still here.</span>}
+    </div>}
+    {/* Always in the page: a live region that arrives together with its text is often not read out. */}
+    <span ref={note} role="status" {...(answered ? { tabIndex: -1 } : {})}>
+      {answered ? "Answered" : status === "copied" ? "Copied. Paste into your chat to send." : ""}
+    </span>
   </>;
 }
 
 function Comparison({ title, columns, rows }: { title: string; columns: string[]; rows: string[][] }) {
   const [sort, setSort] = useState({ column: -1, descending: false });
+  const { rows: body, beforeMove } = useRowMove<HTMLTableSectionElement>();
   const ordered = sort.column < 0 ? rows.map((cells, index) => ({ cells, index })) : sortedRows(rows, sort.column, sort.descending);
   return <div className="answer-block-scroll"><table aria-label={title}>
     <thead><tr>{columns.map((label, column) => <th key={label} scope="col"
       aria-sort={sort.column !== column ? "none" : sort.descending ? "descending" : "ascending"}>
-      <BasedButton variant="ghost" ariaLabel={"Sort by " + label}
-        label={label + (sort.column !== column ? "" : sort.descending ? " ↓" : " ↑")}
-        onClick={() => setSort({ column, descending: sort.column === column && !sort.descending })} />
+      <BasedButton variant="ghost" ariaLabel={"Sort by " + label} label={label}
+        onClick={() => { beforeMove(); setSort({ column, descending: sort.column === column && !sort.descending }); }} />
+      {/* Keeps its room while hidden, so no column moves sideways when the sorting changes. */}
+      <span aria-hidden="true" className="answer-block-sort">{sort.column === column && sort.descending ? "↓" : "↑"}</span>
     </th>)}</tr></thead>
-    <tbody>{ordered.map(({ cells, index }) => <tr key={index}>{cells.map((cell, i) => <td key={i}>{cell}</td>)}</tr>)}</tbody>
+    <tbody ref={body}>{ordered.map(({ cells, index }) => <tr key={index}>{cells.map((cell, i) => <td key={i}>{cell}</td>)}</tr>)}</tbody>
   </table></div>;
 }
 

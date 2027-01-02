@@ -134,3 +134,59 @@ it("does not reuse values or sort columns when another block replaces a copy-onl
     expect(ui.host.querySelector('[aria-sort="ascending"]')).toBeNull();
   } finally { ui.unmount(); }
 });
+
+it("leads to the first wrong answer and ties each message to its question", () => {
+  const ui = mount(<AnswerReply.Provider value={() => ({ key: "errors", conversation: "Example", answered: false, send: vi.fn() })}>
+    {markdown("Form | Plan\nSource | Tasks\ntext | Project\nnumber | Hours\nsingle | Priority | Low | High")}
+  </AnswerReply.Provider>);
+  try {
+    ui.type("Project", "North");
+    ui.press("Send reply");
+    const hours = ui.field("Hours")!;
+    expect(document.activeElement).toBe(hours);
+    expect(hours.getAttribute("aria-invalid")).toBe("true");
+    expect(ui.field("Project")!.getAttribute("aria-invalid")).not.toBe("true");
+    const priority = ui.host.querySelector('[role="group"][aria-label="Priority"]')!;
+    expect(document.getElementById(priority.getAttribute("aria-describedby")!)?.textContent).toBe("A response is required.");
+    ui.type("Hours", "2");
+    ui.press("Send reply");
+    expect(document.activeElement).toBe(ui.button("Priority"));
+  } finally { ui.unmount(); }
+});
+
+it("hands the focus to the confirmation, but never takes it from where the reader went", async () => {
+  const view = (key: string, answered: boolean) => <><input aria-label="Composer" />
+    <AnswerReply.Provider value={() => ({ key, conversation: "Example", answered, send: async () => true })}>
+      {markdown("Form | Plan\nSource | Tasks\ntext | Project")}
+    </AnswerReply.Provider></>;
+  const ui = mount(view("one", false));
+  const note = () => ui.host.querySelector<HTMLElement>('.answer-block > [role="status"]')!;
+  const send = () => { ui.type("Project", "North"); ui.button("Send reply")!.focus(); ui.press("Send reply"); };
+  try {
+    const region = note();
+    expect(region.textContent).toBe("");
+    send();
+    await settle();
+    expect(note()).toBe(region);
+    expect(region.textContent).toBe("Answered");
+    expect(document.activeElement).toBe(region);
+
+    ui.render(view("two", false));
+    send();
+    const composer = ui.host.querySelector<HTMLInputElement>('[aria-label="Composer"]')!;
+    composer.focus();
+    await settle();
+    expect(note().textContent).toBe("Answered");
+    expect(document.activeElement).toBe(composer);
+
+    // Answered on another device while this form holds the focus, then reopened without it.
+    ui.render(view("three", false));
+    ui.field("Project")!.focus();
+    ui.render(view("three", true));
+    expect(document.activeElement).toBe(note());
+    (document.activeElement as HTMLElement).blur();
+    ui.render(view("four", true));
+    expect(note().textContent).toBe("Answered");
+    expect(document.activeElement).toBe(document.body);
+  } finally { ui.unmount(); }
+});
