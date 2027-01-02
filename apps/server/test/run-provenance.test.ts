@@ -6,6 +6,7 @@
 import { addTaskComment, AgentStore, MAIN_AGENT_ID, PLAN_TYPE, saveWorkflow, TASK_TYPE, updateRecord, type AgentPlanData, type TaskData } from "@based/brain";
 import { agentPerson, pv, setValue, type Block } from "@based/core";
 import { expect, it, vi } from "vitest";
+import { APP_TOO_OLD } from "../src/scheduler.js";
 import { auth, post, startApp } from "./helpers.js";
 import { access, apps, assigned, device, HOUR, join, RUN, say, setup, sharer, tasks, type Headers } from "./run-helpers.js";
 
@@ -221,7 +222,7 @@ it("gives the owner's app such a run only if it leaves personal connections out"
   await author.send(admin.headers);
   const run = server.createRun({ ...RUN, planID: plan }).id, own = server.createRun(RUN).id;
   const claim = async (id: string, more: object = {}) => (await post(app.url + "/agents/v1/runs/claim", { run: id, attempt: "0.0", owner: "app", ...more })).body;
-  expect(await claim(run)).toEqual({ granted: false });
-  expect(await claim(run, { limits: true })).toEqual({ granted: true, personal: false });
-  expect(await claim(own, { limits: true })).toEqual({ granted: true });
+  expect(await claim(run)).toEqual({ granted: false, reason: APP_TOO_OLD });
+  expect(await claim(run, { limits: true })).toEqual({ granted: true, personal: false, reads: true });
+  expect(await claim(own, { limits: true })).toEqual({ granted: true, reads: true });
 });

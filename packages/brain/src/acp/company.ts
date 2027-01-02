@@ -40,7 +40,7 @@ const claudeRule = (r: PermissionRule) => (r.pattern === undefined ? r.tool : `$
  */
 export function containedRefusal(agent: AgentDefinition): string | undefined {
   return agent.id === "claude" ? undefined
-    : `${agent.name} can't run work another account took part in, because Based can't switch off its access to this computer. Use the Claude plan or an API key for it.`;
+    : `Not started. Someone else with access to this workspace started this task or wrote part of it, and ${agent.name} can't be kept away from the files on your server. Choose your Claude plan or a model with an API key for it, or ask in a new chat in your own words.`;
 }
 
 /** Falls die CLI eines dieser Werkzeuge trotzdem anfragt: ablehnen, auch wenn jemand zustimmen würde. */
@@ -76,6 +76,12 @@ export function companySessionMeta(agentID: string): Record<string, JSONValue> |
     ...(companyGroup("connections") ? { strictMcpConfig: true } : {}),
     settings: { permissions: { deny, ask, defaultMode: "default", disableBypassPermissionsMode: "disable", disableAutoMode: "disable" } },
   } } };
+}
+
+/** Wie `companySessionMeta`, dazu ohne die Verbindungen, die der Besitzer in der CLI selbst eingerichtet hat. Nur Claude Code lässt sie sich so nehmen. */
+export function impersonalSessionMeta(agentID: string): Record<string, JSONValue> | undefined {
+  const company = companySessionMeta(agentID) as { claudeCode: { options: Record<string, JSONValue> } } | undefined;
+  return agentID === "claude" ? { claudeCode: { options: { ...company?.claudeCode.options, strictMcpConfig: true } } } : company;
 }
 
 /** Codex: Sandbox nur lesend, Rückfragen an den Menschen statt an ein Prüfer-Modell. Andere Agenten unverändert. */

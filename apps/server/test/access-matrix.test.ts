@@ -237,6 +237,7 @@ it("lets an admin manage the workspace but not the owner's own connections", asy
       "POST /agents/v1/capture-triage",
       "POST /agents/v1/redaction",
       "POST /agents/v1/runs/claim",
+      "POST /agents/v1/runs/reads",
       "POST /backups",
       "POST /backups/:name/restore",
       "POST /devices",

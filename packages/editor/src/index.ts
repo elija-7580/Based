@@ -3,7 +3,7 @@
 export { BlockEditor, openButtonSetup, blockTypeLabel, dropTarget, sectionColor, uploadedProps } from "./blocks/BlockEditor.js";
 export { EditorController } from "./blocks/controller.js";
 export { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./blocks/slash.js";
-export { findMentions, placeMention, type MentionItem } from "./blocks/mentions.js";
+export { findMentions, placeMention, type MentionItem, type MentionResult } from "./blocks/mentions.js";
 export { peerCarets, useLiveText, type PeerCaret } from "./blocks/realtime.js";
 export { placeThreads, type AnchoredThread, type TextAnchor } from "./blocks/comments.js";
 export type { PickedText } from "./blocks/picked.js";
@@ -44,6 +44,11 @@ export { BoardSession } from "./whiteboard/session.js";
 // Für die Hülle, die das Board selbst zeichnet (apps/web/src/mobile/NativeBoard.tsx).
 export { FILL_COLORS, isEditTool, PEN_COLORS, PEN_WIDTHS, HIGHLIGHT_WIDTHS, SNAP_HOLD_MS, STROKE_COLORS } from "./whiteboard/controller.js";
 export type { BoardEdit, ColorRow } from "./whiteboard/controller.js";
+export { HANDWRITING_PROMPT, HANDWRITING_SYSTEM, parseReading, serverSays, type HandwritingReader, type HandwritingReadiness, type InkPicture } from "./handwriting/reader.js";
+export { renderInkPicture } from "./handwriting/picture.js";
+export type { PenBatch, PenInkSession, PenInkStore, PenWritingHost } from "./handwriting/penWriting.js";
+export { InkReading, type ReadingState } from "./handwriting/reading.js";
+export { boardSelectionActions, type BoardAsk, type BoardSelectionAction, type StepBoardPage } from "./whiteboard/LassoMenu.js";
 export { boardInks, connectorOps, farOf, namedTheme, PDF_SOURCE, shapeOps, shellFonts, type BoardFar, type BoardOp, type BoardWords } from "./whiteboard/ops.js";
 export { readBoardTheme, type BoardTheme } from "./whiteboard/render.js";
 export { boardTaskAt, boardTextHeight } from "./whiteboard/markdown.js";

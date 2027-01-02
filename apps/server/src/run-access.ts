@@ -5,7 +5,7 @@ import type { SqlDatabase, SqlitePersistence } from "@based/sync";
 import type { AuditActor } from "./audit.js";
 import { isWork, schemaTexts, WorkOrigins, workflowTexts } from "./work-origin.js";
 import { formulaTexts, isRow, pieceTexts } from "./work-text.js";
-import { storedBrief, UNKNOWN, type Brief, type Origin, type TextOrigins, combineToolHosts, dataOf, RUN_TYPE, SCHEDULE_TYPE, TASK_TYPE, taskRowFacts, type RunData, type ScheduleData, type ToolHost, COMPANY_POLICY_ID, MAIN_AGENT_ID, type AgentData, type AgentRunner, type AgentStore } from "@based/brain";
+import { storedBrief, UNKNOWN, type Brief, type Origin, type TextOrigins, combineToolHosts, dataOf, RUN_TYPE, SCHEDULE_TYPE, TASK_TYPE, taskRowFacts, type RunData, type ScheduleData, type ToolHost, COMPANY_POLICY_ID, githubIssueRowID, listRecords, MAIN_AGENT_ID, type AgentData, type TaskData, type AgentRunner, type AgentStore } from "@based/brain";
 import { canonicalEqual, type Block, type Database, type WireRecord, type WorkspaceStore } from "@based/core";
 
 /** What another account may change without having a say in what the run does. Everything else counts. */
@@ -19,6 +19,7 @@ function steers(now: Readonly<Record<string, unknown>>, old: Readonly<Record<str
 
 /** Somebody nobody can name, such as whoever answered a public form. Their text is foreign, but no account withholds a run. */
 export const NOBODY = "unknown";
+const isNobody = (account: string): boolean => account === NOBODY;
 
 /** The account behind a change, or a stable key for somebody without one. The owner and the server have none. */
 export function steeringAccount(actor: AuditActor): string | undefined {
@@ -40,7 +41,8 @@ export class RunAccess {
   private committed: (id: string) => Block | undefined = () => undefined;
   private within: (parents: string[]) => Block[] = () => [];
 
-  constructor(private readonly db: SqlDatabase) {
+  /** `hadOthers`: did anybody but the owner ever have access to this workspace? */
+  constructor(private readonly db: SqlDatabase, private readonly hadOthers: () => boolean = () => false) {
     // Who asked for a run: without an account that may, it never starts.
     db.exec("CREATE TABLE IF NOT EXISTS server_run_access (id TEXT NOT NULL, account TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(id, account))");
     db.exec("CREATE INDEX IF NOT EXISTS server_run_account ON server_run_access(account, revoked)");
@@ -138,12 +140,13 @@ export class RunAccess {
 
   /** Accounts whose text this run works from. */
   private textsFor(run: RunData, batch: readonly Block[]): string[] {
-    if (!this.origins.written) return [];
+    const issue = this.unsignedIssues([run.taskRowID, run.taskID].filter(text));
+    if (!this.origins.written) return issue;
     const row = text(run.taskRowID) ? batch.find(block => block.id === run.taskRowID) ?? this.committed(run.taskRowID) : undefined;
     const db = row && isRow(row) ? this.tracker(row.parent.slice(2)) : undefined;
     const facts = row && db && this.store ? taskRowFacts(this.store, row, db) : [];
     const shown = facts.flatMap(fact => fact.pages);
-    return [...this.origins.sources(...[run.taskRowID, run.taskID, run.planID].filter(text), ...shown), ...(row ? this.inTask(row.id, batch) : []),
+    return [...issue, ...this.origins.sources(...[run.taskRowID, run.taskID, run.planID].filter(text), ...shown), ...(row ? this.inTask(row.id, batch) : []),
       ...(row && db ? this.origins.inTracker(row, db, facts, this.committed(db.blockID), run.assignee) : [])];
   }
 
@@ -152,9 +155,27 @@ export class RunAccess {
     this.addSources(id, this.sourcesOf(brief));
   }
 
+  /**
+   * What a run reads besides its own request never costs it a right: for each piece, must it be left out? The origin of
+   * all others is noted. So a conversation keeps its connections, whatever stands in an overview or an earlier answer.
+   */
+  withhold(id: string, brief: Brief): boolean[] {
+    return brief.pieces.map(piece => {
+      const sources = this.sourcesOf({ pieces: [piece] }), known = this.accounts(id), added = sources.filter(account => !known.includes(account));
+      const costs = added.length > 0 && (!known.length || (known.every(isNobody) && !added.every(isNobody)));
+      if (!costs) this.addSources(id, added);
+      return costs;
+    });
+  }
+
+  /** Is text of an account, a guest or an editing link in these pieces? `except`: who asks. */
+  namesOthers(brief: Brief, except: string | undefined): boolean {
+    return this.sourcesOf(brief).some(account => !isNobody(account) && account !== except);
+  }
+
   /** Accounts whose text is in these pieces, by the records they name and by the words that are really in them. */
   private sourcesOf(brief: Brief): string[] {
-    if (!this.origins.written && !this.anyRunNoted()) return [];
+    if (!this.origins.written && !this.anyRunNoted() && !this.hadOthers()) return [];
     return [...new Set(brief.pieces.flatMap(({ text: piece, from }) => this.pieceSources(piece, from)))];
   }
 
@@ -163,13 +184,24 @@ export class RunAccess {
     const records = idsOf("b"), databases = idsOf("d");
     const words = pieceTexts(piece), formulas = databases.flatMap(id => formulaTexts(this.tracker(id)));
     return [...(from.includes(UNKNOWN) ? this.unnamed() : []),
-      ...this.origins.sources(...records), ...this.origins.standing(records, words), ...this.accountsOf(records),
+      ...this.unsignedIssues(records), ...this.origins.sources(...records), ...this.origins.standing(records, words), ...this.accountsOf(records),
       ...(databases.length ? this.origins.standing(databases, [...words, ...formulas]) : [])];
   }
 
   /** Text that does not say where it is from is foreign, unless nobody but the owner has ever written here. */
   private unnamed(): string[] {
     return this.origins.writers.some(account => account !== NOBODY) ? [NOBODY] : [];
+  }
+
+  /**
+   * Issues from before Based kept their author. They count as foreign once anybody else ever had access here: an account,
+   * a guest or an editing link. Alone, nothing changes for them.
+   */
+  private unsignedIssues(ids: readonly string[]): string[] {
+    if (!ids.length || !this.store || !this.hadOthers()) return [];
+    const asked = new Set(ids);
+    return listRecords<TaskData>(this.store, TASK_TYPE).some(({ id, data: { githubIssue: issue, projectID } }) => issue && issue.author === undefined
+      && (asked.has(id) || (text(projectID) && asked.has(githubIssueRowID(projectID, issue.repo, issue.number))))) ? [NOBODY] : [];
   }
 
   /** What the run itself carries. An older app does not say where it is from. */
@@ -304,9 +336,17 @@ export class RunAccess {
       .map(row => String(row.account));
   }
 
-  /** Personal connections are for the owner's own runs alone; a workspace without other accounts has no others. */
+  /** May it use personal connections, such as mail and calendar? Only the owner's own runs, without a word from anybody else. */
   personal(id: string): boolean {
     return !this.accounts(id).length;
+  }
+
+  /**
+   * May it use the owner's plan, and files and commands in the project? Text from nobody in particular, such as an issue
+   * or an answer to a form, does not take that away; another account, a guest or an editing link does.
+   */
+  computes(id: string): boolean {
+    return this.accounts(id).every(isNobody);
   }
 
   /**
@@ -340,19 +380,21 @@ const NOT_SHARED = "This connection belongs to another account.";
 /** What the engine needs to know about the account behind a run. */
 export interface RunRights {
   personal(runID: string): boolean;
-  /** The tools of this run. Checked again on every call: someone can gain a say while it is running. */
-  limit(runID: string, host: ToolHost): ToolHost;
+  computes(runID: string): boolean;
+  /** The tools of this run, `personal: false` without personal connections in any case. Checked again on every call: someone can gain a say while it is running. */
+  limit(runID: string, host: ToolHost, personal?: boolean): ToolHost;
 }
 
 export function runRights(access: RunAccess, isPersonal: (tool: string) => boolean, as: <T>(runID: string, work: () => Promise<T>) => Promise<T>): RunRights {
   return {
     personal: runID => access.personal(runID),
-    limit(runID, host) {
-      const all = combineToolHosts(host);
-      const blocked = (name: string) => isPersonal(name) && !access.personal(runID);
+    computes: runID => access.computes(runID),
+    limit(runID, host, personal = true) {
+      const all = combineToolHosts(host), own = () => personal && access.personal(runID);
+      const blocked = (name: string) => isPersonal(name) && !own();
       return {
-        get specs() { return access.personal(runID) ? all.specs : all.specs.filter(spec => !isPersonal(spec.name)); },
-        get listed() { return access.personal(runID) ? all.listed : all.listed?.filter(name => !isPersonal(name)); },
+        get specs() { return own() ? all.specs : all.specs.filter(spec => !isPersonal(spec.name)); },
+        get listed() { return own() ? all.listed : all.listed?.filter(name => !isPersonal(name)); },
         isWrite: name => all.isWrite(name),
         asks: name => all.asks?.(name) ?? false,
         preapproved: (name, input) => !blocked(name) && (all.preapproved?.(name, input) ?? false),

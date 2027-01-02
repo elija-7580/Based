@@ -228,13 +228,15 @@ it("treats the title of a GitHub issue as foreign, also alone in the workspace",
   expect(access(app).personal(server.createRun({ ...RUN }).id)).toBe(true);
 });
 
-it("keeps mail out of a request that gets an overview with a guest's task", async () => {
+it("keeps a guest's task out of the overview of a request, and mail in it", async () => {
   const s = await mailWorld(), guest = await sharer(s.app, "guest", s.page), ask = () => s.server.say(said("Brief me"));
   const due = s.store.databases.get(s.t.databaseID)!.properties.find(p => p.type === "date")!.id, row = s.t.create();
   setValue(s.store, row, due, pv("date", { start: s.store.now() - 3600, includeTime: true }));
   await s.change(row, guest, b => { b.text = TEXT; });
   const turn = ask().id;
-  expect(await s.settled(() => turn)).toEqual(WITHOUT_MAIL);
+  expect(await s.settled(() => turn)).toEqual({ status: "done", shown: false, mail: true });
+  // The next message keeps its connections as well.
+  expect(await s.settled(() => ask().id)).toEqual({ status: "done", shown: false, mail: true });
 });
 
 // MARK: Ein Workspace von vor dem Update

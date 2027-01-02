@@ -37,6 +37,24 @@ async function seed(page: Page) {
     await client.settled();
   });
 }
+/**
+ * Ein wirklich leerer erster Start. WebKit legt die Dateien des Workspaces am Mac je Adresse unter ~/Library/WebKit ab,
+ * nicht im Profil des Tests: Dort liegt noch, was ein früherer Test geschrieben hat.
+ */
+async function emptyStorage(page: Page) {
+  await page.goto("/manifest.webmanifest");
+  await expect.poll(() => page.evaluate(async () => {
+    try {
+      const root = await navigator.storage.getDirectory();
+      const names: string[] = [];
+      for await (const name of (root as unknown as { keys(): AsyncIterable<string> }).keys()) names.push(name);
+      for (const name of names) await root.removeEntry(name, { recursive: true });
+      return "empty";
+    } catch (e) {
+      return String(e);
+    }
+  })).toBe("empty");
+}
 /** Das Diagnose-Log liegt mit der Sitzungs-Marke im localStorage. */
 const logOf = (page: Page) => page.evaluate(() => JSON.stringify(Object.entries(localStorage)));
 /** Die eigene Seite ist wieder da: der Store hat die Datei geöffnet, nicht einen leeren Workspace im Speicher. */
@@ -75,6 +93,7 @@ test("Der Code der Leiste am Handy bleibt im Netz hängen: die App zeichnet trot
 
 test("Allererster Start, und das Netz bricht mitten im Laden ab: der Workspace öffnet, nach dem Neuladen geht alles", async () => {
   const page = await tab();
+  await emptyStorage(page);
   await ctx.route(/\/features-[^/]*\.js/, (route) => route.abort("internetdisconnected"));
   await page.goto("/");
   await ready(page);

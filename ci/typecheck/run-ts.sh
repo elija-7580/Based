@@ -51,7 +51,7 @@ guards() {
   local failed=0
   pnpm lint || failed=1
   # BSD-348: Design-Wächter (kein neues <button>, kein direkter Astryx-Import, keine festen px; Bestand darf nur schrumpfen)
-  PATH="$test_path" node --test ci/design-guard.test.mjs ci/language-guard.test.mjs ci/ci-template.test.mjs ci/deps-audit.test.mjs ci/update-scripts.test.mjs ci/release.test.mjs ci/css-speed.test.mjs ci/e2e-shard.test.mjs ci/e2e-theme-split.test.mjs ci/gate-slot.test.mjs || failed=1
+  PATH="$test_path" node --test ci/design-guard.test.mjs ci/language-guard.test.mjs ci/ci-template.test.mjs ci/deps-audit.test.mjs ci/update-scripts.test.mjs ci/release.test.mjs ci/css-speed.test.mjs ci/e2e-shard.test.mjs ci/e2e-theme-split.test.mjs ci/gate-slot.test.mjs scripts/handwriting/score.test.mjs || failed=1
   node ci/design-guard.mjs --base origin/main || failed=1
   return "$failed"
 }

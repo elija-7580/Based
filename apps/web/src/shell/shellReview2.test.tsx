@@ -195,7 +195,7 @@ describe("Berichte", () => {
 });
 
 describe("Server und Freigabe", () => {
-  const kv = () => { const m = new Map<string, unknown>(); return { get: async (k: string) => m.get(k), add: async (k: string, v: unknown) => { if (m.has(k)) throw new Error("da"); m.set(k, v); }, set: async (k: string, v: unknown) => void m.set(k, v), delete: async (k: string) => void m.delete(k) }; };
+  const kv = () => { const m = new Map<string, unknown>(); return { get: async (k: string) => m.get(k), add: async (k: string, v: unknown) => { if (m.has(k)) throw new Error("da"); m.set(k, v); }, set: async (k: string, v: unknown) => void m.set(k, v), delete: async (k: string) => void m.delete(k), deleteIf: async (k: string, test: (v: unknown) => boolean) => { if (m.has(k) && test(m.get(k))) m.delete(k); } }; };
 
   it("ein altes Lesen überschreibt die eben gespeicherte Verbindung nicht (E16-007)", async () => {
     const secrets = new SecretStore(kv());

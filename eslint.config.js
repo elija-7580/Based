@@ -10,6 +10,7 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   { files: ["**/*.{js,mjs,cjs}"], ignores: ["apps/android/app/src/main/assets/**"], languageOptions: { globals: globals.node } },
   { files: ["apps/android/app/src/main/assets/**/*.js"], languageOptions: { globals: globals.browser, sourceType: "script" } },
+  { files: ["apps/clipper/src/**/*.js"], languageOptions: { globals: { ...globals.browser, ...globals.webextensions } } },
   { files: ["apps/website/src/static/**/*.js"], languageOptions: { globals: globals.browser, sourceType: "script" } },
   { files: ["apps/website/src/next/client/**/*.mjs", "apps/website/scripts/og-next.mjs"], languageOptions: { globals: { ...globals.browser, ...globals.node } } },
   { rules: { "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }] } },

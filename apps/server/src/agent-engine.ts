@@ -337,7 +337,7 @@ export class ServerAgents {
       const plan = this.plan;
       // Einmal je Lauf: dieselbe Angabe bekommt darin überall denselben Platzhalter.
       const mask = isLocalModel(choice.kind) ? undefined : this.c.redaction?.redactor();
-      const backendOf = (p: NonNullable<typeof plan>) => { const b = localPlanBackend(p.coding, p.host, this.store, req, talk?.projectID, () => !!req.runID && this.c.access?.personal(req.runID) === false); return mask ? this.c.redaction!.backend(b, mask) : b; };
+      const backendOf = (p: NonNullable<typeof plan>) => { const b = localPlanBackend(p.coding, p.host, this.store, req, talk?.projectID, this.c.access); return mask ? this.c.redaction!.backend(b, mask) : b; };
       const masked = (engine: ChatEngine): ChatEngine => (mask ? new RedactingEngine(engine, mask) : engine);
       // Nur ein Lauf mit Kennung bekommt Verbindungen. Sortieren von Mails und Ähnliches arbeitet auf fremdem Text
       // und läuft ohne sie.
@@ -382,7 +382,9 @@ export class ServerAgents {
       const secrets = personal && shared && runID ? scopedSecretTools(shared.secrets, () => runScope(this.store, runID)) : undefined;
       const tools = combineToolHosts(workspace, ...(drive ? [drive] : []), ...(secrets ? [secrets] : []), ...(actions ? [actions] : []), ...(stations ? [stations] : []), ...(this.c.mail ? [mailToolHost(this.c.mail, { pdf: pdfTextNode })] : []),
         ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []), ...(browser ? [browser] : []), ...(this.c.github ? [this.c.github] : []), ...(folders ? [folders] : []), ...(linked ? [linked] : []));
-      const local = personal ? this.localTools.forRun(agents, req, this.c.env) : [];
+      // Files and commands in the project stay with a run that lost its connections. An app on the screen can be a mail app.
+      const computes = !runID || this.c.access?.computes(runID) !== false;
+      const local = computes ? this.localTools.forRun(agents, req, personal ? this.c.env : { ...this.c.env, BASED_DESKTOP_APPS: undefined }) : [];
       const open = local.length ? combineToolHosts(tools, ...local) : tools;
       const host = runID && this.c.access ? this.c.access.limit(runID, open) : open;
       const own = attributeMemories(host, { id, name, runID: req.runID });

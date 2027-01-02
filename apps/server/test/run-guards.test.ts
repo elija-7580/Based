@@ -76,7 +76,7 @@ it("gives folders, devices, private actions, services, drive, browser and sign-i
     cloudRoots: () => { looked++; return folders(); }, shared: accounts(), browser: { tools: () => tool("browser_page") } as unknown as NonNullable<ServerAgentConfig["browser"]>,
     connections: { host: services } as unknown as SharedConnectionTools,
     // `limit` lets everything through here, so that each place has to hold by itself.
-    access: { personal: () => personal, limit: (_run, host) => host },
+    access: { computes: () => true, personal: () => personal, limit: (_run, host) => host },
   }).engine();
   const offered = async () => {
     const id = agents.createRun({ ...RUN, agentID, status: "queued" }).id;

@@ -122,10 +122,19 @@ jobs:
       # Ubuntu verbietet bwrap sonst die eigenen Namensräume.
       - name: ffmpeg und bubblewrap
         # Die Paketquelle ist an manchen Tagen langsam: am 28.12.2026 war alles eingerichtet, als die fünf Minuten um waren.
-        timeout-minutes: 10
+        # Am 02.01.2027 hing sie zweimal bis zur Grenze, ein anderer Lauf kam nach 6,5 Minuten durch. Deshalb darf der erste
+        # Versuch 8 Minuten dauern. Der zweite umgeht den ersten Spiegel des Images; Geladenes bleibt liegen.
+        timeout-minutes: 15
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends ffmpeg bubblewrap
+          install() { sudo timeout -k 10 "$1" bash -c 'apt-get -q update && apt-get -q install -y --no-install-recommends ffmpeg bubblewrap'; }
+          if ! install 480; then
+            echo "::warning::Paketquelle antwortet nicht, neuer Versuch ohne den ersten Spiegel"
+            mirrors=/etc/apt/apt-mirrors.txt
+            if grep -v azure "$mirrors" 2>/dev/null | grep -q "://"; then sudo sed -i '/azure/d' "$mirrors"; fi
+            sleep 10
+            sudo timeout 60 dpkg --configure -a || true
+            install 300
+          fi
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Unit-Tests (inkl. Fixture-Runner)
         timeout-minutes: 16
@@ -336,6 +345,8 @@ jobs:
         timeout-minutes: 35
         env:
           BASED_E2E_DIST: "1"
+          # Profile der Browser im Arbeitsspeicher: Stockt die Platte des Runners, wird WebKit sonst nicht rechtzeitig fertig.
+          TMPDIR: /dev/shm
           BASED_THEME_SPLIT: "${{ github.event_name == 'pull_request' && '1' || '' }}"
         run: |
           set -o pipefail
@@ -449,7 +460,7 @@ jobs:
         run: bash ci/playwright-install.sh ${{ inputs.browser }}
       - name: Fälle wiederholen
         timeout-minutes: 30
-        env: { ONLY: "${{ inputs.only }}", TITLE: "${{ inputs.title }}", TIMES: "${{ inputs.times }}", BROWSER: "${{ inputs.browser }}" }
+        env: { ONLY: "${{ inputs.only }}", TITLE: "${{ inputs.title }}", TIMES: "${{ inputs.times }}", BROWSER: "${{ inputs.browser }}", TMPDIR: /dev/shm }
         run: CI=1 pnpm --filter @based/web exec playwright test "$ONLY" --project="$BROWSER" --grep "$TITLE" --repeat-each="$TIMES" --retries=0
       - name: Was beim Fehler auf der Seite stand
         if: failure()

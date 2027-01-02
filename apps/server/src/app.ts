@@ -1,5 +1,5 @@
 // Der TS-based-server als Ganzes: Routen (Sync v2, v1-Kompatibilität, MCP, Health) über einem SyncService.
-import { surroundingsOf } from "@based/brain";
+import { briefFrom, surroundingsOf } from "@based/brain";
 import { randomUUID } from "node:crypto";
 import type { PlanUsage } from "./plan-usage.js";
 import { createReadStream, mkdtempSync } from "node:fs";
@@ -59,6 +59,7 @@ import { AgentAddress } from "./mail/agent-address.js";
 import { MailRoutines } from "./mail/routines.js";
 import { createMailService, mailImageLoader, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
 import { codingDeviceProbe } from "./coding-device-probe.js";
+import { EverShared } from "./ever-shared.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
 import { registerModelStream } from "./model-stream.js";
 import { resolveServerModel, type ServerAgents, type ServerProviderStatus } from "./agent-engine.js";
@@ -86,7 +87,7 @@ import { canEdit, ShareService } from "./share.js";
 import { DEFAULT_GUEST_STORAGE_BYTES } from "./share-assets.js";
 import { createGithub, githubFiles, type GitHubConfig } from "./github.js";
 import { routineUsage } from "./runtime-account-routes.js";
-import { Scheduler } from "./scheduler.js";
+import { APP_TOO_OLD, Scheduler } from "./scheduler.js";
 import { PictureTurns } from "./picture-turns.js";
 import { routineJournal } from "./routine-journal.js";
 import { registerMailTasks } from "./mail/tasks.js";
@@ -296,7 +297,7 @@ export function createApp(opts: AppOptions): App {
   const ledger = new EffectLedger(db, opts.nowMillis, opts.otherServerMs);
   // GitHub (github.ts): vor dem Scheduler, damit Läufe auf dem Server die Werkzeuge bekommen. Token und Webhook-Geheimnis
   // der in Connections eingerichteten Verbindung liegen neben der Datenbank (`<db>.github.json`, versiegelt).
-  const github = createGithub(sync.store, { projects: {}, ...githubFiles(typeof opts.db === "string" ? opts.db : undefined), ...(opts.shareURL ? { publicURL: opts.shareURL } : {}), ...opts.github, fromOthers: work => audit.during(() => ({ ...SERVER_ACTOR, sources: [NOBODY] }), work) },
+  const github = createGithub(sync.store, { projects: {}, ...githubFiles(typeof opts.db === "string" ? opts.db : undefined), ...(opts.shareURL ? { publicURL: opts.shareURL } : {}), ...opts.github, fromOthers: work => fromNobody(work), fromOwner: work => audit.during(() => SERVER_ACTOR, work) },
     opts.nowMillis ?? Date.now, ledger, !opts.agentPinnedOnly && opts.scheduleEvery !== false, db);
   const shared = opts.shared ?? new SharedAccounts(sharedAccountFiles(typeof opts.db === "string" ? opts.db : undefined));
   if (opts.mail !== false) shared.google = (input, signal) => mail.workspaceTool(input as Parameters<MailService["workspaceTool"]>[0], signal);
@@ -318,7 +319,11 @@ export function createApp(opts: AppOptions): App {
   const agentBrowser = opts.agentBrowser?.(db) ?? AgentBrowser.from(db, typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".browser") : join(tmpdir(), `based-browser-${process.pid}`), process.env);
   const redaction = new RunRedaction(db, () => new AgentBrain(sync.store).personNames(), opts.nowMillis);
   const audit = new AuditLog(db, opts.nowMillis, log);
-  const runAccess = new RunAccess(db);
+  // Accounts come right below. Asked for the first time once the app runs.
+  const everShared = new EverShared(db, () => share.state);
+  /** Text from somebody without an account: an issue, a booking. */
+  const fromNobody = <T>(work: () => T): T => audit.during(() => ({ ...SERVER_ACTOR, sources: [NOBODY] }), work);
+  const runAccess = new RunAccess(db, () => everShared.check());
   // Connections the owner set up for themselves: the routes refuse other accounts, and so do runs they started.
   const personalHosts = [mailToolHost(mail), caldav.tools, sharedCalendars, kDriveTools(shared, () => true), scopedSecretTools(shared.secrets, () => ({})), approvedSecretTools(shared.secrets), agentBrowser.approved]
     .filter((h): h is ToolHost => h !== undefined);
@@ -344,7 +349,7 @@ export function createApp(opts: AppOptions): App {
       (opts.caldav !== false && caldav.accounts().length) || shared.calendars().some(c => !c.paused)),
     effectInput: (name, args) => effectInput(name, args),
     runAllowed: id => runAccess.allowed(id),
-    runSources: { note: (id, brief) => runAccess.noteBrief(id, brief), personal: id => runAccess.personal(id) },
+    runSources: { note: (id, brief) => runAccess.noteBrief(id, brief), withhold: (id, brief) => runAccess.withhold(id, brief), personal: id => runAccess.personal(id), computes: id => runAccess.computes(id) },
     unasked: work => audit.during(() => SERVER_ACTOR, work),
     onBehalf: (id, work) => audit.during(() => runAccess.actor(id, SERVER_ACTOR, SERVER_ACTOR), work),
     unclearRoutines: ids => runAccess.takeUnclear(ids),
@@ -447,7 +452,8 @@ export function createApp(opts: AppOptions): App {
   sync.beforeReply = () => collab.flush();
   sync.unwritten = () => collab.unwritten();
   sync.isLive = (id, node) => collab.isLive(id, node);
-  share.onAccessChange = () => { collab.recheck(true); };
+  everShared.check();
+  share.onAccessChange = () => { everShared.check(); collab.recheck(true); };
 
   const persistentDb = typeof opts.db === "string" && opts.db !== ":memory:";
   const temporaryAssets = !opts.assetsDir && !persistentDb;
@@ -788,7 +794,7 @@ export function createApp(opts: AppOptions): App {
   registerBrainRoutes(router, brain);
   registerCalendarRoutes(router, { ...opts.calendar, shared });
   booking.api = registerBookingRoutes(router, {
-    db, store: sync.store, shareURL: opts.shareURL, now: opts.nowMillis, audit,
+    db, store: sync.store, shareURL: opts.shareURL, now: opts.nowMillis, audit, fromVisitor: fromNobody,
     providers: opts.caldav === false ? undefined : {
       // Auch Google Calendar zählt für freie Zeiten; ein Konto, das gerade nicht zu lesen ist, hält die Buchung an.
       accounts: () => caldav.listed().map((account) => account.id),
@@ -827,7 +833,11 @@ export function createApp(opts: AppOptions): App {
   // Das Modell lädt an einem Stück; bis dahin sucht `recall` nach Wörtern und Nachbarn, wie ohne Modell.
   const modelStart = setTimeout(() => { void brain.start(); void images.start(); }, MODEL_DELAY_MS);
   modelStart.unref();
-  const disposeCoding = opts.coding && registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost, sync.store);
+  const disposeCoding = opts.coding && registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost, sync.store, run => {
+    if (!runAccess.allowed(run)) return { refused: "This run can't start: the account that asked for it has no access any more." };
+    if (!runAccess.untouched && !getRecord(sync.store, RUN_TYPE, run)) return { refused: "This run has not reached the server yet. Try again in a moment." };
+    return { personal: runAccess.personal(run), computes: runAccess.computes(run) };
+  });
   // Sprachnotizen bekommen Text und Titel am Server, auch ohne geöffnete App (ffmpeg + whisper.cpp).
   const voiceTranscripts = registerVoiceTranscripts({
     assets, unproven: (meeting, asset) => share.assets.unproven(keyOf("block", meeting), asset), transcribe, store: sync.store, db, log, background: !opts.agentPinnedOnly && opts.scheduleEvery !== false,
@@ -873,19 +883,27 @@ export function createApp(opts: AppOptions): App {
   });
   // Zwei offene Geräte, ein Lauf: Wer zuerst fragt, führt ihn aus (docs/architecture/automation-reliability.md).
   const claims = new RunClaims((id) => getRecord<RunData>(sync.store, RUN_TYPE, id)?.data, opts.nowMillis, () => scheduler.executes || !!opts.agentPinnedOnly, db);
-  // The app puts project, earlier results and conversation around the request itself. The server does the same with its own
-  // records, since an older app does not say where the text is from.
-  const noteAppReads = async (run: string) => {
-    if (runAccess.untouched || !requests.run(run)) return;
-    runAccess.noteBrief(run, await surroundingsOf(requests, run, (opts.nowMillis ?? Date.now)()));
-  };
+  // The app puts project, earlier results and conversation around the request itself and asks here what to leave out
+  // (`/runs/reads`). An older app cannot: then the server looks at its own records.
+  const showsOthers = async (run: string, mine: string | undefined) => !runAccess.untouched && !!requests.run(run)
+    && runAccess.namesOthers(await surroundingsOf(requests, run, (opts.nowMillis ?? Date.now)()), mine);
   router.add("POST", "/agents/v1/runs/claim", async ({ body, caller }) => {
     const input = handle(() => ({ claim: parseJSON(body) as { run?: unknown; attempt?: unknown; limits?: unknown } | null }));
     if (!input || !("claim" in input)) return input;
-    if (typeof input.claim?.run === "string") await noteAppReads(input.claim.run);
-    return handle(() => claimRun(input.claim, caller));
+    const { run, limits } = input.claim ?? {};
+    const unseen = typeof run === "string" && limits !== true && await showsOthers(run, memberOf(members, caller)?.id);
+    return handle(() => claimRun(input.claim, caller, unseen));
   });
-  const claimRun = (input: { run?: unknown; attempt?: unknown; limits?: unknown } | null, caller: Caller<unknown> | undefined) => {
+  // What an app is about to give the model of this run. The answer says for each piece whether to leave it out.
+  router.add("POST", "/agents/v1/runs/reads", ({ body, caller }) => handle(() => {
+    const input = parseJSON(body) as { run?: unknown; pieces?: unknown; request?: unknown } | null, brief = briefFrom(input?.pieces), run = input?.run;
+    if (typeof run !== "string" || !brief) return error("run and pieces are required", 400);
+    if (!runAccess.allowed(run)) return error("Run access revoked", 403);
+    if (input?.request === true) runAccess.noteBrief(run, brief);
+    const withheld = input?.request === true ? [] : runAccess.withhold(run, brief), mine = memberOf(members, caller)?.id;
+    return json({ withheld, personal: !runAccess.accounts(run).some(account => account !== mine) });
+  }));
+  const claimRun = (input: { run?: unknown; attempt?: unknown; limits?: unknown } | null, caller: Caller<unknown> | undefined, unseen: boolean) => {
     if (typeof input?.run === "string" && !runAccess.allowed(input.run)) return json({ granted: false });
     // The app can ask before its run has arrived here. Once other accounts take part, "not seen yet" is not "unlimited":
     // the app asks again, an older one with its next round. Alone, nothing changes.
@@ -895,9 +913,13 @@ export function createApp(opts: AppOptions): App {
     const mine = memberOf(members, caller)?.id, run = typeof input?.run === "string" ? input.run : undefined;
     const others = (accounts: readonly string[]) => accounts.some(account => account !== mine);
     const limited = run !== undefined && others(runAccess.accounts(run));
-    if (run !== undefined && (others(runAccess.askers(run)) || (limited && input?.limits !== true))) return json({ granted: false });
+    if (run !== undefined && others(runAccess.askers(run))) return json({ granted: false });
+    if (run !== undefined && input?.limits !== true && (limited || unseen)) {
+      if (!scheduler.executes && requests.run(run)?.data.status === "queued" && requests.run(run)?.data.result !== APP_TOO_OLD) requests.updateRun(run, { result: APP_TOO_OLD });
+      return json({ granted: false, reason: APP_TOO_OLD });
+    }
     const answer = claims.claim(input);
-    return json({ granted: answer === true, ...(answer === "uncertain" ? { uncertain: true } : {}), ...(limited ? { personal: false } : {}) });
+    return json({ granted: answer === true, ...(answer === "uncertain" ? { uncertain: true } : {}), ...(limited ? { personal: false } : {}), ...(runAccess.untouched && !everShared.check() ? {} : { reads: true }) });
   };
   pictures.register(router, () => scheduler.executes && !opts.agentPinnedOnly && !sync.store.isReadOnly, async () => {
     const choice = resolveServerModel(await providerStatus());
@@ -1121,8 +1143,9 @@ export function createApp(opts: AppOptions): App {
   // MARK: MCP (Streamable HTTP, zustandslos: pro Anfrage ein Server + Transport, JSON-Antworten)
   // What a run creates over MCP belongs to the accounts behind it, as with `RunRights.limit` in the engine.
   const ownRun = ({ url, caller }: Pick<RouteContext, "url" | "caller">) => caller?.kind === "owner" && !caller.device ? url.searchParams.get("run") : null;
+  const sessionRunOf = ({ url, caller }: Pick<RouteContext, "url" | "caller">) => caller?.kind === "owner" && !caller.device ? opts.coding?.runOf(url.searchParams.get("session") ?? "") : undefined;
   const forRunAccount = (handler: Route["handler"]): Route["handler"] => (ctx) => {
-    const run = ownRun(ctx), actor = run ? runAccess.actor(run, audit.actor(), SERVER_ACTOR) : undefined;
+    const run = ownRun(ctx) ?? sessionRunOf(ctx)?.id, actor = run ? runAccess.actor(run, audit.actor(), SERVER_ACTOR) : undefined;
     return actor ? audit.within(() => actor, () => handler(ctx)) : handler(ctx);
   };
   router.add(
@@ -1137,6 +1160,9 @@ export function createApp(opts: AppOptions): App {
       }
       // Verbindungen nur für Sitzungen, die dieser Server selbst startet: ein Lauf oder ein Chat des Besitzers.
       const run = ownRun({ url, caller });
+      // Die Sitzung, die eine App für einen Lauf geöffnet hat.
+      const bound = run ? undefined : sessionRunOf({ url, caller });
+      if (bound && !runAccess.allowed(bound.id)) return error("Run access revoked", 403);
       if (run && !runAccess.allowed(run)) return error("Run access revoked", 403);
       const chat = caller?.kind === "owner" && !caller.device && url.searchParams.get("connections") === "chat";
       // Die Sitzung eines geschwärzten Laufs (run-redaction.ts): Die Zuordnung liegt hier, der Server tauscht selbst zurück.
@@ -1155,7 +1181,7 @@ export function createApp(opts: AppOptions): App {
         ? await Promise.all([personal ? mcpTools(scope !== undefined) : undefined, needsLinked ? linkedTools : undefined, scope?.() ? planTools(run, scope) : undefined]) : [];
       const hosts = [own, plan, linked].filter((h) => h !== undefined);
       const offered = hosts.length ? combineToolHosts(...hosts) : undefined;
-      const extra = run && offered ? rights.limit(run, offered) : offered;
+      const extra = run && offered ? rights.limit(run, offered) : bound && offered ? rights.limit(bound.id, offered, bound.personal) : offered;
       const scoped = (name: string) => name.startsWith("mcp__") || plan?.specs.some((s) => s.name === name) === true;
       const device = caller?.kind === "shared" ? undefined : caller?.device;
       const app = device && devices.list().find((d) => d.id === device);
