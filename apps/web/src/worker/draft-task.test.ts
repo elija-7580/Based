@@ -111,6 +111,16 @@ it("ist sie nur in einem Text erwähnt, den das Fenster nicht hat, bleibt sie st
   expect(t.worker.blocks.has(t.body)).toBe(false);
 });
 
+it.each([["das Fenster kennt ihn", true], ["das Fenster kennt ihn noch nicht", false]])("erwähnt nur der gespeicherte Titel der übergeordneten Aufgabe den Entwurf, bleibt er stehen: %s", async (_, known) => {
+  const t = await setup(), names = (s: WorkspaceStore) => JSON.stringify(s.blocks.get(t.parentRow)?.text).includes(t.row);
+  t.worker.transact("t", (tx) => tx.put({ kind: "block", data: { ...t.worker.blocks.get(t.parentRow)!, text: [{ t: "Parent " }, { t: "x", mention: { page: { _0: t.row } } }] } as unknown as Block }));
+  if (known) await vi.waitFor(() => expect(names(t.store)).toBe(true));
+  dropDraft(t.store, t.row);
+  await t.client.settled();
+  expect([...t.here(t.worker), names(t.worker)]).toEqual([true, true, true, true]);
+  await vi.waitFor(() => expect([...t.here(t.store), names(t.store)]).toEqual([true, true, true, true]));
+});
+
 const memory = (): JournalStorage => {
   const saved = new Map<string, string>();
   return { get length() { return saved.size; }, key: (i) => [...saved.keys()][i] ?? null, getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => void saved.set(k, v), removeItem: (k) => void saved.delete(k) };

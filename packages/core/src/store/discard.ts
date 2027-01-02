@@ -33,7 +33,7 @@ export const emptyInside = (store: WorkspaceStore, rowID: string): boolean => st
 export function pointedAt(store: WorkspaceStore, rowID: string): boolean {
   const own = JSON.stringify(store.blocks.get(rowID)?.values ?? {}), inside = new Set([rowID, ...store.children("b:" + rowID)]);
   let found = false;
-  store.scanBlocks([rowID], (b) => { if (!found && !inside.has(b.id) && !own.includes(b.id) && JSON.stringify(b).includes(rowID)) found = true; });
+  store.scanBlocks([rowID], (b) => { if (!found && !inside.has(b.id) && JSON.stringify(own.includes(b.id) ? { ...b, values: undefined } : b).includes(rowID)) found = true; });
   return found;
 }
 
