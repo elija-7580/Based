@@ -3,6 +3,7 @@
 @file:OptIn(ExperimentalMaterial3Api::class)
 package com.friedrichulrich.based.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -65,7 +67,11 @@ fun Sheets(shell: Shell) {
     // Something above it, such as "Ask Based", only covers it.
     val next = store.form?.let { seatOf(it.id) } ?: seat.takeIf { it == seatOf("$it:1") }.orEmpty()
     if (next != seat) seat = next
-    val spots = remember(seat) { Spots() }
+    // The same form once more begins anew, also when it was closed and opened before anything was drawn in between.
+    val turn = store.formTurn
+    val spots = remember(seat, turn) { Spots(turn) }
+    // Whoever has closed the form has given up what was still being said or scanned for it.
+    DisposableEffect(spots) { onDispose { spots.drop() } }
     // What is only read is as high as it needs, what is filled in takes the whole one.
     Sheet(form, { it.id }, { if (it.half == true) null else 0.94f }, { it.dirty == true || it.busy == true }, { if (it.busy != true) store.act(Part.form, "close", seat = it.seat) }, { store.act(Part.form, "close", seat = it.seat) }, waits = true, backs = false) { FormSheet(shell, it, spots) }
     store.dating?.let { DaySheet(shell, it) }
@@ -110,15 +116,19 @@ private fun Grip() = Box(Modifier.padding(top = 9.dp, bottom = 3.dp).size(36.dp,
 private fun ColumnScope.SheetBody(height: Float?, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.semantics { testTagsAsResourceId = true }.fillMaxWidth().then(if (height == null) Modifier.weight(1f, false) else Modifier.fillMaxHeight(height)).navigationBarsPadding().imePadding(), content = content)
 
-/** A small sheet of our own, for a choice inside a screen. */
+/** A small sheet of our own, for a choice inside a screen. `asks`: it holds something that isn't pulled away without a question. */
 @Composable
-fun Choose(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Bare(close) { SheetHead(title, close = close); content() }
+fun Choose(title: String, close: () -> Unit, asks: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Bare(close, asks) { SheetHead(title, close = asks ?: close); content() }
 
 /** The same without a head. */
 @Composable
-fun Bare(close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(true), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), containerColor = palette.panel, contentColor = palette.text,
-        dragHandle = { Grip() }, contentWindowInsets = { WindowInsets(0, 0, 0, 0) }) {
+fun Bare(close: () -> Unit, asks: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    // Always the same rule, as above: what it asks may change while the sheet stands.
+    val held by rememberUpdatedState(asks)
+    val rule = remember { { value: SheetValue -> val ask = held; if (value != SheetValue.Hidden || ask == null) true else { ask(); false } } }
+    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(true, rule), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), containerColor = palette.panel, contentColor = palette.text,
+        dragHandle = { Grip() }, contentWindowInsets = { WindowInsets(0, 0, 0, 0) }, properties = ModalBottomSheetProperties(shouldDismissOnBackPress = asks == null)) {
+        if (asks != null) BackHandler(onBack = asks)
         SheetBody(null, content)
     }
 }

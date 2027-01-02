@@ -9,6 +9,7 @@ import com.friedrichulrich.based.model.PropertyModel
 import com.friedrichulrich.based.model.QrCode
 import com.friedrichulrich.based.model.Reader
 import com.friedrichulrich.based.ui.ChatLine
+import com.friedrichulrich.based.ui.Scan
 import com.friedrichulrich.based.ui.Spots
 import com.friedrichulrich.based.ui.Told
 import com.friedrichulrich.based.ui.dayTime
@@ -30,6 +31,37 @@ class FormTest {
             "tabs":{"id":"t","choices":[],"free":true},"sections":[{"id":"a","items":[{"kind":"time","id":"b","label":"At","value":"09:00"},{"kind":"pick","id":"c","label":"Who","value":"x","choices":[{"id":"x","label":"X","disabled":true}]},{"kind":"qr","id":"d","label":"Pairing","value":"based:pair"},{"kind":"later","id":"e","label":"Unknown"}]}]}""")
         assertEquals("e4", form.back); assertEquals("e9", form.save?.id); assertEquals(true, form.sections[0].items[1].choices?.get(0)?.disabled)
         assertEquals(listOf("time", "pick", "qr", "later"), form.sections[0].items.map { it.kind })
+    }
+
+    @Test fun aNoteSaysWhereOneMaySpeakAndScan() {
+        val items = Reader.decodeFromString<FormModel>("""{"id":"quick-note","title":"New note","sections":[{"id":"a","items":[{"kind":"text","id":"text","long":true,"dictate":true},
+            {"kind":"attach","id":"attach","label":"Add a photo or file","symbol":"paperclip","scan":"scan"},{"kind":"text","id":"name"},{"kind":"attach","id":"other","label":"Add a file"}]}]}""").sections[0].items
+        assertEquals(listOf(true, null, null, null), items.map { it.dictate }); assertEquals(listOf(null, "scan", null, null), items.map { it.scan })
+    }
+
+    @Test fun aButtonSaysThatItWaits() {
+        val items = Reader.decodeFromString<FormModel>("""{"id":"quick-note:a","title":"New note","sections":[{"id":"a","items":[
+            {"kind":"button","id":"give","label":"Give to main agent…","symbol":"paperplane","waits":true},{"kind":"button","id":"queue","label":"Queue"}]}]}""").sections[0].items
+        assertEquals(listOf(true, null), items.map { it.waits })
+    }
+
+    @Test fun aFormIsBusyUntilItsFilesAreThere() {
+        val spots = Spots()
+        assertFalse(spots.busy)
+        val file = spots.carried("attach")
+        assertFalse(spots.busy)
+        file.arrived = 0.0; assertTrue(spots.busy)
+        file.arrived = null; assertFalse(spots.busy)
+        // Pages that aren't a PDF in the form yet.
+        file.scan.begin(Scan.Work.Page); assertTrue(spots.busy)
+        file.scan.drop(); assertFalse(spots.busy)
+    }
+
+    @Test fun twoQuickTapsAreOne() {
+        val spots = Spots()
+        assertTrue(spots.once(0)); assertFalse(spots.once(300)); assertTrue(spots.once(700))
+        // Another opening of the form knows nothing about it.
+        assertTrue(Spots(1).once(701))
     }
 
     @Test fun aTimeIsReadOrNot() {

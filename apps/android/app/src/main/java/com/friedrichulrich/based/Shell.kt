@@ -17,6 +17,7 @@ import com.friedrichulrich.based.model.BarsState
 import com.friedrichulrich.based.model.Confirm
 import com.friedrichulrich.based.model.MenuItem
 import com.friedrichulrich.based.ui.StartMemory
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -56,6 +57,8 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     class Slide(val from: String, val to: String, val step: Int, val whole: Boolean)
 
     val store = Store(scope, haptics, DraftFiles.of(context)) { target, values, done -> bridge.call(target, "", values, done) }
+    /** Photos just taken, until they are in the form they were taken for. */
+    val shots = Shots(File(context.cacheDir, "shots"))
 
     var bars by mutableStateOf<BarsState?>(null); private set
     /** The window is as wide as a tablet: the workspace shows everything itself, and nothing of ours may lie behind it. */
@@ -121,7 +124,7 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
         }
         haptics.enabled = next.still != true
         if (next.screen != "search" && !next.covered) searched = ""
-        next.room?.let { if (old?.room != it) store.enter(it) }
+        next.room?.let { if (old?.room != it) { store.enter(it); shots.only(it) } }
         if (heading == next.tab) heading = null
         next.screen?.let { store.mark(it, next.root == true); if (next.root == true && it != "search") firsts[next.tab] = it }
         val now = System.currentTimeMillis()

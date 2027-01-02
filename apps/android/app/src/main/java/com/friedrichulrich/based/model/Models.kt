@@ -322,6 +322,12 @@ object TickReader : KSerializer<Tick> {
         val filled: Boolean? = null,
         /** The tap leads to another page of the sheet. */
         val more: Boolean? = null,
+        /** One may speak into this field. */
+        val dictate: Boolean? = null,
+        /** Pages from the camera are wanted here as one PDF, and under this name they arrive. */
+        val scan: String? = null,
+        /** It takes along what stands in the form, so it waits for words and files still on their way. */
+        val waits: Boolean? = null,
     )
 }
 

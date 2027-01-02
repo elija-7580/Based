@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -81,11 +82,13 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -120,7 +123,7 @@ fun ColumnScope.FormSheet(shell: Shell, form: FormModel, spots: Spots) {
     val manager = LocalFocusManager.current
     val seat = form.seat
     // The field to begin with, once the sheet stands. What is filled in already is to be read first.
-    LaunchedEffect(form.id) {
+    LaunchedEffect(form.id, spots.turn) {
         val first = form.sections.flatMap { it.items }.firstOrNull { it.focus == true && it.value.isNullOrEmpty() } ?: return@LaunchedEffect
         spots.rest()
         delay(350)
@@ -129,15 +132,19 @@ fun ColumnScope.FormSheet(shell: Shell, form: FormModel, spots: Spots) {
     }
     val busy = form.busy == true
     val label = form.close ?: if (form.save == null) "Done" else "Cancel"
-    val close = { store.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); store.act(Part.form, "close", seat = seat) }
+    val close = { store.haptics.play(Haptics.Kind.Soft); spots.hush(); manager.clearFocus(); store.act(Part.form, "close", seat = seat) }
     /** One page deeper the left side leads back; the sheet itself closes there again. */
-    val back = form.back?.let { id -> { if (!busy) { store.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); store.act(Part.form, "press", id, seat = seat) } } }
+    val back = form.back?.let { id -> { if (!busy) { store.haptics.play(Haptics.Kind.Soft); spots.hush(); manager.clearFocus(); store.act(Part.form, "press", id, seat = seat) } } }
     val leave = back ?: { if (!busy || form.save == null) close() }
     BackHandler(onBack = leave)
-    var checks by remember(form.id) { mutableStateOf(false) }
+    var checks by remember(form.id, spots.turn) { mutableStateOf(false) }
+    /** Still this form, and not the same one opened once more. */
+    fun stands() = store.form?.id == form.id && store.formTurn == spots.turn
     /** An address that was typed and not finished is meant as well. If it is none, the form stays with it. */
     fun save() {
-        if (checks) return
+        // What is saved is what stands there. Words and files still on their way are waited for, and a second tap says nothing new.
+        if (checks || spots.busy || !spots.once()) return
+        spots.hush()
         // The button that stood there, not one that takes its place meanwhile.
         val told = listOfNotNull(form.save?.id).toTypedArray()
         store.haptics.play(Haptics.Kind.Light)
@@ -148,17 +155,17 @@ fun ColumnScope.FormSheet(shell: Shell, form: FormModel, spots: Spots) {
             try {
                 // Never without the last words of a formatted text.
                 if (!spots.settled()) { store.haptics.play(Haptics.Kind.Error); return@launch }
-                if (store.form?.id != form.id) return@launch
+                if (!stands()) return@launch
                 for (item in people) spots.gate(item.id).withLock {
                     val words = spots.typed[item.id].orEmpty().trim(*Apart)
                     if (words.isEmpty()) return@withLock
                     val fits = store.ask(Part.form, "set", item.id, words, true, seat = seat).text == "true"
-                    if (store.form?.id != form.id) return@launch
+                    if (!stands()) return@launch
                     if (!fits) { store.haptics.play(Haptics.Kind.Error); spots.go(item.id); return@launch }
                     spots.type(item.id, leftOf(spots.typed[item.id].orEmpty(), words)) { store.act(Part.form, "typed", item.id, it, seat = seat) }
                 }
                 // Who has gone on writing meanwhile isn't done yet.
-                if (store.form?.id != form.id || people.any { !spots.typed[it.id].isNullOrBlank() }) return@launch
+                if (!stands() || spots.busy || people.any { !spots.typed[it.id].isNullOrBlank() }) return@launch
                 manager.clearFocus()
                 store.act(Part.form, "save", *told, seat = seat)
             } finally { checks = false }
@@ -168,10 +175,13 @@ fun ColumnScope.FormSheet(shell: Shell, form: FormModel, spots: Spots) {
         val save = form.save
         if (save == null) { if (label == "Done") TextButton(label, style = Type.body.semi(), act = close) else if (back != null) SignButton("xmark", label, act = close) }
         else if (busy) Box(Modifier.padding(horizontal = 16.dp)) { Ring() }
-        else TextButton(shortLabel(save.label), Modifier.semantics { testTag = "form-save"; contentDescription = save.label }, palette.accent, Type.body.semi(), save.disabled != true) { save() }
+        else TextButton(shortLabel(save.label), Modifier.semantics { testTag = "form-save"; contentDescription = save.label }, palette.accent, Type.body.semi(), save.disabled != true && !spots.busy) { save() }
     }, back != null, back == null || !busy, leave)
     fun press(item: FormModel.Item) {
+        // It takes the text along, as saving does, so it waits like that one.
+        if (item.waits == true && (spots.busy || !spots.once())) return
         store.haptics.play(if (item.role == "danger") Haptics.Kind.Light else Haptics.Kind.Soft)
+        spots.hush()
         manager.clearFocus()
         // The sheet may close with this tap, and what it asked for is still to be done.
         shell.scope.launch {
@@ -181,7 +191,7 @@ fun ColumnScope.FormSheet(shell: Shell, form: FormModel, spots: Spots) {
         }
     }
     // The next step of a form begins at its top, with fields of its own.
-    key(form.id) { LazyColumn(Modifier.weight(1f, form.half != true).fillMaxWidth().semantics { testTag = "form" }, contentPadding = PaddingValues(top = 8.dp, bottom = 20.dp)) {
+    key(form.id, spots.turn) { LazyColumn(Modifier.weight(1f, form.half != true).fillMaxWidth().semantics { testTag = "form" }, contentPadding = PaddingValues(top = 8.dp, bottom = 20.dp)) {
         form.lead?.let { lead -> item("lead") {
             SelectionContainer(Modifier.padding(horizontal = Margin + 4.dp).padding(bottom = 16.dp)) { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { if (lead.title != form.title) Words(lead.title, Modifier.semantics { heading() }, Type.head); lead.lines.forEach { Words(it, style = Type.sub, color = palette.quiet) } } }
         } }
@@ -202,8 +212,8 @@ internal fun shortLabel(label: String): String {
 @Composable
 private fun Modifier.rests(on: Boolean): Modifier = if (!on) this else alpha(0.45f).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } } }
 
-/** The fields of a screen by their id, so the workspace can say where the hand begins. */
-class Spots {
+/** The fields of a screen by their id, so the workspace can say where the hand begins. `turn`: the opening of the form they belong to. */
+class Spots(val turn: Int = 0) {
     private val all = HashMap<String, FocusRequester>()
     fun of(id: String) = all.getOrPut(id) { FocusRequester() }
     fun go(id: String) { runCatching { of(id).requestFocus() } }
@@ -218,8 +228,24 @@ class Spots {
     /** The workspace has all that was written with formatting. */
     suspend fun settled() = pens.values.toList().all { it.settled() }
     /** A file on its way into a field. */
-    private val files = HashMap<String, Carried>()
-    fun carried(id: String) = files.getOrPut(id) { Carried() }
+    private val files = mutableStateMapOf<String, Carried>()
+    fun carried(id: String) = files.getOrPut(id) { Carried(turn) }
+    /** The field that is being spoken into. There is one microphone, so the one before it ends. */
+    private var ear by mutableStateOf<Dictation?>(null)
+    fun hear(next: Dictation) { if (ear !== next) ear?.stop(); ear = next }
+    fun hush() { ear?.stop(); ear = null }
+    /** The form is gone. What was scanned for it and not taken over goes from the phone. */
+    fun drop() { hush(); files.values.forEach { it.scan.drop() } }
+    /** Words or a file for this form are still on their way. Nobody takes the form along before they are there. */
+    val busy: Boolean get() = ear?.open == true || files.values.any { it.busy }
+    private var tapped: Long? = null
+    /** False for the second of two quick taps, which would save or hand over the same thing twice. `now` in milliseconds. */
+    fun once(now: Long = System.nanoTime() / 1_000_000): Boolean {
+        val last = tapped
+        if (last != null && now - last < TWICE) return false
+        tapped = now
+        return true
+    }
     private val secrets = HashMap<String, Draft>()
     fun secret(id: String) = secrets.getOrPut(id) { Draft() }
     /** What stands in a line of people and is no address yet, and the order in which it becomes one. */
@@ -228,6 +254,11 @@ class Spots {
     fun type(id: String, text: String, tell: (String) -> Unit) { val old = typed[id].orEmpty(); if (old != text) { typed[id] = text; if (old.trim(*Apart) != text.trim(*Apart)) tell(text) } }
     private val gates = HashMap<String, PeopleGate>()
     fun gate(id: String) = gates.getOrPut(id) { PeopleGate() }
+
+    private companion object {
+        /** Two taps within this many milliseconds are one, as on the iPhone. */
+        const val TWICE = 600L
+    }
 }
 
 /** Every area without a screen of its own: agents, settings, connections, Drive, people. The workspace reads what the area holds
@@ -320,7 +351,7 @@ private fun LazyListScope.part(shell: Shell, part: Part, model: FormModel.Part, 
     val all = model.items.distinctBy { it.id }
     items(all.size, { model.id + "/" + all[it].id }, { all[it].kind }) { index ->
         val item = all[index]
-        val off = item.disabled == true || busy
+        val off = item.disabled == true || busy || item.waits == true && spots.busy
         val row = @Composable { Box(Modifier.alpha(if (off) 0.45f else 1f)) { FormRow(shell, part, item, spots, !off, leads, seat, press) } }
         // Fields are well coloured cards on the white of a sheet, and white cards on the ground of a screen.
         if (bare(item)) Box(Modifier.padding(horizontal = Margin, vertical = 4.dp)) { row() }
@@ -471,12 +502,15 @@ private fun FormText(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
     LaunchedEffect(item.filled) { val has = item.filled == true; if (secret && had[0] && !has && !on) draft.put(""); had[0] = has }
     val long = item.long == true
     val quiet = palette.quiet
+    // The same microphone as in a chat. What is said stands in the field like something typed and goes nowhere by itself.
+    val dictation = if (item.dictate == true && !secret) rememberDictation(shell, draft.text) else null
+    LaunchedEffect(enabled) { if (!enabled) dictation?.stop() }
     // A value of an area that became a field where it stands: name left, value right, so the row keeps its height.
     // Larger text needs the whole width for the name.
     val inPlace = part == Part.panel && item.named == true && item.focus == true && !long && LocalDensity.current.fontScale < 1.2f
     // What is filled in already shows as dots, as in every other app. The name stays when it stands nowhere else.
     val filled = secret && item.filled == true
-    val prompt = if (!filled) item.placeholder ?: (if (item.named == true) "" else item.label) else if (item.named == true) "••••••••" else item.label + " ••••••••"
+    val prompt = if (dictation?.on == true) "Listening…" else if (!filled) item.placeholder ?: (if (item.named == true) "" else item.label) else if (item.named == true) "••••••••" else item.label + " ••••••••"
     val field = @Composable { modifier: Modifier ->
         BasicTextField(draft.value, { draft.type(it) { text, _ -> tell(text) } }, modifier.fills(item.fills).focusRequester(spots.of(item.id)).onFocusChanged { if (on && !it.isFocused) store.act(part, "leave", item.id, seat = seat); on = it.isFocused; spots.hold(item.id, on) }.semantics { contentDescription = item.label; if (filled && draft.text.isEmpty()) stateDescription = "Filled in already"; testTag = "form-" + item.id },
             enabled, textStyle = (if (long && item.keys == "code") Type.foot.copy(fontFamily = FontFamily.Monospace) else Type.body).copy(color = palette.text, textAlign = if (inPlace) TextAlign.End else TextAlign.Start), cursorBrush = SolidColor(palette.accent), singleLine = !long, minLines = if (long) 3 else 1, maxLines = if (long) 12 else 1,
@@ -488,11 +522,21 @@ private fun FormText(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
             decorationBox = { inner -> Box(Modifier.fillMaxWidth(), if (inPlace) Alignment.CenterEnd else if (long) Alignment.TopStart else Alignment.CenterStart) { if (draft.text.isEmpty()) Words(prompt, color = quiet, lines = if (long) 3 else 1); inner() } })
     }
     // The name above belongs to the field, and so does what stands below it.
-    Column(Modifier.pointerInput(enabled) { if (enabled) detectTapGestures { spots.go(item.id) } }.then(Inside).padding(vertical = if (inPlace) 8.dp else 13.dp), Arrangement.spacedBy(3.dp)) {
+    val edge = if (inPlace) 8.dp else 13.dp
+    Column(Modifier.pointerInput(enabled) { if (enabled) detectTapGestures { spots.go(item.id) } }.then(Inside).padding(top = edge, bottom = if (dictation == null) edge else 4.dp), Arrangement.spacedBy(3.dp)) {
         if (inPlace) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Words(item.label, lines = 1); field(Modifier.weight(1f).background(palette.well, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) }
         else { if (item.named == true) Words(item.label, style = Type.foot, color = quiet); field(Modifier.fillMaxWidth()) }
         item.detail?.let { Words(it, style = Type.foot, color = quiet) }
         item.problem?.let { Words(it, Modifier.semantics { testTag = "form-${item.id}-problem" }, Type.foot, palette.danger) }
+        // Below the field, where the thumb is. The keyboard stays as it is: whoever speaks doesn't need it.
+        dictation?.let { ear ->
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).offset((-6).dp)) { DictateFault(shell, ear) }
+                Box(Modifier.offset(12.dp)) {
+                    DictateButton(shell, ear, { draft.text to draft.value.selection.end }, enabled, { spots.hear(ear) }) { text, hand -> draft.type(TextFieldValue(text, TextRange(hand.coerceIn(0, text.length)))) { all, _ -> tell(all) } }
+                }
+            }
+        }
     }
 }
 
