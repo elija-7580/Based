@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test as base, type Page } from "@playwright/test";
+import { inWorkspace } from "./persistent-workspace.js";
 
 // Der Hauptagent meldet sich von selbst (28.12.2026): Er sieht alle paar Stunden nach und schreibt nur, wenn etwas
 // jemanden braucht. Fotos: BASED_SCREENSHOTS=1.
 const test = base.extend({
   page: async ({ playwright, browserName, baseURL }, use) => {
-    const context = await playwright[browserName].launchPersistentContext("", { baseURL: baseURL! });
-    try {
-      await context.addInitScript(() => localStorage.setItem("based.ai", "true"));
-      await use(context.pages()[0] ?? await context.newPage());
-    } finally {
-      await context.close();
-    }
+    await inWorkspace(playwright[browserName], baseURL!, async page => {
+      await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+      await use(page);
+    });
   },
 });
 const hook = (page: Page, fn: string, ...args: unknown[]) =>
@@ -52,14 +50,14 @@ for (const theme of ["light", "dark"]) {
     await hook(page, "flushRoutines", 0);
     await expect.poll(async () => (await agents<{ data: { role?: string; status: string } }[]>(page, { op: "runs" })).find((r) => r.data.role === "watcher")?.data.status, { timeout: 20_000 }).toBe("done");
     await agents(page, { op: "inboxSync" });
-    await expect(page.getByTestId("agent-button")).toHaveText("Main agent wrote to you");
+    await expect(page.getByTestId("agent-button")).toHaveAccessibleName("Main agent wrote to you");
     await shot(page, `new-${theme}`, browserName);
     await page.getByTestId("agent-button").click();
     await expect(page.getByTestId("main-conversation").getByText(/needs an answer by noon/)).toBeVisible();
     await shot(page, `wrote-${theme}`, browserName);
     // Gelesen: Der Reiter sagt wieder, worum es geht.
     await page.keyboard.press("ControlOrMeta+j");
-    await expect(page.getByTestId("agent-button")).toHaveText("Ask your main agent");
+    await expect(page.getByTestId("agent-button")).toHaveAccessibleName("Ask your main agent");
     const briefing = page.getByTestId("daily-briefing-chat");
     await expect(briefing).toContainText("needs an answer by noon", { timeout: 12_000 });
     await shot(page, `home-${theme}`, browserName);

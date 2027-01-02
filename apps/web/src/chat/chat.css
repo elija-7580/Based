@@ -241,6 +241,9 @@
 /* Das Gespräch mit dem Hauptagenten (28. 12. 2026): Antworten und Aufträge untereinander, getrennt nur durch Abstand. */
 .talk { display: flex; flex-direction: column; gap: var(--space-4); }
 .talk-turn, .talk-task { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.talk-history { list-style: none; margin: 0; padding: 0 var(--space-3); overflow-wrap: anywhere; }
+.talk-history li + li { margin-top: var(--space-1); }
+.talk-task[data-status="needsYou"] { border-inline-start: var(--marker-width) solid var(--desk-sun); }
 .talk-task, .talk-approval, .talk-turn > p { padding-inline: var(--space-3); }
 .talk-turn > .talk-via { align-self: flex-end; }
 .talk .thread-entry, .talk .thread-entry + .thread-entry { padding-block: 0; border-top: 0; }
@@ -323,39 +326,10 @@ html[data-phone] .chat-view :is(.chat-activity, .chat-actions, .chat-latest) but
 .chat-contexts > .chat-context ~ .astryx-button, .chat-contexts > .chat-context ~ button { flex: none; }
 .chat-contexts > .chat-context + * { margin-inline-start: auto; }
 
-/* Der Hauptagent unten rechts (AgentButton.tsx): ein Reiter, der am unteren Rand sitzt wie ein Blatt, das darunter steckt.
-   Auf jeder Seite an derselben Ecke, unter allem, was sich darüber öffnet. */
-.agent-tab {
-  position: fixed; right: var(--space-5); bottom: 0; z-index: 15; display: flex; padding: var(--space-half); padding-bottom: 0;
-  background: var(--bg); border: 1px solid var(--control-edge); border-bottom: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-}
-.agent-tab button { border-radius: var(--radius-md) var(--radius-md) 0 0; }
-.agent-tab:is([data-state="needs"], [data-state="new"]) { background: var(--accent-soft); }
-.agent-tab-new { width: var(--space-2); height: var(--space-2); margin: var(--space-1); border-radius: var(--radius-pill); background: var(--accent); }
+/* Rückfragen und Vorschläge im Gespräch. */
 .talk-offer { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .talk-offer p { max-width: 34rem; margin: 0 0 var(--space-2); }
 .talk-offer span { display: flex; gap: var(--space-2); }
-/* Was rollt und bis unter ihn reicht, endet über ihm: Der Rand unten nimmt dem Rollbereich den Platz, Fläche und Linien
-   laufen weiter. So liegt auch mitten in einer Liste nie ein Knopf unter ihm. Was in .content liegt und eine klebende
-   Fußzeile hat (Seite im Kalender), bekommt keinen eigenen Abstand: Er höbe die Fußzeile an, und darunter schauten Zeilen
-   hervor. Die Summenzeile einer Tabelle rückt deshalb mit der ganzen Tabelle hoch. Auf Home hält .home-side schon Platz
-   für das Feld darunter (overview.css). */
-html[data-agent-button] { --agent-reserve: calc(var(--control-md) + var(--space-1)); }
-html[data-agent-button] .content { padding-bottom: calc(var(--control-md) + var(--space-2)); }
-html[data-agent-button] :is(.panel:has(> .content:not([data-fill], .cal-planner, .portfolio)), .content.portfolio, .home-beside, .inbox-list, .inbox-preview, .foryou-main, .mail-fill, .mail-reader-scroll, .lib-list, .tpl-list, .agents-col, .gx-side,
-  .drive-file-side, .project-page-scroll) { border-bottom: var(--agent-reserve) solid transparent; }
-html[data-agent-button] :is(.home-beside, .inbox-list, .inbox-preview, .foryou-main, .mail-fill, .mail-reader-scroll, .lib-list, .agents-col, .gx-side, .drive-file-side, .project-page-scroll) { padding-bottom: var(--space-5); }
-html[data-agent-button] .page-database :is(.dbui-scroll:not(:has(.dbui-tfoot)), .dbui-board-scroll) { padding-bottom: calc(var(--control-md) + var(--space-6)); }
-/* Die angeheftete Tastenleiste steht selbst am Fuß und deckt den Inhalt dahinter ab. */
-html[data-agent-button][data-pin-area-keys] .panel:has(> .area-keys:not(:empty)) { border-bottom: 0; }
-/* „Assign task“ am Fuß des Projekts: Hinweis und Knöpfe stehen über ihm. */
-html[data-agent-button] .project-page-dock { padding-bottom: calc(var(--agent-reserve) + var(--space-2)); }
-/* In den Einstellungen stehen Werte rechts am Rand, also genau dort, wo er sitzt: Die Seite endet über ihm. */
-html[data-agent-button]:not([data-phone]) .settings-screen .astryx-layout-content { height: calc(100% - var(--agent-reserve)); }
-/* In Coding liegt „Send“ rechts unten: Das Eingabefeld endet über ihm. */
-html[data-agent-button] .coding { padding-bottom: calc(var(--control-md) + var(--space-3)); }
-html[data-agent-button] .page-database .dbui-scroll:has(.dbui-tfoot) { margin-bottom: calc(var(--control-md) + var(--space-2)); }
-@container home (max-width: 38rem) { html[data-agent-button]:not([data-phone]) .home .home-bottom { padding-bottom: calc(var(--control-md) + var(--space-2)); } }
 @media print { .agent-tab { display: none; } }
 
 /* Leerer Chat: Figur und Satz stehen gleich über dem Feld, in das man schreibt, statt weit oben im Weißen. */

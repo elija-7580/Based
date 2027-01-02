@@ -1,3 +1,4 @@
+import { expectAgentClear } from "./agent-geometry.js";
 import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
@@ -687,13 +688,17 @@ for (const theme of ["light", "dark"] as const) {
     await expect(sheet).toBeHidden();
     // Hinweis: unten Mitte, Fläche wie das Menü, verschwindet nach 4 s
     await page.clock.install(); // die 4 s bis zum Verschwinden vorspulen statt abwarten
+    const agent = page.getByTestId("agent-button");
+    await expect(agent).toBeVisible();
     await kit.getByRole("button", { name: "Show toast" }).click();
     const toast = page.getByTestId("kit-toast");
     await expect(toast).toBeVisible();
     await expect(toast).toHaveText(/Page moved to Trash/);
+    await expectAgentClear(toast);
     await expect.poll(async () => { const t = (await toast.boundingBox())!; return [Math.round(t.x + t.width / 2), Math.round(820 - (t.y + t.height))]; }).toEqual([640, 24]);
     if (PHOTOS) await page.screenshot({ path: `test-results/screens/web-elements-v11-kit-${theme}.png` });
     await page.clock.fastForward(4500);
     await expect(toast).toBeHidden();
+    await expect(agent).toBeVisible();
   });
 }

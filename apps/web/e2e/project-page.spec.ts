@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expectAgentClear } from "./agent-geometry.js";
 import { expect, test, type Page } from "@playwright/test";
 
 // Projekt als Seite (Elija 24.12.2026: „eher auch wieder wie so 'ne Seite … die man bearbeiten kann“, das Eingabefeld
@@ -180,16 +181,18 @@ for (const theme of ["light", "dark"] as const) {
   }
 }
 
-test("Projektseite: das Feld zum Vergeben endet über dem Reiter, „Set up a model“ bleibt anklickbar (1280 × 820)", async ({ page }) => {
+test("Projektseite: der Hauptagent lässt „Set up a model“ beim Fensterwechsel frei", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await openProject(page, "Spring garden");
   await page.getByRole("button", { name: /^Assign task/ }).first().click();
   const setup = page.getByTestId("team-assignment").getByRole("button", { name: "Set up a model" });
   await expect(setup).toBeVisible();
-  const tab = page.locator(".agent-tab");
-  await expect(tab).toBeVisible();
-  const box = (await setup.boundingBox())!, over = (await tab.boundingBox())!;
-  expect(box.y + box.height).toBeLessThanOrEqual(over.y);
+  for (const [width, height] of [[900, 600], [1280, 820]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(setup).toBeInViewport({ ratio: 1 });
+    await expectAgentClear(setup);
+    await setup.click({ trial: true });
+  }
   await setup.click();
   await expect(page.getByTestId("assignment-settings")).toBeVisible();
 });

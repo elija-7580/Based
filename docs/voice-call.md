@@ -1,7 +1,16 @@
-# Sprachanruf mit dem Main Agent (Vorarbeit, 28.12.2026)
+# Sprechen mit dem Hauptagenten
 
-Stand: Es gibt nur den Ablauf ohne Oberfläche (`apps/web/src/chat/call.ts`, Tests daneben). Nichts in der App benutzt
-ihn. Dieses Blatt hält fest, was für den Weiterbau entschieden und gemessen ist.
+## Am Rechner seit 02.01.2027
+
+Bei aktiver KI und eingerichtetem Modell öffnet ⌘⇧Leertaste bzw. Strg+Umschalt+Leertaste das Hauptgespräch in Based.
+Die Spracherkennung folgt derselben Wahl wie „Dictate“. Beim ersten Mal erklärt Based, wo die Aufnahme verarbeitet wird.
+„Start talking“ startet das Mikrofon. Erneutes Drücken der Taste oder „Send voice message“ sendet nur den bestätigten Text.
+Der Entwurf und seine Anhänge bleiben separat. Esc, Schließen und ein verborgener Tab verwerfen die laufende Aufnahme.
+
+Von der fertigen Antwort auf genau diese Nachricht liest Based die Kurzfassung mit einer lokalen Stimme vor.
+Fehlt eine solche Stimme für die gewählte Sprache, bleibt die Antwort im Gespräch lesbar. Esc oder die Taste beendet die Ausgabe.
+Die Nachricht bleibt im Verlauf. Die Taste funktioniert innerhalb von Based. Freisprechen, Hineinreden und die Uhr sind offen.
+[Oberfläche](../apps/web/src/chat/useAgentVoice.tsx) · [Browsertests mit simulierter Sprache](../apps/web/e2e/agent-button.spec.ts)
 
 ![Entwurf: Anruf starten, Based hört zu, Based spricht](design/screens/voice-call-draft.png)
 

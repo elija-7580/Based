@@ -3,6 +3,7 @@
 //
 // Agenten in anderen Programmen (28.12.2026): ein nachgestelltes Herdr am Socket des Servers. Einschalten, eine Aufgabe
 // dort beginnen, die Rückfrage dort beantworten, weiterschreiben, geschlossen. Dazu nachgestellte Kommandos von T3 Code und Orca.
+import { expectAgentClear } from "./agent-geometry.js";
 import { expect, test, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -195,13 +196,16 @@ test("Herdr: einschalten, eine Aufgabe dort beginnen, Rückfrage dort, weitersch
   // Rückfrage: ohne Zutun da, hier nur der Weg nach Herdr
   herdr.set("term_9", "blocked");
   await expect(session).toContainText("Claude Code waits for your answer. Give it in Herdr.");
-  await expect(session.getByRole("button", { name: "Send" })).toBeDisabled();
+  const send = session.getByRole("button", { name: "Send" });
+  await expect(send).toBeDisabled();
   await expect(list).toContainText("Fix the login button");
-  // Kleines Fenster: die Eingabe bleibt im Bild
+  // Der Hauptagent darf neben „Send“ ausweichen. Die gesamte Schaltfläche muss frei bleiben.
+  const expectSendClear = async () => {
+    await expect(send).toBeInViewport({ ratio: 1 });
+    await expectAgentClear(send);
+  };
   await page.setViewportSize({ width: 900, height: 600 });
-  await expect(session.getByRole("button", { name: "Send" })).toBeInViewport({ ratio: 1 });
-  // … und nichts liegt über „Send“, auch nicht der Reiter des Hauptagenten
-  await expect.poll(() => session.getByRole("button", { name: "Send" }).evaluate((x) => x.getBoundingClientRect().bottom <= document.querySelector(".agent-tab")!.getBoundingClientRect().top)).toBe(true);
+  await expectSendClear();
   await page.setViewportSize({ width: 1280, height: 820 });
   await shot("needs");
   await session.getByRole("button", { name: "Open in Herdr" }).click();
@@ -218,7 +222,10 @@ test("Herdr: einschalten, eine Aufgabe dort beginnen, Rückfrage dort, weitersch
   herdr.set("term_9", "done");
   await expect(session).toContainText("Done. The button works again.");
   await session.getByLabel("Message", { exact: true }).fill("Add a test, please");
-  await session.getByRole("button", { name: "Send" }).click();
+  await page.setViewportSize({ width: 900, height: 600 });
+  await expectSendClear();
+  await send.click();
+  await page.setViewportSize({ width: 1280, height: 820 });
   await expect(session.getByRole("button", { name: "Stop" })).toBeVisible();
   expect(herdr.got.find((c) => c.method === "agent.prompt")!.params.text).toBe("Add a test, please");
   await expect(session.getByLabel("Message", { exact: true })).toHaveValue("");

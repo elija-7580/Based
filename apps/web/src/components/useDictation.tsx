@@ -13,6 +13,7 @@ import { dictationProfile, type DictationProfile, type DictationTarget } from ".
 import { draftDictation, type DictationReceiver } from "./draftDictation.js";
 import { DictationMeter } from "./DictationMeter.js";
 import { syncConfig } from "../shell/storage.js";
+import { keyLabel } from "../shell/keyHints.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import "./dictation.css";
 
@@ -27,8 +28,10 @@ const DENIED: Partial<Record<MacAccessKind, string>> = {
   speech: "macOS doesn't let Based use speech recognition. Turn on Based under Speech Recognition, then try again.",
 };
 
-export function useDictation(field: RefObject<HTMLTextAreaElement | null>, update: (text: string) => void, disabled: boolean, scope?: string, client?: object, recipient?: string) {
+export function useDictation(field: RefObject<HTMLTextAreaElement | null> | null, update: (text: string) => void, disabled: boolean, scope?: string, client?: object, recipient?: string, voice?: (words: string, language: string) => void) {
   const phone = useIsPhone();
+  // Only an explicit second press can send speech. Service timeouts and partial results never do.
+  const confirmed = useRef(false);
   const workspace = useRef({});
   const key = client ?? workspace.current;
   const probe = useRef<AbortController | undefined>(undefined);
@@ -59,7 +62,7 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
     setProfile(undefined);
     setState("idle");
   };
-  const cancel = () => { session.cancel(); reset(); };
+  const cancel = () => { confirmed.current = false; session.cancel(); reset(); };
   useEffect(() => {
     const hidden = () => { if (document.hidden) cancel(); };
     document.addEventListener("visibilitychange", hidden);
@@ -99,18 +102,26 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
     if (isTauri()) void deniedForDictation().then(kind => {
       if (!server || kind === "microphone") setDenied(kind);
     });
-    if (mayRefocus(field.current)) field.current?.focus();
+    if (mayRefocus(field?.current ?? null)) field?.current?.focus();
   };
   const receiver = useMemo<DictationReceiver>(() => ({ current: undefined, recipient }), [session, recipient]);
   useLayoutEffect(() => {
     receiver.current = disabled ? undefined : (anchor, words, error) => {
-      const el = field.current;
+      if (voice) {
+        const send = confirmed.current;
+        confirmed.current = false;
+        if (error || !words.trim() || !send) return help(error || "Recording ended. Nothing was sent.");
+        reset();
+        voice(words, language);
+        return;
+      }
+      const el = field?.current;
       if (!el) return;
       if (words && el.value === anchor.text) {
         const next = insertSpeech(anchor.text, anchor.start, anchor.end, words);
         update(next.text);
         requestAnimationFrame(() => {
-          if (field.current === el && el.value === next.text && mayRefocus(el)) {
+          if (field?.current === el && el.value === next.text && mayRefocus(el)) {
             el.focus();
             el.setSelectionRange(next.cursor, next.cursor);
           }
@@ -124,23 +135,24 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
   // Register the replacement during layout, before the outgoing view's passive cleanup.
   useLayoutEffect(() => { session.attach(receiver, disabled); }, [disabled, session, receiver]);
   useEffect(() => {
-    const element = field.current;
+    const element = field?.current;
     if (!disabled) return () => session.detach(receiver, !!element?.isConnected);
   }, [disabled, session, receiver]);
   const begin = (account: DictationProfile, destination: DictationTarget, found: TranscriptionServer | undefined, selected: string, remember: boolean) => {
-    const el = field.current;
-    if (!el || disabled || session.snapshot() || document.hidden) return;
+    const el = field?.current;
+    if ((!el && !voice) || disabled || session.snapshot() || document.hidden) return;
     if (!account.valid()) return reset();
     const Recognition = speechInput(window);
     if (!found && !Recognition) return help("This browser cannot start dictation.");
-    session.start(receiver, { text: el.value, start: el.selectionStart, end: el.selectionEnd }, account.valid, events => {
+    confirmed.current = false;
+    session.start(receiver, el ? { text: el.value, start: el.selectionStart, end: el.selectionEnd } : { text: "", start: 0, end: 0 }, account.valid, events => {
       if (remember) destination.save(selected);
       return found ? recordDictation(found, selected, events)
         : listen(new Recognition!(), selected === "auto" ? navigator.language : selected, events);
     });
   };
   const start = async (configure = false, change?: TranscriptionServer) => {
-    if (!field.current || disabled || session.snapshot() || probe.current || document.hidden) return;
+    if ((!field?.current && !voice) || disabled || session.snapshot() || probe.current || document.hidden) return;
     const check = probe.current = new AbortController();
     setState("checking");
     setDenied(undefined);
@@ -187,6 +199,14 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
   return {
     active,
     pending: session.snapshot,
+    state,
+    recording,
+    start,
+    sendSpeech: () => {
+      if (!voice || !recording || session.snapshot()?.phase !== "active") return;
+      confirmed.current = true;
+      session.stop();
+    },
     cancel,
     button: <span className="dictation-trigger"
       onContextMenu={e => { e.preventDefault(); configure(); }}
@@ -196,7 +216,7 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
       icon={<Icon name={recording ? "stop" : "mic"} size={18} />} disabled={disabled || state === "stopping" || state === "checking" || state === "explain"} testID="dictate"
       onClick={() => { if (active) session.stop(); else void start(); }} />
     </span>,
-    status: state !== "idle" ? <div className="dictation-status" data-testid="dictation-status">
+    status: state !== "idle" ? <div className="dictation-status" data-testid={voice ? "voice-status" : "dictation-status"}>
       {waiting && <StatusCircle state="running" />}
       {progress?.since !== undefined && <DictationMeter since={progress.since} stream={progress.stream} />}
       <span className="t-desc" role="status">
@@ -208,8 +228,10 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
           : state === "help" ? message + " Use the microphone on your keyboard or your device’s dictation shortcut."
           : progress?.message ?? message}
       </span>
+      {recording && voice && <span className="t-meta">{keyLabel("Space", true)} to send</span>}
       {state === "explain" && profile && target && <>
-        <BasedButton label="Start dictation" onClick={() => begin(profile, target, server, language, true)} />
+        {voice && <span className="t-desc">Press {keyLabel("Space", true)} again to send your words and hear the reply.</span>}
+        <BasedButton label={voice ? "Start talking" : "Start dictation"} onClick={() => begin(profile, target, server, language, true)} />
         <BasedPicker label="Language" brief value={language}
           options={server ? languages : languages.map(l => l.id === "auto" ? { ...l, label: "Device language" } : l)}
           onChange={setLanguage} />

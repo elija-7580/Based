@@ -4,7 +4,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedEditableText, BasedPropertyRow, BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedAsk, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedFieldList, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedNavRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRecordingBar, BasedRowEntry, BasedSelectionPanel, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName, BasedAskField, BasedPhoneRow, BasedJumpCard, BasedFaces, BasedPresence, BasedReviewCard, BasedOfferCard, BasedOfferGrid, BasedShapePicture, type BasedDeskTone, type BasedShape } from "@based/ui/astryx";
+import { BasedAgentMark, BasedEditableText, BasedPropertyRow, BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedAsk, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedFieldList, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedNavRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRecordingBar, BasedRowEntry, BasedSelectionPanel, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName, BasedAskField, BasedPhoneRow, BasedJumpCard, BasedFaces, BasedPresence, BasedReviewCard, BasedOfferCard, BasedOfferGrid, BasedShapePicture, type BasedDeskTone, type BasedShape } from "@based/ui/astryx";
 import { EmptyDesk } from "../Desk.js";
 import { LinkRows } from "./parts.js";
 import { ThemeChoice } from "./ThemeChoice.js";
@@ -312,6 +312,9 @@ export function AstryxKit() {
           <BasedTextArea label="What to do" value="" onChange={() => undefined} rows={2} />
         </BasedInlineForm>
         <BasedInlineName label="Name in a row" value="Launch plan.pdf" select={11} onSave={() => undefined} onClose={() => undefined} testID="kit-inline-name" />
+        <Heading level={2}>Main agent</Heading>
+        <HStack gap={2}>{(["home", "page", "mail", "calendar", "tasks", "think", "ask", "done"] as const).map(shape =>
+          <BasedAgentMark key={shape} shape={shape} working={shape === "think"} />)}</HStack>
         <Heading level={2}>Media</Heading>
         <Card>
           <BasedMediaPlayer src={SILENCE} kind="audio" label="Two seconds of silence.wav" testID="kit-media" />

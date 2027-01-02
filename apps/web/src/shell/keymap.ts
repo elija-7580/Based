@@ -52,6 +52,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "quickFind", label: "Search", keys: "Mod+K", scope: "global", group: G, menu: "Go", menuLabel: "Search…", hud: true },
   { id: "palette", label: "New… (page, database, import)", keys: "Mod+N", scope: "global", group: G, menu: "File", menuLabel: "New…", hud: true },
   { id: "newPage", label: "New page", keys: "Mod+Alt+N", scope: "global", group: G, menu: "File", menuLabel: "New Page" },
+  { id: "talk", label: "Talk to the main agent", keys: "Mod+Shift+Space", scope: "global", group: G, ai: true },
   { id: "chat", label: "Chat", keys: "Mod+J", scope: "global", group: G, ai: true },
   { id: "settings", label: "Settings", keys: "Mod+,", scope: "global", group: G, menu: "App", menuLabel: "Settings…" },
   { id: "shortcuts", label: "Keyboard shortcuts", keys: "Mod+Shift+/", scope: "global", group: G, menu: "Help", menuLabel: "Keyboard Shortcuts", hud: true },

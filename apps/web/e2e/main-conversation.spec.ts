@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test as base, type Page } from "@playwright/test";
+import { inWorkspace } from "./persistent-workspace.js";
 
 // WebKit bietet OPFS nur mit einem persistenten Profil. Playwright legt für "" pro Test ein temporäres Profil an.
 const test = base.extend({
   page: async ({ playwright, browserName, baseURL }, use) => {
-    const context = await playwright[browserName].launchPersistentContext("", { baseURL: baseURL! });
-    try {
-      await context.addInitScript(() => localStorage.setItem("based.ai", "true"));
-      await use(context.pages()[0] ?? await context.newPage());
-    } finally {
-      await context.close();
-    }
+    await inWorkspace(playwright[browserName], baseURL!, async page => {
+      await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+      await use(page);
+    });
   },
 });
 
@@ -87,6 +85,11 @@ for (const theme of ["light", "dark"]) {
     // Fertig ist der Normalfall: das Ergebnis sagt es.
     await expect(task).toHaveAttribute("data-status", "done");
     await expect(task.getByText("Done")).toHaveCount(0);
+    const history = task.getByRole("button", { name: "Task history" });
+    await history.click();
+    await expect(task.getByRole("list", { name: "Task history" })).toContainText("Started");
+    await expect(task.getByRole("list", { name: "Task history" })).toContainText("Done");
+    await history.click();
 
     await script(page, [{ text: "Northwind, at 9 € per seat." }]);
     await say(page, "So which one?");

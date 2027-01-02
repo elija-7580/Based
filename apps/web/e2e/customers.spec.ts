@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expectAgentClear } from "./agent-geometry.js";
 import { areaMain, areaMore } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
 import { openMoreArea } from "./more-areas.js";
@@ -237,7 +238,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(list.getByRole("listitem").first()).toContainText("Acme International Holdings");
     await shots(page, "many", theme, browserName);
     await fits(page, "customers-screen");
-    await screen(page).getByRole("button", { name: "Show 400 more" }).click();
+    const more = screen(page).getByRole("button", { name: "Show 400 more" });
+    await more.scrollIntoViewIfNeeded();
+    // Auch am unteren Rand muss der Klick die Liste erreichen. Die Mitte allein kann noch frei sein.
+    await expectAgentClear(more);
+    await more.click();
     await expect(list.getByRole("listitem")).toHaveCount(800);
 
     // sortieren: Klick auf „Customer“ = A→Z, noch einmal = Z→A; bleibt beim Wechsel zu People stehen

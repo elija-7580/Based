@@ -465,6 +465,23 @@ for (const theme of ["light", "dark"] as const) {
         expect(r.x + r.width, `${sel} ${w}`).toBeLessThanOrEqual(box.x + box.width + 0.5);
       }
       const tools = (await page.locator(".wb-tools").boundingBox())!, options = (await page.locator(".wb-options").boundingBox())!;
+      if (w !== 390) {
+        const node = page.getByTestId("agent-button");
+        await expect(node).toBeVisible();
+        if (w === 900) {
+          await expect(page.locator(".agent-tab")).toHaveAttribute("data-compact");
+          await node.hover();
+        }
+        // The entire canvas is still available. The agent chooses a free spot beside the tools.
+        expect(Math.abs(box.y + box.height - h)).toBeLessThanOrEqual(1);
+        await expect.poll(() => page.locator(".agent-tab").evaluate(el => {
+          const tab = el.getBoundingClientRect();
+          return [...document.querySelectorAll(".wb-tools, .wb-options, .wb-hint")].every(tool => {
+            const r = tool.getBoundingClientRect();
+            return !r.width || r.right <= tab.left || r.left >= tab.right || r.bottom <= tab.top || r.top >= tab.bottom;
+          });
+        })).toBe(true);
+      }
       expect(options.y + options.height, `Optionen über der Leiste ${w}`).toBeLessThanOrEqual(tools.y);
       if (w === 390) {
         for (const sel of [".wb-history", ".wb-corner"]) {

@@ -47,6 +47,7 @@ import { ago, WorkStage, type StageView } from "../home/WorkStage.js";
 import { RequestView, StepView } from "../home/RequestView.js";
 import { projectMap, type MapStep, type ProjectsWork } from "../home/mapSteps.js";
 import { requestContext } from "../chat/requestContext.js";
+import { homeConversation, homeHint, homeSlot } from "../chat/agentNode.js";
 import { useHomeInput } from "../chat/chatInput.js";
 import { useProjectDelivery } from "../chat/projectDelivery.js";
 import { PlannerControls } from "../home/PlannerControls.js";
@@ -820,17 +821,6 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     window.clearTimeout(rolling.current.get(el));
     rolling.current.set(el, window.setTimeout(() => { delete el.dataset.rolling; rolling.current.delete(el); }, 900));
   };
-  // Das Feld liegt über der Spalte und wächst mit dem Text: so weit lässt sich die Spalte darunter hervorrollen (overview.css).
-  const bottomRef = useCallback((el: HTMLDivElement | null) => {
-    if (!el || typeof ResizeObserver === "undefined") return;
-    let frame = 0;
-    const observer = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => homeRef.current?.style.setProperty("--home-dock-height", `${el.offsetHeight}px`));
-    });
-    observer.observe(el);
-    return () => { cancelAnimationFrame(frame); observer.disconnect(); };
-  }, []);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
   const recorded = useRef(false);
@@ -866,7 +856,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   });
   // `:focus-within` als Attribut: im CSS dieser Regel (overview.css) kostete es in Safari bei jedem Fokuswechsel der App.
   const dockRef = useRef<HTMLDivElement>(null);
-  const markDock = () => { const el = dockRef.current; el?.toggleAttribute("data-focus", el.contains(document.activeElement)); };
+  const markDock = () => { const el = dockRef.current; el?.toggleAttribute("data-focus", el.contains(document.activeElement) && !document.activeElement?.closest(".home-agent-slot")); };
   useLayoutEffect(markDock);
   const closePreview = () => {
     const home = homeRef.current;
@@ -877,6 +867,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   useEffect(() => {
     if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest(".home-conversation")) return;
       // Esc im Composer gibt die Tasten an die Liste zurück
       if (e.key === "Escape" && !e.defaultPrevented && e.target instanceof HTMLElement && e.target.id === "home-ask") {
         e.target.blur();
@@ -1173,6 +1164,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : answering ? "Queue a message" : "Ask Based…"}
         modelPicker={phone ? null : planner}
         notice={<>
+          {ai && !phone && paneActive && <span className="home-agent-slot" ref={homeSlot.mount} />}
           {projectDelivery?.notice}
           {!phone && !waitingShown && !following && !fixedModel && !destination?.agent && <ModelState context="planner" inField ready={ui.ready} onSetup={onNavigate} />}
         </>} />}
@@ -1315,9 +1307,11 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     </aside>
   );
   const bottom = (
-    <div className="home-bottom" ref={bottomRef}>
+    <div className="home-bottom">
       {error ? <p className="t-desc home-error" role="alert">{error}</p> : null}
+      {ai && !phone && paneActive && <div className="home-agent-hint" ref={homeHint.mount} />}
       {phone && selected && !following ? null : dock}
+      {ai && !phone && paneActive && <div className="home-conversation" ref={homeConversation.mount} />}
     </div>
   );
   // Termin und Anordnung stehen an der Stelle des Tages, nicht in einem Fenster darüber (Elija 22.12.2026)
@@ -1334,8 +1328,13 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       onFocusCapture={(e) => mark(e.target)} onPointerDownCapture={(e) => mark(e.target)} onScrollCapture={(e) => markRolling(e.target)}>
      <div className="home-inner">
       {headActions}
-      {!phone && <div className="home-top">{greet}</div>}
-      {phone && beside && !nativeScreens() ? beside : phone ? <>{beside}{dayColumn}{selected || step ? <>{stageArea}{bottom}</> : error ? <p className="t-desc home-error" role="alert">{error}</p> : null}</> : <>{stageArea}{bottom}{beside ?? dayColumn}</>}
+      {phone && beside && !nativeScreens() ? beside : phone ? <>{beside}{dayColumn}{selected || step ? <>{stageArea}{bottom}</> : error ? <p className="t-desc home-error" role="alert">{error}</p> : null}</> : <>
+        <div className="home-sections">
+          <div className="home-top">{greet}</div>
+          {stageArea}{beside ?? dayColumn}
+        </div>
+        {bottom}
+      </>}
      </div>
 
       {phone && captureForm}

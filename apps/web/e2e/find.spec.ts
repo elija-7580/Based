@@ -33,6 +33,7 @@ test("⌘F: Fundstellen zählen, Enter/⇧Enter/⌘G wandern, Tippen im Editor z
   await expect(bar).toBeVisible();
   await expect(bar.getByRole("textbox")).toBeFocused();
   await page.keyboard.type("cafe");
+  await expect(bar.getByRole("textbox")).toHaveValue("cafe");
   const count = page.getByTestId("find-count");
   await expect(count).toHaveText("1 of 3");
   expect(await page.evaluate(() => (CSS as unknown as { highlights?: Map<string, unknown> }).highlights?.has("based-find") ?? true)).toBe(true);

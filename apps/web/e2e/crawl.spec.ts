@@ -2,7 +2,7 @@ import { expect, test as base, type Page } from "@playwright/test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { command, crawl, goHash, probe, quiet, ready, reset } from "./crawl-tools.js";
+import { command, crawl, goHash, probe, quiet, ready, reset, targets } from "./crawl-tools.js";
 
 // BSD-300: Klick-Durchlauf. Jeder Screen wird geöffnet, alles Bedienbare darauf nacheinander angeklickt. Nach jedem
 // Klick muss sich etwas tun (DOM, Adresse, Fokus woanders hin, Download, Dateiwahl, Rückfrage, neues Fenster) –
@@ -108,6 +108,37 @@ test("Start in einem frischen Profil ohne Konsolenfehler (OPFS-Pool nur einmal j
   await expect(page.getByRole("treeitem", { name: "Persisted" })).toBeVisible();
   await page.waitForTimeout(500);
   expect(errors).toEqual([]);
+});
+
+test("Der Klick bleibt beim Rollen und beim Tausch des Knopfs in derselben Tabellenzeile", async ({ page }) => {
+  await page.setContent(`
+    <main>
+      <div class="dbui-scroll" style="height: 160px; overflow: auto">
+        <div class="dbui-vrow" data-row-id="a" hidden><button>Duplicate</button></div>
+        <div class="dbui-vrow" data-row-id="b"><button>Duplicate</button></div>
+        <div style="height: 800px"></div>
+      </div>
+      <output></output>
+    </main>
+  `);
+  const [target] = await targets(page, "main");
+  await page.evaluate(() => {
+    const table = document.querySelector(".dbui-scroll")!;
+    table.scrollTop = table.scrollHeight;
+    const original = table.querySelector('[data-row-id="b"] button')!;
+    original.addEventListener("pointerenter", () => {
+      // Wie bei RowTools verschwindet das markierte Element. Eine weitere Zeile mit demselben Namen kommt hinzu.
+      const actual = document.createElement("button");
+      actual.textContent = original.textContent;
+      original.replaceWith(actual);
+      table.querySelector<HTMLElement>("[hidden]")!.hidden = false;
+    });
+    table.addEventListener("click", event => {
+      document.querySelector("output")!.textContent = (event.target as Element).closest<HTMLElement>(".dbui-vrow")?.dataset.rowId ?? "";
+    });
+  });
+  expect(await probe(page, "main", target!)).toBe("ok");
+  await expect(page.locator("output")).toHaveText("b");
 });
 
 test("Ein eingeschleuster toter Knopf fällt auf", async ({ page }) => {

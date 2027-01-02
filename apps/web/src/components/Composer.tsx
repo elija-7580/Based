@@ -21,6 +21,7 @@ export interface ComposerProps {
   pictureRecipient?: string | undefined;
   /** Keep typing available while the agent snapshot resolves the destination. */
   recipientPending?: boolean;
+  voiceActive?: boolean;
   pictureIssue?: string | undefined;
   client?: StoreClient;
   showDetails: boolean;
@@ -69,7 +70,7 @@ export function Composer(props: ComposerProps) {
   return <ComposerField key={props.draftKey ?? ""} {...props} />;
 }
 
-function ComposerField({ client, pictures, pictureRecipient, recipientPending, pictureIssue, modelPicker, permission, list, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
+function ComposerField({ client, voiceActive, pictures, pictureRecipient, recipientPending, pictureIssue, modelPicker, permission, list, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
   const draft = composerDraft(draftKey);
   const attached = usePictures(pictures);
   const { draft: documents, state: docs } = useDocumentDraft(pictures);
@@ -136,7 +137,7 @@ function ComposerField({ client, pictures, pictureRecipient, recipientPending, p
       }
     });
   }, [delivery, draftKey]);
-  const dictation = useDictation(field, setShown, !live || disabled || sending || !!recipientPending, draftKey, client, pictureRecipient);
+  const dictation = useDictation(field, setShown, !live || disabled || sending || !!recipientPending || !!voiceActive, draftKey, client, pictureRecipient);
   // The first send assigns a new chat ID and remounts this field during delivery.
   useEffect(() => {
     if (!attached.busy && attached.caption && !typed.current && !draft.read()) setText(attached.caption, true);

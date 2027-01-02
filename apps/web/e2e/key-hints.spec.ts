@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { buttonCaps, capProblems, controlRects, hold, hudRows, inlineHints, release } from "./key-hold.js";
+import { expectAgentClear } from "./agent-geometry.js";
 import { installMailFake } from "./mail-fake";
 
 // BSD-270: Kürzel erscheinen erst beim langen Halten von ⌘ (Strg) – an den Stellen, die sie auslösen (Seitenleiste,
@@ -202,6 +203,7 @@ for (const area of AREAS) {
       expect(caps.length + rows.length + (["chat", "settings"].includes(area.name) ? hints.length : 0), `${tag}: ${JSON.stringify({ caps, rows, hints })}`).toBeGreaterThan(0);
       // nichts verschiebt sich, kein Knopf wird breiter, keine Leiste bricht um
       expect(await controlRects(page)).toEqual(before);
+      if (area.name === "drive") await expectAgentClear(page.locator(".panel > .area-keys > .based-hints"));
       // keine Kappe abgeschnitten, verdeckt oder über dem Wort eines Nachbarn
       expect(await capProblems(page)).toEqual([]);
 

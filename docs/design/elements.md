@@ -45,12 +45,18 @@ höchstens **eine** Zeile mit Umschalter, Filter und Suche.
 Seite, die sonst keinen Knopf in der Kopfzeile hat. `primary` (Blau) trägt nur die eine Entscheidung: „Allow“, „Send“,
 der Abschluss eines Dialogs; sie steht rechts, die Absage links daneben. Wer nur weiterführt („Open run“), ist nie blau. Selten Gebrauchtes ist `ghost` oder steht im Menü.
 In Ruhe steht an keinem Knopf eine Taste (Elijá, 24. 12. 2026); sie erscheint, solange ⌘ gehalten wird, nie als Zeile am Ende einer Liste. Kein Knopf schwebt allein
-im Inhalt: er gehört in die Kopfzeile oder an die Überschrift seines Abschnitts. Die eine Ausnahme ist der Hauptagent unten
-rechts (`AgentButton`, Elijá, 28. 12. 2026): ein Reiter am unteren Rand, auf jeder Seite an derselben Ecke, `md`, `bg` mit Kante
-`control-edge`, oben rund, ohne Schatten. Er sagt in Worten, worum es geht („Ask about this project“, `chat/askAbout.ts`, nie der
-Titel). Arbeitet er oder braucht er ein Ja, steht dort der Kreis mit „Main agent is working“ oder „Main agent needs you“ (dann
-`accent-soft`). Kein rundes Zeichen mit Gesicht: Das gehört Notion. Listen lassen am Ende Platz für ihn (`html[data-agent-button]` in `chat.css`); ein neuer Rollbereich, der bis in die Ecke reicht, kommt dort dazu.
-Kein Bereich hat daneben ein eigenes Feld für den Hauptagenten, nur Home.
+im Inhalt: er gehört in die Kopfzeile oder an die Überschrift seines Abschnitts. Eine Ausnahme ist das Zeichen des Hauptagenten (Entwurf 2, 2. 1. 2027). Auf Home gehört es zum vorhandenen
+Feld. In den übrigen Ansichten sucht es am unteren Rand der aktiven Fläche einen freien Platz. Es weicht Werkzeugen, Zeilen,
+Eingaben und Hinweisen aus. Dafür verändert sich weder die Höhe noch die Breite der Arbeitsfläche. An engen Stellen bleibt
+nur das Zeichen. Seine Aktionen sind dann im Kontextmenü erreichbar. Sonst stehen „Ask“ und höchstens ein passendes Angebot
+daneben. Beim Schreiben und Abwärtsrollen bleibt das Zeichen allein. Beim Annähern öffnen sich die Aktionen zur freien Seite,
+ohne das Klickziel zu verschieben. Bei reduzierter Bewegung wechselt der Ort direkt.
+Der Hintergrund ist `surface-card`, mit `radius-xl` und `shadow-float`. Im Kontextmenü und im Gespräch lässt sich das Zeichen
+dauerhaft ausblenden.
+Auf Home wächst das Feld am Fuß zum Gespräch. Der Bereich darüber bleibt separat scrollbar und die Tagesliste bedienbar.
+Bei einer offenen Entscheidung, einem Termin oder einer Frist zeigt das Zeichen den Anlass. Details erscheinen erst auf Klick.
+Längere Arbeit kann ins Seitenpanel oder in die Vollansicht wechseln.
+Antworten und Freigaben bleiben beim jeweiligen Lauf. Ein Angebot verändert nie den vorhandenen Entwurf.
 
 **6 · Felder.** Weiß mit feiner Kante; Fokus zeichnet `focus-ring`. Mehrere Zeilen eines Blatts (Mail schreiben) trennt
 eine Linie, die Felder darin haben keinen eigenen Rahmen.
@@ -888,6 +894,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Textdatei bearbeiten** | `FileView` (`apps/web/src/drive/FileView.tsx`, Drive, seit 13. 12. 2026, Codex-Review F18) | Nur Text- und Code-Dateien bis 2 MB: „Edit“ (Kappe Enter) im Kopf. Bearbeiten sieht aus wie die Anzeige: dieselbe Fläche `surface-raised`, Schrift `font-mono`/`code`, kein Rahmen, Fokusrahmen an der Fläche. Im Kopf „Cancel“ (Ghost, Esc) und „Save“ (`primary`, ⌘S/⌘↵). Esc mit Änderungen warnt einmal per Meldung, beim zweiten Mal verwirft es. Speichern ersetzt den Inhalt derselben Datei (wie `drive_write_text`) |
 | **Ankreuzfeld** | `BasedCheck` (seit 11. 12. 2026) | Kästchen 16 mit Label `ui`, optional Beschreibung `description`; die Zeile ist `md` hoch und ganz anklickbar. Für mehrere unabhängige Angaben in einer Liste (Mitglieder eines Squads) und für eine Angabe, die erst mit dem Formular gilt („Use on all my devices“, `connections/ShareCheck.tsx`: immer die letzte Zeile vor den Knöpfen). „An/aus“ einer Einstellung bleibt der Schalter |
 | **Bereich in der Leiste** | `.workspace-nav .rail-btn` (`apps/web/src/components/Sidebar.tsx`, seit 22. 12. 2026) | Eine Zeile je Bereich: Höhe `md`, Radius `radius-md`, Icon 18, Name `ui`/500. Überfahren `surface-raised`, der offene Bereich `selected`, Name 600, Icon gefüllt in `accent`. Unterseiten stehen seit 24. 12. 2026 nicht mehr darunter, sondern in der Spalte des Bereichs. „More“ öffnet die selteneren Bereiche als `BasedMenu`; der offene davon steht auf dem Platz von „More“ (`.rail-more-open`), „More“ daneben als Symbol. Eingeklappt: `.rail` mit Icon-Knöpfen 40 und Tooltip, auf Wunsch mit Namen (Einstellungen → Sidebar) |
+| **Zeichen des Hauptagenten** | `BasedAgentMark` | Drei Striche auf Tinte zeigen Bereich, Arbeit (Blau), Rückfrage (Sonnengelb) oder Abschluss. Im `BasedIconButton` mit Namen und Tooltip. Arbeit und Rückfrage auch in Worten, nie ein Gesicht. |
 | **Stand** | `StatusCircle`, `circleOf` (`packages/ui/src/StatusCircle.tsx`, seit 22. 12. 2026) | Kreis 18 (14 bis 16 in dichten Fußzeilen): `open`, `running`, `needs`, `done`, `failed`, `stopped`. `circleOf(status)` übersetzt den Stand eines Laufs, Plans oder Agenten. Für Hilfsmittel unsichtbar; das Wort steht daneben. Keine Bewegung |
 | **Priorität** | `PriorityIcon`, `priorityOf` (`packages/ui/src/PriorityIcon.tsx`, seit 22. 12. 2026) | 16, in `ink`, leere Balken in `ring`: `low`, `medium`, `high`, `urgent`. Immer mit dem Wort daneben. In Datenbanken gilt es für das Feld „Priority“ mit diesen vier Namen; andere Optionen behalten die neutrale Marke. |
 | **Fortschritt** | `ProgressCircle` (ebd.) | Ring 20 mit Bogen in `ink` auf `selected`; `part` von 0 bis 1. Daneben steht „1 of 4“ |
@@ -1006,7 +1013,9 @@ Vier Arten. Jede Einblendung in Based ist eine davon.
 - Nichts verschiebt den Inhalt darunter. Was aufgeht, liegt darüber (`openLayer`/`showMenu`, Top Layer).
 - Ein Menü öffnet an der linken Kante seines Auslösers, `overlay-gap` (4 px) darunter; reicht der Platz nicht,
   darüber. Es bleibt 8 px vom Fensterrand.
-- Nur Deckkraft und Position, `ease-out`, keine Skalierung, kein Federn (Ausnahme: Logo-Intro).
+- Nur Deckkraft und Position, `ease-out`, keine Skalierung, kein Federn (Ausnahmen: Logo-Intro und Hauptagent).
+  Das Agentenzeichen und seine Fläche wechseln die Form mit unterbrechbaren Transformationsschritten.
+  In Ruhe steht beides still, bei Arbeit ein kurzer Ausschlag. Reduzierte Bewegung zeigt sofort den Endzustand.
 - Es gibt drei Animationen: `fade-in`, `rise-in`, `pulse` (laufende Aufnahme, laufender Agent). Neue `@keyframes`
   legt niemand an.
 - Was beim Überfahren erscheint (Griff, „Open“, Werkzeuge einer Zeile), blendet in 120 ms ein und nimmt vorher
@@ -1330,9 +1339,10 @@ erscheint erst über 50 %. In einem leeren neuen Chat fehlt „New chat“, und 
 Gespräch (`chat/MainConversation.tsx`) sieht aus wie ein Chat; was gesagt ist, lässt sich kopieren und vorlesen, nicht
 umschreiben. Ein Auftrag im Hintergrund ist eine Zeile mit Kreis, Name und Stand (`BasedLinkRow`, der Klick öffnet den Lauf),
 darunter sein Ergebnis. Freigaben stehen unter der Antwort (`RunApproval`), Aufträge von Home wie im Chat eines Projekts
-(`RequestEntry`). Was mitgeht, steht mit Zeichen und Namen im Feld über dem Text, die Modellwahl in dessen Leiste (am Telefon
-darüber). Im leeren Gespräch stehen unten zwei Fragen zu dem, was offen ist; ein Klick stellt sie. Neben dem Inhalt hat der Kopf nur
-„More“ (dort „Other chats“ und „New chat“), volle Größe und Schließen. Eine zweite Nachricht sagt „Next, after the answer above.“ Alles trennt nur Abstand.
+(`RequestEntry`). Der Kontext steht über dem Text oder auf Home neben dem Namen im Kopf des Gesprächs.
+Die Modellwahl steht in der Eingabeleiste, am Telefon darüber. Außerhalb von Home bietet das leere Gespräch zwei
+Fragen zum aktuellen Inhalt an. Über „More“ erreicht man „Other chats“ und „New chat“. Im Kopf lässt sich das Gespräch
+schließen, auf volle Größe bringen und vom Zeichen ins Seitenpanel verschieben. Eine zweite Nachricht sagt „Next, after the answer above.“ Alles trennt nur Abstand.
 
 ### Agenten, Squads, Routinen und Pläne (1. 1. 2027)
 
