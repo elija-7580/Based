@@ -20,6 +20,8 @@ Wer etwa wissen will, ob Based Formeln unterstützt, findet unter **Seiten** den
 
 Entwicklungsbranch · In der Seitenleiste ist die offene Seite nur an einer Stelle gefüllt, Überfahren ist leiser als Auswahl. Der Abgleich meldet sich am Fuß nur bei Abweichung oder laufender Übertragung. [Code](../../apps/web/src/components/workspace.css) · [Prüfung](../../apps/web/e2e/sidebar-look.spec.ts)
 
+Entwicklungsbranch · Im Web, dessen Oberfläche auch die Mac-App zeigt, rückt eine geöffnete Ansicht kurz von rechts herein, beim Zurückgehen von links. Zurück und Vor stellen die Rollstelle wieder her, eine neue Ansicht beginnt oben. Bei reduzierter Bewegung entfällt nur das Hereinrücken. Am Telefon bleibt es beim eigenen Seitenwechsel. Beim Drücken heben sich Bereiche und Werkzeuge der Seitenleiste vom Überfahren ab. Geprüft wird im Browser, nicht in der gebauten Mac-App. [Code](../../apps/web/src/shell/PaneTravel.tsx) · [Prüfung](../../apps/web/e2e/shell-motion.spec.ts) · [Regeln im Einzelnen](../../apps/web/src/shell/PaneTravel.test.tsx)
+
 Entwicklungsbranch · Das Workspace-Menü im Web wechselt zwischen drei lokalen Speicherplätzen. [Wechseltest](../../apps/web/e2e/workspace-slots.spec.ts)
 
 Beim Start einen Workspace wählen, erste Schritte durchgehen, Seiten anheften und über Verlauf, Tabs, Tastatur oder geteilte Ansicht wieder öffnen.

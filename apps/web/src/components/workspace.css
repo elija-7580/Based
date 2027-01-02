@@ -69,6 +69,8 @@
 .sidebar-view .workspace-tools .icon-btn.rail-btn:hover { background: var(--row-hover); color: var(--ink); }
 .sidebar-view .workspace-tools .icon-btn.rail-btn[aria-current="page"] { background: var(--selected); color: var(--accent); }
 .sidebar-view .workspace-tools .rail-btn > * { pointer-events: none; }
+/* Gedrückt (styles.css, „Drück-Feedback“): Die beiden Regeln für Überfahren oben sind genauer und deckten es zu (#850). */
+.sidebar-view :is(.workspace-nav, .workspace-tools) .icon-btn.rail-btn:active:not(:disabled):not([aria-disabled="true"]) { background: var(--selected) padding-box; }
 .sidebar-view .workspace-tools .rail-btn .nav-icon-badge { display: none; }
 .sidebar-view .workspace-tools .rail-btn.nav-drop-before { box-shadow: inset var(--space-half) 0 var(--focus-ring); }
 .sidebar-view .workspace-tools .rail-btn.nav-drop-after { box-shadow: inset calc(-1 * var(--space-half)) 0 var(--focus-ring); }
