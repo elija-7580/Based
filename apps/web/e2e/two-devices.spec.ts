@@ -380,13 +380,16 @@ test("Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielt
       await ready(second.page);
       expect(await saved(first.page)).toEqual(onlyB);
       expect(await saved(second.page)).toEqual(onlyA);
-      // Nur den Abgleich von A zurückhalten. Die Web-App selbst bleibt für beide erreichbar.
-      const target = `${url}/**`;
-      await second.ctx.route(target, (route) => route.abort("internetdisconnected"));
+      // Nur A bleibt offline. `route` reicht dafür nicht: In WebKit sieht Playwright damit nichts mehr, sobald der Service
+      // Worker der App die Seite steuert (ab dem zweiten Start), und A wäre je nach Takt vor B am Server.
+      await second.ctx.setOffline(true);
       await startServer(port);
       await call(first.page, "syncNow");
       await expect.poll(onServer, { timeout: 30_000 }).toEqual(onlyB);
-      await second.ctx.unroute(target);
+      // Gegenprobe: Auch zum Abgleich aufgefordert, kommt A nicht durch.
+      await call(second.page, "syncNow").catch(() => undefined);
+      expect(await onServer()).toEqual(onlyB);
+      await second.ctx.setOffline(false);
       openGate();
       const both = ["North from A", "South from B"];
       await same(second.page, first.page);
