@@ -6,11 +6,14 @@ import { CodingSessions, DEFAULT_AGENTS } from "@based/brain";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { AgentHosts } from "../src/agent-hosts.js";
 import { silentLogger } from "../src/log.js";
 import { Orca } from "../src/orca.js";
 import { RuntimeAccounts } from "../src/runtime-accounts.js";
+import { commandsDone } from "./host-commands.js";
+
+vi.mock("../src/host-command.js", async (original) => (await import("./host-commands.js")).trackCommands(original));
 
 interface State { running: boolean; window?: boolean; silent?: boolean; repos: { id: string; path: string }[]; agents: Record<string, unknown>[] }
 
@@ -75,5 +78,5 @@ test("Orca: Terminals und Chats, Start, Rückfrage, weiterschreiben, öffnen", a
     state((x) => { x.silent = true; });
     await expect(hosts.act("orca", { ...begin, folder: notes })).rejects.toThrow("did not take the task");
     expect(calls().findLast((c) => c.args[1] === "add")!.args).toEqual(["repo", "add", "--path", notes, "--kind", "folder", "--json"]);
-  } finally { hosts.dispose(); await new Promise((r) => setTimeout(r, 100)); rmSync(home, { recursive: true, force: true, maxRetries: 5 }); }
+  } finally { hosts.dispose(); await commandsDone(); rmSync(home, { recursive: true, force: true, maxRetries: 5 }); }
 });

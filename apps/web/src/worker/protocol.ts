@@ -1,7 +1,7 @@
 // BSD-153: Nachrichten zwischen UI (Hauptthread) und Store-Worker. Der WorkspaceStore liegt im Worker (SQLite-WASM
 // auf OPFS braucht einen Dedicated Worker); die UI bekommt Snapshots und Änderungen und schickt Befehle, die der
 // Worker als Transaktionen ausführt. Alles hier ist strukturiert klonbar (keine Klassen, keine Funktionen).
-import type { Block, DriveSnapshot, DropZone, GraphFilter, HistoryStats, HistoryVersion, HybridPageContent, HybridStructureWire, Outline, PageGraph, RecordKeyString, RichText, SearchFilters, SearchSort, StarterTemplateID, WireRecord } from "@based/core";
+import type { Block, DriveSnapshot, DropZone, GraphFilter, HistoryStats, HistoryVersion, HybridPageContent, HybridStructureWire, ImportPlace, Outline, PageGraph, RecordKeyString, RichText, SearchFilters, SearchSort, StarterTemplateID, WireRecord } from "@based/core";
 import type { GoneItem, LiveText } from "@based/sync";
 import type { ImportPayload, PackedImportPayload } from "./importer.js";
 import type { PageExportFormat, HTMLExportChoice, WorkspaceExportFormat } from "./interop.js";
@@ -138,8 +138,6 @@ export type Command =
   | { op: "pageAncestors"; id: string }
   /** Weiß dieses Gerät, dass es die Seite gab und sie gelöscht wurde? Sonst ist sie vielleicht nur noch nicht hier. */
   | { op: "pageDeleted"; id: string }
-  /** Die Seite ist hier, ihr Text aber noch unterwegs (neues Gerät). Nur zu fragen, solange `StatusInfo.arriving` gesetzt ist. */
-  | { op: "textArriving"; id: string }
   /** Text dieses Geräts, den der Server nicht hat oder nicht annahm (Gast, dessen Zugang sich ändert); eine Zeile je Block. */
   | { op: "unsentText" }
   | { op: "linkedTask"; from: string; title: string }
@@ -250,6 +248,8 @@ export interface PageRecords {
   propertyRecords?: boolean;
   /** Die Zeilen kommen ohne ihren Inhalt (`rowContents` holt ihn). */
   flat?: boolean;
+  /** Der Text der Seite ist noch unterwegs (neues Gerät); danach gilt `pageChanges.waiting`. Ein älterer Store-Tab sagt nichts dazu. */
+  waiting?: boolean;
 }
 
 /** Eine Seite für Erwähnungen, das @-Menü und Backlinks (Titel, Icon, Papierkorb). */
@@ -368,6 +368,8 @@ export type Request =
   /** BSD-317: Hybrid-Notion-Import – Struktur schreiben, Warteschlange lesen, Seiteninhalt einsetzen (packages/core, notion-hybrid). */
   | { type: "hybridStructure"; wire: HybridStructureWire; parent?: string; assets?: ImportedAssets }
   | { type: "hybridPending" }
+  /** #898: Wohin die Zeilen eines Importberichts zeigen, je Zeile eine Liste. */
+  | { type: "importPlaces"; places: ImportPlace[][] }
   | { type: "hybridContent"; batch: HybridPageContent[]; assets?: ImportedAssets }
   /** Vorlage als Datei zum Weitergeben, und Vorlagen aus so einer Datei; Antwort: `ExportFile` bzw. die neuen Kennungen. */
   | { type: "exportTemplate"; template: string }
@@ -446,7 +448,7 @@ export type Request =
   /** Stand schon im Y.Doc. */
   | { type: "apartDone"; keys: number[] }
   /** Über Yjs hinausgegangene Texte; `confirmed`: Der Server hat sie. */
-  | { type: "liveTextSent"; texts: readonly LiveText[]; confirmed: boolean }
+  | { type: "liveTextSent"; texts: readonly LiveText[]; confirmed: boolean; /** Wann es ankam (setzt der Worker) */ at?: number }
   /** BSD-220: Y-Zustand einer Dokument-Wurzel speichern (Antwort: true). */
   | { type: "ydocSave"; rootID: string; state: Uint8Array }
   /** Without allow, this only reads the session setting and local installation status. */
@@ -553,7 +555,7 @@ export type Event =
   | { type: "objects" }
   /** Änderungen an einer offenen Seite (für die Replik im Hauptthread). */
   /** `corrected`: gilt im Fenster auch gegen einen neueren Stempel, weil der Worker dessen Fassung nicht angenommen hat. */
-  | { type: "pageChanges"; pageID: string; upserts: WireRecord[]; deletions: RecordKeyString[]; corrected?: RecordKeyString[] }
+  | { type: "pageChanges"; pageID: string; upserts: WireRecord[]; deletions: RecordKeyString[]; corrected?: RecordKeyString[]; /** wie `PageRecords.waiting`; fehlt es, bleibt es, wie es war */ waiting?: boolean }
   /** BSD-231: Fortschritt beim Laden eines lokalen Modells; `done` am Ende, `error` beim Scheitern/Abbruch. */
   | { type: "localModelProgress"; id: string; loaded: number; total: number; done?: boolean; error?: string }
   /**

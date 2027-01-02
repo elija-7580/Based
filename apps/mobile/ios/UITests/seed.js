@@ -61,10 +61,12 @@
     await wait(200);
   }
   localStorage.setItem("based-ui-test", "1");
+  // Der Hauptagent steht nur da, wenn AI an ist (testPadOverlays).
+  if (window.basedPad) localStorage.setItem("based.ai.enabled", "true");
   // Nur eine Tabelle, für die breite Fassung am iPad (testPad).
   if (window.basedPad) {
     const { client } = window.__based, page = await client.command({ op: "createDatabase", rows: 4, title: "Tools" }), { store } = await client.openPage(page);
-    const id = store.blocks.get(page).props.databaseID, db = store.databases.get(id), names = ["Saw", "Hammer", "Drill", "Oil can"];
+    const id = store.blocks.get(page).props.databaseID, db = store.databases.get(id), names = ["Saw", "Hammer", "Drill", "Säge"];
     store.transact("Seed", (tx) => {
       tx.put({ kind: "database", data: { ...db, properties: [{ id: "title", name: "Name", type: "title" }, { id: "tags", name: "Tags", type: "multiSelect", options: [] }, { id: "price", name: "Price", type: "number" }] } });
       store.children("d:" + id).forEach((row, i) => tx.put({ kind: "block", data: { ...store.blocks.get(row), text: names[i] } }));
@@ -181,15 +183,15 @@
       const { store } = await c.openPage(o.k), dbID = (await c.openPage(o.v)).store.blocks.get(o.v).props.databaseID, id = (name) => o.k + '-' + name;
       store.transact('Seed', (tx) => tx.update(o.k, (page) => { page.props = { ...page.props, icon: 'phosphor:truck:blue', cover: { gradient: { _0: 4 } } }; }));
       store.transact('Seed', (tx) => [
-        ['toc', 'tableOfContents'], ['h1', 'heading1', 'Papers'], ['file', 'file'], ['sound', 'audio'], ['image', 'image'], ['video', 'video', undefined, { url: 'https://media.example.invalid/tour.mp4' }],
+        ['toc', 'tableOfContents'], ['h1', 'heading1', 'Papers'], ['file', 'file'], ['sound', 'audio'], ['image', 'image'], ['video', 'video', undefined, { url: 'https://media.example.invalid/tour.mp4' }], ['huge', 'video', undefined, { asset: { id: 'seed-huge', name: 'Whole flat.mp4', mime: 'video/mp4', size: 300000000 } }],
         ['h2', 'heading2', 'Numbers'], ['math', 'equation', undefined, { expression: '\\text{boxes} = \\sum_{r=1}^{n} \\frac{w_r \\cdot h_r}{\\sqrt{2}}' }], ['plan', 'code', 'graph LR\n  Pack --> Load\n  Load --> Drive\n  Drive --> Unpack', { language: 'mermaid' }],
-        ['html', 'code', '<title>Label for the boxes</title><h1>Fragile</h1><p>This side up.</p>', { language: 'html' }], ['db', 'databaseInline', undefined, { databaseID: dbID, viewIDs: ['kit-view'] }],
+        ['html', 'code', '<!-- <title>Old label</title> --><title>Label for the boxes</title><h1>Fragile</h1><p>This side up.</p>', { language: 'html' }], ['db', 'databaseInline', undefined, { databaseID: dbID, viewIDs: ['kit-view'] }],
         ['button', 'button', undefined, { buttonLabel: 'Add a box', buttonActions: [{ kind: 'insertBlocks' }] }], ['box', 'todo', 'One more box', undefined, id('button')], ['later', 'hologram'], ['end', 'text', 'Tape is in the kitchen.'],
       ].forEach(([name, type, text, props, parent], i) => tx.put({ kind: 'block', data: { ...block(type, text, props, parent ?? o.k), id: id(name), sk: 'b' + String.fromCharCode(97 + i) } })));
       store.transact('Seed', (tx) => tx.put({ kind: 'view', data: { id: 'kit-view', databaseID: dbID, blockID: id('db'), name: 'Offers', type: 'list', sortKey: 'a0', createdAt: now, updatedAt: now, stamp: { millis: 1, counter: 0, node: 'seed' }, properties: ['title', 'st', 'pr'].map((p) => ({ id: p, visible: true })) } }));
       location.hash = 'page-' + o.k; await wait(1500);
-      // Ein leiser Ton von zwölf Sekunden: WAV, 8 Bit, 8 kHz.
-      const rate = 8000, long = rate * 12, wav = new DataView(new ArrayBuffer(44 + long)), word = (at, text) => [...text].forEach((ch, i) => wav.setUint8(at + i, ch.charCodeAt(0)));
+      // Ein leiser Ton von einer Minute, damit er auch auf einem langsamen Mac noch läuft (testThings): WAV, 8 Bit, 8 kHz.
+      const rate = 8000, long = rate * 60, wav = new DataView(new ArrayBuffer(44 + long)), word = (at, text) => [...text].forEach((ch, i) => wav.setUint8(at + i, ch.charCodeAt(0)));
       word(0, 'RIFF'); wav.setUint32(4, 36 + long, true); word(8, 'WAVEfmt '); wav.setUint32(16, 16, true); wav.setUint16(20, 1, true); wav.setUint16(22, 1, true);
       wav.setUint32(24, rate, true); wav.setUint32(28, rate, true); wav.setUint16(32, 1, true); wav.setUint16(34, 8, true); word(36, 'data'); wav.setUint32(40, long, true);
       for (let i = 0; i < long; i++) wav.setUint8(44 + i, 128 + Math.round(12 * Math.sin(i * 2 * Math.PI * 330 / rate)));
@@ -264,5 +266,10 @@
   await asks();
   location.hash = "home";
   await wait(800);
+  // Ein ausgelastetes Gerät: Der gewählte Tag kommt erst nach dem nächsten Wisch an (testCalendarTapThenSwipe).
+  if (window.basedSlowDays) {
+    const act = window.basedScreens.act;
+    window.basedScreens.act = (part, name, ...values) => part === "calendar" && name === "day" ? wait(1000).then(() => act(part, name, ...values)) : act(part, name, ...values);
+  }
   ready();
 })().catch((e) => { document.title = "SEED " + e.message; console.error("SEED", e); });

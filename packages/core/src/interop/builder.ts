@@ -2,6 +2,7 @@
 // Transaktion (`commitImport`). Port von Swift Interop/ImportBuilder.swift und NotionImport.swift (`ImportReport`).
 // Records behalten ihre Quell-IDs: ein zweiter Import derselben Seite aktualisiert sie an Ort und Stelle; was in Based
 // seitdem geändert oder hinzugefügt wurde, bleibt (Reimport-Schutz, BSD-32).
+import type { ImportPlace, ImportPlaces } from "./import-places.js";
 import { DEFAULT_MAX_ASSET_BYTES, formatBytes } from "./asset-size.js";
 import type { Block, BlockProps, Database, DatabaseView, PropertyValue, RichText } from "../model/records.js";
 import { keyBetween, keysBetween } from "../sortkeys.js";
@@ -18,6 +19,8 @@ export interface ImportReport {
   rows: number;
   assets: number;
   warnings: string[];
+  /** Ziele zu Zeilen aus `warnings` (#898). */
+  places?: ImportPlaces;
   rootIDs: string[];
   /** BSD-32 (Reimport): in Based geänderte Blöcke, die so bleiben. */
   keptLocalChanges: number;
@@ -135,6 +138,13 @@ export const makeRecordID = () => globalThis.crypto.randomUUID().toLowerCase();
 
 const swiftNow = () => (Date.now() - 978_307_200_000) / 1000;
 
+/** Platzhalter-Dateien, auf die ein Block zeigt. */
+function pendingIDs(b: Block): string[] {
+  const icon = b.props?.icon as { asset?: AssetRef } | string | undefined, cover = b.props?.cover as { asset?: { _0: AssetRef } } | undefined;
+  const files = Object.values(b.values ?? {}).flatMap((v) => (v as { files?: { _0: FileValue[] } }).files?._0 ?? []);
+  return [b.props?.asset?.id, typeof icon === "object" ? icon.asset?.id : undefined, cover?.asset?._0.id, ...files.map((f) => f.asset?.id)].flatMap((id) => id ?? []);
+}
+
 function isEmptyRichText(t: RichText | undefined): boolean {
   return t === undefined || (typeof t === "string" ? t.length === 0 : t.every((r) => !r.t));
 }
@@ -191,6 +201,7 @@ export interface ImportBuilderWire {
   pendingAssets: [string, Pending][];
   storedAssets: number;
   createdBy: string | null;
+  places?: ImportPlaces;
 }
 
 export interface ImportBuilderOptions {
@@ -215,6 +226,8 @@ export class ImportBuilder {
   private readonly lastKey = new Map<string, string>();
   /** Platzhalter-Asset-ID → Datei, die `resolveAssets` in den Asset-Speicher kopiert. */
   readonly pendingAssets = new Map<string, Pending>();
+  /** Ziele zu Zeilen aus `warnings` und `notes`. */
+  readonly places = new Map<string, ImportPlace[]>();
   private readonly assetByPath = new Map<string, AssetRef>();
   storedAssets = 0;
   createdBy: string | null;
@@ -341,10 +354,13 @@ export class ImportBuilder {
     return ref;
   }
 
+  /** Zu einer Zeile des Berichts ein Ziel merken. */
+  point(text: string, ...to: ImportPlace[]) { this.places.set(text, [...(this.places.get(text) ?? []), ...to]); }
+
   /** Kopiert die Dateien in den Asset-Speicher und ersetzt alle Platzhalter. Ohne Speicher entfallen die Verweise. */
   resolveAssets(sink: AssetSink | undefined): number {
     if (this.pendingAssets.size === 0) return 0;
-    const map = new Map<string, AssetRef>();
+    const map = new Map<string, AssetRef>(), failed = new Map<string, string>();
     if (sink) {
       for (const [id, f] of this.pendingAssets) {
         try {
@@ -355,13 +371,16 @@ export class ImportBuilder {
           if (ref === undefined) throw new Error("unreadable");
           map.set(id, ref);
         } catch (e) {
-          this.warnings.push(e instanceof AssetRejected ? e.message : `Couldn't copy file ${f.name}`);
+          const text = e instanceof AssetRejected ? e.message : `Couldn't copy file ${f.name}`;
+          this.warnings.push(text);
+          failed.set(id, text);
         }
       }
     }
     const fix = (a: AssetRef | undefined) => (a === undefined || !a.id.startsWith("pending-") ? a : map.get(a.id));
     for (const b of this.blocks) {
       const p = b.props;
+      if (failed.size > 0) for (const id of pendingIDs(b)) { const text = failed.get(id); if (text !== undefined) this.point(text, { kind: "block", id: b.id, title: "" }); }
       if (p) {
         if (p.asset && p.asset.id.startsWith("pending-")) {
           const r = fix(p.asset);
@@ -406,6 +425,7 @@ export class ImportBuilder {
     return {
       blocks: this.blocks, databases: this.databases, views: this.views, roots: this.roots, complete: [...this.complete],
       warnings: this.warnings, notes: this.notes, pendingAssets: [...this.pendingAssets].map(([id, f]): [string, Pending] => [id, { name: f.name, mime: f.mime, data: f.data ?? f.load?.() ?? new Uint8Array(0) }]), storedAssets: this.storedAssets, createdBy: this.createdBy,
+      ...(this.places.size > 0 ? { places: Object.fromEntries(this.places) } : {}),
     };
   }
 
@@ -421,6 +441,7 @@ export class ImportBuilder {
     b.notes = [...w.notes];
     for (const [id, p] of w.pendingAssets) b.pendingAssets.set(id, p);
     b.storedAssets = w.storedAssets;
+    for (const [text, to] of Object.entries(w.places ?? {})) b.places.set(text, to);
     return b;
   }
 
@@ -436,6 +457,7 @@ export class ImportBuilder {
     r.databases = this.databases.length;
     r.warnings = [...this.notes, ...this.warnings];
     r.rootIDs = [...this.roots];
+    if (this.places.size > 0) r.places = Object.fromEntries(this.places);
     return r;
   }
 }

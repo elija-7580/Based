@@ -13,7 +13,7 @@ import {
   deleteTeamspace,
   duplicatePages,
   fold,
-  libraryItems, libraryTypeFor, setLibraryType,
+  libraryTypeFor, setLibraryType,
   buildRowMatcher, rowMatch, setRowMatch, clearRowMatch,
   renameTeamspace,
   setTeamspaceIcon,
@@ -43,9 +43,8 @@ import {
   renamePage,
   renameWorkspace,
   setWorkspaceIcon,
-  unlinkedMentions,
   restorePages,
-  SearchIndex,
+  type SearchIndex,
   setFavorite,
   subtree,
   structureSignature,
@@ -449,7 +448,7 @@ export class StoreHost {
         case "customers": reply(await this.f.customersRequest(this.store, msg.q)); break;
         // ADR 0017 Stufe B: Mit Laden nach Bedarf müsste jede Seitenöffnung die ganze Datei absuchen (gemessen 1 s bei
         // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
-        case "unlinkedMentions": reply(this.store.isPartial ? [] : unlinkedMentions(this.store, msg.pageID).map((m) => ({ ...m, pageTitle: titleOf(this.store, m.pageID) || "Untitled" }))); break;
+        case "unlinkedMentions": reply(this.store.isPartial ? [] : this.f.unlinkedMentions(this.store, msg.pageID).map((m) => ({ ...m, pageTitle: titleOf(this.store, m.pageID) || "Untitled" }))); break;
         case "applyLocal":
           this.history?.finishOpened(msg.pageID); // der Stand vor der Änderung steht im Verlauf, bevor sie gespeichert ist
           if (this.held.length || !this.edit(msg)) this.held.push(msg);
@@ -473,6 +472,7 @@ export class StoreHost {
         case "importAsset": reply(await this.importAsset(msg.run, msg.bytes, msg.name, msg.mime)); break;
         case "hybridStructure": reply(this.hybridStructure(await transfer(), msg.wire, msg.parent, msg.assets)); break;
         case "hybridPending": reply(this.f.hybridPending(this.store)); break;
+        case "importPlaces": { const { resolveImportPlaces } = await transfer(); reply(msg.places.map((p) => resolveImportPlaces(this.store, p))); break; }
         case "hybridContent": reply(this.hybridContent(await transfer(), msg.batch, msg.assets)); break;
         case "discardImport": reply(await this.discardImport(msg.run)); break;
         case "exportTemplate": reply(await (await transfer()).exportTemplate(this.store, msg.template, this.exportAssets())); break;
@@ -480,7 +480,7 @@ export class StoreHost {
         case "exportPage": reply(await (await transfer()).exportPage(this.store, msg.pageID, msg.format, this.exportAssets(), msg.html)); break;
         case "exportWorkspace": later(transfer().then((t) => t.exportWorkspace(this.store, msg.format, this.exportAssets(), msg.html, (work) => this.inSlices(op, work)))); break;
         case "printPage": reply(await (await transfer()).printPage(this.store, msg.pageID, this.exportAssets(), msg.css)); break;
-        case "library": reply(libraryItems(this.store, msg.includeCRM)); break;
+        case "library": reply(this.f.libraryItems(this.store, msg.includeCRM)); break;
         case "graph": answer(this.graphWork(msg.filter)); break;
         case "history": reply(this.historyAction(msg.action)); break;
         case "assetPut": reply(await this.assetPut(msg.bytes, msg.name, msg.mime)); break;
@@ -507,8 +507,10 @@ export class StoreHost {
         case "apartTake": this.apart?.bound(msg); reply(this.apart?.take(msg.keys) ?? []); break;
         case "apartDone": this.apart?.done(msg.keys); reply(true); break;
         case "liveTextSent":
-          this.ws?.persistence.sentLive(msg.texts, msg.confirmed);
-          reply(true);
+          msg.at = Date.now();
+          // Der Reihe nach: Wartet der Text davor noch auf Platz, gäbe es hier nichts, worauf sich das bezieht.
+          if (this.held.length || !this.noteSent(msg)) this.held.push(msg);
+          else reply(true);
           break;
         case "liveTextWaiting":
           if (msg.waiting) this.liveTextTabs.add(msg.tab);
@@ -582,6 +584,8 @@ export class StoreHost {
     }
     const ws = this.ws;
     if (!ws || !this.sync) return false;
+    // Platte voll: Was hier getippt wurde, wartet noch und steht in keinem Change-Log.
+    if (ws.store.isReadOnly || this.held.length > 0) return true;
     // Serverstand unklar (weg, anderer Server, aus einer Sicherung) oder der ganze Stand geht erst noch hinaus: der
     // Text des Servers kann älter sein als der hiesige.
     if (this.sync.serverChange || this.syncState === "offline" || this.syncState === "error" || ws.persistence.metaInt(PUSH_ALL_KEY) > 0) return true;
@@ -738,7 +742,7 @@ export class StoreHost {
     if (this.assets.status().failed > 0) this.assets.dropFailed(assetIDsInStore(store));
     this.startHistory();
     this.writes = recoverWrites(store, (readOnly) => {
-      const waiting = this.held.length > 0;
+      const waiting = this.held.some((m) => m.type === "applyLocal");
       const all = readOnly || this.saveHeld();
       this.postStatus();
       const full = diskFull(store.writeFailure?.message);
@@ -839,7 +843,6 @@ export class StoreHost {
       }
       case "pageAncestors": return pageAncestors(store, c.id);
       case "pageDeleted": return !store.blocks.has(c.id) && this.ws?.persistence.change(`block:${c.id}` as RecordKeyString)?.deleted === true;
-      case "textArriving": return this.sync?.textArriving(c.id) === true;
       case "unsentText": return this.unsentText();
       case "addWelcomeGuides": return this.f.addWelcomeGuides(store, c.parent);
       case "addStarterTemplate": return this.f.addStarterTemplate(store, c.template);
@@ -1364,7 +1367,7 @@ export class StoreHost {
     for (const pageID of this.syncedDirty) this.refreshSyncedDeps(pageID);
     this.syncedDirty.clear();
     for (const [pageID, d] of this.pageDelta) {
-      if (d.upserts.size || d.deletions.size) this.opts.post({ type: "pageChanges", pageID, upserts: [...d.upserts.values()], deletions: [...d.deletions], ...(d.corrected ? { corrected: [...d.corrected] } : {}) });
+      this.opts.post({ type: "pageChanges", pageID, upserts: [...d.upserts.values()], deletions: [...d.deletions], waiting: this.textWaits(pageID), ...(d.corrected ? { corrected: [...d.corrected] } : {}) });
     }
     this.pageDelta.clear();
     const chats = this.chatHost?.takeList();
@@ -1377,6 +1380,16 @@ export class StoreHost {
   }
 
   // MARK: Offene Seiten (Repliken im Hauptthread)
+
+  private textWaits(pageID: string): boolean {
+    return this.sync?.textArriving(pageID) === true;
+  }
+
+  /** Den offenen Seiten sagen, ob ihr Text noch aussteht, auch wenn sich kein Record ändert. */
+  private tellWaiting() {
+    for (const pageID of this.openPages.keys()) this.deltaOf(pageID);
+    this.scheduleFlush();
+  }
 
   private belongsTo(key: RecordKeyString, pageID: string): boolean {
     const store = this.store;
@@ -1751,10 +1764,16 @@ export class StoreHost {
     return { found: true, records };
   }
 
-  private notePageChange(pageID: string, key: RecordKeyString, corrected = false) {
-    const keys = this.openPages.get(pageID)!;
+  /** Was `flush` den Fenstern zu dieser Seite schickt. */
+  private deltaOf(pageID: string) {
     let d = this.pageDelta.get(pageID);
     if (!d) this.pageDelta.set(pageID, (d = { upserts: new Map(), deletions: new Set() }));
+    return d;
+  }
+
+  private notePageChange(pageID: string, key: RecordKeyString, corrected = false) {
+    const keys = this.openPages.get(pageID)!;
+    const d = this.deltaOf(pageID);
     const r = this.store.record(key);
     if (r) {
       keys.add(key);
@@ -1905,7 +1924,7 @@ export class StoreHost {
     }
     this.syncedDeps.set(pageID, deps);
     this.history?.pageOpenedLater(pageID);
-    return { pageID, node: store.clock.node, records, propertyRecords: store.propertyRecords, ...(flat ? { flat } : {}) };
+    return { pageID, node: store.clock.node, records, propertyRecords: store.propertyRecords, ...(flat ? { flat } : {}), waiting: this.textWaits(pageID) };
   }
 
   // MARK: Seiten-Angaben, Seitensuche und Backlinks (Erwähnungen im Editor)
@@ -2021,7 +2040,7 @@ export class StoreHost {
    * Der getippte Text zählt damit weiter als ungespeichert (Nachfrage beim Schließen, Sicherung im Journal) und wird
    * nachgeholt, sobald Schreiben wieder geht. Reihenfolge bleibt erhalten.
    */
-  private held: Extract<RequestMessage, { type: "applyLocal" }>[] = [];
+  private held: Extract<RequestMessage, { type: "applyLocal" | "liveTextSent" }>[] = [];
 
   /**
    * Nur der Text widerspricht sich, weil gerade etwas von einem anderen Gerät kam oder das Fenster über Yjs schreibt:
@@ -2050,6 +2069,13 @@ export class StoreHost {
       const { text: _, ...rest } = r.data;
       return { kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord;
     }) };
+  }
+
+  /** `false`: Die Datei nimmt gerade nichts an, es wartet mit den Änderungen (`held`). */
+  private noteSent(msg: Extract<RequestMessage, { type: "liveTextSent" }>): boolean {
+    if (this.ws?.store.isReadOnly) return false;
+    this.ws?.persistence.sentLive(msg.texts, msg.confirmed, msg.at);
+    return true;
   }
 
   /** `false`: nicht gespeichert, weil die Datei kein Schreiben annimmt. Der Store ist dann unverändert. */
@@ -2172,7 +2198,7 @@ export class StoreHost {
       const msg = this.held[0]!;
       let answer: Event;
       try {
-        if (!this.edit(msg)) return all;
+        if (!(msg.type === "liveTextSent" ? this.noteSent(msg) : this.edit(msg))) return all;
         answer = { type: "reply", id: msg.id, ok: true, result: true };
       } catch (e) {
         answer = { type: "reply", id: msg.id, ok: false, error: plainError(e) };
@@ -2372,7 +2398,7 @@ export class StoreHost {
   /** Den Index beginnen, falls es noch keinen gibt. Ab hier sammelt `onChange`, was sich seitdem ändert. */
   private startIndex(): SearchIndex {
     if (!this.index) {
-      this.index = new SearchIndex();
+      this.index = new this.f.SearchIndex();
       this.indexSteps = this.index.loadSteps(this.store, INDEX_BLOCKS);
       this.indexDirty.clear();
     }
@@ -2443,7 +2469,8 @@ export class StoreHost {
     // Gerade kam eine Anfrage (Seite öffnen, Tippen): erst Ruhe abwarten. Der Abgleich hat ebenso Vorrang.
     if (!urgent && performance.now() - this.lastRequest < QUIET_MS) return this.prepareSoon(QUIET_MS);
     if (!urgent && this.syncState === "syncing") return this.prepareSoon(1000);
-    if (!urgent && !this.features) return void this.loadFeatures().then(() => this.prepareSoon(0), () => undefined);
+    // Der Index selbst liegt in features.ts. Lädt es nicht, erfahren Wartende das sofort: Ihre Suche meldet den Fehler.
+    if (!this.features) return void this.loadFeatures().then(() => this.prepareSoon(0), () => this.answerPrepared());
     const end = performance.now() + SLICE_MS;
     let done = true;
     try {
@@ -2468,6 +2495,10 @@ export class StoreHost {
       done = true; // Datei gerade nicht lesbar: die erste Suche versucht es wieder und meldet den Fehler
     }
     if (!done) return this.prepareSoon(0);
+    this.answerPrepared();
+  }
+
+  private answerPrepared(): void {
     for (const ready of this.preparedWaiters.splice(0)) ready();
   }
 
@@ -2543,6 +2574,7 @@ export class StoreHost {
     this.sync = undefined;
     const ws = this.ws;
     if (!ws) return;
+    this.tellWaiting();
     // BSD-220: ohne Echtzeit-Text gehen abgeleitete Text-Änderungen (nur über /collab gemeldet) doch per Push raus.
     if (!liveTextOn(cfg)) {
       try {
@@ -2583,7 +2615,7 @@ export class StoreHost {
       onGoneItems: () => { if (this.sync === sync) this.postStatus(); },
       openPage: () => this.lastOpened,
       firstMissing: this.opts.syncTiming?.firstMissing,
-      onArriving: () => { if (this.sync === sync) this.postStatus(); },
+      onArriving: () => { if (this.sync === sync) this.tellWaiting(); },
       onServerChange: (change) => {
         if (this.sync !== sync) return;
         if (change && !this.assetsOnHold) {

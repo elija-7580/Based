@@ -283,6 +283,7 @@ it("hands over the recording controls only to an identical project and accepts a
 it.each(["close", "read-only", "lead", "workspace", "device", "escape", "pagehide", "login"])("rejects a late result after %s", async change => {
   const t = setup(), id = t.first.id;
   const login = vi.spyOn(syncConfig, "get").mockReturnValue({ url: "https://based.example", token: "fixture" });
+  if (change === "device") vi.spyOn(deviceNode, "get").mockReturnValue("first-workspace");
   t.show(t.view("home", id), t.view("panel", id));
   await t.start("home");
   t.end("home");
@@ -320,4 +321,34 @@ it("does not copy a result back from a stale project snapshot into a replacement
   expect(t.field("panel").value).toBe("");
   t.send("panel");
   expect(t.submit).not.toHaveBeenCalled();
+});
+
+// Beim ersten Besuch kommt die Kennung des Geräts erst, wenn der Speicher antwortet. Ein Klick davor ging still verloren.
+it.each(["while the speech service is checked", "before Start dictation"])("keeps the first dictation when this device gets its ID %s", async when => {
+  localStorage.removeItem("based.device");
+  cleanup.push(() => localStorage.removeItem("based.device"));
+  const t = setup(), name = () => deviceNode.set("FIRST");
+  if (when.startsWith("while")) voice.readyServer.mockImplementationOnce(async () => { name(); return { local: false, url: "https://based.example", token: "fixture" }; });
+  t.show(t.view("home"));
+  t.click("home", '[data-testid="dictate"]');
+  await vi.waitFor(() => expect(t.host.textContent).toContain("Start dictation"));
+  if (!when.startsWith("while")) name();
+  t.click("home", ".dictation-status button");
+  expect(voice.recordDictation).toHaveBeenCalledOnce();
+});
+
+it("rejects a late result when the device ID changes again after the first one", async () => {
+  localStorage.removeItem("based.device");
+  cleanup.push(() => localStorage.removeItem("based.device"));
+  const t = setup();
+  t.show(t.view("home"));
+  t.click("home", '[data-testid="dictate"]');
+  await vi.waitFor(() => expect(t.host.textContent).toContain("Start dictation"));
+  deviceNode.set("FIRST");
+  t.click("home", ".dictation-status button");
+  expect(voice.recordDictation).toHaveBeenCalledOnce();
+  deviceNode.set("OTHER");
+  t.finish("late");
+  expect(t.abort).toHaveBeenCalledOnce();
+  expect(t.field("home").value).toBe("");
 });
